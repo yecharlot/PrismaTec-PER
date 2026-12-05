@@ -30,6 +30,7 @@ type FileStore struct {
 	mu   sync.Mutex
 	path string
 	file *os.File
+	lock *processLock
 	seen map[string]string
 }
 
@@ -41,29 +42,33 @@ func OpenFileStore(path string) (*FileStore, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("per: create journal directory: %w", err)
 	}
+	lock, err := acquireProcessLock(path + ".lock")
+	if err != nil { return nil, err }
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o600)
 	if err != nil {
+		_ = lock.Close()
 		return nil, fmt.Errorf("per: open journal: %w", err)
 	}
-	store := &FileStore{path:path, file:file, seen:make(map[string]string)}
+	store := &FileStore{path:path, file:file, lock:lock, seen:make(map[string]string)}
 	existing, err := os.ReadFile(path)
-	if err != nil { file.Close(); return nil, fmt.Errorf("per: read existing journal: %w", err) }
+	if err != nil { file.Close(); lock.Close(); return nil, fmt.Errorf("per: read existing journal: %w", err) }
 	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
 		file.Close()
+		lock.Close()
 		return nil, errors.New("per: journal has an incomplete final record")
 	}
 	scanner := bufio.NewScanner(strings.NewReader(string(existing)))
 	scanner.Buffer(make([]byte,64*1024),16*1024*1024)
 	for scanner.Scan() {
 		var record Record
-		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil { file.Close(); return nil, fmt.Errorf("per: decode existing journal: %w",err) }
+		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil { file.Close(); lock.Close(); return nil, fmt.Errorf("per: decode existing journal: %w",err) }
 		encoded, err := json.Marshal(record)
-		if err != nil { file.Close(); return nil, err }
+		if err != nil { file.Close(); lock.Close(); return nil, err }
 		key := journalKey(record.Identity.RootCID,record.Evidence.TransitionID)
-		if previous, exists := store.seen[key]; exists && previous != string(encoded) { file.Close(); return nil, ErrJournalConflict }
+		if previous, exists := store.seen[key]; exists && previous != string(encoded) { file.Close(); lock.Close(); return nil, ErrJournalConflict }
 		store.seen[key] = string(encoded)
 	}
-	if err := scanner.Err(); err != nil { file.Close(); return nil, err }
+	if err := scanner.Err(); err != nil { file.Close(); lock.Close(); return nil, err }
 	return store,nil
 }
 
@@ -149,12 +154,12 @@ func (s *FileStore) Close() error {
 	if s.file == nil {
 		return nil
 	}
-	if err := s.file.Sync(); err != nil {
-		return err
-	}
-	err := s.file.Close()
+	syncErr := s.file.Sync()
+	closeErr := s.file.Close()
 	s.file = nil
-	return err
+	lockErr := s.lock.Close()
+	s.lock = nil
+	return errors.Join(syncErr, closeErr, lockErr)
 }
 
 
