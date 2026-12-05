@@ -111,3 +111,16 @@ func TestRecoveryRejectsTamperedJournalRecord(t *testing.T) {
 
 type recordReaderFunc func(context.Context,RootCID)([]Record,error)
 func (fn recordReaderFunc) Load(ctx context.Context, root RootCID)([]Record,error){ return fn(ctx,root) }
+
+func TestOwnerDoesNotReceiveImplicitWildcardCapability(t *testing.T) {
+	fixture := newTestFixture(t, map[string]string{"value":"before"})
+	request := validRequest("owner-no-bypass",0,setValue("value","after"))
+	request.ActorID = "owner"
+	request.Capability = "unlisted.capability"
+	if _, err := fixture.entity.RequestTransition(context.Background(),request); !errors.Is(err,ErrUnauthorized) {
+		t.Fatalf("owner wildcard request error = %v, want ErrUnauthorized",err)
+	}
+	if got := fixture.entity.Snapshot(); got.Version != 0 {
+		t.Fatalf("unauthorized owner request advanced version to %d",got.Version)
+	}
+}
