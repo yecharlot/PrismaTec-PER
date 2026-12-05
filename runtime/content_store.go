@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -76,4 +77,47 @@ func (s *FileContentStore) Get(ctx context.Context, cid ContentManifestCID) ([]b
 	if err != nil { return nil, err }
 	if rawSHA256CID(data) != string(cid) { return nil, ErrInvalidContentManifest }
 	return data, nil
+}
+
+
+func loadVerifiedContentManifest(ctx context.Context, store ContentBlockStore, root RootCID, version uint64, cid ContentManifestCID) (ContentManifest, error) {
+	if store == nil || !validRawSHA256CID(string(cid)) { return ContentManifest{}, ErrInvalidContentManifest }
+	data, err := store.Get(ctx, cid)
+	if err != nil { return ContentManifest{}, fmt.Errorf("%w: manifest block unavailable: %v", ErrInvalidContentManifest, err) }
+	if rawSHA256CID(data) != string(cid) { return ContentManifest{}, ErrInvalidContentManifest }
+	manifest, err := DecodeContentManifest(data)
+	if err != nil { return ContentManifest{}, err }
+	if manifest.RootCID != root || manifest.EntityVersion != version { return ContentManifest{}, ErrInvalidContentManifest }
+	expected, err := manifest.CID()
+	if err != nil || expected != cid { return ContentManifest{}, ErrInvalidContentManifest }
+	for _, entry := range manifest.Entries {
+		block, err := store.Get(ctx, entry.CID)
+		if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) {
+			return ContentManifest{}, fmt.Errorf("%w: content block %q is unavailable or invalid", ErrInvalidContentManifest, entry.Path)
+		}
+	}
+	return manifest, nil
+}
+
+func persistContentManifest(ctx context.Context, store ContentBlockStore, manifest ContentManifest) (ContentManifestCID, error) {
+	if store == nil { return "", ErrInvalidConfig }
+	if err := manifest.Validate(); err != nil { return "", err }
+	for _, entry := range manifest.Entries {
+		block, err := store.Get(ctx, entry.CID)
+		if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) {
+			return "", fmt.Errorf("%w: content block %q must be stored before its manifest", ErrInvalidContentManifest, entry.Path)
+		}
+	}
+	data, err := manifest.CanonicalBytes()
+	if err != nil { return "", err }
+	expected, err := manifest.CID()
+	if err != nil { return "", err }
+	actual, err := store.Put(ctx, data)
+	if err != nil { return "", err }
+	if actual != expected { return "", ErrInvalidContentManifest }
+	// Read-after-write verification prevents a weak adapter from claiming a CID
+	// without making the corresponding immutable block retrievable.
+	stored, err := store.Get(ctx, actual)
+	if err != nil || !bytes.Equal(stored, data) { return "", ErrInvalidContentManifest }
+	return actual, nil
 }
