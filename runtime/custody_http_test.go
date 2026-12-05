@@ -1,6 +1,8 @@
 package per
 
 import (
+	"bytes"
+	"net/http"
 	"context"
 	"encoding/json"
 	"net/http/httptest"
@@ -159,3 +161,68 @@ func (r *recordingCustodyRelay) Reconcile(_ context.Context,records []Record) er
 }
 
 func (r *recordingCustodyRelay) DurableReconciliation() {}
+
+func TestCustodyAcceptanceRejectsTransitionIDAlreadyInHistory(t *testing.T) {
+	ctx := context.Background()
+	sourcePub, sourcePriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	destinationPub, destinationPriv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+
+	sourceStore, err := OpenFileStore(filepath.Join(t.TempDir(), "source.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	_, err = NewEntity(Config{
+		Identity: Identity{RootCID: "root:reused-custody-transition", NodeID: "node:source", PeerID: "peer:source"},
+		Authority: NewAuthority("owner", map[string][]string{"owner": {CustodyTransferCapability}}),
+		Initial: map[string]string{"state": "ready"},
+		Authenticator: &testAuthenticator{}, Persister: sourceStore, Replicator: &testReplicator{},
+	})
+	if err != nil { t.Fatal(err) }
+	history, err := sourceStore.Load(ctx, "root:reused-custody-transition")
+	if err != nil || len(history) != 1 { t.Fatalf("load genesis history: len=%d err=%v", len(history), err) }
+
+	destinationStore, err := OpenFileStore(filepath.Join(t.TempDir(), "destination.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer destinationStore.Close()
+	if err := destinationStore.Persist(ctx, history[0]); err != nil { t.Fatal(err) }
+	reservations, err := OpenFileCustodyReservations(filepath.Join(t.TempDir(), "reservations.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer reservations.Close()
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store: destinationStore,
+		TrustedNodeKeys: map[NodeID]ed25519.PublicKey{"node:source": sourcePub, "node:destination": destinationPub},
+		CustodyProtocol: &pinnedCustodyVerifier{keys: map[NodeID]ed25519.PublicKey{"node:destination": destinationPub}},
+		NodeID: "node:destination", PrivateKey: destinationPriv, Reservations: reservations,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+
+	stateDigest, err := stateHash(history[0].Snapshot)
+	if err != nil { t.Fatal(err) }
+	authority, err := authorityFromSnapshot(history[0].Authority)
+	if err != nil { t.Fatal(err) }
+	authorityDigest, err := authority.digest()
+	if err != nil { t.Fatal(err) }
+	offer := CustodyOffer{
+		RootCID: history[0].Identity.RootCID, FromNodeID: "node:source", ToNodeID: "node:destination",
+		TransitionID: "GENESIS", ExpectedVersion: 0, PreviousEvidenceHash: history[0].Evidence.Hash,
+		StateHash: stateDigest, AuthorityHash: authorityDigest,
+		Challenge: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+	}
+	payload := custodyRequestPayload{Version: custodyProtocolVersion, SignerNodeID: "node:source", Offer: offer}
+	canonical, err := json.Marshal(payload)
+	if err != nil { t.Fatal(err) }
+	requestBody, err := json.Marshal(signedCustodyRequest{custodyRequestPayload: payload, Signature: ed25519.Sign(sourcePriv, canonical)})
+	if err != nil { t.Fatal(err) }
+	response, err := http.Post(server.URL+CustodyAcceptanceHTTPPath, "application/json", bytes.NewReader(requestBody))
+	if err != nil { t.Fatal(err) }
+	defer response.Body.Close()
+	if response.StatusCode != http.StatusConflict {
+		t.Fatalf("status = %d, want %d", response.StatusCode, http.StatusConflict)
+	}
+	if err := reservations.Verify(ctx, offer); !errors.Is(err, ErrCustodyReservationConflict) {
+		t.Fatalf("reused historical ID consumed a reservation: %v", err)
+	}
+}
