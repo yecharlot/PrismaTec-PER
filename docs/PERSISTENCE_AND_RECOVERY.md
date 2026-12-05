@@ -89,3 +89,22 @@ For an actual process replacement, the old process must close its journal before
 Un proceso nuevo debe poder abrir el journal, verificar génesis e historia, recuperar el estado y la versión, rechazar un actor no autorizado y aceptar una transición con una concesión explícita. Las pruebas automatizadas de esta propiedad están en `runtime/durable_test.go`.
 
 A new process must be able to open the journal, verify genesis and history, recover state and version, reject an unauthorized actor, and accept a transition with an explicit grant. Automated tests for this property are in `runtime/durable_test.go`.
+
+
+## Autoridad gobernada / Governed authority
+
+La autoridad deja de ser exclusivamente una configuración externa estática. Cada registro nuevo contiene una instantánea canónica de las concesiones vigentes y su huella se incorpora a la evidencia causal. La recuperación reconstruye la autoridad recorriendo el journal; el proceso que recupera la entidad no se convierte en propietario ni puede sustituir las concesiones.
+
+Las operaciones `GrantCapability` y `RevokeCapability` implementan `AuthorityMutation` y solo pueden ejecutarse mediante `RequestTransition()` por el Owner autenticado, usando la capacidad reservada `authority.manage`. El Owner no recibe por ello capacidades operativas implícitas. Las concesiones/revocaciones avanzan la versión de la entidad y quedan vinculadas al RootCID, NodeID, TransitionID y hash causal.
+
+Los journals anteriores a esta ampliación no contienen instantáneas de autoridad. Siguen siendo recuperables si se suministra la misma autoridad estática cuya huella fue sellada en génesis; esos journals antiguos no pueden contener mutaciones de autoridad. Los journals nuevos son autocontenidos respecto a la evolución de concesiones.
+
+**Límite:** esto implementa gobernanza de concesiones directas por el Owner. No implementa delegación de autoridad, firmas criptográficas de las decisiones, rotación del Owner ni transferencia de custodia a otro NodeID.
+
+Authority is no longer exclusively an external static configuration. Each new record contains a canonical snapshot of current grants, and its fingerprint is included in causal evidence. Recovery reconstructs authority by replaying the journal; the recovering process does not become the owner and cannot replace grants.
+
+`GrantCapability` and `RevokeCapability` implement `AuthorityMutation` and can only run through `RequestTransition()` when proposed by the authenticated Owner with the reserved `authority.manage` capability. The Owner therefore still receives no implicit operational capabilities. Grants and revocations advance the entity version and are linked to RootCID, NodeID, TransitionID, and the causal hash.
+
+Journals created before this extension contain no authority snapshots. They remain recoverable when the same static authority fingerprint sealed at genesis is supplied; such legacy journals cannot contain authority mutations. New journals are self-describing with respect to grant evolution.
+
+**Limit:** this implements direct grant governance by the Owner. It does not implement authority delegation, cryptographic signatures for governance decisions, Owner rotation, or custody transfer to another NodeID.
