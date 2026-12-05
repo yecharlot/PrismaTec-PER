@@ -26,8 +26,9 @@ type contentBlockPayload struct {
 	Version       int       `json:"version"`
 	SignerNodeID  NodeID    `json:"signer_node_id"`
 	RootCID       RootCID   `json:"root_cid"`
-	EntityVersion uint64    `json:"entity_version"`
-	CID           ContentCID `json:"cid"`
+	EntityVersion uint64 `json:"entity_version"`
+	ManifestCID ContentManifestCID `json:"manifest_cid"`
+	CID ContentCID `json:"cid"`
 	Data          []byte    `json:"data"`
 }
 
@@ -45,12 +46,12 @@ func (p contentBlockPayload) signingBytes() ([]byte, error) {
 	return json.Marshal(p)
 }
 
-func contentBlockURL(base string, root RootCID, version uint64, cid ContentCID) (string, error) {
+func contentBlockURL(base string, root RootCID, version uint64, manifestCID ContentManifestCID, cid ContentCID) (string, error) {
 	parsed, err := url.Parse(base)
 	if err != nil {
 		return "", err
 	}
-	if parsed.Scheme == "" || parsed.Host == "" || root == "" || cid == "" {
+	if parsed.Scheme == "" || parsed.Host == "" || root == "" || manifestCID == "" || cid == "" {
 		return "", ErrInvalidConfig
 	}
 	parsed.Path = ContentHTTPPathPrefix + string(cid)
@@ -58,17 +59,18 @@ func contentBlockURL(base string, root RootCID, version uint64, cid ContentCID) 
 	query := url.Values{}
 	query.Set("root_cid", string(root))
 	query.Set("entity_version", strconv.FormatUint(version, 10))
+	query.Set("manifest_cid", string(manifestCID))
 	parsed.RawQuery = query.Encode()
 	return parsed.String(), nil
 }
 
-func parseContentBlockRequest(request *http.Request) (RootCID, uint64, ContentCID, error) {
+func parseContentBlockRequest(request *http.Request) (RootCID, uint64, ContentManifestCID, ContentCID, error) {
 	suffix := strings.TrimPrefix(request.URL.Path, ContentHTTPPathPrefix)
 	if suffix == "" || strings.Contains(suffix, "/") || !validRawSHA256CID(suffix) {
-		return "", 0, "", ErrInvalidContentManifest
+		return "", 0, "", "", ErrInvalidContentManifest
 	}
 	query := request.URL.Query()
-	if len(query) != 2 || len(query["root_cid"]) != 1 || len(query["entity_version"]) != 1 {
+	if len(query) != 3 || len(query["root_cid"]) != 1 || len(query["entity_version"]) != 1 || len(query["manifest_cid"]) != 1 {
 		return "", 0, "", ErrInvalidContentManifest
 	}
 	root := RootCID(query.Get("root_cid"))
@@ -113,7 +115,7 @@ func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record R
 		payload := contentBlockPayload{
 			Version: contentBlockProtocolVersion, SignerNodeID: r.signer,
 			RootCID: record.Identity.RootCID, EntityVersion: record.Snapshot.Version,
-			CID: cid, Data: data,
+			ManifestCID: manifestCID, CID: cid, Data: data,
 		}
 		signingBytes, err := payload.signingBytes()
 		if err != nil {
@@ -122,7 +124,7 @@ func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record R
 		envelope := signedContentBlock{
 			Version: payload.Version, SignerNodeID: payload.SignerNodeID,
 			RootCID: payload.RootCID, EntityVersion: payload.EntityVersion,
-			CID: payload.CID, Data: payload.Data,
+			ManifestCID: payload.ManifestCID, CID: payload.CID, Data: payload.Data,
 			Signature: ed25519.Sign(r.privateKey, signingBytes),
 		}
 		body, err := json.Marshal(envelope)
@@ -132,7 +134,7 @@ func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record R
 		if len(body) > maxContentEnvelopeBody {
 			return ErrInvalidContentManifest
 		}
-		endpoint, err := contentBlockURL(r.endpoint, record.Identity.RootCID, record.Snapshot.Version, cid)
+		endpoint, err := contentBlockURL(r.endpoint, record.Identity.RootCID, record.Snapshot.Version, manifestCID, cid)
 		if err != nil {
 			return err
 		}
@@ -160,6 +162,18 @@ func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record R
 	return nil
 }
 
+func validateIncomingContentBlock(ctx context.Context, store ContentBlockStore, root RootCID, version uint64, manifestCID ContentManifestCID, cid ContentCID, data []byte) error {
+	if store == nil || root == "" || manifestCID == "" || len(data) == 0 || rawSHA256CID(data) != string(cid) { return ErrInvalidContentManifest }
+	if ContentCID(manifestCID) == cid {
+		manifest, err := DecodeContentManifest(data); if err != nil || manifest.RootCID != root || manifest.EntityVersion != version { return ErrInvalidContentManifest }
+		calculated, err := manifest.CID(); if err != nil || calculated != manifestCID { return ErrInvalidContentManifest }; return nil
+	}
+	manifestData, err := store.Get(ctx, ContentCID(manifestCID)); if err != nil { return fmt.Errorf("%w: manifest block must arrive before its content blocks", ErrInvalidContentManifest) }
+	manifest, err := DecodeContentManifest(manifestData); if err != nil || manifest.RootCID != root || manifest.EntityVersion != version { return ErrInvalidContentManifest }
+	calculated, err := manifest.CID(); if err != nil || calculated != manifestCID { return ErrInvalidContentManifest }
+	for _, entry := range manifest.Entries { if ContentCID(entry.CID) == cid && entry.Size == uint64(len(data)) { return nil } }
+	return ErrInvalidContentManifest
+}
 func (receiver *HTTPRecordReceiver) ensureRecordContent(ctx context.Context, record Record) error {
 	if record.Evidence.ContentManifestCID == "" {
 		return nil
@@ -192,7 +206,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 		http.Error(writer, "unsupported content type", http.StatusUnsupportedMediaType)
 		return
 	}
-	root, version, cid, err := parseContentBlockRequest(request)
+	root, version, manifestCID, cid, err := parseContentBlockRequest(request)
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusBadRequest)
 		return
@@ -210,7 +224,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 		return
 	}
 	if envelope.Version != contentBlockProtocolVersion || envelope.SignerNodeID == "" ||
-		envelope.RootCID != root || envelope.EntityVersion != version || envelope.CID != cid ||
+		envelope.RootCID != root || envelope.EntityVersion != version || envelope.ManifestCID != manifestCID || envelope.CID != cid ||
 		len(envelope.Data) == 0 || len(envelope.Data) > maxContentBlockBytes ||
 		!validRawSHA256CID(string(envelope.CID)) || rawSHA256CID(envelope.Data) != string(envelope.CID) {
 		http.Error(writer, ErrInvalidContentManifest.Error(), http.StatusUnprocessableEntity)
@@ -224,7 +238,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 	payload := contentBlockPayload{
 		Version: envelope.Version, SignerNodeID: envelope.SignerNodeID,
 		RootCID: envelope.RootCID, EntityVersion: envelope.EntityVersion,
-		CID: envelope.CID, Data: envelope.Data,
+		ManifestCID: envelope.ManifestCID, CID: envelope.CID, Data: envelope.Data,
 	}
 	signingBytes, err := payload.signingBytes()
 	if err != nil || !ed25519.Verify(publicKey, signingBytes, envelope.Signature) {
@@ -254,11 +268,15 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 			http.Error(writer, ErrInvalidContentSignature.Error(), http.StatusUnauthorized)
 			return
 		case version <= last.Snapshot.Version:
-			if !contentBlockReferenced(request.Context(), receiver.contentStore, history, version, cid) {
+			if !contentBlockReferenced(request.Context(), receiver.contentStore, history, version, manifestCID, cid) {
 				http.Error(writer, "content block is not referenced by the requested entity version", http.StatusConflict)
 				return
 			}
 		}
+	}
+	if err := validateIncomingContentBlock(request.Context(), receiver.contentStore, root, version, manifestCID, cid, envelope.Data); err != nil {
+		http.Error(writer, err.Error(), http.StatusUnprocessableEntity)
+		return
 	}
 	storedCID, err := receiver.contentStore.Put(request.Context(), envelope.Data)
 	if err != nil || storedCID != cid {
@@ -273,9 +291,9 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 	writer.WriteHeader(http.StatusCreated)
 }
 
-func contentBlockReferenced(ctx context.Context, store ContentBlockStore, history []Record, version uint64, cid ContentCID) bool {
+func contentBlockReferenced(ctx context.Context, store ContentBlockStore, history []Record, version uint64, manifestCID ContentManifestCID, cid ContentCID) bool {
 	for _, record := range history {
-		if record.Snapshot.Version != version || record.Evidence.ContentManifestCID == "" {
+		if record.Snapshot.Version != version || record.Evidence.ContentManifestCID != manifestCID {
 			continue
 		}
 		manifestCID := ContentCID(record.Evidence.ContentManifestCID)
@@ -287,7 +305,8 @@ func contentBlockReferenced(ctx context.Context, store ContentBlockStore, histor
 			return false
 		}
 		manifest, err := DecodeContentManifest(data)
-		if err != nil || manifest.RootCID != record.Identity.RootCID || manifest.EntityVersion != version {
+		manifestCIDValue, cidErr := manifest.CID()
+		if err != nil || cidErr != nil || manifestCIDValue != manifestCID || manifest.RootCID != record.Identity.RootCID || manifest.EntityVersion != version {
 			return false
 		}
 		for _, entry := range manifest.Entries {
@@ -304,7 +323,7 @@ func (receiver *HTTPRecordReceiver) serveContentBlockRead(writer http.ResponseWr
 		http.Error(writer, "content read service is not configured", http.StatusServiceUnavailable)
 		return
 	}
-	root, version, cid, err := parseContentBlockRequest(request)
+	root, version, manifestCID, cid, err := parseContentBlockRequest(request)
 	if err != nil {
 		http.Error(writer, err.Error(), http.StatusBadRequest)
 		return
@@ -323,7 +342,7 @@ func (receiver *HTTPRecordReceiver) serveContentBlockRead(writer http.ResponseWr
 			break
 		}
 	}
-	if selected == nil || selected.Evidence.ContentManifestCID == "" {
+	if selected == nil || selected.Evidence.ContentManifestCID == "" || selected.Evidence.ContentManifestCID != manifestCID {
 		http.Error(writer, "content version not found", http.StatusNotFound)
 		return
 	}
@@ -354,7 +373,7 @@ func (receiver *HTTPRecordReceiver) serveContentBlockRead(writer http.ResponseWr
 	}
 	payload := contentBlockPayload{
 		Version: contentBlockProtocolVersion, SignerNodeID: receiver.nodeID,
-		RootCID: root, EntityVersion: version, CID: cid, Data: data,
+		RootCID: root, EntityVersion: version, ManifestCID: manifestCID, CID: cid, Data: data,
 	}
 	signingBytes, err := payload.signingBytes()
 	if err != nil {
@@ -364,7 +383,7 @@ func (receiver *HTTPRecordReceiver) serveContentBlockRead(writer http.ResponseWr
 	envelope := signedContentBlock{
 		Version: payload.Version, SignerNodeID: payload.SignerNodeID,
 		RootCID: payload.RootCID, EntityVersion: payload.EntityVersion,
-		CID: payload.CID, Data: payload.Data,
+		ManifestCID: payload.ManifestCID, CID: payload.CID, Data: payload.Data,
 		Signature: ed25519.Sign(receiver.privateKey, signingBytes),
 	}
 	body, err := json.Marshal(envelope)
@@ -402,7 +421,7 @@ func (s *HTTPHistorySynchronizer) syncHistoryContent(ctx context.Context, root R
 			continue
 		}
 		seenManifests[manifestCID] = struct{}{}
-		manifestData, err := s.ensureLocalContentBlock(ctx, root, record.Snapshot.Version, ContentCID(manifestCID), seenBlocks)
+		manifestData, err := s.ensureLocalContentBlock(ctx, root, record.Snapshot.Version, manifestCID, ContentCID(manifestCID), seenBlocks)
 		if err != nil {
 			return err
 		}
@@ -415,7 +434,7 @@ func (s *HTTPHistorySynchronizer) syncHistoryContent(ctx context.Context, root R
 			return ErrInvalidContentManifest
 		}
 		for _, entry := range manifest.Entries {
-			if _, err := s.ensureLocalContentBlock(ctx, root, record.Snapshot.Version, ContentCID(entry.CID), seenBlocks); err != nil {
+			if _, err := s.ensureLocalContentBlock(ctx, root, record.Snapshot.Version, manifestCID, ContentCID(entry.CID), seenBlocks); err != nil {
 				return err
 			}
 		}
@@ -426,7 +445,7 @@ func (s *HTTPHistorySynchronizer) syncHistoryContent(ctx context.Context, root R
 	return nil
 }
 
-func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, root RootCID, version uint64, cid ContentCID, seen map[ContentCID]struct{}) ([]byte, error) {
+func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, root RootCID, version uint64, manifestCID ContentManifestCID, cid ContentCID, seen map[ContentCID]struct{}) ([]byte, error) {
 	if _, ok := seen[cid]; ok {
 		return s.contentStore.Get(ctx, cid)
 	}
@@ -437,7 +456,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 		}
 		return nil, ErrInvalidContentManifest
 	}
-	endpoint, err := contentBlockURL(s.endpoint, root, version, cid)
+	endpoint, err := contentBlockURL(s.endpoint, root, version, manifestCID, cid)
 	if err != nil {
 		return nil, err
 	}
@@ -470,7 +489,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 		return nil, ErrInvalidContentManifest
 	}
 	if envelope.Version != contentBlockProtocolVersion || envelope.SignerNodeID != s.source ||
-		envelope.RootCID != root || envelope.EntityVersion != version || envelope.CID != cid ||
+		envelope.RootCID != root || envelope.EntityVersion != version || envelope.ManifestCID != manifestCID || envelope.CID != cid ||
 		len(envelope.Data) == 0 || len(envelope.Data) > maxContentBlockBytes ||
 		rawSHA256CID(envelope.Data) != string(cid) {
 		return nil, ErrInvalidContentManifest
@@ -478,7 +497,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 	payload := contentBlockPayload{
 		Version: envelope.Version, SignerNodeID: envelope.SignerNodeID,
 		RootCID: envelope.RootCID, EntityVersion: envelope.EntityVersion,
-		CID: envelope.CID, Data: envelope.Data,
+		ManifestCID: envelope.ManifestCID, CID: envelope.CID, Data: envelope.Data,
 	}
 	signingBytes, err := payload.signingBytes()
 	if err != nil || !ed25519.Verify(s.publicKey, signingBytes, envelope.Signature) {
