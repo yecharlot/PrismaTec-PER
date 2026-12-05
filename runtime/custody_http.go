@@ -50,8 +50,8 @@ type custodyReservation struct {
 	Completed bool
 }
 type custodyReservationEvent struct {
-	Kind string \`json:"kind"\`
-	Offer CustodyOffer \`json:"offer"\`
+	Kind string `json:"kind"`
+	Offer CustodyOffer `json:"offer"`
 }
 
 // FileCustodyReservations is a single-process durable reservation journal.
