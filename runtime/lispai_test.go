@@ -587,3 +587,57 @@ func TestLISPAIRejectsNonSerializableAnyValuesAndCrossFamilyMigrations(t *testin
 		t.Fatalf("cross-family migration error = %v",err)
 	}
 }
+
+
+func TestLISPAITransitionEngineRejectsInvalidTypedJSONContent(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-schema-enforced-at-transition"
+	store, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &contentTestJournal{}
+	config := Config{
+		Identity:Identity{RootCID:root,NodeID:"node:schema-enforced",PeerID:"peer:schema-enforced"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:store,
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+	declaration, err := CompileLispAI(`(deftype "stock.item@1"
+		(field "sku" string required)
+		(field "quantity" integer required (min 0)))`)
+	if err != nil { t.Fatal(err) }
+	plan, err := declaration.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:200,MaxDepth:64})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"install-stock-schema",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:plan.Operation()}); err != nil { t.Fatal(err) }
+
+	invalidEntry, err := StoreContentEntry(ctx,store,"records/invalid.json","application/json",[]byte(`{"$type":"stock.item@1","fields":{"quantity":-1,"sku":"A-1"}}`))
+	if err != nil { t.Fatal(err) }
+	current, err := loadVerifiedContentManifest(ctx,store,root,1,entity.Snapshot().ContentManifestCID)
+	if err != nil { t.Fatal(err) }
+	entries := append([]ContentEntry(nil),current.Entries...)
+	entries = append(entries,invalidEntry)
+	manifest, err := NewContentManifest(root,2,entries)
+	if err != nil { t.Fatal(err) }
+	_, err = entity.RequestTransition(ctx,TransitionRequest{ID:"bypass-schema-validation",ActorID:"worker",Capability:"write",ExpectedVersion:1,Operation:ContentManifestTransition{Manifest:manifest}})
+	if !errors.Is(err,ErrLispSchemaValidation) { t.Fatalf("invalid typed content transition error = %v",err) }
+	if entity.Snapshot().Version!=1 || len(journal.records)!=2 { t.Fatal("invalid typed content was persisted or committed") }
+}
+
+func TestLISPAIValidatesNestedRecordsAgainstTheirOwnSchemas(t *testing.T) {
+	program, err := CompileLispAI(`(begin
+		(deftype "address@1" (field "city" string required))
+		(deftype "person@1" (field "address" record required))
+		(validate-record (record "person@1" "address" (record "address@1" "city" "Havana"))))`)
+	if err != nil { t.Fatal(err) }
+	result, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64})
+	if err != nil || result.Value!=true { t.Fatalf("valid nested record = %#v, %v",result.Value,err) }
+
+	invalid, err := CompileLispAI(`(begin
+		(deftype "address@1" (field "city" string required))
+		(deftype "person@1" (field "address" record required))
+		(validate-record (record "person@1" "address" (record "address@1" "city" 42))))`)
+	if err != nil { t.Fatal(err) }
+	if _, err := invalid.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64}); !errors.Is(err,ErrLispSchemaValidation) {
+		t.Fatalf("invalid nested record error = %v",err)
+	}
+}

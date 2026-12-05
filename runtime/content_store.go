@@ -116,6 +116,7 @@ func loadVerifiedContentManifest(ctx context.Context, store ContentBlockStore, r
 			return ContentManifest{}, fmt.Errorf("%w: content block %q is unavailable or invalid", ErrInvalidContentManifest, entry.Path)
 		}
 	}
+	if err := validateLispManifestRecords(ctx, store, &manifest); err != nil { return ContentManifest{}, err }
 	return manifest, nil
 }
 
@@ -128,6 +129,7 @@ func persistContentManifest(ctx context.Context, store ContentBlockStore, manife
 			return "", fmt.Errorf("%w: content block %q must be stored before its manifest", ErrInvalidContentManifest, entry.Path)
 		}
 	}
+	if err := validateLispManifestRecords(ctx, store, &manifest); err != nil { return "", err }
 	data, err := manifest.CanonicalBytes()
 	if err != nil { return "", err }
 	expected, err := manifest.CID()

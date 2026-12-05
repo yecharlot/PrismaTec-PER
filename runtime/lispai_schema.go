@@ -11,6 +11,7 @@ import (
 	"io"
 	"math"
 	"math/big"
+	"mime"
 	"reflect"
 	"sort"
 	"strconv"
@@ -267,9 +268,9 @@ func (s *lispEvaluation) defineMigration(arguments []LispExpr, depth int) (any,e
 }
 
 func (s *lispEvaluation) previewMigration(record LispRecord,target string,depth int)(any,error) {
-	sourceSchema,ok:=s.schemas[record.Type]; if !ok{return nil,ErrLispSchemaUnknown}
-	targetSchema,ok:=s.schemas[target]; if !ok{return nil,ErrLispSchemaUnknown}
-	if err:=validateLispRecord(record,sourceSchema,s.limits.MaxDepth,s.limits.MaxCollectionSize);err!=nil{return nil,err}
+	if _,ok:=s.schemas[record.Type]; !ok{return nil,ErrLispSchemaUnknown}
+	if _,ok:=s.schemas[target]; !ok{return nil,ErrLispSchemaUnknown}
+	if err:=validateLispRecordTree(record,s.schemas,s.limits.MaxDepth,s.limits.MaxCollectionSize);err!=nil{return nil,err}
 	migration:=s.migrations[record.Type+"\x00"+target]
 	if migration==nil{return nil,ErrLispMigration}
 	previous:=s.migrationMode; s.migrationMode=true
@@ -279,7 +280,7 @@ func (s *lispEvaluation) previewMigration(record LispRecord,target string,depth 
 	if err!=nil{return nil,err}
 	migrated,ok:=value.(LispRecord)
 	if !ok || migrated.Type!=target{return nil,ErrLispMigration}
-	if err:=validateLispRecord(migrated,targetSchema,s.limits.MaxDepth,s.limits.MaxCollectionSize);err!=nil{return nil,err}
+	if err:=validateLispRecordTree(migrated,s.schemas,s.limits.MaxDepth,s.limits.MaxCollectionSize);err!=nil{return nil,err}
 	return migrated,nil
 }
 
@@ -291,6 +292,57 @@ func decodeLispJSON(source []byte, maxDepth, maxCollection int) (any,error) {
 	var trailing any
 	if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispEvaluation }
 	return normalizeLispJSON(decoded,maxDepth,maxCollection,0)
+}
+
+func validateLispRecordTree(record LispRecord, schemas map[string]LispSchema, maxDepth, maxCollection int) error {
+	return validateLispValueTree(record, schemas, maxDepth, maxCollection, 0)
+}
+
+func validateLispValueTree(value any, schemas map[string]LispSchema, maxDepth, maxCollection, depth int) error {
+	if depth > maxDepth { return ErrLispDepthLimit }
+	switch typed := value.(type) {
+	case LispRecord:
+		schema, ok := schemas[typed.Type]
+		if !ok { return ErrLispSchemaUnknown }
+		if err := validateLispRecord(typed, schema, maxDepth, maxCollection); err != nil { return err }
+		for _, field := range typed.Fields { if err := validateLispValueTree(field, schemas, maxDepth, maxCollection, depth+1); err != nil { return err } }
+	case map[string]any:
+		if len(typed) > maxCollection { return ErrLispCollectionLimit }
+		for _, field := range typed { if err := validateLispValueTree(field, schemas, maxDepth, maxCollection, depth+1); err != nil { return err } }
+	case []any:
+		if len(typed) > maxCollection { return ErrLispCollectionLimit }
+		for _, field := range typed { if err := validateLispValueTree(field, schemas, maxDepth, maxCollection, depth+1); err != nil { return err } }
+	}
+	return nil
+}
+
+// validateLispManifestRecords enforces schema contracts at the content-manifest
+// boundary, not only inside the LISPAI interpreter. It is used by persistence and
+// recovery so callers cannot bypass schema validation with a hand-built operation.
+func validateLispManifestRecords(ctx context.Context, store ContentBlockStore, manifest *ContentManifest) error {
+	if store == nil || manifest == nil { return nil }
+	schemas, err := loadLispSchemasFromManifest(ctx, store, manifest, defaultLispMaxCollectionSize)
+	if err != nil { return err }
+	if len(schemas) == 0 { return nil }
+	for _, entry := range manifest.Entries {
+		if strings.HasPrefix(entry.Path, lispSchemaContentPrefix) || strings.HasPrefix(entry.Path, lispMigrationContentPrefix) { continue }
+		mediaType, _, err := mime.ParseMediaType(entry.MediaType)
+		if err != nil { return ErrInvalidContentManifest }
+		if mediaType != "application/json" && !strings.HasSuffix(mediaType, "+json") { continue }
+		block, err := store.Get(ctx, entry.CID)
+		if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) { return ErrInvalidContentManifest }
+		decoded, err := decodeLispJSON(block, 128, defaultLispMaxCollectionSize)
+		if err != nil { return fmt.Errorf("%w: JSON content %q is invalid", ErrLispSchemaValidation, entry.Path) }
+		object, isObject := decoded.(map[string]any)
+		if !isObject { continue }
+		if _, typedRecord := object["$type"]; !typedRecord { continue }
+		record, ok := decoded.(LispRecord)
+		if !ok { return fmt.Errorf("%w: malformed typed record at %q", ErrLispSchemaValidation, entry.Path) }
+		if err := validateLispRecordTree(record, schemas, 128, defaultLispMaxCollectionSize); err != nil {
+			return fmt.Errorf("%w: content record %q: %v", ErrLispSchemaValidation, entry.Path, err)
+		}
+	}
+	return nil
 }
 
 func validateLispRecord(record LispRecord,schema LispSchema,maxDepth,maxCollection int)error {

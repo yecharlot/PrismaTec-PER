@@ -695,7 +695,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
 		record, ok := value.(LispRecord); if !ok { return nil, ErrLispSchemaValidation }
 		schema, exists := s.schemas[record.Type]; if !exists { return nil, ErrLispSchemaUnknown }
-		if err := validateLispRecord(record, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
+		if err := validateLispRecordTree(record, s.schemas, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
 		return true, nil
 	case "record":
 		if len(arguments) < 1 || (len(arguments)-1)%2 != 0 || (len(arguments)-1)/2 > s.limits.MaxCollectionSize { return nil, ErrLispSyntax }
@@ -704,7 +704,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		record := LispRecord{Type:typeName, Fields:fields}
 		if len(s.schemas) > 0 {
 			schema, exists := s.schemas[typeName]; if !exists { return nil, ErrLispSchemaUnknown }
-			if err := validateLispRecord(record, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
+			if err := validateLispRecordTree(record, s.schemas, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
 		}
 		return record, nil
 	case "record-type", "record-fields":
@@ -720,7 +720,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
 		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
 		field, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; copyRecord := LispRecord{Type:record.Type, Fields:cloneLispMap(record.Fields)}; copyRecord.Fields[key] = field
-		if schema, exists := s.schemas[record.Type]; exists { if err := validateLispRecord(copyRecord, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err } } else if len(s.schemas) > 0 { return nil, ErrLispSchemaUnknown }
+		if _, exists := s.schemas[record.Type]; exists { if err := validateLispRecordTree(copyRecord, s.schemas, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err } } else if len(s.schemas) > 0 { return nil, ErrLispSchemaUnknown }
 		return copyRecord, nil
 	case "to-json":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
