@@ -53,7 +53,7 @@ func TestFileContentStoreVerifiesAddressedBytes(t *testing.T) {
 }
 
 func TestContentManifestRejectsUnsafeAndDuplicatePaths(t *testing.T) {
-	cid := ContentManifestCID(rawSHA256CID([]byte("x")))
+	cid := ContentCID(rawSHA256CID([]byte("x")))
 	for _, entries := range [][]ContentEntry{
 		{{Path:"../escape", MediaType:"text/plain", CID:cid, Size:1}},
 		{{Path:"a", MediaType:"text/plain", CID:cid, Size:1}, {Path:"a", MediaType:"text/plain", CID:cid, Size:1}},
