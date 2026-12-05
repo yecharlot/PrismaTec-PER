@@ -11,6 +11,7 @@ type Evidence struct {
 	RootCID      RootCID `json:"root_cid"`
 	ActorID      string  `json:"actor_id"`
 	Capability   string  `json:"capability"`
+	AuthorityHash string `json:"authority_hash"`
 	NodeID       NodeID  `json:"node_id"`
 	FromVersion  uint64  `json:"from_version"`
 	ToVersion    uint64  `json:"to_version"`
