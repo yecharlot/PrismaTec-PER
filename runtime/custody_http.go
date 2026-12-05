@@ -2,6 +2,7 @@ package per
 
 import (
 	"bytes"
+	"bufio"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
@@ -65,14 +66,16 @@ func OpenFileCustodyReservations(path string) (*FileCustodyReservations, error) 
 	data, err := os.ReadFile(path)
 	if err != nil { registry.Close(); return nil, err }
 	if len(data)>0 && data[len(data)-1]!='\n' { registry.Close(); return nil, errors.New("per: custody reservation journal has an incomplete final record") }
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	for decoder.More() {
+	scanner := bufio.NewScanner(bytes.NewReader(data))
+	scanner.Buffer(make([]byte, 4096), 64*1024)
+	for scanner.Scan() {
 		var offer CustodyOffer
-		if err := decoder.Decode(&offer); err != nil { registry.Close(); return nil, fmt.Errorf("per: decode custody reservation: %w",err) }
+		if err := json.Unmarshal(scanner.Bytes(), &offer); err != nil { registry.Close(); return nil, fmt.Errorf("per: decode custody reservation: %w",err) }
 		if offer.RootCID=="" || offer.ToNodeID=="" || offer.Challenge=="" { registry.Close(); return nil, ErrInvalidCustodyTransfer }
 		if previous,ok:=registry.offers[offer.RootCID]; ok && previous!=offer { registry.Close(); return nil, ErrInvalidCustodyTransfer }
 		registry.offers[offer.RootCID]=offer
 	}
+	if err:=scanner.Err(); err!=nil { registry.Close(); return nil, err }
 	return registry,nil
 }
 
