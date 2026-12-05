@@ -67,18 +67,6 @@ func crashTestJournal(t *testing.T, path string) []byte {
 	return data
 }
 
-func crashTestRecord(t *testing.T, path string) Record {
-	t.Helper()
-	store, err := OpenFileStore(path)
-	if err != nil { t.Fatal(err) }
-	defer store.Close()
-	records, err := store.Load(context.Background(), RootCID("root:append-crash"))
-	if err != nil || len(records) != 1 { t.Fatalf("bootstrap records=%d err=%v", len(records), err) }
-	record := records[0]
-	record.Evidence.TransitionID = "injected-append-record"
-	return record
-}
-
 // TestJournalAppendCrashHelper deliberately exits inside Write, either after a
 // partial append or after the complete line is visible but before FileStore.Sync.
 func TestJournalAppendCrashHelper(t *testing.T) {
