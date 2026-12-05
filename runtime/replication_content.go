@@ -407,8 +407,10 @@ func (s *HTTPHistorySynchronizer) syncHistoryContent(ctx context.Context, root R
 			return err
 		}
 		manifest, err := DecodeContentManifest(manifestData)
-		if err != nil || manifest.RootCID != root || manifest.EntityVersion != record.Snapshot.Version ||
-			manifestCIDValue, cidErr := manifest.CID()
+		if err != nil || manifest.RootCID != root || manifest.EntityVersion != record.Snapshot.Version {
+			return ErrInvalidContentManifest
+		}
+		manifestCIDValue, cidErr := manifest.CID()
 		if cidErr != nil || manifestCIDValue != manifestCID {
 			return ErrInvalidContentManifest
 		}
