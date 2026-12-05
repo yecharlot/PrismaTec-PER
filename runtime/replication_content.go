@@ -33,13 +33,14 @@ type contentBlockPayload struct {
 }
 
 type signedContentBlock struct {
-	Version       int       `json:"version"`
-	SignerNodeID  NodeID    `json:"signer_node_id"`
-	RootCID       RootCID   `json:"root_cid"`
-	EntityVersion uint64    `json:"entity_version"`
-	CID           ContentCID `json:"cid"`
-	Data          []byte    `json:"data"`
-	Signature     []byte    `json:"signature"`
+	Version int `json:"version"`
+	SignerNodeID NodeID `json:"signer_node_id"`
+	RootCID RootCID `json:"root_cid"`
+	EntityVersion uint64 `json:"entity_version"`
+	ManifestCID ContentManifestCID `json:"manifest_cid"`
+	CID ContentCID `json:"cid"`
+	Data []byte `json:"data"`
+	Signature []byte `json:"signature"`
 }
 
 func (p contentBlockPayload) signingBytes() ([]byte, error) {
@@ -71,14 +72,15 @@ func parseContentBlockRequest(request *http.Request) (RootCID, uint64, ContentMa
 	}
 	query := request.URL.Query()
 	if len(query) != 3 || len(query["root_cid"]) != 1 || len(query["entity_version"]) != 1 || len(query["manifest_cid"]) != 1 {
-		return "", 0, "", ErrInvalidContentManifest
+		return "", 0, "", "", ErrInvalidContentManifest
 	}
 	root := RootCID(query.Get("root_cid"))
 	version, err := strconv.ParseUint(query.Get("entity_version"), 10, 64)
-	if err != nil || root == "" {
-		return "", 0, "", ErrInvalidContentManifest
+	manifestCID := ContentManifestCID(query.Get("manifest_cid"))
+	if err != nil || root == "" || !validRawSHA256CID(string(manifestCID)) {
+		return "", 0, "", "", ErrInvalidContentManifest
 	}
-	return root, version, ContentCID(suffix), nil
+	return root, version, manifestCID, ContentCID(suffix), nil
 }
 
 func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record Record) error {
@@ -296,11 +298,11 @@ func contentBlockReferenced(ctx context.Context, store ContentBlockStore, histor
 		if record.Snapshot.Version != version || record.Evidence.ContentManifestCID != manifestCID {
 			continue
 		}
-		manifestCID := ContentCID(record.Evidence.ContentManifestCID)
-		if manifestCID == cid {
+		manifestBlockCID := ContentCID(record.Evidence.ContentManifestCID)
+		if manifestBlockCID == cid {
 			return true
 		}
-		data, err := store.Get(ctx, manifestCID)
+		data, err := store.Get(ctx, manifestBlockCID)
 		if err != nil {
 			return false
 		}
