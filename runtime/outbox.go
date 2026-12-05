@@ -66,6 +66,19 @@ func OpenFileOutbox(path string) (*FileOutbox, error) {
 }
 
 func (o *FileOutbox) load() error {
+	info, err := o.file.Stat()
+	if err != nil {
+		return fmt.Errorf("per: inspect outbox: %w", err)
+	}
+	if info.Size() > 0 {
+		var last [1]byte
+		if _, err := o.file.ReadAt(last[:], info.Size()-1); err != nil {
+			return fmt.Errorf("per: inspect outbox tail: %w", err)
+		}
+		if last[0] != '\n' {
+			return errors.New("per: outbox has an incomplete final event")
+		}
+	}
 	if _, err := o.file.Seek(0, io.SeekStart); err != nil {
 		return fmt.Errorf("per: seek outbox: %w", err)
 	}
@@ -104,11 +117,15 @@ func (o *FileOutbox) load() error {
 				return fmt.Errorf("per: invalid outbox acknowledgement at line %d", line)
 			}
 			key := journalKey(event.RootCID, event.TransitionID)
-			if previous, ok := o.acknowledged[key]; ok && previous != event.EvidenceHash {
-				return ErrJournalConflict
+			if previous, ok := o.acknowledged[key]; ok {
+				if previous != event.EvidenceHash {
+					return ErrJournalConflict
+				}
+				continue
 			}
-			if pending, ok := o.pending[key]; ok && pending.Evidence.Hash != event.EvidenceHash {
-				return ErrJournalConflict
+			pending, ok := o.pending[key]
+			if !ok || pending.Evidence.Hash != event.EvidenceHash {
+				return fmt.Errorf("%w: acknowledgement has no matching enqueue", ErrInvalidJournal)
 			}
 			delete(o.pending, key)
 			o.acknowledged[key] = event.EvidenceHash

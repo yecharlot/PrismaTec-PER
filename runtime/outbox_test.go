@@ -3,6 +3,7 @@ package per
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -102,4 +103,22 @@ func TestReconcileRepairsCrashBetweenJournalAndOutboxEnqueue(t *testing.T) {
 	if len(downstream.calls) != len(records) {
 		t.Fatalf("delivered records = %d, want journal records %d", len(downstream.calls), len(records))
 	}
+}
+
+func TestFileOutboxRejectsInvalidTailAndOrphanAcknowledgement(t *testing.T) {
+	t.Run("incomplete final event", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "incomplete.outbox")
+		if err := os.WriteFile(path, []byte(`{"kind":`), 0o600); err != nil { t.Fatal(err) }
+		if _, err := OpenFileOutbox(path); err == nil {
+			t.Fatal("expected incomplete final event to be rejected")
+		}
+	})
+	t.Run("acknowledgement without enqueue", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "orphan-ack.outbox")
+		event := `{"kind":"ack","root_cid":"root:x","transition_id":"t1","evidence_hash":"hash"}` + "\n"
+		if err := os.WriteFile(path, []byte(event), 0o600); err != nil { t.Fatal(err) }
+		if _, err := OpenFileOutbox(path); !errors.Is(err, ErrInvalidJournal) {
+			t.Fatalf("orphan acknowledgement error = %v, want ErrInvalidJournal", err)
+		}
+	})
 }
