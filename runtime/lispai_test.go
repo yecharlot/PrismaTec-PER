@@ -336,3 +336,68 @@ func TestLISPAIMapsAcceptQuotedSymbolKeys(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if result.Value != int64(42) { t.Fatalf("quoted symbol map lookup = %#v, want 42",result.Value) }
 }
+
+
+func TestLISPAIDeclarativeSchemasValidateTypedRecords(t *testing.T) {
+	program,err:=CompileLispAI(`(begin
+		(deftype "inventory.item@1"
+			(field "sku" string required (min-length 2))
+			(field "quantity" integer required (min 0) (max 500))
+			(field "status" string optional (one-of "available" "held")))
+		(define item (record "inventory.item@1" "sku" "A-1" "quantity" 12 "status" "available"))
+		(validate-record item))`)
+	if err!=nil{t.Fatal(err)}
+	result,err:=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64})
+	if err!=nil{t.Fatal(err)}
+	if result.Value!=true||len(result.Schemas)!=1{t.Fatalf("schema evaluation = %#v; schemas=%+v",result.Value,result.Schemas)}
+	if result.Schemas[0].Version!=1||!strings.HasPrefix(result.Schemas[0].Fingerprint,"sha256:"){t.Fatalf("schema identity/fingerprint missing: %+v",result.Schemas[0])}
+}
+
+func TestLISPAIRejectsSchemaViolationsAndUnknownTypes(t *testing.T) {
+	for _,source:=range []string{
+		`(begin (deftype "stock.item@1" (field "quantity" integer required (min 0))) (record "stock.item@1" "quantity" -1))`,
+		`(begin (deftype "stock.item@1" (field "quantity" integer required)) (record "stock.item@1" "quantity" 1 "extra" true))`,
+		`(begin (deftype "stock.item@1" (field "quantity" integer required)) (record "stock.item@2" "quantity" 1))`,
+	}{
+		program,err:=CompileLispAI(source);if err!=nil{t.Fatal(err)}
+		if _,err=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:200,MaxDepth:64});!errors.Is(err,ErrLispSchemaValidation)&&!errors.Is(err,ErrLispSchemaUnknown){t.Fatalf("schema violation error = %v",err)}
+	}
+}
+
+func TestLISPAIRecordSetRevalidatesSchemaAndPreservesOriginal(t *testing.T) {
+	program,err:=CompileLispAI(`(begin
+		(deftype "stock.item@1" (field "quantity" integer required (min 0)))
+		(define original (record "stock.item@1" "quantity" 4))
+		(record-set original "quantity" -2))`)
+	if err!=nil{t.Fatal(err)}
+	if _,err=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:200,MaxDepth:64});!errors.Is(err,ErrLispSchemaValidation){t.Fatalf("invalid record-set error = %v",err)}
+}
+
+func TestLISPAIPreviewMigrationIsPureAndValidatesTarget(t *testing.T) {
+	program,err:=CompileLispAI(`(begin
+		(deftype "inventory.item@1" (field "sku" string required) (field "count" integer required (min 0)))
+		(deftype "inventory.item@2" (field "sku" string required) (field "quantity" integer required (min 0)) (field "state" string required (one-of "available" "held")))
+		(defmigration "inventory.item@1" "inventory.item@2" (old)
+			(record "inventory.item@2"
+				"sku" (record-get old "sku")
+				"quantity" (record-get old "count")
+				"state" "available"))
+		(preview-migration (record "inventory.item@1" "sku" "A-1" "count" 7) "inventory.item@2"))`)
+	if err!=nil{t.Fatal(err)}
+	result,err:=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:500,MaxDepth:96,MaxCallDepth:32})
+	if err!=nil{t.Fatal(err)}
+	record,ok:=result.Value.(LispRecord)
+	if !ok||record.Type!="inventory.item@2"||record.Fields["quantity"]!=int64(7){t.Fatalf("migration preview = %#v",result.Value)}
+	if len(result.Mutations)!=0{t.Fatalf("migration preview proposed persistent effects: %+v",result.Mutations)}
+}
+
+func TestLISPAIMigrationCannotProposePersistentEffects(t *testing.T) {
+	program,err:=CompileLispAI(`(begin
+		(deftype "asset@1" (field "name" string required))
+		(deftype "asset@2" (field "name" string required))
+		(defmigration "asset@1" "asset@2" (old)
+			(begin (propose-set "bypass" "no") (record "asset@2" "name" (record-get old "name"))))
+		(preview-migration (record "asset@1" "name" "pump") "asset@2"))`)
+	if err!=nil{t.Fatal(err)}
+	if _,err=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64});!errors.Is(err,ErrLispMigrationEffect){t.Fatalf("migration effect error = %v",err)}
+}

@@ -2,6 +2,21 @@
 
 ## ES — Capacidades implementadas
 
+## ES — Tipos declarativos y evolución de esquemas
+
+La capa de tipos declarativos añade contratos locales a LISPAI sin convertir los records en objetos mutables del runtime:
+
+- `deftype` registra un identificador versionado con sufijo obligatorio `@N`, campos ordenados y huella SHA-256 determinista;
+- cada campo declara tipo (`string`, `integer`, `number`, `boolean`, `map`, `list`, `record` o `any`), obligatoriedad y restricciones opcionales;
+- restricciones implementadas: `min`, `max`, `min-length`, `max-length` y `one-of`;
+- `record` valida automáticamente cuando existe un esquema registrado; `record-set` vuelve a validar el resultado; `validate-record` permite una comprobación explícita;
+- una evaluación que declara esquemas devuelve sus definiciones y huellas en `LispProgramResult.Schemas`;
+- `defmigration` registra una transformación pura entre dos IDs de esquema conocidos; `preview-migration` ejecuta la transformación sobre un valor aislado y valida el resultado contra el esquema destino;
+- las migraciones no pueden emitir propuestas persistentes; el resultado solo puede convertirse en una propuesta normal y confirmarse mediante `RequestTransition()`.
+
+Las definiciones y migraciones deben almacenarse como programas de contenido versionado para que su origen sea reproducible. El ID versionado y la huella identifican el contrato; el runtime no sobrescribe un esquema ya definido durante una evaluación. Las migraciones implementadas son directas entre dos versiones explícitas: todavía no hay selección automática de rutas, migraciones en cadena, rollback automático ni un registro global de esquemas. `preview-migration` no modifica entidades ni contenido.
+
+
 LISPAI es una capacidad endógena de la Persistent Entity. Su cometido en PER es representar, transformar, componer y evaluar estructuras y programas simbólicos; no es un servicio externo ni una autoridad paralela.
 
 El runtime acotado incluye:
@@ -33,6 +48,21 @@ Los records y mapas son valores simbólicos estructurados. Para persistirlos ent
 Los bloques nuevos se almacenan de forma inmutable durante la evaluación. Si la transición se rechaza, pueden quedar bloques sin referencia; todavía no existe garbage collection. Las formas de contenido de LISPAI operan sobre texto UTF-8. El acceso binario se realiza mediante la API ContentBlockStore, no mediante las formas textuales.
 
 ## EN — Implemented capabilities
+
+## EN — Declarative types and schema evolution
+
+The declarative type layer adds local contracts to LISPAI without turning records into mutable runtime objects:
+
+- `deftype` registers a versioned identifier with a mandatory `@N` suffix, ordered fields, and a deterministic SHA-256 fingerprint;
+- each field declares a type (`string`, `integer`, `number`, `boolean`, `map`, `list`, `record`, or `any`), required/optional status, and optional constraints;
+- implemented constraints: `min`, `max`, `min-length`, `max-length`, and `one-of`;
+- `record` validates automatically when a schema is registered; `record-set` revalidates the result; `validate-record` performs an explicit check;
+- evaluations that declare schemas return their definitions and fingerprints through `LispProgramResult.Schemas`;
+- `defmigration` registers a pure transformation between two known schema IDs; `preview-migration` runs it on an isolated value and validates the result against the target schema;
+- migrations cannot emit persistent proposals; their result can only become a normal proposal and be committed through `RequestTransition()`.
+
+Definitions and migrations should be stored as versioned content programs so their origin is reproducible. The versioned ID and fingerprint identify the contract; the runtime does not overwrite a schema already defined in an evaluation. Implemented migrations are direct between two explicit versions: automatic path selection, chained migrations, automatic rollback, and a global schema registry do not exist yet. `preview-migration` does not mutate entities or content.
+
 
 LISPAI is an endogenous Persistent Entity capability. Its purpose in PER is to represent, transform, compose, and evaluate symbolic structures and programs; it is not an external service or a parallel authority.
 
@@ -66,6 +96,6 @@ New blocks are stored immutably during evaluation. If the transition is rejected
 
 ## Límites actuales / Current boundaries
 
-Esto no es una implementación completa de Common Lisp ni una promesa de compatibilidad total con el lenguaje histórico de AlsetOS. Los macros actuales son de aridad fija y no higiénicos; la expansión quasiquote anidada no cubre toda la semántica Common Lisp. Los módulos no tienen todavía un gestor externo de dependencias. Los records no sustituyen definiciones declarativas de tipos/esquemas con validación y migraciones. Tampoco incluye compilador de bytecode, integración con Gene/WASM ni acceso directo a red, filesystem arbitrario, procesos anfitriones o Entity. Los módulos actuales son unidades de código versionadas por contenido, no paquetes con gestor externo de dependencias. Estas capacidades requieren contratos propios, pruebas de aislamiento y autorización; no deben añadirse como atajos que eludan RequestTransition().
+Esto no es una implementación completa de Common Lisp ni una promesa de compatibilidad total con el lenguaje histórico de AlsetOS. Los macros actuales son de aridad fija y no higiénicos; la expansión quasiquote anidada no cubre toda la semántica Common Lisp. Los módulos no tienen todavía un gestor externo de dependencias. Los esquemas declarativos, validación de records y preview de migraciones directas ya están implementados; aún no existe un registro global ni migraciones encadenadas, selección automática de rutas o rollback automático. Tampoco incluye compilador de bytecode, integración con Gene/WASM ni acceso directo a red, filesystem arbitrario, procesos anfitriones o Entity. Los módulos actuales son unidades de código versionadas por contenido, no paquetes con gestor externo de dependencias. Estas capacidades requieren contratos propios, pruebas de aislamiento y autorización; no deben añadirse como atajos que eludan RequestTransition().
 
-This is not a complete Common Lisp implementation or a claim of full compatibility with the historical AlsetOS language. Current macros are fixed-arity and unhygienic; nested quasiquote does not implement the full Common Lisp semantics. Modules do not yet have an external dependency manager. Records do not replace declarative type/schema definitions with validation and migrations. The runtime also lacks a bytecode compiler, Gene/WASM integration, and direct access to networking, arbitrary filesystem paths, host processes, or Entity. Current modules are content-versioned code units, not packages with an external dependency manager. Those capabilities require explicit contracts, isolation tests, and authorization; they must not be added as shortcuts around RequestTransition().
+This is not a complete Common Lisp implementation or a claim of full compatibility with the historical AlsetOS language. Current macros are fixed-arity and unhygienic; nested quasiquote does not implement the full Common Lisp semantics. Modules do not yet have an external dependency manager. Declarative schemas, record validation, and direct migration previews are now implemented; a global registry, chained migrations, automatic route selection, and automatic rollback are not yet available. The runtime also lacks a bytecode compiler, Gene/WASM integration, and direct access to networking, arbitrary filesystem paths, host processes, or Entity. Current modules are content-versioned code units, not packages with an external dependency manager. Those capabilities require explicit contracts, isolation tests, and authorization; they must not be added as shortcuts around RequestTransition().

@@ -30,6 +30,11 @@ var (
 	ErrLispMacroExpansion = errors.New("per: LISPAI macro expansion failed")
 	ErrLispMacroEffect = errors.New("per: LISPAI macros cannot propose persistent effects")
 	ErrLispModule = errors.New("per: invalid LISPAI module")
+	ErrLispSchema = errors.New("per: invalid LISPAI schema")
+	ErrLispSchemaUnknown = errors.New("per: LISPAI schema is not defined")
+	ErrLispSchemaValidation = errors.New("per: LISPAI record violates schema")
+	ErrLispMigration = errors.New("per: invalid LISPAI migration")
+	ErrLispMigrationEffect = errors.New("per: migrations cannot propose persistent effects")
 )
 
 type LispSymbol string
@@ -81,6 +86,7 @@ type LispProgramResult struct {
 	Value any
 	Mutations []LispMutation
 	ContentManifest *ContentManifest
+	Schemas []LispSchema
 	ExpectedVersion uint64
 	expectedVersionBound bool
 }
@@ -125,7 +131,7 @@ func (p *LispProgram) EvaluateWithContent(ctx context.Context, snapshot Snapshot
 
 func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root RootCID, store ContentBlockStore, limits LispLimits) (LispProgramResult, error) {
 	if p == nil || ctx == nil || limits.MaxSteps < 1 || limits.MaxDepth < 1 { return LispProgramResult{}, ErrInvalidProposal }
-	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store, modules:make(map[ContentCID]*lispModule), loadingModules:make(map[ContentCID]bool)}
+	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store, modules:make(map[ContentCID]*lispModule), loadingModules:make(map[ContentCID]bool), schemas:make(map[string]LispSchema), migrations:make(map[string]*lispClosure)}
 	if store != nil {
 		var manifest ContentManifest
 		var err error
@@ -142,7 +148,7 @@ func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root Root
 		if manifestErr != nil { return LispProgramResult{}, manifestErr }
 		nextManifest = &manifest
 	}
-	return LispProgramResult{Value:value, Mutations:append([]LispMutation(nil), state.mutations...), ContentManifest:nextManifest, ExpectedVersion:snapshot.Version, expectedVersionBound:true}, nil
+	return LispProgramResult{Value:value, Mutations:append([]LispMutation(nil), state.mutations...), ContentManifest:nextManifest, Schemas:state.schemaSnapshot(), ExpectedVersion:snapshot.Version, expectedVersionBound:true}, nil
 }
 
 // Operation converts the evaluated plan into a normal REP transition operation.
@@ -237,6 +243,9 @@ type lispEvaluation struct {
 	contentManifest *ContentManifest
 	contentChanged bool
 	macroExpansion bool
+	migrationMode bool
+	schemas map[string]LispSchema
+	migrations map[string]*lispClosure
 	modules map[ContentCID]*lispModule
 	loadingModules map[ContentCID]bool
 }
@@ -635,11 +644,36 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		leftValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; left, ok := leftValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
 		rightValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; right, ok := rightValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
 		if len(left)+len(right) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }; result := cloneLispMap(left); for key, value := range right { result[key] = value }; return result, nil
+	case "deftype":
+		if s.macroExpansion || s.migrationMode { return nil, ErrLispSchema }
+		return s.defineSchema(arguments, depth+1)
+	case "defmigration":
+		if s.macroExpansion || s.migrationMode { return nil, ErrLispMigration }
+		return s.defineMigration(arguments, depth+1)
+	case "preview-migration":
+		if len(arguments) != 2 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		record, ok := value.(LispRecord); if !ok { return nil, ErrLispMigration }
+		targetValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }
+		target, ok := targetValue.(string); if !ok { return nil, ErrLispMigration }
+		return s.previewMigration(record, target, depth+1)
+	case "validate-record":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		record, ok := value.(LispRecord); if !ok { return nil, ErrLispSchemaValidation }
+		schema, exists := s.schemas[record.Type]; if !exists { return nil, ErrLispSchemaUnknown }
+		if err := validateLispRecord(record, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
+		return true, nil
 	case "record":
 		if len(arguments) < 1 || (len(arguments)-1)%2 != 0 || (len(arguments)-1)/2 > s.limits.MaxCollectionSize { return nil, ErrLispSyntax }
 		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }; typeName, ok := values[0].(string); if !ok || typeName == "" { return nil, ErrLispEvaluation }
 		fields := make(map[string]any, (len(values)-1)/2); for i := 1; i < len(values); i += 2 { key, ok := lispMapKey(values[i]); if !ok { return nil, ErrLispEvaluation }; if _, exists := fields[key]; exists { return nil, ErrLispSyntax }; fields[key] = values[i+1] }
-		return LispRecord{Type:typeName, Fields:fields}, nil
+		record := LispRecord{Type:typeName, Fields:fields}
+		if len(s.schemas) > 0 {
+			schema, exists := s.schemas[typeName]; if !exists { return nil, ErrLispSchemaUnknown }
+			if err := validateLispRecord(record, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
+		}
+		return record, nil
 	case "record-type", "record-fields":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
 		if string(operator) == "record-type" { return record.Type, nil }; return cloneLispMap(record.Fields), nil
@@ -652,7 +686,9 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		if len(arguments) != 3 { return nil, ErrLispSyntax }
 		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
 		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
-		field, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; copyRecord := LispRecord{Type:record.Type, Fields:cloneLispMap(record.Fields)}; copyRecord.Fields[key] = field; return copyRecord, nil
+		field, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; copyRecord := LispRecord{Type:record.Type, Fields:cloneLispMap(record.Fields)}; copyRecord.Fields[key] = field
+		if schema, exists := s.schemas[record.Type]; exists { if err := validateLispRecord(copyRecord, schema, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err } } else if len(s.schemas) > 0 { return nil, ErrLispSchemaUnknown }
+		return copyRecord, nil
 	case "to-json":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
 		jsonValue, err := lispJSONValue(value, s.limits.MaxDepth, s.limits.MaxCollectionSize, 0); if err != nil { return nil, err }; encoded, err := json.Marshal(jsonValue); if err != nil { return nil, fmt.Errorf("%w: JSON encoding failed", ErrLispEvaluation) }; return string(encoded), nil
@@ -711,6 +747,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return s.evaluate(program.root, depth+1)
 	case "propose-content-set":
 		if s.macroExpansion { return nil, ErrLispMacroEffect }
+		if s.migrationMode { return nil, ErrLispMigrationEffect }
 		if len(arguments) != 3 { return nil, ErrLispSyntax }
 		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
@@ -725,6 +762,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return string(entry.CID), nil
 	case "propose-content-delete":
 		if s.macroExpansion { return nil, ErrLispMacroEffect }
+		if s.migrationMode { return nil, ErrLispMigrationEffect }
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
 		if s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
@@ -735,6 +773,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return removed, nil
 	case "propose-set":
 		if s.macroExpansion { return nil, ErrLispMacroEffect }
+		if s.migrationMode { return nil, ErrLispMigrationEffect }
 		if len(arguments) != 2 {
 			return nil, ErrLispSyntax
 		}
@@ -755,6 +794,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return valueString, nil
 	case "propose-delete":
 		if s.macroExpansion { return nil, ErrLispMacroEffect }
+		if s.migrationMode { return nil, ErrLispMigrationEffect }
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
 		}
