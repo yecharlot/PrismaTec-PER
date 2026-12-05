@@ -1,0 +1,140 @@
+package per
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+)
+
+func TestHTTPHistorySynchronizationIsSignedResumableAndIdempotent(t *testing.T) {
+	ctx := context.Background()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	sourceStore, err := OpenFileStore(filepath.Join(t.TempDir(), "source.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	config := Config{
+		Identity: Identity{RootCID:"root:history-sync", NodeID:"node:source", PeerID:"peer:source"},
+		Authority: NewAuthority("owner", map[string][]string{"worker":{"write"}}),
+		Initial: map[string]string{"quantity":"10"},
+		Authenticator:&testAuthenticator{}, Persister:sourceStore, Replicator:&testReplicator{},
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx, validRequest("sync-1", 0, setValue("quantity","11"))); err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx, validRequest("sync-2", 1, setValue("quantity","12"))); err != nil { t.Fatal(err) }
+
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:sourceStore,
+		TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":publicKey},
+		NodeID:"node:source", PrivateKey:privateKey,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+
+	targetStore, err := OpenFileStore(filepath.Join(t.TempDir(), "target.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer targetStore.Close()
+	synchronizer, err := NewHTTPHistorySynchronizer(HTTPHistorySynchronizerConfig{
+		Endpoint:server.URL+ReplicationHistoryHTTPPath, SourceNodeID:"node:source",
+		SourcePublicKey:publicKey, Store:targetStore, AllowInsecureHTTP:true,
+	})
+	if err != nil { t.Fatal(err) }
+	appended, err := synchronizer.Sync(ctx, "root:history-sync")
+	if err != nil { t.Fatalf("first history sync: %v", err) }
+	if appended != 3 { t.Fatalf("first sync appended %d records, want 3", appended) }
+	appended, err = synchronizer.Sync(ctx, "root:history-sync")
+	if err != nil { t.Fatalf("repeated history sync: %v", err) }
+	if appended != 0 { t.Fatalf("repeated sync appended %d records, want 0", appended) }
+	sourceHistory, err := sourceStore.Load(ctx, "root:history-sync")
+	if err != nil { t.Fatal(err) }
+	targetHistory, err := targetStore.Load(ctx, "root:history-sync")
+	if err != nil { t.Fatal(err) }
+	if len(sourceHistory) != len(targetHistory) { t.Fatalf("source history=%d target history=%d", len(sourceHistory), len(targetHistory)) }
+	for i := range sourceHistory {
+		if !recordsEqual(sourceHistory[i], targetHistory[i]) { t.Fatalf("history record %d differs after synchronization", i) }
+	}
+}
+
+func TestHTTPHistorySynchronizationRejectsDivergentLocalPrefix(t *testing.T) {
+	ctx := context.Background()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	sourceStore, err := OpenFileStore(filepath.Join(t.TempDir(), "source.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	sourceConfig := Config{
+		Identity:Identity{RootCID:"root:divergent-history",NodeID:"node:source",PeerID:"peer:source"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Initial:map[string]string{"value":"source"},Authenticator:&testAuthenticator{},
+		Persister:sourceStore,Replicator:&testReplicator{},
+	}
+	if _, err := NewEntity(sourceConfig); err != nil { t.Fatal(err) }
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:sourceStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":publicKey},
+		NodeID:"node:source",PrivateKey:privateKey,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+
+	localStore, err := OpenFileStore(filepath.Join(t.TempDir(), "local.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer localStore.Close()
+	localConfig := sourceConfig
+	localConfig.Initial = map[string]string{"value":"different"}
+	localConfig.Persister = localStore
+	if _, err := NewEntity(localConfig); err != nil { t.Fatal(err) }
+	synchronizer, err := NewHTTPHistorySynchronizer(HTTPHistorySynchronizerConfig{
+		Endpoint:server.URL+ReplicationHistoryHTTPPath,SourceNodeID:"node:source",
+		SourcePublicKey:publicKey,Store:localStore,AllowInsecureHTTP:true,
+	})
+	if err != nil { t.Fatal(err) }
+	if _, err := synchronizer.Sync(ctx,"root:divergent-history"); !errors.Is(err,ErrHistoryDivergence) {
+		t.Fatalf("divergent history error = %v, want ErrHistoryDivergence",err)
+	}
+}
+
+func TestHTTPHistorySynchronizationRejectsWrongPinnedKey(t *testing.T) {
+	ctx := context.Background()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	wrongKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	sourceStore, err := OpenFileStore(filepath.Join(t.TempDir(), "source.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	config := Config{
+		Identity:Identity{RootCID:"root:wrong-history-key",NodeID:"node:source",PeerID:"peer:source"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Initial:map[string]string{"value":"source"},Authenticator:&testAuthenticator{},
+		Persister:sourceStore,Replicator:&testReplicator{},
+	}
+	if _, err := NewEntity(config); err != nil { t.Fatal(err) }
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:sourceStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":publicKey},
+		NodeID:"node:source",PrivateKey:privateKey,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+	localStore, err := OpenFileStore(filepath.Join(t.TempDir(),"local.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer localStore.Close()
+	synchronizer, err := NewHTTPHistorySynchronizer(HTTPHistorySynchronizerConfig{
+		Endpoint:server.URL+ReplicationHistoryHTTPPath,SourceNodeID:"node:source",
+		SourcePublicKey:wrongKey,Store:localStore,AllowInsecureHTTP:true,
+	})
+	if err != nil { t.Fatal(err) }
+	if _, err := synchronizer.Sync(ctx,"root:wrong-history-key"); err == nil {
+		t.Fatal("history with an invalid pinned source key was accepted")
+	}
+	if records, err := localStore.Load(ctx,"root:wrong-history-key"); err != nil || len(records) != 0 {
+		t.Fatalf("invalid history was persisted: records=%d err=%v",len(records),err)
+	}
+}
