@@ -100,10 +100,13 @@ func (s *HTTPHistorySynchronizer) Sync(ctx context.Context, root RootCID) (int, 
 	if payload.Version != historyProtocolVersion || payload.SignerNodeID != s.source || payload.RootCID != root || len(payload.Records) == 0 {
 		return 0, ErrInvalidJournal
 	}
+	if payload.Records[len(payload.Records)-1].Identity.NodeID != payload.SignerNodeID {
+		return 0, ErrUnauthorized
+	}
 	canonical, err := json.Marshal(payload)
 	if err != nil { return 0, err }
 	if len(envelope.Signature) != ed25519.SignatureSize || !ed25519.Verify(s.publicKey, canonical, envelope.Signature) {
-		return 0, ErrInvalidCustodyAcceptance
+		return 0, ErrInvalidHistorySignature
 	}
 	for _, record := range payload.Records {
 		if record.Identity.RootCID != root || record.Evidence.RootCID != root { return 0, ErrIdentityMismatch }
