@@ -141,6 +141,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     evidence, err := makeEvidence(e.identity.RootCID, request, nextIdentity, authorityHash, e.version, next, e.previousEvidence)
     if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
     evidence.Custody = custodyAcceptance
+    evidence.ContentManifestCID = nextManifestCID
     evidence.Hash, err = evidenceHash(evidence)
     if err != nil { return Evidence{}, fmt.Errorf("per: hash causal evidence: %w", err) }
     if !validAuthorityEvolution(e.authority, nextAuthority, evidence) {
