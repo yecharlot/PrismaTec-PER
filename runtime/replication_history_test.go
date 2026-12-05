@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net/http/httptest"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 )
 
@@ -136,5 +138,68 @@ func TestHTTPHistorySynchronizationRejectsWrongPinnedKey(t *testing.T) {
 	}
 	if records, err := localStore.Load(ctx,"root:wrong-history-key"); err != nil || len(records) != 0 {
 		t.Fatalf("invalid history was persisted: records=%d err=%v",len(records),err)
+	}
+}
+
+func TestConcurrentHistorySynchronizersCannotInterleaveJournalPrefixes(t *testing.T) {
+	ctx := context.Background()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	sourceStore, err := OpenFileStore(filepath.Join(t.TempDir(), "source.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	config := Config{
+		Identity: Identity{RootCID:"root:concurrent-history", NodeID:"node:source", PeerID:"peer:source"},
+		Authority: NewAuthority("owner", map[string][]string{"worker":{"write"}}),
+		Initial: map[string]string{"quantity":"10"},
+		Authenticator:&testAuthenticator{}, Persister:sourceStore, Replicator:&testReplicator{},
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+	for i, value := range []string{"11", "12"} {
+		if _, err := entity.RequestTransition(ctx, validRequest("concurrent-sync-"+value, uint64(i), setValue("quantity",value))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:sourceStore, TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":publicKey},
+		NodeID:"node:source", PrivateKey:privateKey,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+	targetStore, err := OpenFileStore(filepath.Join(t.TempDir(), "target.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer targetStore.Close()
+
+	const contenders = 12
+	var wg sync.WaitGroup
+	var appended atomic.Int32
+	errorsFound := make(chan error, contenders)
+	for i:=0; i<contenders; i++ {
+		synchronizer, err := NewHTTPHistorySynchronizer(HTTPHistorySynchronizerConfig{
+			Endpoint:server.URL+ReplicationHistoryHTTPPath, SourceNodeID:"node:source",
+			SourcePublicKey:publicKey, Store:targetStore, AllowInsecureHTTP:true,
+		})
+		if err != nil { t.Fatal(err) }
+		wg.Add(1)
+		go func(syncer *HTTPHistorySynchronizer) {
+			defer wg.Done()
+			count, err := syncer.Sync(ctx,"root:concurrent-history")
+			if err != nil { errorsFound <- err; return }
+			appended.Add(int32(count))
+		}(synchronizer)
+	}
+	wg.Wait()
+	close(errorsFound)
+	for err := range errorsFound { t.Errorf("concurrent history sync: %v",err) }
+	if got:=appended.Load(); got!=3 {
+		t.Fatalf("total records reported appended=%d, want exactly 3 despite concurrent syncs",got)
+	}
+	history, err := targetStore.Load(ctx,"root:concurrent-history")
+	if err != nil { t.Fatal(err) }
+	if len(history)!=3 { t.Fatalf("target history length=%d, want 3",len(history)) }
+	if err:=validateReplicationHistory(ctx,history,nil); err!=nil {
+		t.Fatalf("concurrently synchronized history is invalid: %v",err)
 	}
 }
