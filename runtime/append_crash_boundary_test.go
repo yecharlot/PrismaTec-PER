@@ -164,7 +164,10 @@ func TestJournalAppendRollsBackShortWriteAndSyncFailure(t *testing.T) {
 			store, err := OpenFileStore(path)
 			if err != nil { t.Fatal(err) }
 			defer store.Close()
-			record := crashTestRecord(t, path)
+			records, err := store.Load(context.Background(), RootCID("root:append-crash"))
+			if err != nil || len(records) != 1 { t.Fatalf("bootstrap records=%d err=%v", len(records), err) }
+			record := records[0]
+			record.Evidence.TransitionID = "injected-append-record"
 			fault := &appendFaultFile{durableFile: store.file}
 			if mode == "short-write" { fault.mode = "short-write" } else { fault.failSync = 1 }
 			store.file = fault
