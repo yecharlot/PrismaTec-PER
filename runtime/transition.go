@@ -34,6 +34,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     }
     e.mu.Lock()
     defer e.mu.Unlock()
+    if e.custodyRelinquished { return Evidence{}, ErrCustodyRelinquished }
     if e.pending != nil {
         pending := e.pending
         if request.ID != pending.record.Evidence.TransitionID ||
@@ -73,8 +74,13 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
         }
         if destination == "" || destination == e.identity.NodeID { return Evidence{}, ErrInvalidCustodyTransfer }
         if e.custodyProtocol == nil { return Evidence{}, ErrCustodyProtocolRequired }
+        currentSnapshot := Snapshot{Version:e.version, values:clone(e.state)}
+        currentStateHash, err := stateHash(currentSnapshot)
+        if err != nil { return Evidence{}, err }
+        currentAuthorityHash, err := e.authority.digest()
+        if err != nil { return Evidence{}, err }
         offer, err := newCustodyOffer(e.identity.RootCID, e.identity.NodeID, destination,
-            request.ID, e.version, e.previousEvidence)
+            request.ID, e.version, e.previousEvidence, currentStateHash, currentAuthorityHash)
         if err != nil { return Evidence{}, err }
         acceptance, err := e.custodyProtocol.RequestAcceptance(ctx, offer)
         if err != nil { return Evidence{}, fmt.Errorf("per: request destination acceptance: %w", err) }
@@ -137,9 +143,9 @@ func (e *Entity) commit(record Record) {
         panic("per: internally generated record contains invalid authority snapshot")
     }
     e.identity = record.Identity
-    // Keep the process-specific transport endpoint; the record's PeerID describes
-    // the endpoint that emitted the transition, not the current recovered process.
-    e.identity.PeerID = e.identity.PeerID
+    // The source process relinquishes the entity after the transfer is committed.
+    // The destination must recover from the verified journal to become an active custodian.
+    if record.Evidence.Custody != nil { e.custodyRelinquished = true }
     e.state = record.Snapshot.Data()
     e.authority = authority
     e.version = record.Snapshot.Version
