@@ -523,12 +523,10 @@ func TestLISPAIRejectsCorruptPersistedSchemaCatalog(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	manifest, err := NewContentManifest(root,1,[]ContentEntry{entry})
 	if err != nil { t.Fatal(err) }
-	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"inject-invalid-schema-catalog",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); err != nil { t.Fatal(err) }
-	program, err := CompileLispAI(`(list 1 2 3)`)
-	if err != nil { t.Fatal(err) }
-	if _, err := program.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:100,MaxDepth:32}); !errors.Is(err,ErrLispSchemaIntegrity) {
-		t.Fatalf("corrupt schema catalog error = %v, want ErrLispSchemaIntegrity",err)
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"inject-invalid-schema-catalog",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); !errors.Is(err,ErrLispSchemaIntegrity) {
+		t.Fatalf("corrupt schema catalog transition error = %v, want ErrLispSchemaIntegrity",err)
 	}
+	if entity.Snapshot().Version != 0 || len(journal.records) != 1 { t.Fatal("corrupt schema catalog was persisted or committed") }
 }
 
 func TestLISPAIReservedSchemaPathsCannotBeModifiedByContentProposals(t *testing.T) {

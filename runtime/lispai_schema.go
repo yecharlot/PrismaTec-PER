@@ -333,11 +333,12 @@ func validateLispManifestRecords(ctx context.Context, store ContentBlockStore, m
 		if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) { return ErrInvalidContentManifest }
 		decoded, err := decodeLispJSON(block, 128, defaultLispMaxCollectionSize)
 		if err != nil { return fmt.Errorf("%w: JSON content %q is invalid", ErrLispSchemaValidation, entry.Path) }
-		object, isObject := decoded.(map[string]any)
-		if !isObject { continue }
-		if _, typedRecord := object["$type"]; !typedRecord { continue }
-		record, ok := decoded.(LispRecord)
-		if !ok { return fmt.Errorf("%w: malformed typed record at %q", ErrLispSchemaValidation, entry.Path) }
+		record, typedRecord := decoded.(LispRecord)
+		if !typedRecord {
+			object, isObject := decoded.(map[string]any)
+			if isObject { if _, marker := object["$type"]; marker { return fmt.Errorf("%w: malformed typed record at %q", ErrLispSchemaValidation, entry.Path) } }
+			continue
+		}
 		if err := validateLispRecordTree(record, schemas, 128, defaultLispMaxCollectionSize); err != nil {
 			return fmt.Errorf("%w: content record %q: %v", ErrLispSchemaValidation, entry.Path, err)
 		}
