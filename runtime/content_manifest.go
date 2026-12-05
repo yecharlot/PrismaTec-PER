@@ -2,6 +2,7 @@ package per
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base32"
 	"encoding/binary"
 	"encoding/json"
@@ -134,6 +135,6 @@ func appendUvarint(dst []byte, value uint64) []byte {
 }
 
 func sha256Digest(data []byte) []byte {
-	sum := sha256Sum(data)
+	sum := sha256.Sum256(data)
 	return sum[:]
 }
