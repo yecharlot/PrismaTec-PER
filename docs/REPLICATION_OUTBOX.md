@@ -48,13 +48,13 @@ The same `FileOutbox` must be opened alongside the journal during recovery. The 
 
 1. Outbox y journal local son dos archivos: la reconciliación desde la historia repara la interrupción entre persistir el registro y encolarlo. No existe una transacción atómica entre ambos archivos.
 2. La entrega es **at-least-once**, no exactly-once. El receptor debe deduplicar idempotentemente; no se puede prometer exactly-once sobre una red arbitraria.
-3. `FileOutbox` es single-process/single-writer. No incluye bloqueo interproceso, replicación del propio outbox ni tolerancia a pérdida del disco local.
+3. `FileOutbox` es single-writer y adquiere un bloqueo exclusivo del kernel para impedir aperturas concurrentes en el mismo host. El kernel libera el bloqueo al terminar el proceso. No incluye replicación del propio outbox ni tolerancia a pérdida del disco local; la semántica de lock depende de un filesystem local compatible.
 4. El éxito del adaptador remoto es el límite de confirmación. No prueba quórum, consenso, durabilidad física remota ni consistencia entre múltiples réplicas.
 5. Si la reconciliación falla, `RecoverEntity` devuelve error y no expone una entidad recuperada como operativa. El operador debe corregir conectividad/adaptador y repetir recuperación.
 
 1. The local journal and outbox are two files: reconciliation from history repairs a crash between persisting a record and enqueueing it. There is no atomic transaction across both files.
 2. Delivery is **at-least-once**, not exactly-once. The receiver must deduplicate idempotently; exactly-once cannot be promised over an arbitrary network.
-3. `FileOutbox` is single-process/single-writer. It has no inter-process lock, replication of the outbox itself, or tolerance for loss of the local disk.
+3. `FileOutbox` is single-writer and acquires an exclusive kernel lock to prevent concurrent opens on the same host. The kernel releases the lock when the process exits. It does not replicate the outbox or tolerate local disk loss; lock semantics depend on a compatible local filesystem.
 4. Downstream adapter success is the acknowledgement boundary. It does not prove quorum, consensus, remote physical durability, or consistency among multiple replicas.
 5. If reconciliation fails, `RecoverEntity` returns an error and does not expose a recovered entity as operational. The operator must repair connectivity/adapter state and retry recovery.
 
