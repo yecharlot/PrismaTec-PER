@@ -110,10 +110,19 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
             if record.Identity.NodeID != entity.identity.NodeID { return nil, ErrInvalidJournal }
         } else {
             offer := acceptance.Offer
+            previousSnapshot := Snapshot{Version:entity.version, values:clone(entity.state)}
+            previousStateHash, hashErr := stateHash(previousSnapshot)
+            if hashErr != nil { return nil, ErrInvalidJournal }
+            previousAuthorityHash, hashErr := entity.authority.digest()
+            if hashErr != nil { return nil, ErrInvalidJournal }
             if offer.RootCID != entity.identity.RootCID || offer.FromNodeID != entity.identity.NodeID ||
                 offer.ToNodeID == "" || offer.ToNodeID == entity.identity.NodeID ||
                 offer.ToNodeID != record.Identity.NodeID || offer.TransitionID != record.Evidence.TransitionID ||
-                offer.ExpectedVersion != entity.version || offer.PreviousEvidenceHash != entity.previousEvidence {
+                offer.ExpectedVersion != entity.version || offer.PreviousEvidenceHash != entity.previousEvidence ||
+                offer.StateHash != previousStateHash || offer.AuthorityHash != previousAuthorityHash ||
+                record.Evidence.ActorID != entity.authority.OwnerID ||
+                record.Evidence.Capability != CustodyTransferCapability ||
+                !entity.authority.allows(record.Evidence.ActorID, CustodyTransferCapability) {
                 return nil, ErrInvalidJournal
             }
             if err := validateAcceptance(ctx, entity.custodyProtocol, offer, *acceptance); err != nil {
