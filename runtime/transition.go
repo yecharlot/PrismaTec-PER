@@ -27,6 +27,7 @@ type Config struct {
     CustodyProtocol CustodyProtocol
     AllowCustodyRelay bool
     Invariants []Invariant
+	ContentStore ContentBlockStore
 }
 
 func (e *Entity) RequestTransition(ctx context.Context, request TransitionRequest) (Evidence, error) {
@@ -107,6 +108,31 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
         return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
     }
     next := Snapshot{Version:e.version+1, values:clone(draft.values)}
+	var nextManifestCID ContentManifestCID
+	manifestOperation, hasManifestOperation := request.Operation.(interface{ ManifestForTransition() ContentManifest })
+	if e.contentStore != nil {
+		var manifest ContentManifest
+		if hasManifestOperation {
+			manifest = manifestOperation.ManifestForTransition()
+		} else {
+			var entries []ContentEntry
+			if e.contentManifestCID != "" {
+				current, loadErr := loadVerifiedContentManifest(ctx, e.contentStore, e.identity.RootCID, e.version, e.contentManifestCID)
+				if loadErr != nil { return Evidence{}, loadErr }
+				entries = current.Entries
+			}
+			var buildErr error
+			manifest, buildErr = NewContentManifest(e.identity.RootCID, next.Version, entries)
+			if buildErr != nil { return Evidence{}, buildErr }
+		}
+		if manifest.RootCID != e.identity.RootCID || manifest.EntityVersion != next.Version { return Evidence{}, ErrInvalidContentManifest }
+		var persistErr error
+		nextManifestCID, persistErr = persistContentManifest(ctx, e.contentStore, manifest)
+		if persistErr != nil { return Evidence{}, fmt.Errorf("per: persist transition content manifest: %w", persistErr) }
+	} else if hasManifestOperation {
+		return Evidence{}, ErrContentStoreRequired
+	}
+	next.ContentManifestCID = nextManifestCID
     for _, invariant := range e.invariants {
         if err := invariant(next); err != nil { return Evidence{}, fmt.Errorf("per: invariant rejected transition: %w", err) }
     }
