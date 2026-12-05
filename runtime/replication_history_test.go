@@ -211,7 +211,7 @@ func TestAtomicHistoryAppendRejectsConcurrentFork(t *testing.T) {
 		if err != nil { t.Fatal(err) }
 		defer store.Close()
 		config := Config{
-			Identity:Identity{RootCID:"root:atomic-fork",NodeID:"node:source",PeerID:"peer:"+value},
+			Identity:Identity{RootCID:"root:atomic-fork",NodeID:"node:source",PeerID:PeerID("peer:"+value)},
 			Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
 			Initial:map[string]string{"value":value},Authenticator:&testAuthenticator{},
 			Persister:store,Replicator:&testReplicator{},
