@@ -72,7 +72,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
 		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
 	}
 	for _, record := range records[1:] {
-		if record.Genesis || record.Identity != entity.identity || record.AuthorityHash != authorityHash {
+		if record.Genesis || record.Identity.RootCID != entity.identity.RootCID || record.Identity.NodeID != entity.identity.NodeID || record.AuthorityHash != authorityHash {
 			return nil, ErrInvalidJournal
 		}
 		if err := verifyRecord(record, entity.previousEvidence, entity.version, false); err != nil { return nil, err }
