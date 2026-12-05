@@ -21,6 +21,23 @@ func (s *failOnceHistoryStore) Persist(ctx context.Context, record Record) error
 	return s.FileStore.Persist(ctx, record)
 }
 
+// Override the promoted atomic appender so this fault-injection adapter can
+// interrupt the second durable write and exercise the synchronizer's resume path.
+func (s *failOnceHistoryStore) AppendVerifiedHistory(ctx context.Context, root RootCID, complete []Record) (int, error) {
+	local, err := s.FileStore.Load(ctx, root)
+	if err != nil { return 0, err }
+	if len(local) > len(complete) { return 0, ErrHistoryDivergence }
+	for i := range local {
+		if !recordsEqual(local[i], complete[i]) { return 0, ErrHistoryDivergence }
+	}
+	appended := 0
+	for _, record := range complete[len(local):] {
+		if err := s.Persist(ctx, record); err != nil { return appended, err }
+		appended++
+	}
+	return appended, nil
+}
+
 func TestHTTPHistorySynchronizationResumesAfterPartialLocalFailure(t *testing.T) {
 	ctx := context.Background()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
