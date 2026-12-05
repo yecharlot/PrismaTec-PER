@@ -9,15 +9,16 @@ package per
 import "encoding/json"
 
 type snapshotJSON struct {
-	Version uint64            `json:"version"`
-	Values  map[string]string `json:"values"`
+	Version uint64 `json:"version"`
+	ContentManifestCID ContentManifestCID `json:"content_manifest_cid,omitempty"`
+	Values map[string]string `json:"values"`
 }
 
 // MarshalJSON serializes the snapshot's values while keeping its in-process map private.
 // ES: El JSON conserva el contrato de lectura version + values.
 // EN: JSON preserves the read contract of version + values.
 func (snapshot Snapshot) MarshalJSON() ([]byte, error) {
-	return json.Marshal(snapshotJSON{Version: snapshot.Version, Values: snapshot.Data()})
+	return json.Marshal(snapshotJSON{Version: snapshot.Version, ContentManifestCID: snapshot.ContentManifestCID, Values: snapshot.Data()})
 }
 
 // UnmarshalJSON reconstructs a snapshot with an independent memory map.
@@ -29,6 +30,7 @@ func (snapshot *Snapshot) UnmarshalJSON(data []byte) error {
 		return err
 	}
 	snapshot.Version = decoded.Version
+	snapshot.ContentManifestCID = decoded.ContentManifestCID
 	snapshot.values = clone(decoded.Values)
 	return nil
 }
