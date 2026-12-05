@@ -93,11 +93,17 @@ type HTTPRecordReceiverConfig struct {
  Store ReplicationJournal
  TrustedNodeKeys map[NodeID]ed25519.PublicKey
  CustodyProtocol CustodyProtocol
+ NodeID NodeID
+ PrivateKey ed25519.PrivateKey
+ Reservations CustodyReservationStore
 }
 type HTTPRecordReceiver struct {
  store ReplicationJournal
  trusted map[NodeID]ed25519.PublicKey
  custody CustodyProtocol
+ nodeID NodeID
+ privateKey ed25519.PrivateKey
+ reservations CustodyReservationStore
  mu sync.Mutex
 }
 
@@ -108,10 +114,14 @@ func NewHTTPRecordReceiver(config HTTPRecordReceiverConfig) (*HTTPRecordReceiver
   if node=="" || len(key)!=ed25519.PublicKeySize { return nil,ErrInvalidConfig }
   trusted[node]=append(ed25519.PublicKey(nil),key...)
  }
- return &HTTPRecordReceiver{store:config.Store,trusted:trusted,custody:config.CustodyProtocol},nil
+ if (config.NodeID=="") != (len(config.PrivateKey)==0) || (config.NodeID!="" && len(config.PrivateKey)!=ed25519.PrivateKeySize) { return nil,ErrInvalidConfig }
+ if config.Reservations!=nil && config.NodeID=="" { return nil,ErrInvalidConfig }
+ return &HTTPRecordReceiver{store:config.Store,trusted:trusted,custody:config.CustodyProtocol,
+  nodeID:config.NodeID,privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...),reservations:config.Reservations},nil
 }
 
 func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Request) {
+ if r.URL.Path==CustodyAcceptanceHTTPPath { receiver.serveCustodyAcceptance(w,r); return }
  if r.URL.Path!=ReplicationHTTPPath { http.NotFound(w,r); return }
  if r.Method!=http.MethodPost { w.Header().Set("Allow",http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
  mediaType,_,mediaErr:=mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -148,6 +158,14 @@ func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Requ
   if existing.Evidence.TransitionID==record.Evidence.TransitionID {
    if recordsEqual(existing,record) { w.WriteHeader(http.StatusOK); return }
    http.Error(w,"transition ID conflicts with stored record",http.StatusConflict); return
+  }
+ }
+ if acceptance:=record.Evidence.Custody; acceptance!=nil {
+  if receiver.reservations==nil || receiver.nodeID=="" || acceptance.Offer.ToNodeID!=receiver.nodeID {
+   http.Error(w,"destination custody reservation is not configured",http.StatusUnprocessableEntity); return
+  }
+  if err:=receiver.reservations.Verify(r.Context(),acceptance.Offer); err!=nil {
+   http.Error(w,"custody offer was not durably reserved by this destination",http.StatusConflict); return
   }
  }
  if err:=validateReplicationAppend(r.Context(),history,record,envelope.SignerNodeID,receiver.custody); err!=nil {
@@ -226,4 +244,61 @@ func validateReplicationHistory(ctx context.Context,history []Record,custody Cus
   if err:=validateReplicationStep(ctx,history[index-1],history[index],history[index-1].Identity.NodeID,custody); err!=nil { return err }
  }
  return nil
+}
+
+
+// serveCustodyAcceptance authenticates the current source custodian, verifies that this
+// destination already has the exact history prefix, durably reserves the RootCID, and
+// only then signs the offer. A reservation is fail-closed and cannot silently expire.
+func (receiver *HTTPRecordReceiver) serveCustodyAcceptance(w http.ResponseWriter,r *http.Request) {
+ if r.Method!=http.MethodPost { w.Header().Set("Allow",http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
+ if receiver.nodeID=="" || len(receiver.privateKey)!=ed25519.PrivateKeySize || receiver.reservations==nil {
+  http.Error(w,"custody acceptance is not configured",http.StatusNotImplemented); return
+ }
+ mediaType,_,err:=mime.ParseMediaType(r.Header.Get("Content-Type"))
+ if err!=nil || mediaType!="application/json" { http.Error(w,"application/json required",http.StatusUnsupportedMediaType); return }
+ r.Body=http.MaxBytesReader(w,r.Body,64*1024)
+ decoder:=json.NewDecoder(r.Body); decoder.DisallowUnknownFields()
+ var request signedCustodyRequest
+ if err:=decoder.Decode(&request); err!=nil { http.Error(w,"invalid custody request",http.StatusBadRequest); return }
+ var trailing any
+ if err:=decoder.Decode(&trailing); !errors.Is(err,io.EOF) { http.Error(w,"multiple JSON values are not accepted",http.StatusBadRequest); return }
+ payload:=request.custodyRequestPayload
+ if payload.Version!=custodyProtocolVersion || payload.SignerNodeID=="" || payload.Offer.FromNodeID!=payload.SignerNodeID ||
+  payload.Offer.ToNodeID!=receiver.nodeID || payload.Offer.RootCID=="" || payload.Offer.Challenge=="" {
+  http.Error(w,"custody request identity mismatch",http.StatusBadRequest); return
+ }
+ publicKey,ok:=receiver.trusted[payload.SignerNodeID]
+ canonical,marshalErr:=json.Marshal(payload)
+ if !ok || marshalErr!=nil || len(request.Signature)!=ed25519.SignatureSize || !ed25519.Verify(publicKey,canonical,request.Signature) {
+  http.Error(w,"invalid custody request signature",http.StatusUnauthorized); return
+ }
+ receiver.mu.Lock()
+ defer receiver.mu.Unlock()
+ history,err:=receiver.store.Load(r.Context(),payload.Offer.RootCID)
+ if err!=nil { http.Error(w,"destination journal unavailable",http.StatusInternalServerError); return }
+ if len(history)==0 || validateReplicationHistory(r.Context(),history,receiver.custody)!=nil {
+  http.Error(w,"destination does not have a valid history prefix",http.StatusConflict); return
+ }
+ last:=history[len(history)-1]
+ offer:=payload.Offer
+ stateDigest,stateErr:=stateHash(last.Snapshot)
+ authority,authorityErr:=authorityFromSnapshot(last.Authority)
+ authorityDigest:=""
+ if authorityErr==nil { authorityDigest,authorityErr=authority.digest() }
+ if stateErr!=nil || authorityErr!=nil || last.Identity.NodeID!=payload.SignerNodeID ||
+  offer.FromNodeID!=last.Identity.NodeID || offer.RootCID!=last.Identity.RootCID ||
+  offer.ExpectedVersion!=last.Snapshot.Version || offer.PreviousEvidenceHash!=last.Evidence.Hash ||
+  offer.StateHash!=stateDigest || offer.AuthorityHash!=authorityDigest {
+  http.Error(w,"custody offer does not match destination history head",http.StatusConflict); return
+ }
+ if err:=receiver.reservations.Reserve(r.Context(),offer); err!=nil {
+  http.Error(w,"RootCID is reserved for a different custody offer",http.StatusConflict); return
+ }
+ acceptancePayload:=custodyAcceptancePayload{Version:custodyProtocolVersion,Offer:offer}
+ acceptanceBytes,err:=json.Marshal(acceptancePayload)
+ if err!=nil { http.Error(w,"cannot encode custody acceptance",http.StatusInternalServerError); return }
+ response:=signedCustodyAcceptance{custodyAcceptancePayload:acceptancePayload,Signature:ed25519.Sign(receiver.privateKey,acceptanceBytes)}
+ w.Header().Set("Content-Type","application/json")
+ if err:=json.NewEncoder(w).Encode(response); err!=nil { return }
 }
