@@ -358,7 +358,8 @@ func TestSuccessfulTransitionsPersistReplicateAndChainCausalEvidence(t *testing.
 	if err != nil {
 		t.Fatalf("second RequestTransition() error = %v", err)
 	}
-	if first.FromVersion != 0 || first.ToVersion != 1 || first.PreviousHash != "" {
+	genesisHash := fixture.store.snapshot()[0].Evidence.Hash
+	if first.FromVersion != 0 || first.ToVersion != 1 || first.PreviousHash != genesisHash {
 		t.Fatalf("first evidence has unexpected causal position: %+v", first)
 	}
 	if second.FromVersion != 1 || second.ToVersion != 2 || second.PreviousHash != first.Hash {
