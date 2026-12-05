@@ -114,10 +114,10 @@ func persistContentManifest(ctx context.Context, store ContentBlockStore, manife
 	if err != nil { return "", err }
 	actual, err := store.Put(ctx, data)
 	if err != nil { return "", err }
-	if actual != expected { return "", ErrInvalidContentManifest }
+	if string(actual) != string(expected) { return "", ErrInvalidContentManifest }
 	// Read-after-write verification prevents a weak adapter from claiming a CID
 	// without making the corresponding immutable block retrievable.
 	stored, err := store.Get(ctx, actual)
 	if err != nil || !bytes.Equal(stored, data) { return "", ErrInvalidContentManifest }
-	return actual, nil
+	return expected, nil
 }
