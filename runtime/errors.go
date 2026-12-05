@@ -12,4 +12,5 @@ var (
 	ErrIdentityMismatch = errors.New("per: recovered identity does not match requested identity")
 	ErrAuthorityMismatch = errors.New("per: recovered authority does not match supplied authority")
 	ErrJournalConflict = errors.New("per: journal transition ID conflicts with an existing record")
+	ErrVersionExhausted = errors.New("per: entity version counter exhausted")
 )
