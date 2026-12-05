@@ -154,6 +154,10 @@ func NewHTTPRemoteCustodyProtocol(config HTTPRemoteCustodyProtocolConfig) (*HTTP
 		keys[node]=append(ed25519.PublicKey(nil),key...)
 	}
 	for node:=range endpoints { if len(keys[node])==0 { return nil,fmt.Errorf("%w: missing pinned destination key for %s",ErrInvalidConfig,node) } }
+	localPublic,ok:=keys[config.SourceNodeID]
+	if !ok || !bytes.Equal(localPublic,config.SourcePrivateKey.Public().(ed25519.PublicKey)) {
+		return nil,fmt.Errorf("%w: source private key does not match pinned local NodeID key",ErrInvalidConfig)
+	}
 	client:=&http.Client{Timeout:10*time.Second,CheckRedirect:func(*http.Request,[]*http.Request) error { return http.ErrUseLastResponse }}
 	if config.Client!=nil { copied:=*config.Client; copied.CheckRedirect=func(*http.Request,[]*http.Request) error { return http.ErrUseLastResponse }; client=&copied }
 	return &HTTPRemoteCustodyProtocol{source:config.SourceNodeID,privateKey:append(ed25519.PrivateKey(nil),config.SourcePrivateKey...),endpoints:endpoints,keys:keys,client:client},nil
@@ -185,5 +189,15 @@ func (p *HTTPRemoteCustodyProtocol) VerifyAcceptance(_ context.Context,offer Cus
 	payload:=custodyAcceptancePayload{Version:custodyProtocolVersion,Offer:offer}
 	canonical,err:=json.Marshal(payload); if err!=nil { return err }
 	if !ed25519.Verify(key,canonical,acceptance.Proof) { return ErrInvalidCustodyAcceptance }
+	return nil
+}
+
+// VerifyLocalCustodian prevents a process from activating a transferred entity merely
+// by supplying the destination NodeID in Config. The adapter's private key must match
+// the pinned public key for its own NodeID.
+func (p *HTTPRemoteCustodyProtocol) VerifyLocalCustodian(node NodeID) error {
+	if node!=p.source { return ErrCustodyIdentityMismatch }
+	publicKey,ok:=p.keys[node]
+	if !ok || !bytes.Equal(publicKey,p.privateKey.Public().(ed25519.PublicKey)) { return ErrCustodyIdentityMismatch }
 	return nil
 }
