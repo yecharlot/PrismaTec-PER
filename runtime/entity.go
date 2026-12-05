@@ -72,11 +72,19 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
     if genesis.Identity.RootCID != config.Identity.RootCID || genesis.Identity.NodeID != config.Identity.NodeID {
         return nil, ErrIdentityMismatch
     }
-    authority, err := authorityFromSnapshot(genesis.Authority)
-    if err != nil { return nil, err }
+    // Journals created before authority snapshots existed remain recoverable when
+    // the caller supplies the exact genesis authority. New journals are self-describing.
+    legacyAuthority := genesis.Authority.OwnerID == ""
+    authority := config.Authority
+    if !legacyAuthority {
+        authority, err = authorityFromSnapshot(genesis.Authority)
+        if err != nil { return nil, err }
+    } else if authority.OwnerID == "" {
+        return nil, ErrAuthorityMismatch
+    }
     authorityHash, err := authority.digest()
-    if err != nil || authorityHash != genesis.AuthorityHash { return nil, ErrInvalidJournal }
-    if config.Authority.OwnerID != "" {
+    if err != nil || authorityHash != genesis.AuthorityHash { return nil, ErrAuthorityMismatch }
+    if !legacyAuthority && config.Authority.OwnerID != "" {
         suppliedHash, digestErr := config.Authority.digest()
         if digestErr != nil || suppliedHash != authorityHash { return nil, ErrAuthorityMismatch }
     }
@@ -94,11 +102,19 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         if record.Genesis || record.Identity.RootCID != entity.identity.RootCID || record.Identity.NodeID != entity.identity.NodeID {
             return nil, ErrInvalidJournal
         }
-        nextAuthority, err := authorityFromSnapshot(record.Authority)
-        if err != nil { return nil, err }
-        nextHash, err := nextAuthority.digest()
-        if err != nil || nextHash != record.AuthorityHash { return nil, ErrInvalidJournal }
-        if !validAuthorityEvolution(entity.authority, nextAuthority, record.Evidence) { return nil, ErrInvalidJournal }
+        nextAuthority := entity.authority
+        if legacyAuthority {
+            // Legacy records contain only a static authority fingerprint. They cannot
+            // express governance mutations, but can be verified without data migration.
+            nextHash, digestErr := nextAuthority.digest()
+            if digestErr != nil || nextHash != record.AuthorityHash { return nil, ErrInvalidJournal }
+        } else {
+            nextAuthority, err = authorityFromSnapshot(record.Authority)
+            if err != nil { return nil, err }
+            nextHash, digestErr := nextAuthority.digest()
+            if digestErr != nil || nextHash != record.AuthorityHash { return nil, ErrInvalidJournal }
+            if !validAuthorityEvolution(entity.authority, nextAuthority, record.Evidence) { return nil, ErrInvalidJournal }
+        }
         if err := verifyRecord(record, entity.previousEvidence, entity.version, false); err != nil { return nil, err }
         for _, invariant := range entity.invariants {
             if err := invariant(record.Snapshot); err != nil { return nil, fmt.Errorf("%w: recovered invariant: %v", ErrInvalidJournal, err) }
