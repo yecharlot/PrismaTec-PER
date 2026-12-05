@@ -130,6 +130,9 @@ func TestInventoryRejectsInvalidQuantityTransitionsWithoutCommit(t *testing.T) {
 	if _, err := fixture.entity.Adjust(context.Background(), "zero-adjust", "clerk", 0, 0); err == nil {
 		t.Fatal("Adjust() accepted a zero adjustment")
 	}
+	if _, err := fixture.entity.Receive(context.Background(), "negative-version", "clerk", -1, 1); err == nil {
+		t.Fatal("Receive() accepted a negative expected version")
+	}
 	if got := fixture.entity.Read(); got.Quantity != 4 || got.Version != 0 {
 		t.Fatalf("rejected transitions changed inventory: %+v", got)
 	}
