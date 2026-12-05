@@ -259,7 +259,7 @@ func lispJSONValue(value any, maxDepth, maxCollection, depth int) (any, error) {
 	case map[string]any:
 		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make(map[string]any, len(typed)); for key, item := range typed { value, err := lispJSONValue(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[key] = value }; return result, nil
 	case []any:
-		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make([]any, len(typed)); for i, item := range typed { value, err := lispJSONValue(item, maxCollection); if err != nil { return nil, err }; result[i] = value }; return result, nil
+		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make([]any, len(typed)); for i, item := range typed { value, err := lispJSONValue(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[i] = value }; return result, nil
 	default: return nil, ErrLispEvaluation
 	}
 }
