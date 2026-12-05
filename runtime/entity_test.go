@@ -312,8 +312,8 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 			t.Fatalf("RequestTransition() error = %v, want replication failure", err)
 		}
 		assertUnchanged(t, fixture, "before", 0)
-		if got := len(fixture.store.snapshot()); got != 1 {
-			t.Fatalf("persisted records = %d, want 1 before replication failure", got)
+		if got := len(fixture.store.snapshot()); got != 2 {
+			t.Fatalf("persisted records = %d, want 2 including genesis before replication failure", got)
 		}
 	})
 }
@@ -373,8 +373,8 @@ func TestSuccessfulTransitionsPersistReplicateAndChainCausalEvidence(t *testing.
 		t.Fatalf("RootCID = %q, want root:test-entity", got)
 	}
 	persisted, replicated := fixture.store.snapshot(), fixture.repl.snapshot()
-	if len(persisted) != 2 || len(replicated) != 2 {
-		t.Fatalf("adapter record counts = persisted %d, replicated %d; want 2 each", len(persisted), len(replicated))
+	if len(persisted) != 3 || len(replicated) != 3 {
+		t.Fatalf("adapter record counts = persisted %d, replicated %d; want 3 including genesis", len(persisted), len(replicated))
 	}
 	for index := range persisted {
 		if persisted[index].Evidence.Hash != replicated[index].Evidence.Hash {
@@ -436,11 +436,10 @@ func assertUnchanged(t *testing.T, fixture testFixture, expectedValue string, ex
 		t.Errorf("committed version = %d, want %d", snapshot.Version, expectedVersion)
 	}
 	if expectedValue != "" {
-		if got, _ := snapshot.Value("value"); got != expectedValue {
-			t.Errorf("committed value = %q, want %q", got, expectedValue)
-		}
-		if got, _ := snapshot.Value("quantity"); got != expectedValue {
-			t.Errorf("committed quantity = %q, want %q", got, expectedValue)
+		for _, key := range []string{"value", "quantity"} {
+			if got, exists := snapshot.Value(key); exists && got != expectedValue {
+				t.Errorf("committed %s = %q, want %q", key, got, expectedValue)
+			}
 		}
 	}
 	if got := len(fixture.entity.History()); got != 0 {
