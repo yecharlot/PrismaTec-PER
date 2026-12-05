@@ -21,4 +21,6 @@ var (
     ErrCustodyReservationConflict = errors.New("per: RootCID already has a different or unavailable custody reservation")
     ErrCustodyIdentityMismatch = errors.New("per: process does not prove possession of the current custodian NodeID key")
     ErrCustodyRelinquished = errors.New("per: this process has relinquished custody and must not mutate the entity")
+    ErrStorageLocked = errors.New("per: durable storage is already open by another process")
+    ErrStorageLockUnsupported = errors.New("per: inter-process storage locking is unsupported")
 )
