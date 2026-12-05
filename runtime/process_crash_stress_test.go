@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestJournalRecoversAfterAbruptWriterTermination(t *testing.T) {
 	}
 }
 
-func TestConcurrentProcessesCannotAcquireSameJournal(t *testing.T) {
+func TestConcurrentOpenAttemptsCannotAcquireSameJournal(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "contended.jsonl")
 	const contenders = 32
 	start := make(chan struct{})
@@ -57,7 +58,7 @@ func TestConcurrentProcessesCannotAcquireSameJournal(t *testing.T) {
 			<-start
 			store, err := OpenFileStore(path)
 			if err != nil {
-				if err.Error() == "" { t.Errorf("empty lock error") }
+				if !errors.Is(err, ErrStorageLocked) { t.Errorf("contending open error = %v, want ErrStorageLocked", err) }
 				failures.Add(1)
 				return
 			}
