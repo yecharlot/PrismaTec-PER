@@ -57,7 +57,7 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	}); err==nil { t.Fatal("receiver accepted a private key that does not belong to its NodeID") }
 	receiver,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
 		Store:destinationStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub,"node:destination":destinationPub},
-		CustodyProtocol:verifier,NodeID:"node:destination",PrivateKey:destinationPriv,Reservations:reservations,
+		CustodyProtocol:verifier,NodeID:"node:destination",PrivateKey:destinationPriv,Reservations:completion,
 	})
 	if err!=nil { t.Fatal(err) }
 	server:=httptest.NewServer(receiver); defer server.Close()
