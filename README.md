@@ -10,6 +10,14 @@ Toda mutación pasa por `RequestTransition()`. La entidad autentica al actor, ve
 
 Every mutation passes through `RequestTransition()`. The entity authenticates the actor, checks authority and capability, evaluates invariants, executes against an isolated draft, produces causal evidence, requests persistence and replication, and only then commits the new in-memory state. Confirmed state has no direct-write API.
 
+## Arquitectura: claridad antes que ceremonia / Architecture: clarity before ceremony
+
+PER utiliza una estructura por responsabilidades en el núcleo y feature-first en los dominios. Los archivos del paquete `runtime` se separan por concepto para que el flujo sea fácil de encontrar y revisar, sin fragmentar la implementación en capas innecesarias. Los dominios mantienen juntas sus entidades, reglas e invariantes; la infraestructura se conecta mediante puertos explícitos.
+
+PER uses a responsibility-based core and feature-first domain structure. `runtime` files are separated by concept so the flow is easy to find and review, without fragmenting the implementation into unnecessary layers. Domains keep their entities, rules, and invariants together; infrastructure connects through explicit ports.
+
+Consulta [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) para el mapa y las convenciones del repositorio.
+
 ## Modelo / Model
 
 - `RootCID`: identidad conceptual persistente.
@@ -24,15 +32,9 @@ Every mutation passes through `RequestTransition()`. The entity authenticates th
 - An entity unites identity, memory, history, authority, capabilities, and invariants.
 - Mind decides; Gene executes; Pulse interacts; Memory preserves continuity; Capability bounds authority. These are internal capabilities, not separate sovereign services.
 
-## Estructura / Structure
-
-`runtime/` contiene el núcleo Go y el Transition Engine. `examples/smart-wms/` presenta el experimento de validación. `docs/` formaliza teoría, arquitectura y herencias en español e inglés.
-
-`runtime/` contains the Go core and Transition Engine. `examples/smart-wms/` presents the validation experiment. `docs/` formalizes theory, architecture, and heritage in Spanish and English.
-
 ## Desarrollo / Development
 
-Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar los paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente; las implementaciones locales de ejemplo no sustituyen almacenamiento durable ni consenso.
+Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente; las implementaciones locales de ejemplo no sustituyen almacenamiento durable ni consenso.
 
 Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly; local example implementations are not substitutes for durable storage or consensus.
 
