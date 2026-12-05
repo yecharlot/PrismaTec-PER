@@ -38,9 +38,9 @@ LISPAI is an internal Persistent Entity capability, not an external service or p
 - text, integer, and boolean literals;
 - quote/eval for treating expressions as data;
 - lexical environments and closures;
-- define, lambda, defun, apply, and set!;
+- define, lambda, defun, apply, set!, defmacro, quasiquote, unquote, unquote-splicing, and macroexpand-1;
 - let, begin/progn, if, cond, and/or, when/unless;
-- structural equality, list operations, length, and basic string manipulation;
+- structural equality, list operations, length, basic string manipulation, immutable maps, and typed LispRecord values;\n- deterministic to-json/from-json conversion for records, maps, lists, and scalar values, with collection and nesting limits;
 - integer arithmetic with overflow and inexact-division detection;
 - snapshot reads through get and has-key?;
 - memory-change proposals through propose-set and propose-delete;
@@ -58,10 +58,10 @@ With EvaluateWithContent, LISPAI can also:
 
 The interpreter receives no Entity pointer. State and content reads are read-only. Memory and content mutations become a plan. Operation() returns a normal TransitionOperation or a ContentManifestTransition bound to the source version. The plan only takes effect when submitted through RequestTransition() and accepted by authentication, authority, capability, invariants, persistence, and replication.
 
-New blocks are stored immutably during evaluation. If the transition is rejected, unreferenced blocks may remain; garbage collection is not implemented yet. LISPAI content forms operate on UTF-8 text. Binary access is provided through the ContentBlockStore API, not through the text forms.
+Macro expansion operates on symbolic syntax, is bounded by the evaluator limits, and cannot propose persistent state/content effects. Modules execute in child lexical environments and expose only explicitly declared exports. New content blocks are stored immutably during evaluation. If the transition is rejected, unreferenced blocks may remain; garbage collection is not implemented yet. LISPAI content forms operate on UTF-8 text. Binary access is provided through the ContentBlockStore API, not through the text forms.
 
 ## Límites actuales / Current boundaries
 
 Esto no es una implementación completa de Common Lisp ni una promesa de compatibilidad total con el lenguaje histórico de AlsetOS. Todavía no incluye macros/defmacro, un sistema de módulos, un compilador de bytecode, tipos compuestos persistentes generales, integración con Gene/WASM ni acceso directo a red, filesystem arbitrario, procesos anfitriones o Entity. Estas capacidades requieren contratos propios, pruebas de aislamiento y autorización; no deben añadirse como atajos que eludan RequestTransition().
 
-This is not a complete Common Lisp implementation or a claim of full compatibility with the historical AlsetOS language. It does not yet include macros/defmacro, a module system, a bytecode compiler, general persistent composite types, Gene/WASM integration, or direct access to networking, arbitrary filesystem paths, host processes, or Entity. Those capabilities require explicit contracts, isolation tests, and authorization; they must not be added as shortcuts around RequestTransition().
+This is not a complete Common Lisp implementation or a claim of full compatibility with the historical AlsetOS language. It does not yet include full Common Lisp or complete historical AlsetOS compatibility, a bytecode compiler, declarative type/schema definitions and migrations, Gene/WASM integration, or direct access to networking, arbitrary filesystem paths, host processes, or Entity. Those capabilities require explicit contracts, isolation tests, and authorization; they must not be added as shortcuts around RequestTransition().
