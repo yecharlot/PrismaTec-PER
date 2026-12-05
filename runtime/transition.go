@@ -24,6 +24,7 @@ type Config struct {
     Authenticator Authenticator
     Persister Persister
     Replicator Replicator
+    CustodyProtocol CustodyProtocol
     Invariants []Invariant
 }
 
@@ -43,6 +44,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
         if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
             return Evidence{}, fmt.Errorf("per: retry actor authentication: %w", err)
         }
+        if acceptance := pending.record.Evidence.Custody; acceptance != nil {
+            if err := validateAcceptance(ctx, e.custodyProtocol, acceptance.Offer, *acceptance); err != nil {
+                return Evidence{}, fmt.Errorf("per: retry custody acceptance verification: %w", err)
+            }
+        }
         if err := e.replicator.Replicate(ctx, pending.record); err != nil {
             return Evidence{}, fmt.Errorf("per: retry pending replication: %w", err)
         }
@@ -53,10 +59,32 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
         return Evidence{}, fmt.Errorf("per: actor authentication: %w", err)
     }
+    if request.ExpectedVersion != e.version { return Evidence{}, ErrStaleVersion }
+    if e.version == ^uint64(0) { return Evidence{}, ErrVersionExhausted }
+
     nextAuthority := e.authority
-    if mutation, ok := request.Operation.(AuthorityMutation); ok {
+    nextIdentity := e.identity
+    var custodyAcceptance *CustodyAcceptance
+    if transfer, ok := request.Operation.(interface{ DestinationNode() NodeID }); ok {
+        destination := transfer.DestinationNode()
+        if request.ActorID != e.authority.OwnerID || request.Capability != CustodyTransferCapability ||
+            !e.authority.allows(request.ActorID, request.Capability) {
+            return Evidence{}, ErrUnauthorized
+        }
+        if destination == "" || destination == e.identity.NodeID { return Evidence{}, ErrInvalidCustodyTransfer }
+        if e.custodyProtocol == nil { return Evidence{}, ErrCustodyProtocolRequired }
+        offer, err := newCustodyOffer(e.identity.RootCID, e.identity.NodeID, destination,
+            request.ID, e.version, e.previousEvidence)
+        if err != nil { return Evidence{}, err }
+        acceptance, err := e.custodyProtocol.RequestAcceptance(ctx, offer)
+        if err != nil { return Evidence{}, fmt.Errorf("per: request destination acceptance: %w", err) }
+        if err := validateAcceptance(ctx, e.custodyProtocol, offer, acceptance); err != nil {
+            return Evidence{}, fmt.Errorf("per: verify destination acceptance: %w", err)
+        }
+        custodyAcceptance = &acceptance
+        nextIdentity.NodeID = destination
+    } else if mutation, ok := request.Operation.(AuthorityMutation); ok {
         // Only the entity's current owner may govern grants or revocations.
-        // Ownership authorizes governance, never arbitrary operational capabilities.
         if request.ActorID != e.authority.OwnerID || request.Capability != AuthorityManageCapability {
             return Evidence{}, ErrUnauthorized
         }
@@ -66,8 +94,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     } else if !e.authority.allows(request.ActorID, request.Capability) {
         return Evidence{}, ErrUnauthorized
     }
-    if request.ExpectedVersion != e.version { return Evidence{}, ErrStaleVersion }
-    if e.version == ^uint64(0) { return Evidence{}, ErrVersionExhausted }
+
     draft := &MutableState{values:clone(e.state)}
     if err := request.Operation.Apply(draft); err != nil {
         return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
@@ -78,13 +105,16 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     }
     authorityHash, err := nextAuthority.digest()
     if err != nil { return Evidence{}, err }
-    evidence, err := makeEvidence(e.identity.RootCID, request, e.identity, authorityHash, e.version, next, e.previousEvidence)
+    evidence, err := makeEvidence(e.identity.RootCID, request, nextIdentity, authorityHash, e.version, next, e.previousEvidence)
     if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
+    evidence.Custody = custodyAcceptance
+    evidence.Hash, err = evidenceHash(evidence)
+    if err != nil { return Evidence{}, fmt.Errorf("per: hash causal evidence: %w", err) }
     if !validAuthorityEvolution(e.authority, nextAuthority, evidence) {
         return Evidence{}, ErrInvalidAuthorityMutation
     }
     record := Record{
-        Identity:e.identity, Snapshot:next, Authority:nextAuthority.snapshot(),
+        Identity:nextIdentity, Snapshot:next, Authority:nextAuthority.snapshot(),
         AuthorityHash:authorityHash, Evidence:evidence,
     }
     if err := e.persister.Persist(ctx, record); err != nil {
@@ -104,10 +134,12 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 func (e *Entity) commit(record Record) {
     authority, err := authorityFromSnapshot(record.Authority)
     if err != nil {
-        // Records are validated before persistence; this branch is unreachable for a
-        // record created by RequestTransition or accepted by RecoverEntity.
         panic("per: internally generated record contains invalid authority snapshot")
     }
+    e.identity = record.Identity
+    // Keep the process-specific transport endpoint; the record's PeerID describes
+    // the endpoint that emitted the transition, not the current recovered process.
+    e.identity.PeerID = e.identity.PeerID
     e.state = record.Snapshot.Data()
     e.authority = authority
     e.version = record.Snapshot.Version
