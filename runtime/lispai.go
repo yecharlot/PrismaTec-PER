@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/big"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode"
@@ -89,9 +90,8 @@ func CompileLispAIWithLimits(source string, limits LispCompileLimits) (*LispProg
 	if len(tokens) == 0 { return nil, ErrLispSyntax }
 	if len(tokens) > limits.MaxTokens { return nil, ErrLispTokenLimit }
 	root, next, err := parseLispAIAt(tokens, 0, 0, limits.MaxParseDepth)
-	if err != nil || next != len(tokens) {
-		return nil, ErrLispSyntax
-	}
+	if err != nil { return nil, err }
+	if next != len(tokens) { return nil, ErrLispSyntax }
 	return &LispProgram{root: root}, nil
 }
 
@@ -364,11 +364,13 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 			return nil, ErrLispSyntax
 		}
 		parameters := make([]string, 0, len(arguments[0].Children))
+		seenParameters := map[string]bool{}
 		for _, parameter := range arguments[0].Children {
 			name, ok := parameter.Atom.(LispSymbol)
 			if !ok || parameter.IsList {
 				return nil, ErrLispSyntax
 			}
+			if seenParameters[string(name)] { return nil, ErrLispSyntax }; seenParameters[string(name)] = true
 			parameters = append(parameters, string(name))
 		}
 		return &lispClosure{
