@@ -1,6 +1,8 @@
 package per
 
 import (
+	"bytes"
+	"encoding/json"
 	"context"
 	"encoding/json"
 	"errors"
@@ -123,4 +125,29 @@ func TestContentManifestTransitionRejectsWrongVersionAndMissingBlocks(t *testing
 	_, err = entity.RequestTransition(ctx, TransitionRequest{ID:"missing-block", ActorID:"worker", Capability:"write", ExpectedVersion:0, Operation:ContentManifestTransition{Manifest:missing}})
 	if !errors.Is(err, ErrInvalidContentManifest) { t.Fatalf("missing block error = %v", err) }
 	if entity.Snapshot().Version != 0 || len(journal.records) != 1 { t.Fatal("manifest with missing block changed committed entity") }
+}
+
+
+func TestLegacyJournalWithoutManifestFieldsRemainsRecoverable(t *testing.T) {
+	ctx := context.Background()
+	identity := Identity{RootCID:"root:legacy-content",NodeID:"node:legacy",PeerID:"peer:legacy"}
+	authority := NewAuthority("owner",nil)
+	initial := Snapshot{Version:0,values:map[string]string{"legacy":"preserved"}}
+	genesis, err := makeGenesis(identity,authority,initial)
+	if err != nil { t.Fatal(err) }
+	encoded, err := json.Marshal(genesis)
+	if err != nil { t.Fatal(err) }
+	if bytes.Contains(encoded,[]byte("content_manifest_cid")) { t.Fatalf("legacy record unexpectedly serialized manifest field: %s",encoded) }
+	var decoded Record
+	if err := json.Unmarshal(encoded,&decoded); err != nil { t.Fatal(err) }
+	if decoded.Snapshot.ContentManifestCID != "" || decoded.Evidence.ContentManifestCID != "" { t.Fatal("legacy record acquired a manifest reference during decoding") }
+	journal := &contentTestJournal{records:[]Record{decoded}}
+	config := Config{
+		Identity:identity,Authority:authority,Authenticator:&testAuthenticator{},
+		Persister:journal,Replicator:&testReplicator{},
+	}
+	recovered, err := RecoverEntity(ctx,config,journal)
+	if err != nil { t.Fatalf("recover legacy journal: %v",err) }
+	if recovered.Snapshot().ContentManifestCID != "" { t.Fatal("legacy recovery invented a content manifest") }
+	if got,_ := recovered.Snapshot().Value("legacy"); got != "preserved" { t.Fatalf("legacy value = %q",got) }
 }
