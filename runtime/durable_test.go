@@ -46,6 +46,12 @@ func TestFileStoreRecoversEntityAcrossProcessInstances(t *testing.T) {
 		t.Fatalf("recovered history = %#v, want first transition", got)
 	}
 	if _, err := secondProcess.RequestTransition(context.Background(), TransitionRequest{
+		ID:"receive-1", ActorID:"worker", Capability:"inventory.write", ExpectedVersion:1,
+		Operation:testOperation(func(state *MutableState) error { state.Set("quantity","999"); return nil }),
+	}); !errors.Is(err,ErrDuplicateTransition) {
+		t.Fatalf("replayed transition ID error = %v, want ErrDuplicateTransition",err)
+	}
+	if _, err := secondProcess.RequestTransition(context.Background(), TransitionRequest{
 		ID:"takeover", ActorID:"intruder", Capability:"inventory.write", ExpectedVersion:1,
 		Operation:testOperation(func(state *MutableState) error { state.Set("quantity","999"); return nil }),
 	}); !errors.Is(err, ErrUnauthorized) {
