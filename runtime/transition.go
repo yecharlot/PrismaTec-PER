@@ -25,6 +25,7 @@ type Config struct {
     Persister Persister
     Replicator Replicator
     CustodyProtocol CustodyProtocol
+    AllowCustodyRelay bool
     Invariants []Invariant
 }
 
