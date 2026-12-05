@@ -67,6 +67,7 @@ func TestDestinationCustodyCrashServerHelper(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fmt.Fprintln(os.Stderr, "destination helper: opening durable stores")
 	store, err := OpenFileStore(os.Getenv("PRISMATEC_PER_DESTINATION_JOURNAL"))
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +117,7 @@ func TestDestinationCustodyCrashServerHelper(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	fmt.Fprintln(os.Stderr, "destination helper: receiver configured")
 	listener, err := net.Listen("tcp", os.Getenv("PRISMATEC_PER_DESTINATION_LISTEN"))
 	if err != nil {
 		t.Fatal(err)
@@ -124,7 +126,10 @@ func TestDestinationCustodyCrashServerHelper(t *testing.T) {
 	if err := os.WriteFile(readyPath, []byte("ready"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	server := &http.Server{Handler: receiver, ReadHeaderTimeout: 3 * time.Second}
+	server := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(os.Stderr, "destination helper: request", r.URL.Path)
+		receiver.ServeHTTP(w, r)
+	}), ReadHeaderTimeout: 3 * time.Second}
 	tlsListener := tls.NewListener(listener, &tls.Config{
 		Certificates: []tls.Certificate{certificate},
 		MinVersion: tls.VersionTLS12,
@@ -210,7 +215,7 @@ func TestDestinationCrashAfterHandoffPersistRecoversIdempotently(t *testing.T) {
 	}
 	listenAddress := listener.Addr().String()
 	listener.Close()
-	endpoint := "https://localhost:" + listenAddress[strings.LastIndex(listenAddress, ":")+1:]
+	endpoint := "https://" + listenAddress
 
 	startDestination := func(crash bool, readyPath string) *exec.Cmd {
 		t.Helper()
@@ -234,6 +239,8 @@ func TestDestinationCrashAfterHandoffPersistRecoversIdempotently(t *testing.T) {
 		} else {
 			command.Env[len(command.Env)-1] = "PRISMATEC_PER_CRASH_ON_COMPLETE=0"
 		}
+		command.Stdout = os.Stdout
+		command.Stderr = os.Stderr
 		if err := command.Start(); err != nil {
 			t.Fatalf("start destination process: %v", err)
 		}
@@ -296,9 +303,11 @@ func TestDestinationCrashAfterHandoffPersistRecoversIdempotently(t *testing.T) {
 		ExpectedVersion: 0,
 		Operation: TransferCustody{ToNodeID: destinationNode},
 	}
+	t.Log("source: requesting remote custody acceptance and replication")
 	if _, err := entity.RequestTransition(ctx, request); err == nil {
 		t.Fatal("expected destination process to die before acknowledging reservation completion")
 	}
+	t.Log("source: transition returned after destination failure")
 	var childExit *exec.ExitError
 	if err := first.Wait(); !errors.As(err, &childExit) || childExit.ExitCode() != 87 {
 		t.Fatalf("destination subprocess exit=%v; want deliberate exit 87 after durable record append", err)
