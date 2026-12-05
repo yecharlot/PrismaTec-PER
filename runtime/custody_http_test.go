@@ -117,7 +117,6 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	}
 	destinationProtocol,err:=NewHTTPRemoteCustodyProtocol(HTTPRemoteCustodyProtocolConfig{
 		SourceNodeID:"node:destination",SourcePrivateKey:destinationPriv,
-		DestinationEndpoints:map[NodeID]string{"node:destination":"https://destination.invalid"},
 		DestinationKeys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub},
 	})
 	if err!=nil { t.Fatal(err) }
