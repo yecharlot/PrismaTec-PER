@@ -23,7 +23,7 @@ El endpoint adicional \`/v1/custody/acceptance\` implementa la aceptación remot
 3. El destino reserva durablemente el RootCID para esa oferta exacta y solo entonces firma la aceptación con su clave Ed25519.
 4. El origen verifica la firma contra la clave pública fijada para el NodeID destino.
 5. La aceptación queda incluida en la evidencia causal. Al replicarse la transición, el destino exige que coincida con su reserva durable antes de persistirla.
-6. La recuperación de la entidad exige demostrar posesión de la clave privada asociada al NodeID que quedó como custodio actual.
+6. La recuperación de la entidad exige demostrar posesión de la clave privada asociada al NodeID que quedó como custodio actual. El custodio saliente puede recuperar en modo relay únicamente si usa un Reconciler durable; ese proceso queda permanentemente de solo lectura y solo sirve para completar la entrega pendiente.
 
 The additional \`/v1/custody/acceptance\` endpoint implements remote acceptance:
 
@@ -32,11 +32,11 @@ The additional \`/v1/custody/acceptance\` endpoint implements remote acceptance:
 3. The destination durably reserves the RootCID for that exact offer and only then signs acceptance with its Ed25519 key.
 4. The source verifies the signature against the pinned public key for the destination NodeID.
 5. Acceptance is included in causal evidence. When the transition is replicated, the destination requires it to match its durable reservation before persisting it.
-6. Entity recovery requires proof of possession of the private key associated with the NodeID that became the current custodian.
+6. Entity recovery requires proof of possession of the private key associated with the NodeID that became the current custodian. The outgoing custodian may recover in relay mode only with a durable Reconciler; that process remains permanently read-only and can only complete pending delivery.
 
-La reserva es fail-closed: no caduca ni se libera automáticamente. Si el origen falla después de que el destino reserve la oferta pero antes de completar el handoff, el destino no activa la entidad; el RootCID queda bloqueado para ofertas alternativas hasta intervención operativa. Esto prioriza exclusividad sobre disponibilidad.
+La reserva es fail-closed: no caduca ni se libera automáticamente. Al persistirse el registro de handoff, el destino marca la reserva como completada; solo entonces puede aceptar una nueva oferta cuyo origen sea el último custodio y cuya versión sea posterior. Si el origen falla después de reservar pero antes de completar el handoff, el destino no activa la entidad y rechaza ofertas alternativas hasta intervención operativa. Esto prioriza exclusividad sobre disponibilidad.
 
-Reservations are fail-closed: they do not expire or release automatically. If the source fails after the destination reserves the offer but before completing the handoff, the destination does not activate the entity; the RootCID remains blocked for competing offers until operator intervention. This prioritizes exclusivity over availability.
+Reservations are fail-closed: they do not expire or release automatically. Once the handoff record is persisted, the destination marks the reservation completed; only then may it accept a new offer from the latest custodian at a later version. If the source fails after reservation but before completing the handoff, the destination does not activate the entity and rejects competing offers until operator intervention. This prioritizes exclusivity over availability.
 
 ## Configuración conceptual / Configuration outline
 
