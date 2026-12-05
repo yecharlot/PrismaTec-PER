@@ -162,9 +162,22 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
     if entity.identity.NodeID != requestedNodeID { return nil, ErrIdentityMismatch }
     if custodyTransferred {
         verifier, ok := config.CustodyProtocol.(LocalCustodianVerifier)
-        if !ok { return nil, ErrCustodyIdentityMismatch }
-        if err := verifier.VerifyLocalCustodian(requestedNodeID); err != nil {
-            return nil, fmt.Errorf("%w: %v", ErrCustodyIdentityMismatch, err)
+        var identityErr error
+        if !ok {
+            identityErr = ErrCustodyIdentityMismatch
+        } else {
+            identityErr = verifier.VerifyLocalCustodian(requestedNodeID)
+        }
+        if identityErr != nil {
+            // A previous custodian may recover only to flush the durable outbox.
+            // It is returned permanently read-only and cannot activate as current owner.
+            if !config.AllowCustodyRelay {
+                return nil, fmt.Errorf("%w: %v", ErrCustodyIdentityMismatch, identityErr)
+            }
+            if _, ok := config.Replicator.(Reconciler); !ok {
+                return nil, fmt.Errorf("%w: custody relay requires a durable reconciler: %v", ErrCustodyIdentityMismatch, identityErr)
+            }
+            entity.custodyRelinquished = true
         }
     }
     // ES: La historia local es la fuente de verdad para reconstruir el outbox.
