@@ -157,7 +157,7 @@ func TestHTTPContentReceiverRejectsInvalidSignatureAndUnreferencedBlocks(t *test
 		AllowInsecureHTTP:true,ContentStore:sourceContent,
 	})
 	if err != nil { t.Fatal(err) }
-	entity, err := NewEntity(Config{
+	_, err = NewEntity(Config{
 		Identity:Identity{RootCID:root,NodeID:"node:content-source",PeerID:"peer:content-source"},
 		Authority:NewAuthority("owner",nil),Authenticator:&testAuthenticator{},Persister:sourceJournal,
 		Replicator:&testReplicator{},ContentStore:sourceContent,
