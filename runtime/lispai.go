@@ -16,6 +16,11 @@ var (
 	ErrLispIndeterminateCondition = errors.New("per: LISPAI cannot branch on unresolved Zyrion value 2")
 	ErrLispStepLimit = errors.New("per: LISPAI evaluation step limit reached")
 	ErrLispDepthLimit = errors.New("per: LISPAI evaluation depth limit reached")
+	ErrLispSourceLimit = errors.New("per: LISPAI source size limit reached")
+	ErrLispTokenLimit = errors.New("per: LISPAI token limit reached")
+	ErrLispParseDepthLimit = errors.New("per: LISPAI parse depth limit reached")
+	ErrLispCollectionLimit = errors.New("per: LISPAI collection size limit reached")
+	ErrLispArithmetic = errors.New("per: LISPAI arithmetic error")
 )
 
 type LispSymbol string
@@ -33,7 +38,23 @@ type LispSyntax struct {
 type LispLimits struct {
 	MaxSteps int
 	MaxDepth int
+	MaxCollectionSize int
+	MaxCallDepth int
 }
+
+type LispCompileLimits struct {
+	MaxSourceBytes int
+	MaxTokens int
+	MaxParseDepth int
+}
+
+const (
+	defaultLispMaxSourceBytes = 1 << 20
+	defaultLispMaxTokens = 100000
+	defaultLispMaxParseDepth = 256
+	defaultLispMaxCollectionSize = 10000
+	defaultLispMaxCallDepth = 128
+)
 
 type LispMutation struct {
 	Key    string
@@ -42,8 +63,10 @@ type LispMutation struct {
 }
 
 type LispProgramResult struct {
-	Value     any
+	Value any
 	Mutations []LispMutation
+	ExpectedVersion uint64
+	expectedVersionBound bool
 }
 
 // LispProgram is an immutable parsed LISPAI program.
@@ -52,14 +75,19 @@ type LispProgram struct {
 }
 
 func CompileLispAI(source string) (*LispProgram, error) {
+	return CompileLispAIWithLimits(source, LispCompileLimits{MaxSourceBytes:defaultLispMaxSourceBytes, MaxTokens:defaultLispMaxTokens, MaxParseDepth:defaultLispMaxParseDepth})
+}
+
+func CompileLispAIWithLimits(source string, limits LispCompileLimits) (*LispProgram, error) {
+	if limits.MaxSourceBytes < 1 || limits.MaxTokens < 1 || limits.MaxParseDepth < 1 { return nil, ErrInvalidProposal }
+	if len(source) > limits.MaxSourceBytes { return nil, ErrLispSourceLimit }
 	tokens, err := tokenizeLispAI(source)
 	if err != nil {
 		return nil, err
 	}
-	if len(tokens) == 0 {
-		return nil, ErrLispSyntax
-	}
-	root, next, err := parseLispAI(tokens, 0)
+	if len(tokens) == 0 { return nil, ErrLispSyntax }
+	if len(tokens) > limits.MaxTokens { return nil, ErrLispTokenLimit }
+	root, next, err := parseLispAIAt(tokens, 0, 0, limits.MaxParseDepth)
 	if err != nil || next != len(tokens) {
 		return nil, ErrLispSyntax
 	}
@@ -76,7 +104,7 @@ func (p *LispProgram) Evaluate(ctx context.Context, snapshot Snapshot, limits Li
 	state := &lispEvaluation{
 		ctx: ctx,
 		snapshot: snapshot.Data(),
-		limits: limits,
+		limits: normalizeLispLimits(limits),
 		env: &lispEnvironment{values: make(map[string]any)},
 	}
 	value, err := state.evaluate(p.root, 0)
@@ -86,6 +114,8 @@ func (p *LispProgram) Evaluate(ctx context.Context, snapshot Snapshot, limits Li
 	return LispProgramResult{
 		Value: value,
 		Mutations: append([]LispMutation(nil), state.mutations...),
+		ExpectedVersion: snapshot.Version,
+		expectedVersionBound: true,
 	}, nil
 }
 
@@ -93,12 +123,16 @@ func (p *LispProgram) Evaluate(ctx context.Context, snapshot Snapshot, limits Li
 // The operation still cannot commit by itself; RequestTransition owns the commit.
 func (r LispProgramResult) Operation() TransitionOperation {
 	mutations := append([]LispMutation(nil), r.Mutations...)
-	return lispPlanOperation{mutations: mutations}
+	return lispPlanOperation{mutations: mutations, expectedVersion:r.ExpectedVersion, versionBound:r.expectedVersionBound}
 }
 
 type lispPlanOperation struct {
 	mutations []LispMutation
+	expectedVersion uint64
+	versionBound bool
 }
+
+func (op lispPlanOperation) ExpectedEntityVersion() (uint64, bool) { return op.expectedVersion, op.versionBound }
 
 func (op lispPlanOperation) Apply(state *MutableState) error {
 	if state == nil {
@@ -132,8 +166,17 @@ func (e *lispEnvironment) get(name string) (any, bool) {
 	return nil, false
 }
 
-func (e *lispEnvironment) define(name string, value any) {
-	e.values[name] = value
+func (e *lispEnvironment) define(name string, value any) { e.values[name] = value }
+
+func (e *lispEnvironment) assign(name string, value any) bool {
+	for current := e; current != nil; current = current.parent { if _, ok := current.values[name]; ok { current.values[name] = value; return true } }
+	return false
+}
+
+func normalizeLispLimits(limits LispLimits) LispLimits {
+	if limits.MaxCollectionSize < 1 { limits.MaxCollectionSize = defaultLispMaxCollectionSize }
+	if limits.MaxCallDepth < 1 { limits.MaxCallDepth = defaultLispMaxCallDepth }
+	return limits
 }
 
 type lispClosure struct {
@@ -143,11 +186,12 @@ type lispClosure struct {
 }
 
 type lispEvaluation struct {
-	ctx       context.Context
-	snapshot  map[string]string
-	limits    LispLimits
-	steps     int
-	env       *lispEnvironment
+	ctx context.Context
+	snapshot map[string]string
+	limits LispLimits
+	steps int
+	callDepth int
+	env *lispEnvironment
 	mutations []LispMutation
 }
 
@@ -464,7 +508,10 @@ func tokenizeLispAI(source string) ([]string, error) {
 	return tokens, nil
 }
 
-func parseLispAI(tokens []string, index int) (LispExpr, int, error) {
+func parseLispAI(tokens []string, index int) (LispExpr, int, error) { return parseLispAIAt(tokens, index, 0, defaultLispMaxParseDepth) }
+
+func parseLispAIAt(tokens []string, index, depth, maxDepth int) (LispExpr, int, error) {
+	if depth >= maxDepth { return LispExpr{}, index, ErrLispParseDepthLimit }
 	if index >= len(tokens) || tokens[index] == ")" {
 		return LispExpr{}, index, ErrLispSyntax
 	}
@@ -472,7 +519,7 @@ func parseLispAI(tokens []string, index int) (LispExpr, int, error) {
 		children := make([]LispExpr, 0)
 		index++
 		for index < len(tokens) && tokens[index] != ")" {
-			child, next, err := parseLispAI(tokens, index)
+			child, next, err := parseLispAIAt(tokens, index, depth+1, maxDepth)
 			if err != nil {
 				return LispExpr{}, index, err
 			}
