@@ -17,6 +17,9 @@ import (
 
 type ContentManifestCID string
 
+// ContentCID identifies an immutable content block; it is not a manifest identity.
+type ContentCID string
+
 const ContentManifestSchemaVersion uint32 = 1
 
 const (
@@ -32,7 +35,7 @@ var ErrInvalidContentManifest = errors.New("per: invalid content manifest")
 type ContentEntry struct {
 	Path string `json:"path"`
 	MediaType string `json:"media_type"`
-	CID ContentManifestCID `json:"cid"`
+	CID ContentCID `json:"cid"`
 	Size uint64 `json:"size"`
 }
 
