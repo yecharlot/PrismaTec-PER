@@ -34,13 +34,17 @@ func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentCID, er
 	if err := ctx.Err(); err != nil { return "", err }
 	if s == nil || s.root == "" || len(data) == 0 { return "", ErrInvalidProposal }
 	data = append([]byte(nil), data...)
-	rootInfo, rootErr := os.Lstat(s.root)
-	if rootErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidConfig }
 	cid := ContentCID(rawSHA256CID(data))
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	rootInfo, rootErr := os.Lstat(s.root)
+	if rootErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidConfig }
 	dir := filepath.Join(s.root, string(cid)[1:3])
+	_, dirStatErr := os.Lstat(dir)
+	shardWasMissing := errors.Is(dirStatErr, os.ErrNotExist)
+	if dirStatErr != nil && !shardWasMissing { return "", fmt.Errorf("per: inspect content shard: %w", dirStatErr) }
 	if err := os.MkdirAll(dir, 0o700); err != nil { return "", fmt.Errorf("per: create content shard: %w", err) }
+	if shardWasMissing { if err := syncContentDirectory(s.root); err != nil { return "", err } }
 	shardInfo, shardErr := os.Lstat(dir)
 	if shardErr != nil || !shardInfo.IsDir() || shardInfo.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidContentManifest }
 	target := filepath.Join(dir, string(cid))
@@ -62,13 +66,17 @@ func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentCID, er
 		if existing, readErr := os.ReadFile(target); readErr == nil && rawSHA256CID(existing) == string(cid) { return cid, nil }
 		return "", fmt.Errorf("per: publish content block: %w", err)
 	}
-	directory, err := os.Open(dir)
-	if err != nil { return "", err }
+	if err := syncContentDirectory(dir); err != nil { return "", err }
+	return cid, nil
+}
+
+func syncContentDirectory(path string) error {
+	directory, err := os.Open(path)
+	if err != nil { return err }
 	syncErr := directory.Sync()
 	closeErr := directory.Close()
-	if syncErr != nil { return "", syncErr }
-	if closeErr != nil { return "", closeErr }
-	return cid, nil
+	if syncErr != nil { return syncErr }
+	return closeErr
 }
 
 func (s *FileContentStore) Get(ctx context.Context, cid ContentCID) ([]byte, error) {
