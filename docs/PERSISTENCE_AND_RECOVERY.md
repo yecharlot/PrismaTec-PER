@@ -14,7 +14,7 @@ This phase adds local recovery, a durable outbox, and authenticated HTTP(S) tran
 - **Verificación:** se comprueban RootCID, NodeID, secuencia de versiones, hash de estado, encadenamiento causal, huella de autoridad e invariantes.
 - **Protección contra replay:** un `TransitionID` solo puede utilizarse una vez; el identificador reservado `GENESIS` no puede reutilizarse.
 - **Autoridad explícita:** ser Owner no concede automáticamente cualquier capacidad. Las capacidades operativas requieren concesiones explícitas.
-- **Identidad de transporte:** al recuperar la entidad puede cambiar `PeerID`, pero RootCID y NodeID deben coincidir. El cambio de NodeID se registra mediante una transición con aceptación verificable del destino; el protocolo concreto de red y claves es un adaptador externo.
+- **Identidad de transporte y custodia:** `PeerID` puede cambiar durante recuperación; `RootCID` permanece estable. El cambio de `NodeID` requiere aceptación Ed25519 remota, reserva durable del destino y prueba de posesión de la clave local al recuperar bajo el nuevo custodio.
 
 - **Durable genesis:** `NewEntity` validates the initial state and writes a `GENESIS` record before returning the entity.
 - **Local journal:** `FileStore` appends JSONL records, uses restrictive permissions, and calls `fsync` before confirming a write.
@@ -22,7 +22,7 @@ This phase adds local recovery, a durable outbox, and authenticated HTTP(S) tran
 - **Verification:** RootCID, NodeID, version sequence, state hash, causal chain, authority fingerprint, and invariants are checked.
 - **Replay protection:** a `TransitionID` can be used only once; the reserved `GENESIS` identifier cannot be reused.
 - **Explicit authority:** being Owner does not automatically grant every capability. Operational capabilities require explicit grants.
-- **Transport identity:** recovery may use a new `PeerID`, but RootCID and NodeID must match. Changing NodeID is recorded through a transition with verifiable destination acceptance; the concrete network and key protocol is an external adapter.
+- **Transport identity and custody:** `PeerID` may change during recovery; `RootCID` remains stable. Changing `NodeID` requires remote Ed25519 acceptance, a durable destination reservation, and proof of local key possession when recovering under the new custodian.
 
 ## Uso / Usage
 
@@ -69,20 +69,20 @@ For an actual process replacement, the old process must close its journal before
 ## Límites conocidos / Known limits
 
 1. **No es consenso distribuido.** No hay elección de líder, quórum, resolución de conflictos, replicación multiwriter ni tolerancia a particiones.
-2. **Transferencia de custodia limitada.** El journal puede registrar un cambio de NodeID con aceptación verificable y la recuperación puede continuar bajo el nuevo custodio. No hay consenso distribuido ni interoperabilidad de red incorporada.
+2. **Transferencia de custodia criptográfica.** El destino autentica la solicitud, verifica el prefijo completo de historia, reserva durablemente el RootCID y firma la oferta. El origen verifica la firma fijada; el receptor exige la reserva al persistir el handoff; la recuperación exige posesión de la clave del NodeID actual.
 3. **La autoridad ya admite gobernanza directa.** Las concesiones y revocaciones se registran como transiciones y se reconstruyen desde el journal. La delegación, la rotación del Owner y las firmas criptográficas de decisiones siguen pendientes.
 4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
 5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
 6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
-7. **Replicación HTTP demostrada en pruebas locales.** El adaptador HTTP(S) firma registros con Ed25519 y el receptor valida la secuencia antes de persistir en un FileStore independiente. Las pruebas usan servidores HTTP locales; no acreditan despliegue productivo multi-sitio, consenso, bloqueo interproceso ni operación bajo particiones. La aceptación de custodia entre nodos sigue dependiendo de un CustodyProtocol criptográfico separado.
+7. **Replicación y handoff HTTP probados localmente.** Los registros se firman con Ed25519. La aceptación remota de custodia también usa Ed25519, exige prefijo completo de historia y reserva durable en el destino. Las pruebas usan servidores HTTP locales; no acreditan despliegue multi-sitio productivo, consenso ni tolerancia a particiones.
 
 1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
-2. **Limited custody transfer.** The journal can record a NodeID change with verifiable acceptance and recovery can continue under the new custodian. Distributed consensus and built-in network interoperability are not provided.
+2. **Cryptographic custody transfer.** The destination authenticates the request, verifies the complete history prefix, durably reserves the RootCID, and signs the offer. The source verifies the pinned signature; the receiver requires the reservation when persisting the handoff; recovery requires possession of the current NodeID key.
 3. **Authority now supports direct governance.** Grants and revocations are recorded as transitions and reconstructed from the journal. Delegation, Owner rotation, and cryptographic signatures for governance decisions remain future work.
 4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
 5. **Durable outbox and reconciliation.** `FileOutboxReplicator` enqueues before delivery and acknowledges after the remote response. `RecoverEntity` rebuilds missing entries from the local journal and retries pending work through `Reconciler`. Delivery is at-least-once and requires idempotent receiver deduplication.
 6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
-7. **No interoperability between independent nodes demonstrated.** Tests use a shared journal and deterministic acceptance protocol; they do not establish remote deployment, consensus, locking across independent journals, or operation through partitions.
+7. **Remote replication and custody handoff tested locally.** Records use Ed25519 signatures. Remote custody acceptance also uses Ed25519, requires a complete history prefix, and creates a durable destination reservation. Tests use local HTTP servers; they do not establish production multi-site deployment, consensus, or partition tolerance.
 
 ## Criterio de aceptación de esta fase / Phase acceptance criterion
 
@@ -110,27 +110,23 @@ Journals created before this extension contain no authority snapshots. They rema
 **Limit:** this implements direct grant governance by the Owner. It does not implement authority delegation, cryptographic signatures for governance decisions, or Owner rotation.
 
 
-## Transferencia de custodia / Custody transfer
+## Transferencia criptográfica de custodia / Cryptographic custody transfer
 
-La transferencia de custodia cambia el `NodeID` mediante una transición ordinaria de la entidad. No modifica el `RootCID`. Solo el Owner autenticado, con la concesión explícita `custody.transfer`, puede proponerla.
+La transferencia de custodia cambia `NodeID` mediante una transición ordinaria y conserva `RootCID`. Solo el Owner autenticado con la capacidad explícita `custody.transfer` puede proponerla.
 
-El runtime genera un desafío aleatorio y entrega al protocolo una oferta que queda vinculada a RootCID, custodio saliente, custodio entrante, TransitionID, versión esperada, hash de la evidencia anterior, hash del estado y huella de autoridad. El protocolo debe obtener una aceptación del destino y verificar una prueba criptográfica asociada a todos esos campos. El destino solo debe aceptar después de poseer y verificar el prefijo completo de historia hasta el hash anterior indicado en la oferta.
+El origen firma la solicitud con Ed25519. El destino autentica la clave del origen, valida que posee y ha verificado el prefijo completo hasta la versión, hash causal, estado y autoridad de la oferta, y crea una reserva durable por RootCID antes de firmar la aceptación. La firma cubre la oferta completa, incluido el desafío aleatorio. El origen verifica la clave pública fijada del destino. La transición replicada solo se persiste si coincide con la reserva durable del receptor.
 
-La aceptación se incluye en la evidencia causal y, por tanto, queda cubierta por su hash. La recuperación vuelve a verificar la prueba mediante el mismo contrato `CustodyProtocol`; no basta con que el journal contenga bytes no vacíos. Tras confirmar la transición, el proceso saliente queda en estado relinquished y no puede volver a mutar la entidad. El nuevo custodio debe recuperar la historia con su NodeID y PeerID propios para continuar.
+La reserva es fail-closed y no caduca automáticamente. Si el origen falla después de la reserva pero antes del handoff, el destino no activa la entidad y rechaza ofertas competidoras. La recuperación exige que el proceso pruebe posesión de la clave privada asociada al NodeID actual; cambiar solo el valor de Config.Identity.NodeID no basta. El proceso saliente queda bloqueado tras confirmar el handoff, y su journal no puede recuperarse como si siguiera siendo custodio.
 
-El contrato del protocolo es deliberadamente un adaptador: PER define los datos que deben quedar vinculados y el punto de verificación, pero la autenticación criptográfica concreta, el intercambio de red y la custodia de claves dependen de la implementación del adaptador.
+The custody transfer changes `NodeID` through an ordinary transition and preserves `RootCID`. Only the authenticated Owner with the explicit `custody.transfer` capability may propose it.
 
-**Límites:** esta fase no implementa consenso distribuido, bloqueo de dos journals independientes, descubrimiento de nodos, rotación del Owner ni una autoridad certificadora común. El adaptador de destino debe garantizar que la aceptación procede de una clave/controlador confiable del NodeID entrante y que el destino ya tiene la historia anterior. La prueba automatizada usa un protocolo determinista de test; no constituye una prueba de interoperabilidad de red.
+The source signs the request with Ed25519. The destination authenticates the source key, verifies that it possesses and has validated the complete history prefix through the offer's version, causal hash, state, and authority, and creates a durable reservation per RootCID before signing acceptance. The signature covers the full offer, including its random challenge. The source verifies the destination's pinned public key. The replicated transition is persisted only if it matches the receiver's durable reservation.
 
-Custody transfer changes `NodeID` through an ordinary entity transition without changing `RootCID`. Only the authenticated Owner with an explicit `custody.transfer` grant may propose it.
+The reservation is fail-closed and does not expire automatically. If the source fails after reservation but before handoff, the destination does not activate the entity and rejects competing offers. Recovery requires the process to prove possession of the private key associated with the current NodeID; changing only Config.Identity.NodeID is insufficient. The outgoing process is blocked after confirming the handoff, and its journal cannot be recovered as though it remained the custodian.
 
-The runtime generates a random challenge and gives the protocol an offer bound to RootCID, outgoing custodian, incoming custodian, TransitionID, expected version, previous evidence hash, state hash, and authority fingerprint. The protocol must obtain destination acceptance and verify a cryptographic proof bound to every field. The destination should accept only after possessing and verifying the complete history prefix through the previous hash in the offer.
+**Límites:** la reserva es un registro durable single-process/single-writer protegido por archivo de bloqueo exclusivo; un lock residual tras caída abrupta requiere inspección del operador. No existe liberación automática, consenso, quórum ni garantía universal ante rollback del almacenamiento, clonación de claves, compromiso de un nodo o particiones arbitrarias. Se prioriza seguridad fail-closed sobre disponibilidad.
 
-Acceptance is included in causal evidence and therefore covered by its hash. Recovery verifies the proof again through the same `CustodyProtocol` contract; non-empty bytes in the journal are not sufficient. Once the transition is committed, the outgoing process becomes relinquished and can no longer mutate the entity. The new custodian must recover history using its own NodeID and PeerID before continuing.
-
-The protocol is intentionally an adapter: PER defines the fields that must be bound and the verification boundary, while concrete cryptographic authentication, network exchange, and key custody depend on the adapter implementation.
-
-**Limits:** this phase does not implement distributed consensus, locking across independent journals, node discovery, Owner rotation, or a common certificate authority. The destination adapter must ensure acceptance comes from a trusted key/controller for the incoming NodeID and that the destination already possesses the prior history. The automated test uses a deterministic test protocol; it is not proof of network interoperability.
+**Limits:** the reservation is a durable single-process/single-writer registry protected by an exclusive lock file; a stale lock after abrupt failure requires operator inspection. There is no automatic release, consensus, quorum, or universal guarantee under storage rollback, key cloning, node compromise, or arbitrary partitions. Fail-closed safety is prioritized over availability.
 
 
 ## Outbox durable y reconciliación / Durable Outbox and Reconciliation
