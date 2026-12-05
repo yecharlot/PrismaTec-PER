@@ -134,7 +134,7 @@ func TestJournalCrashAfterCompleteWriteBeforeSyncReopensExactlyOnce(t *testing.T
 	store, err := OpenFileStore(path)
 	if err != nil { t.Fatalf("reopen after process exit: %v", err) }
 	defer store.Close()
-	records, err := store.Load(context.Background(), RootCID("root:append-crash"))
+	records, err = store.Load(context.Background(), RootCID("root:append-crash"))
 	if err != nil { t.Fatal(err) }
 	if len(records) != 2 || records[1].Evidence.TransitionID != "injected-append-record" {
 		t.Fatalf("records after process exit=%d, want genesis + one complete append", len(records))
