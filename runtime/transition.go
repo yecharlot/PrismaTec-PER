@@ -40,6 +40,9 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 			request.ExpectedVersion != pending.expectedVersion {
 			return Evidence{}, ErrPendingTransition
 		}
+		if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
+			return Evidence{}, fmt.Errorf("per: retry actor authentication: %w", err)
+		}
 		if err := e.replicator.Replicate(ctx, pending.record); err != nil {
 			return Evidence{}, fmt.Errorf("per: retry pending replication: %w", err)
 		}
