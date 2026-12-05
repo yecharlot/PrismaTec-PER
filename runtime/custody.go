@@ -10,6 +10,8 @@ import (
 const CustodyTransferCapability = "custody.transfer"
 
 // CustodyOffer binds destination acceptance to one exact entity-history position.
+// A destination must already possess and verify the complete history prefix through
+// PreviousEvidenceHash, including the state and authority digests below.
 type CustodyOffer struct {
     RootCID RootCID `json:"root_cid"`
     FromNodeID NodeID `json:"from_node_id"`
@@ -17,6 +19,8 @@ type CustodyOffer struct {
     TransitionID string `json:"transition_id"`
     ExpectedVersion uint64 `json:"expected_version"`
     PreviousEvidenceHash string `json:"previous_evidence_hash"`
+    StateHash string `json:"state_hash"`
+    AuthorityHash string `json:"authority_hash"`
     Challenge string `json:"challenge"`
 }
 
@@ -42,15 +46,16 @@ type TransferCustody struct { ToNodeID NodeID }
 func (TransferCustody) Apply(*MutableState) error { return nil }
 func (t TransferCustody) DestinationNode() NodeID { return t.ToNodeID }
 
-func newCustodyOffer(root RootCID, from, to NodeID, transitionID string, version uint64, previous string) (CustodyOffer, error) {
-    if root == "" || from == "" || to == "" || from == to || transitionID == "" {
+func newCustodyOffer(root RootCID, from, to NodeID, transitionID string, version uint64, previous, stateDigest, authorityDigest string) (CustodyOffer, error) {
+    if root == "" || from == "" || to == "" || from == to || transitionID == "" || previous == "" || stateDigest == "" || authorityDigest == "" {
         return CustodyOffer{}, ErrInvalidCustodyTransfer
     }
     challenge := make([]byte, 32)
     if _, err := rand.Read(challenge); err != nil { return CustodyOffer{}, err }
     return CustodyOffer{
         RootCID:root, FromNodeID:from, ToNodeID:to, TransitionID:transitionID,
-        ExpectedVersion:version, PreviousEvidenceHash:previous, Challenge:hex.EncodeToString(challenge),
+        ExpectedVersion:version, PreviousEvidenceHash:previous, StateHash:stateDigest,
+        AuthorityHash:authorityDigest, Challenge:hex.EncodeToString(challenge),
     }, nil
 }
 
