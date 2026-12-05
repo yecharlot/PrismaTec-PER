@@ -108,3 +108,26 @@ Authority is no longer exclusively an external static configuration. Each new re
 Journals created before this extension contain no authority snapshots. They remain recoverable when the same static authority fingerprint sealed at genesis is supplied; such legacy journals cannot contain authority mutations. New journals are self-describing with respect to grant evolution.
 
 **Limit:** this implements direct grant governance by the Owner. It does not implement authority delegation, cryptographic signatures for governance decisions, Owner rotation, or custody transfer to another NodeID.
+
+
+## Transferencia de custodia / Custody transfer
+
+La transferencia de custodia cambia el `NodeID` mediante una transición ordinaria de la entidad. No modifica el `RootCID`. Solo el Owner autenticado, con la concesión explícita `custody.transfer`, puede proponerla.
+
+El runtime genera un desafío aleatorio y entrega al protocolo una oferta que queda vinculada a RootCID, custodio saliente, custodio entrante, TransitionID, versión esperada, hash de la evidencia anterior, hash del estado y huella de autoridad. El protocolo debe obtener una aceptación del destino y verificar una prueba criptográfica asociada a todos esos campos. El destino solo debe aceptar después de poseer y verificar el prefijo completo de historia hasta el hash anterior indicado en la oferta.
+
+La aceptación se incluye en la evidencia causal y, por tanto, queda cubierta por su hash. La recuperación vuelve a verificar la prueba mediante el mismo contrato `CustodyProtocol`; no basta con que el journal contenga bytes no vacíos. Tras confirmar la transición, el proceso saliente queda en estado relinquished y no puede volver a mutar la entidad. El nuevo custodio debe recuperar la historia con su NodeID y PeerID propios para continuar.
+
+El contrato del protocolo es deliberadamente un adaptador: PER define los datos que deben quedar vinculados y el punto de verificación, pero la autenticación criptográfica concreta, el intercambio de red y la custodia de claves dependen de la implementación del adaptador.
+
+**Límites:** esta fase no implementa consenso distribuido, bloqueo de dos journals independientes, descubrimiento de nodos, rotación del Owner ni una autoridad certificadora común. El adaptador de destino debe garantizar que la aceptación procede de una clave/controlador confiable del NodeID entrante y que el destino ya tiene la historia anterior. La prueba automatizada usa un protocolo determinista de test; no constituye una prueba de interoperabilidad de red.
+
+Custody transfer changes `NodeID` through an ordinary entity transition without changing `RootCID`. Only the authenticated Owner with an explicit `custody.transfer` grant may propose it.
+
+The runtime generates a random challenge and gives the protocol an offer bound to RootCID, outgoing custodian, incoming custodian, TransitionID, expected version, previous evidence hash, state hash, and authority fingerprint. The protocol must obtain destination acceptance and verify a cryptographic proof bound to every field. The destination should accept only after possessing and verifying the complete history prefix through the previous hash in the offer.
+
+Acceptance is included in causal evidence and therefore covered by its hash. Recovery verifies the proof again through the same `CustodyProtocol` contract; non-empty bytes in the journal are not sufficient. Once the transition is committed, the outgoing process becomes relinquished and can no longer mutate the entity. The new custodian must recover history using its own NodeID and PeerID before continuing.
+
+The protocol is intentionally an adapter: PER defines the fields that must be bound and the verification boundary, while concrete cryptographic authentication, network exchange, and key custody depend on the adapter implementation.
+
+**Limits:** this phase does not implement distributed consensus, locking across independent journals, node discovery, Owner rotation, or a common certificate authority. The destination adapter must ensure acceptance comes from a trusted key/controller for the incoming NodeID and that the destination already possesses the prior history. The automated test uses a deterministic test protocol; it is not proof of network interoperability.
