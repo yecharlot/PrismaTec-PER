@@ -23,4 +23,5 @@ var (
     ErrCustodyRelinquished = errors.New("per: this process has relinquished custody and must not mutate the entity")
     ErrStorageLocked = errors.New("per: durable storage is already open by another process")
     ErrStorageLockUnsupported = errors.New("per: inter-process storage locking is unsupported")
+    ErrHistoryDivergence = errors.New("per: local and remote entity histories diverge")
 )
