@@ -87,11 +87,18 @@ func (s *FileStore) Persist(ctx context.Context, record Record) error {
 		if previous == string(data[:len(data)-1]) { return nil }
 		return ErrJournalConflict
 	}
-	if _, err := s.file.Write(data); err != nil {
-		return fmt.Errorf("per: append journal record: %w", err)
+	info, err := s.file.Stat()
+	if err != nil { return fmt.Errorf("per: inspect journal before append: %w", err) }
+	start := info.Size()
+	written, writeErr := s.file.Write(data)
+	if writeErr != nil || written != len(data) {
+		rollbackErr := s.rollbackAppend(start)
+		if writeErr != nil { return fmt.Errorf("per: append journal record: %w (rollback: %v)", writeErr, rollbackErr) }
+		return fmt.Errorf("per: append journal record: %w (rollback: %v)", io.ErrShortWrite, rollbackErr)
 	}
 	if err := s.file.Sync(); err != nil {
-		return fmt.Errorf("per: sync journal record: %w", err)
+		rollbackErr := s.rollbackAppend(start)
+		return fmt.Errorf("per: sync journal record: %w (rollback: %v)", err, rollbackErr)
 	}
 	s.seen[key] = string(data[:len(data)-1])
 	return nil
@@ -153,4 +160,10 @@ func (s *FileStore) Close() error {
 
 func journalKey(root RootCID, transitionID string) string {
 	return string(root) + "\x00" + transitionID
+}
+
+func (s *FileStore) rollbackAppend(size int64) error {
+	if err := s.file.Truncate(size); err != nil { return err }
+	if _, err := s.file.Seek(0, io.SeekEnd); err != nil { return err }
+	return s.file.Sync()
 }
