@@ -62,7 +62,7 @@ func makeEvidence(root RootCID, request TransitionRequest, identity Identity, au
     return evidence, err
 }
 
-func makeGenesis(identity Identity, authority Authority, initial Snapshot) (Record, error) {
+func makeGenesis(identity Identity, authority Authority, initial Snapshot, manifestCIDs ...ContentManifestCID) (Record, error) {
     authHash, err := authority.digest()
     if err != nil { return Record{}, err }
     stateDigest, err := stateHash(initial)
