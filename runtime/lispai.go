@@ -518,8 +518,8 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		exportNames := make([]string, 0, len(exportForm.Children)-1); seenExports := make(map[string]bool)
 		for _, item := range exportForm.Children[1:] { name, valid := item.Atom.(LispSymbol); if !valid || item.IsList || seenExports[string(name)] { return nil, ErrLispModule }; seenExports[string(name)] = true; exportNames = append(exportNames, string(name)) }
 		moduleEnv := &lispEnvironment{parent:s.env, values:make(map[string]any)}; previous := s.env; s.env = moduleEnv
-		var result any; var moduleErr error
-		for _, body := range arguments[2:] { result, moduleErr = s.evaluate(body, depth+1); if moduleErr != nil { break } }
+		var moduleErr error
+		for _, body := range arguments[2:] { _, moduleErr = s.evaluate(body, depth+1); if moduleErr != nil { break } }
 		s.env = previous; if moduleErr != nil { return nil, moduleErr }
 		exports := make(map[string]any, len(exportNames))
 		for _, name := range exportNames { value, exists := moduleEnv.values[name]; if !exists { return nil, fmt.Errorf("%w: exported symbol %q is not defined by module", ErrLispModule, name) }; exports[name] = value }
