@@ -45,7 +45,7 @@ func (r *custodyCrashRelay) Reconcile(_ context.Context, records []Record) error
 }
 func (r *custodyCrashRelay) DurableReconciliation() {}
 
-func TestCustodySourceCrashAfterLocalPersistRecoversOnlyAsReadOnlyRelay(t *testing.T) {
+func TestCustodySourceRestartAfterLocalPersistRecoversOnlyAsReadOnlyRelay(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "source-crash.journal")
 	store, err := OpenFileStore(path)
