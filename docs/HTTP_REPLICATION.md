@@ -1,88 +1,63 @@
-# Replicación HTTP autenticada / Authenticated HTTP Replication
+# Replicación HTTP y transferencia de custodia / HTTP Replication and Custody Handoff
 
-## Propósito / Purpose
+## Replicación de registros / Record replication
 
-Esta implementación conecta dos nodos PER mediante HTTP(S), sin compartir journal ni sistema de archivos. El nodo emisor firma cada registro con Ed25519. El receptor valida la clave fijada para el NodeID, comprueba la secuencia causal y persiste el registro en su propio journal antes de responder.
+PER conecta nodos con journals independientes mediante HTTP(S). El emisor firma cada registro con Ed25519; el receptor comprueba la clave fijada para el NodeID, la identidad, la secuencia causal, el estado, la autoridad y la continuidad de custodia. El receptor persiste el registro en su propio journal antes de responder.
 
-This implementation connects two PER nodes over HTTP(S), without sharing a journal or filesystem. The sender signs each record with Ed25519. The receiver validates the pinned key for the NodeID, checks causal sequence, and persists the record to its own journal before responding.
+PER connects nodes with independent journals over HTTP(S). The sender signs each record with Ed25519; the receiver validates the pinned NodeID key, identity, causal sequence, state, authority, and custody continuity. The receiver persists the record to its own journal before responding.
 
-## Contrato de confianza / Trust contract
+- Las claves públicas se provisionan explícitamente; no hay trust-on-first-use.
+- HTTPS es obligatorio por defecto. HTTP plano requiere habilitación explícita y solo debe usarse en pruebas locales.
+- Se rechazan redirecciones.
+- Los registros se deduplican por RootCID + TransitionID y se comparan por contenido completo.
+- El transporte es at-least-once; no representa consenso ni multi-writer.
 
-- Cada NodeID debe tener una clave pública Ed25519 registrada explícitamente en el receptor.
-- No existe trust-on-first-use, descubrimiento automático ni autoridad certificadora implícita.
-- La clave privada pertenece al custodio emisor y debe almacenarse fuera del repositorio, con permisos y respaldo adecuados.
-- HTTPS es obligatorio por defecto. HTTP plano solo se permite activando explícitamente AllowInsecureHTTP, reservado para pruebas locales.
-- Las redirecciones HTTP se rechazan para evitar reenviar solicitudes firmadas a otro destino.
-- La transición de custodia se firma con la clave del custodio saliente. Los registros posteriores deben firmarse con la clave del nuevo NodeID.
-- Si la historia contiene transferencias de custodia, el receptor debe configurar un CustodyProtocol capaz de verificar las pruebas históricas; no debe aceptar bytes de prueba sin verificación.
+Public keys are provisioned explicitly; there is no trust-on-first-use. HTTPS is required by default; plaintext HTTP is an explicit local-test option. Redirects are rejected. Records are deduplicated by RootCID + TransitionID and compared by full content. Delivery is at-least-once; it is not consensus or multi-writer replication.
 
-Each NodeID must have an explicitly pinned Ed25519 public key at the receiver. There is no trust-on-first-use, automatic discovery, or implicit certificate authority. The sender's private key must be stored outside the repository. HTTPS is mandatory by default; plaintext HTTP is an explicit local-test option. Redirects are rejected. A custody-transfer record is signed by the outgoing custodian; later records must be signed by the new NodeID. Receivers handling custody history must configure a verifier for those historical proofs.
+## Transferencia criptográfica de custodia / Cryptographic custody handoff
 
-## Emisor / Sender
+El endpoint adicional \`/v1/custody/acceptance\` implementa la aceptación remota:
 
-```go
-publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
-if err != nil {
-    return err
-}
-// Register publicKey out-of-band with the destination under node:warehouse-a.
-// Store privateKey securely; never commit it.
-replicator, err := per.NewHTTPReplicator(per.HTTPReplicatorConfig{
-    Endpoint:   "https://replica.example/v1/records",
-    SignerNodeID: "node:warehouse-a",
-    PrivateKey: privateKey,
-})
-if err != nil {
-    return err
-}
-config.Replicator = replicator
-```
+1. El custodio saliente envía una oferta firmada con su clave Ed25519.
+2. El destino autentica al emisor y comprueba que su journal contiene el prefijo completo y válido hasta el hash, versión, estado y autoridad indicados.
+3. El destino reserva durablemente el RootCID para esa oferta exacta y solo entonces firma la aceptación con su clave Ed25519.
+4. El origen verifica la firma contra la clave pública fijada para el NodeID destino.
+5. La aceptación queda incluida en la evidencia causal. Al replicarse la transición, el destino exige que coincida con su reserva durable antes de persistirla.
+6. La recuperación de la entidad exige demostrar posesión de la clave privada asociada al NodeID que quedó como custodio actual.
 
-## Receptor / Receiver
+The additional \`/v1/custody/acceptance\` endpoint implements remote acceptance:
 
-```go
-store, err := per.OpenFileStore("data/replica.journal")
-if err != nil {
-    return err
-}
-defer store.Close()
+1. The outgoing custodian sends an offer signed with its Ed25519 key.
+2. The destination authenticates the sender and verifies that its journal contains the complete valid prefix through the offered hash, version, state, and authority.
+3. The destination durably reserves the RootCID for that exact offer and only then signs acceptance with its Ed25519 key.
+4. The source verifies the signature against the pinned public key for the destination NodeID.
+5. Acceptance is included in causal evidence. When the transition is replicated, the destination requires it to match its durable reservation before persisting it.
+6. Entity recovery requires proof of possession of the private key associated with the NodeID that became the current custodian.
 
-receiver, err := per.NewHTTPRecordReceiver(per.HTTPRecordReceiverConfig{
-    Store: store,
-    TrustedNodeKeys: map[per.NodeID]ed25519.PublicKey{
-        "node:warehouse-a": publicKey,
-    },
-})
-if err != nil {
-    return err
-}
+La reserva es fail-closed: no caduca ni se libera automáticamente. Si el origen falla después de que el destino reserve la oferta pero antes de completar el handoff, el destino no activa la entidad; el RootCID queda bloqueado para ofertas alternativas hasta intervención operativa. Esto prioriza exclusividad sobre disponibilidad.
 
-mux := http.NewServeMux()
-mux.Handle(per.ReplicationHTTPPath, receiver)
-server := &http.Server{Addr: ":8443", Handler: mux}
-return server.ListenAndServeTLS("server.crt", "server.key")
-```
+Reservations are fail-closed: they do not expire or release automatically. If the source fails after the destination reserves the offer but before completing the handoff, the destination does not activate the entity; the RootCID remains blocked for competing offers until operator intervention. This prioritizes exclusivity over availability.
 
-El receptor utiliza su propio FileStore. La clave pública debe entregarse por un canal de confianza independiente del transporte que se está habilitando.
+## Configuración conceptual / Configuration outline
 
-The receiver uses its own FileStore. The public key must be provisioned through a trust channel independent of the transport being established.
+El receptor debe abrir un \`FileCustodyReservations\` persistente y configurar \`HTTPRecordReceiver\` con su propio \`NodeID\`, clave privada, claves públicas confiables del origen y un verificador de pruebas históricas. El servidor debe enrutar tanto \`ReplicationHTTPPath\` como \`CustodyAcceptanceHTTPPath\` al mismo receptor.
 
-## Validaciones / Validation
+The receiver must open a persistent \`FileCustodyReservations\` registry and configure \`HTTPRecordReceiver\` with its own \`NodeID\`, private key, trusted source public keys, and a verifier for historical proofs. The server must route both \`ReplicationHTTPPath\` and \`CustodyAcceptanceHTTPPath\` to the same receiver.
 
-El receptor valida firma del nodo, identidad RootCID, génesis, versión esperada, hash de estado, hash causal, encadenamiento, continuidad de NodeID, evolución de autoridad y prueba de custodia cuando corresponda. Una repetición exacta de RootCID + TransitionID se confirma sin volver a escribir; la reutilización conflictiva se rechaza.
+El origen configura \`HTTPRemoteCustodyProtocol\` con su propio NodeID y clave privada, los endpoints de destino y las claves públicas fijadas de esos destinos. La clave pública local también debe estar fijada en el mapa para comprobar que la clave privada corresponde al NodeID local. Las claves privadas nunca deben guardarse en el repositorio.
 
-The receiver validates node signature, RootCID, genesis, expected version, state hash, causal hash, chain linkage, NodeID continuity, authority evolution, and custody proof when applicable. An exact replay of RootCID + TransitionID is acknowledged without another append; conflicting reuse is rejected.
+The source configures \`HTTPRemoteCustodyProtocol\` with its own NodeID and private key, destination endpoints, and pinned destination public keys. Its own public key must also be pinned in the map so the adapter can verify that the private key belongs to the local NodeID. Private keys must never be stored in the repository.
 
-El endpoint acepta POST en `/v1/records`. Responde 201 al persistir un registro nuevo, 200 al reconocer un duplicado idéntico, 401 ante un firmante no confiable o firma inválida, 409 ante conflictos o secuencias fuera de orden, 422 ante registros estructuralmente inválidos y 500 ante fallos del journal.
+## Pruebas y límites / Tests and limits
 
-The endpoint accepts POST at `/v1/records`. It returns 201 for a newly persisted record, 200 for an identical duplicate, 401 for an untrusted signer or invalid signature, 409 for conflicts or out-of-order records, 422 for structurally invalid records, and 500 for journal failures.
+Las pruebas cubren firma y aceptación remotas, verificación del prefijo de historia, reserva durable, rechazo de una segunda oferta para el mismo RootCID, replicación del registro de handoff, bloqueo del proceso saliente, rechazo de suplantación del NodeID durante recuperación y continuación por el destino.
 
-## Pruebas y límites / Tests and Limits
+Tests cover remote signing and acceptance, history-prefix verification, durable reservation, rejection of a second offer for the same RootCID, replication of the handoff record, outgoing-process lockout, rejection of NodeID spoofing during recovery, and continuation by the destination.
 
-Las pruebas usan dos FileStore independientes y un servidor HTTP local de prueba. Cubren transferencia de registros, deduplicación, respuesta perdida después de persistencia, reintento, firma inválida y entrega fuera de orden.
+**Garantía delimitada:** la reserva durable del destino, el registro de handoff y la prueba de posesión de clave evitan que el destino active una transferencia no registrada o una oferta competidora bajo las hipótesis de un único registro de reserva, almacenamiento durable íntegro y claves no comprometidas. No constituyen consenso distribuido ni garantizan exclusividad universal frente a fallos arbitrarios, rollback del almacenamiento, clonación de claves o particiones de red. La reserva usa un archivo de bloqueo exclusivo; un bloqueo residual tras caída abrupta requiere inspección del operador. No hay expiración automática porque liberarla sin coordinación podría reabrir doble autoridad.
 
-Tests use two independent FileStore instances and a local HTTP test server. They cover record transfer, deduplication, a lost response after durable acceptance, retry, invalid signatures, and out-of-order delivery.
+**Bounded guarantee:** the destination's durable reservation, handoff record, and key-possession proof prevent the destination from activating an unrecorded transfer or a competing offer under the assumptions of a single reservation registry, intact durable storage, and uncompromised keys. They are not distributed consensus and do not guarantee universal exclusivity under arbitrary failures, storage rollback, key cloning, or network partitions. The reservation uses an exclusive lock file; a stale lock after abrupt failure requires operator inspection. There is no automatic expiry because releasing it without coordination could reopen double authority.
 
-Esto demuestra interoperabilidad HTTP en pruebas locales, no despliegue productivo multi-sitio. El receptor es single-process/single-writer; no hay consenso, quórum, multi-writer, elección de líder, bloqueo interproceso, sincronización de historia por pull ni tolerancia a pérdida del disco. La firma acredita que el registro fue emitido por la clave del NodeID; no convierte un nodo comprometido en confiable ni reemplaza las reglas de autoridad del dominio. Las invariantes específicas del dominio deben estar verificadas por el custodio antes de generar la evidencia.
+El receptor y los journals siguen siendo single-process/single-writer. No hay quórum, elección de líder, multi-writer, sincronización pull, HA ni recuperación ante pérdida de disco. La firma de nodo autentica el transporte, pero no sustituye las invariantes del dominio ni protege frente a un custodio comprometido.
 
-This demonstrates HTTP interoperability in local tests, not production multi-site deployment. The receiver remains single-process/single-writer; there is no consensus, quorum, multi-writer, leader election, inter-process lock, pull-based history synchronization, or disk-loss tolerance. A signature proves issuance by the NodeID key; it does not make a compromised node trustworthy or replace domain authority rules. Domain-specific invariants must be enforced by the custodian before evidence is produced.
+The receiver and journals remain single-process/single-writer. There is no quorum, leader election, multi-writer, pull synchronization, HA, or disk-loss recovery. Node signatures authenticate transport but do not replace domain invariants or protect against a compromised custodian.
