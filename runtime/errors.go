@@ -18,4 +18,5 @@ var (
     ErrInvalidCustodyTransfer = errors.New("per: invalid custody transfer request")
     ErrCustodyProtocolRequired = errors.New("per: custody acceptance protocol is required")
     ErrInvalidCustodyAcceptance = errors.New("per: destination custody acceptance is invalid")
+    ErrCustodyRelinquished = errors.New("per: this process has relinquished custody and must not mutate the entity")
 )
