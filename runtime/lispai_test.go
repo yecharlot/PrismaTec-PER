@@ -123,3 +123,87 @@ func TestLispAIPlanOnlyTakesEffectThroughRequestTransition(t *testing.T) {
 		t.Fatalf("committed value = %q, want changed", got)
 	}
 }
+
+
+func TestLISPAIReadsExecutesAndEvolvesVersionedContent(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-content"
+	contentStore, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &testPersister{}
+	entity, err := NewEntity(Config{
+		Identity: Identity{RootCID:root, NodeID:"node:lispai", PeerID:"peer:lispai"},
+		Authority: NewAuthority("owner", map[string][]string{"worker":{"write"}}),
+		Authenticator: &testAuthenticator{}, Persister:journal, Replicator:&testReplicator{},
+		ContentStore:contentStore,
+	})
+	if err != nil { t.Fatal(err) }
+
+	settings, err := StoreContentEntry(ctx, contentStore, "settings.txt", "text/plain", []byte("base"))
+	if err != nil { t.Fatal(err) }
+	programEntry, err := StoreContentEntry(ctx, contentStore, "programs/next.lisp", "text/plain", []byte(`(propose-set "loaded" "from-content")`))
+	if err != nil { t.Fatal(err) }
+	manifest, err := NewContentManifest(root, 1, []ContentEntry{settings, programEntry})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID:"seed-content", ActorID:"worker", Capability:"write", ExpectedVersion:0,
+		Operation:ContentManifestTransition{Manifest:manifest},
+	}); err != nil { t.Fatal(err) }
+
+	source := `(begin
+		(define current (content-get "settings.txt"))
+		(propose-content-set "settings.txt" "text/plain" (string-append current "-v2"))
+		(propose-set "status" "updated")
+		(load-content "programs/next.lisp"))`
+	program, err := CompileLispAI(source)
+	if err != nil { t.Fatal(err) }
+	result, err := program.EvaluateWithContent(ctx, entity.Snapshot(), root, contentStore, LispLimits{MaxSteps:200,MaxDepth:64})
+	if err != nil { t.Fatal(err) }
+	if result.ContentManifest == nil || result.ExpectedVersion != 1 { t.Fatalf("content-aware plan missing version binding: %+v", result) }
+	if len(result.Mutations) != 2 { t.Fatalf("mutations from main and loaded program = %d, want 2: %+v", len(result.Mutations), result.Mutations) }
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID:"lispai-content-evolution", ActorID:"worker", Capability:"write", ExpectedVersion:1,
+		Operation:result.Operation(),
+	}); err != nil { t.Fatal(err) }
+
+	snapshot := entity.Snapshot()
+	if snapshot.Version != 2 || snapshot.ContentManifestCID == "" { t.Fatalf("entity did not commit LISPAI content plan: %+v", snapshot) }
+	if got, _ := snapshot.Value("status"); got != "updated" { t.Fatalf("status = %q, want updated", got) }
+	if got, _ := snapshot.Value("loaded"); got != "from-content" { t.Fatalf("loaded = %q, want from-content", got) }
+	verified, err := loadVerifiedContentManifest(ctx, contentStore, root, snapshot.Version, snapshot.ContentManifestCID)
+	if err != nil { t.Fatal(err) }
+	var updated ContentEntry
+	for _, entry := range verified.Entries { if entry.Path == "settings.txt" { updated = entry } }
+	block, err := contentStore.Get(ctx, updated.CID)
+	if err != nil { t.Fatal(err) }
+	if string(block) != "base-v2" { t.Fatalf("evolved content = %q, want base-v2", block) }
+}
+
+func TestLISPAIContentPlanCannotBeAppliedToAnotherEntityVersion(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-stale-content"
+	contentStore, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	persister := &testPersister{}
+	entity, err := NewEntity(Config{
+		Identity: Identity{RootCID:root, NodeID:"node:lispai", PeerID:"peer:lispai"},
+		Authority: NewAuthority("owner", map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{}, Persister:persister, Replicator:&testReplicator{}, ContentStore:contentStore,
+	})
+	if err != nil { t.Fatal(err) }
+	program, err := CompileLispAI(`(propose-content-set "code.lisp" "text/plain" "(propose-set \"x\" \"y\")")`)
+	if err != nil { t.Fatal(err) }
+	plan, err := program.EvaluateWithContent(ctx, entity.Snapshot(), root, contentStore, LispLimits{MaxSteps:100,MaxDepth:32})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{ID:"advance-first",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:setValue("x","first")}); err != nil { t.Fatal(err) }
+	_, err = entity.RequestTransition(ctx, TransitionRequest{ID:"stale-content-plan",ActorID:"worker",Capability:"write",ExpectedVersion:1,Operation:plan.Operation()})
+	if !errors.Is(err, ErrStaleVersion) { t.Fatalf("stale LISPAI content plan error = %v, want ErrStaleVersion", err) }
+	if entity.Snapshot().Version != 1 { t.Fatal("stale LISPAI plan changed entity version") }
+}
+
+func TestLISPAIContentBuiltinsRequireExplicitReadOnlyContentContext(t *testing.T) {
+	program, err := CompileLispAI(`(content-get "secret.txt")`)
+	if err != nil { t.Fatal(err) }
+	_, err = program.Evaluate(context.Background(), Snapshot{}, LispLimits{MaxSteps:20,MaxDepth:10})
+	if !errors.Is(err, ErrContentStoreRequired) { t.Fatalf("content read without store error = %v, want ErrContentStoreRequired", err) }
+}
