@@ -303,6 +303,12 @@ func (receiver *HTTPRecordReceiver) serveCustodyAcceptance(w http.ResponseWriter
  }
  last:=history[len(history)-1]
  offer:=payload.Offer
+ for _, record := range history {
+  if record.Evidence.TransitionID == offer.TransitionID {
+   http.Error(w, "custody transition ID already exists in entity history", http.StatusConflict)
+   return
+  }
+ }
  stateDigest,stateErr:=stateHash(last.Snapshot)
  authority,authorityErr:=authorityFromSnapshot(last.Authority)
  authorityDigest:=""
