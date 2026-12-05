@@ -117,7 +117,7 @@ func rawSHA256CID(data []byte) string {
 }
 
 func validRawSHA256CID(value string) bool {
-	if len(value) < 2 || value[0] != 'b' { return false }
+	if len(value) < 2 || value[0] != 'b' || value != strings.ToLower(value) { return false }
 	decoded, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(strings.ToUpper(value[1:]))
 	if err != nil { return false }
 	index := 0
@@ -131,7 +131,8 @@ func validRawSHA256CID(value string) bool {
 	codec, ok := read(); if !ok || codec != cidCodecRaw { return false }
 	hash, ok := read(); if !ok || hash != multihashSHA2_256 { return false }
 	size, ok := read(); if !ok || size != 32 || len(decoded)-index != 32 { return false }
-	return true
+	canonical := "b" + strings.ToLower(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(decoded))
+	return canonical == value
 }
 
 func appendUvarint(dst []byte, value uint64) []byte {
