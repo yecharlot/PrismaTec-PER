@@ -62,9 +62,9 @@ _ = entity
 _ = recovered
 ```
 
-En una sustitución real del proceso, el proceso anterior debe cerrar su journal antes de que el nuevo lo abra. `FileStore` está diseñado para un único escritor y una instancia por ruta dentro de un proceso.
+`FileStore` adquiere un bloqueo exclusivo del kernel sobre `path + ".lock"`. Una segunda instancia o proceso que intente abrir la misma ruta recibe `ErrStorageLocked`; el bloqueo se libera al cerrar o cuando el sistema operativo termina el proceso, incluso tras una caída abrupta. El archivo `.lock` se conserva deliberadamente para evitar carreras por reemplazo de inode. Esta coordinación solo es válida en sistemas de archivos locales con semántica `flock` fiable; no es un lock distribuido ni una garantía para NFS u otros sistemas remotos.
 
-For an actual process replacement, the old process must close its journal before the new process opens it. `FileStore` is designed for one writer and one instance per path within a process.
+`FileStore` acquires an exclusive kernel lock on `path + ".lock"`. A second instance or process opening the same path receives `ErrStorageLocked`; the kernel releases the lock on close or process termination, including an abrupt crash. The `.lock` file is intentionally retained to avoid inode-replacement races. This coordination is only valid on local filesystems with reliable `flock` semantics; it is not a distributed lock and is not guaranteed for NFS or other remote filesystems.
 
 ## Límites conocidos / Known limits
 
@@ -73,7 +73,7 @@ For an actual process replacement, the old process must close its journal before
 3. **La autoridad ya admite gobernanza directa.** Las concesiones y revocaciones se registran como transiciones y se reconstruyen desde el journal. La delegación, la rotación del Owner y las firmas criptográficas de decisiones siguen pendientes.
 4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
 5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
-6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
+6. **Bloqueo local interproceso.** Journal, outbox y registro de reservas adquieren bloqueos exclusivos del kernel. Un segundo proceso recibe `ErrStorageLocked`; los locks se liberan automáticamente al morir el proceso. Se requiere un filesystem local con semántica `flock` fiable. No protege entre hosts ni frente a rollback o corrupción del almacenamiento.
 7. **Replicación y handoff HTTP probados localmente.** Los registros se firman con Ed25519. La aceptación remota de custodia también usa Ed25519, exige prefijo completo de historia y reserva durable en el destino. Las pruebas usan servidores HTTP locales; no acreditan despliegue multi-sitio productivo, consenso ni tolerancia a particiones.
 
 1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
@@ -81,7 +81,7 @@ For an actual process replacement, the old process must close its journal before
 3. **Authority now supports direct governance.** Grants and revocations are recorded as transitions and reconstructed from the journal. Delegation, Owner rotation, and cryptographic signatures for governance decisions remain future work.
 4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
 5. **Durable outbox and reconciliation.** `FileOutboxReplicator` enqueues before delivery and acknowledges after the remote response. `RecoverEntity` rebuilds missing entries from the local journal and retries pending work through `Reconciler`. Delivery is at-least-once and requires idempotent receiver deduplication.
-6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
+6. **Local inter-process locking.** The journal, outbox, and reservation registry acquire exclusive kernel locks. A second process receives `ErrStorageLocked`; the kernel releases locks when a process exits. A local filesystem with reliable `flock` semantics is required. This does not coordinate across hosts or protect against storage rollback or corruption.
 7. **Remote replication and custody handoff tested locally.** Records use Ed25519 signatures. Remote custody acceptance also uses Ed25519, requires a complete history prefix, and creates a durable destination reservation. Tests use local HTTP servers; they do not establish production multi-site deployment, consensus, or partition tolerance.
 
 ## Criterio de aceptación de esta fase / Phase acceptance criterion
@@ -124,9 +124,9 @@ The source signs the request with Ed25519. The destination authenticates the sou
 
 The reservation is fail-closed and does not expire automatically. When the destination persists the handoff record, it marks the reservation completed and may accept a later transfer from the current custodian. If the source fails after reservation but before handoff, the destination does not activate the entity and rejects competing offers. Active recovery requires possession of the private key associated with the current NodeID; changing only Config.Identity.NodeID is insufficient. The outgoing custodian may restart only in relay mode with a `DurableReconciler` such as `FileOutboxReplicator`: it reconciles the journal and remains permanently read-only.
 
-**Límites:** la reserva es un registro durable single-process/single-writer protegido por archivo de bloqueo exclusivo; un lock residual tras caída abrupta requiere inspección del operador. No existe liberación automática, consenso, quórum ni garantía universal ante rollback del almacenamiento, clonación de claves, compromiso de un nodo o particiones arbitrarias. Se prioriza seguridad fail-closed sobre disponibilidad.
+**Límites:** la reserva es un registro durable single-writer protegido por bloqueo del kernel en el host local; el kernel libera el bloqueo al morir el proceso, pero no coordina entre hosts ni en sistemas de archivos remotos sin semántica `flock` fiable. No existe liberación automática, consenso, quórum ni garantía universal ante rollback del almacenamiento, clonación de claves, compromiso de un nodo o particiones arbitrarias. Se prioriza seguridad fail-closed sobre disponibilidad.
 
-**Limits:** the reservation is a durable single-process/single-writer registry protected by an exclusive lock file; a stale lock after abrupt failure requires operator inspection. There is no automatic release, consensus, quorum, or universal guarantee under storage rollback, key cloning, node compromise, or arbitrary partitions. Fail-closed safety is prioritized over availability.
+**Limits:** the reservation is a durable single-writer registry protected by a kernel lock on the local host; the kernel releases the lock after process exit, but it does not coordinate across hosts or on remote filesystems without reliable `flock` semantics. There is no automatic release, consensus, quorum, or universal guarantee under storage rollback, key cloning, node compromise, or arbitrary partitions. Fail-closed safety is prioritized over availability.
 
 
 ## Outbox durable y reconciliación / Durable Outbox and Reconciliation
