@@ -193,3 +193,79 @@ func TestHTTPContentReceiverRejectsInvalidSignatureAndUnreferencedBlocks(t *test
 		t.Fatal("unreferenced block unexpectedly stored")
 	}
 }
+
+
+func TestHTTPOutboxRetriesVersionedContentAfterOutageAndRestart(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:http-content-outbox"
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	sourceJournal, err := OpenFileStore(filepath.Join(t.TempDir(),"source.journal"))
+	if err != nil { t.Fatal(err) }
+	defer sourceJournal.Close()
+	sourceContent, err := OpenFileContentStore(filepath.Join(t.TempDir(),"source-content"))
+	if err != nil { t.Fatal(err) }
+	entity, err := NewEntity(Config{
+		Identity:Identity{RootCID:root,NodeID:"node:outbox-content",PeerID:"peer:outbox-content"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:sourceJournal,Replicator:&testReplicator{},ContentStore:sourceContent,
+	})
+	if err != nil { t.Fatal(err) }
+	entry, err := StoreContentEntry(ctx,sourceContent,"assets/manifest.txt","text/plain",[]byte("outbox content survives"))
+	if err != nil { t.Fatal(err) }
+	manifest, err := NewContentManifest(root,1,[]ContentEntry{entry})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"outbox-content-v1",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); err != nil { t.Fatal(err) }
+	records, err := sourceJournal.Load(ctx,root)
+	if err != nil || len(records)!=2 { t.Fatalf("source history=%d err=%v",len(records),err) }
+
+	offline := httptest.NewServer(http.NotFoundHandler())
+	offlineEndpoint := offline.URL+ReplicationHTTPPath
+	offline.Close()
+	offlineTransport, err := NewHTTPReplicator(HTTPReplicatorConfig{
+		Endpoint:offlineEndpoint,SignerNodeID:"node:outbox-content",PrivateKey:privateKey,
+		AllowInsecureHTTP:true,ContentStore:sourceContent,
+	})
+	if err != nil { t.Fatal(err) }
+	outboxPath := filepath.Join(t.TempDir(),"outbox.jsonl")
+	outbox, err := OpenFileOutbox(outboxPath)
+	if err != nil { t.Fatal(err) }
+	durable, err := NewFileOutboxReplicator(outbox,offlineTransport)
+	if err != nil { t.Fatal(err) }
+	if err := durable.Reconcile(ctx,records); err == nil { t.Fatal("outbox delivery unexpectedly succeeded while destination was offline") }
+	pending, err := outbox.Pending(ctx)
+	if err != nil || len(pending)!=2 { t.Fatalf("pending after outage=%d err=%v, want 2",len(pending),err) }
+	if err := outbox.Close(); err != nil { t.Fatal(err) }
+
+	targetJournal, err := OpenFileStore(filepath.Join(t.TempDir(),"target.journal"))
+	if err != nil { t.Fatal(err) }
+	defer targetJournal.Close()
+	targetContent, err := OpenFileContentStore(filepath.Join(t.TempDir(),"target-content"))
+	if err != nil { t.Fatal(err) }
+	receiver, err := NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:targetJournal,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:outbox-content":publicKey},
+		ContentStore:targetContent,
+	})
+	if err != nil { t.Fatal(err) }
+	server := httptest.NewServer(receiver)
+	defer server.Close()
+	onlineTransport, err := NewHTTPReplicator(HTTPReplicatorConfig{
+		Endpoint:server.URL+ReplicationHTTPPath,SignerNodeID:"node:outbox-content",PrivateKey:privateKey,
+		AllowInsecureHTTP:true,ContentStore:sourceContent,
+	})
+	if err != nil { t.Fatal(err) }
+	reopened, err := OpenFileOutbox(outboxPath)
+	if err != nil { t.Fatal(err) }
+	defer reopened.Close()
+	recoveredOutbox, err := NewFileOutboxReplicator(reopened,onlineTransport)
+	if err != nil { t.Fatal(err) }
+	if err := recoveredOutbox.Reconcile(ctx,records); err != nil { t.Fatalf("retry after outbox restart: %v",err) }
+	pending, err = reopened.Pending(ctx)
+	if err != nil || len(pending)!=0 { t.Fatalf("pending after successful retry=%d err=%v",len(pending),err) }
+	replicated, err := targetJournal.Load(ctx,root)
+	if err != nil || len(replicated)!=2 { t.Fatalf("replicated history=%d err=%v",len(replicated),err) }
+	remoteManifest, err := loadVerifiedContentManifest(ctx,targetContent,root,1,replicated[1].Evidence.ContentManifestCID)
+	if err != nil { t.Fatalf("remote content manifest after retry: %v",err) }
+	remoteBlock, err := targetContent.Get(ctx,remoteManifest.Entries[0].CID)
+	if err != nil || string(remoteBlock)!="outbox content survives" { t.Fatalf("remote content after retry=%q err=%v",remoteBlock,err) }
+}
