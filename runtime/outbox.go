@@ -32,8 +32,8 @@ type outboxEvent struct {
 	EvidenceHash string  `json:"evidence_hash,omitempty"`
 }
 
-// FileOutbox is a single-process, single-writer durable queue.
-// Use one instance per outbox path. It is not a distributed lock.
+// FileOutbox is a single-writer durable queue protected by a kernel process lock.
+// Use one instance per path. The lock is local-host coordination, not distributed consensus.
 type FileOutbox struct {
 	mu          sync.Mutex
 	file        *os.File
