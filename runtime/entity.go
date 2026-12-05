@@ -25,6 +25,11 @@ func NewEntity(config Config) (*Entity, error) {
 	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || config.Authority.OwnerID == "" {
 		return nil, ErrInvalidConfig
 	}
+	if reader, ok := config.Persister.(RecordReader); ok {
+		existing, err := reader.Load(context.Background(), config.Identity.RootCID)
+		if err != nil { return nil, fmt.Errorf("per: inspect existing journal: %w", err) }
+		if len(existing) != 0 { return nil, fmt.Errorf("per: entity journal already exists; use RecoverEntity") }
+	}
 	state := clone(config.Initial)
 	initial := Snapshot{Version:0, values:clone(state)}
 	for _, invariant := range config.Invariants {
