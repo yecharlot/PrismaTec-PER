@@ -35,11 +35,11 @@ func TestHTTPReplicationTransfersManifestAndBlocksBeforeEntityRecord(t *testing.
 		ContentStore:targetContent,
 	})
 	if err != nil { t.Fatal(err) }
-	server := httptest.NewServer(receiver)
+	server := httptest.NewTLSServer(receiver)
 	defer server.Close()
 	replicator, err := NewHTTPReplicator(HTTPReplicatorConfig{
 		Endpoint:server.URL+ReplicationHTTPPath, SignerNodeID:"node:content-source",
-		PrivateKey:privateKey, AllowInsecureHTTP:true, ContentStore:sourceContent,
+		PrivateKey:privateKey, Client:server.Client(), ContentStore:sourceContent,
 	})
 	if err != nil { t.Fatal(err) }
 
@@ -107,7 +107,7 @@ func TestHTTPHistorySynchronizerFetchesVersionedContentBeforeAppendingHistory(t 
 		NodeID:"node:history-source",PrivateKey:privateKey,ContentStore:sourceContent,
 	})
 	if err != nil { t.Fatal(err) }
-	server := httptest.NewServer(sourceReceiver)
+	server := httptest.NewTLSServer(sourceReceiver)
 	defer server.Close()
 	targetJournal, err := OpenFileStore(filepath.Join(t.TempDir(),"target.journal"))
 	if err != nil { t.Fatal(err) }
@@ -116,7 +116,7 @@ func TestHTTPHistorySynchronizerFetchesVersionedContentBeforeAppendingHistory(t 
 	if err != nil { t.Fatal(err) }
 	synchronizer, err := NewHTTPHistorySynchronizer(HTTPHistorySynchronizerConfig{
 		Endpoint:server.URL+ReplicationHistoryHTTPPath,SourceNodeID:"node:history-source",
-		SourcePublicKey:publicKey,Store:targetJournal,ContentStore:targetContent,AllowInsecureHTTP:true,
+		SourcePublicKey:publicKey,Store:targetJournal,ContentStore:targetContent,Client:server.Client(),
 	})
 	if err != nil { t.Fatal(err) }
 	added, err := synchronizer.Sync(ctx,root)
