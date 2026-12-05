@@ -26,6 +26,7 @@ type Entity struct {
     authenticator Authenticator
     persister Persister
     replicator Replicator
+    custodyProtocol CustodyProtocol
     invariants []Invariant
 }
 
@@ -54,7 +55,7 @@ func NewEntity(config Config) (*Entity, error) {
     return &Entity{
         identity:config.Identity, authority:config.Authority, state:state,
         authenticator:config.Authenticator, persister:config.Persister, replicator:config.Replicator,
-        invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
+        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
         previousEvidence:genesis.Evidence.Hash,
     }, nil
 }
@@ -69,7 +70,8 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
     if err != nil { return nil, fmt.Errorf("per: load entity journal: %w", err) }
     if len(records) == 0 || !records[0].Genesis { return nil, ErrInvalidJournal }
     genesis := records[0]
-    if genesis.Identity.RootCID != config.Identity.RootCID || genesis.Identity.NodeID != config.Identity.NodeID {
+    requestedNodeID := config.Identity.NodeID
+    if genesis.Identity.RootCID != config.Identity.RootCID {
         return nil, ErrIdentityMismatch
     }
     // Journals created before authority snapshots existed remain recoverable when
@@ -93,14 +95,29 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         if err := invariant(genesis.Snapshot); err != nil { return nil, fmt.Errorf("%w: genesis invariant: %v", ErrInvalidJournal, err) }
     }
     entity := &Entity{
-        identity:config.Identity, authority:authority, state:genesis.Snapshot.Data(),
+        identity:Identity{RootCID:genesis.Identity.RootCID, NodeID:genesis.Identity.NodeID, PeerID:config.Identity.PeerID}, authority:authority, state:genesis.Snapshot.Data(),
         version:0, previousEvidence:genesis.Evidence.Hash, authenticator:config.Authenticator,
         persister:config.Persister, replicator:config.Replicator,
-        invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
+        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
     }
     for _, record := range records[1:] {
-        if record.Genesis || record.Identity.RootCID != entity.identity.RootCID || record.Identity.NodeID != entity.identity.NodeID {
+        if record.Genesis || record.Identity.RootCID != entity.identity.RootCID {
             return nil, ErrInvalidJournal
+        }
+        acceptance := record.Evidence.Custody
+        if acceptance == nil {
+            if record.Identity.NodeID != entity.identity.NodeID { return nil, ErrInvalidJournal }
+        } else {
+            offer := acceptance.Offer
+            if offer.RootCID != entity.identity.RootCID || offer.FromNodeID != entity.identity.NodeID ||
+                offer.ToNodeID == "" || offer.ToNodeID == entity.identity.NodeID ||
+                offer.ToNodeID != record.Identity.NodeID || offer.TransitionID != record.Evidence.TransitionID ||
+                offer.ExpectedVersion != entity.version || offer.PreviousEvidenceHash != entity.previousEvidence {
+                return nil, ErrInvalidJournal
+            }
+            if err := validateAcceptance(ctx, entity.custodyProtocol, offer, *acceptance); err != nil {
+                return nil, fmt.Errorf("%w: %v", ErrInvalidJournal, err)
+            }
         }
         nextAuthority := entity.authority
         if legacyAuthority {
@@ -128,7 +145,9 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         entity.previousEvidence = record.Evidence.Hash
         entity.history = append(entity.history, record.Evidence)
         entity.authority = nextAuthority
+        entity.identity.NodeID = record.Identity.NodeID
     }
+    if entity.identity.NodeID != requestedNodeID { return nil, ErrIdentityMismatch }
     return entity, nil
 }
 
@@ -186,7 +205,11 @@ func (e *Entity) Snapshot() Snapshot {
     return Snapshot{Version:e.version, values:clone(e.state)}
 }
 
-func (e *Entity) Identity() Identity { return e.identity }
+func (e *Entity) Identity() Identity {
+    e.mu.Lock()
+    defer e.mu.Unlock()
+    return e.identity
+}
 
 func (e *Entity) History() []Evidence {
     e.mu.Lock()
