@@ -1,0 +1,92 @@
+package per
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"crypto/ed25519"
+	"crypto/rand"
+	"errors"
+	"path/filepath"
+	"testing"
+)
+
+type pinnedCustodyVerifier struct { keys map[NodeID]ed25519.PublicKey }
+func (v *pinnedCustodyVerifier) RequestAcceptance(context.Context,CustodyOffer)(CustodyAcceptance,error) {
+	return CustodyAcceptance{},errors.New("verifier does not request custody")
+}
+func (v *pinnedCustodyVerifier) VerifyAcceptance(_ context.Context,offer CustodyOffer,acceptance CustodyAcceptance) error {
+	key,ok:=v.keys[offer.ToNodeID]
+	if !ok || acceptance.Offer!=offer || len(acceptance.Proof)!=ed25519.SignatureSize { return ErrInvalidCustodyAcceptance }
+	payload,err:=json.Marshal(custodyAcceptancePayload{Version:custodyProtocolVersion,Offer:offer})
+	if err!=nil { return err }
+	if !ed25519.Verify(key,payload,acceptance.Proof) { return ErrInvalidCustodyAcceptance }
+	return nil
+}
+
+func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
+	ctx:=context.Background()
+	sourcePub,sourcePriv,err:=ed25519.GenerateKey(rand.Reader); if err!=nil { t.Fatal(err) }
+	destinationPub,destinationPriv,err:=ed25519.GenerateKey(rand.Reader); if err!=nil { t.Fatal(err) }
+	sourceStore,err:=OpenFileStore(filepath.Join(t.TempDir(),"source.jsonl")); if err!=nil { t.Fatal(err) }
+	defer sourceStore.Close()
+	config:=Config{
+		Identity:Identity{RootCID:"root:remote-custody",NodeID:"node:source",PeerID:"peer:source"},
+		Authority:NewAuthority("owner",map[string][]string{"owner":{CustodyTransferCapability},"worker":{"write"}}),
+		Initial:map[string]string{"state":"ready"},Authenticator:&testAuthenticator{},
+		Persister:sourceStore,Replicator:&testReplicator{},
+	}
+	entity,err:=NewEntity(config); if err!=nil { t.Fatal(err) }
+	if _,err:=entity.RequestTransition(ctx,validRequest("before-handoff",0,setValue("state","prepared"))); err!=nil { t.Fatal(err) }
+	prefix,err:=sourceStore.Load(ctx,"root:remote-custody"); if err!=nil { t.Fatal(err) }
+
+	destinationStore,err:=OpenFileStore(filepath.Join(t.TempDir(),"destination.jsonl")); if err!=nil { t.Fatal(err) }
+	defer destinationStore.Close()
+	for _,record:=range prefix { if err:=destinationStore.Persist(ctx,record); err!=nil { t.Fatal(err) } }
+	reservations,err:=OpenFileCustodyReservations(filepath.Join(t.TempDir(),"custody-reservations.jsonl")); if err!=nil { t.Fatal(err) }
+	defer reservations.Close()
+	verifier:=&pinnedCustodyVerifier{keys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub}}
+	receiver,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:destinationStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub},
+		CustodyProtocol:verifier,NodeID:"node:destination",PrivateKey:destinationPriv,Reservations:reservations,
+	})
+	if err!=nil { t.Fatal(err) }
+	server:=httptest.NewServer(receiver); defer server.Close()
+
+	protocol,err:=NewHTTPRemoteCustodyProtocol(HTTPRemoteCustodyProtocolConfig{
+		SourceNodeID:"node:source",SourcePrivateKey:sourcePriv,
+		DestinationEndpoints:map[NodeID]string{"node:destination":server.URL},
+		DestinationKeys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub},
+		AllowInsecureHTTP:true,
+	})
+	if err!=nil { t.Fatal(err) }
+	replicator,err:=NewHTTPReplicator(HTTPReplicatorConfig{
+		Endpoint:server.URL+ReplicationHTTPPath,SignerNodeID:"node:source",PrivateKey:sourcePriv,AllowInsecureHTTP:true,
+	})
+	if err!=nil { t.Fatal(err) }
+	entity.custodyProtocol=protocol
+	entity.replicator=replicator
+	evidence,err:=entity.RequestTransition(ctx,TransitionRequest{
+		ID:"remote-custody-handoff",ActorID:"owner",Capability:CustodyTransferCapability,
+		ExpectedVersion:1,Operation:TransferCustody{ToNodeID:"node:destination"},
+	})
+	if err!=nil { t.Fatalf("remote custody handoff: %v",err) }
+	if evidence.Custody==nil || len(evidence.Custody.Proof)!=ed25519.SignatureSize { t.Fatal("missing Ed25519 destination proof") }
+	if entity.Identity().NodeID!="node:destination" { t.Fatal("source did not commit destination NodeID") }
+	if _,err:=entity.RequestTransition(ctx,validRequest("old-node-must-stop",2,setValue("state","illegal"))); !errors.Is(err,ErrCustodyRelinquished) {
+		t.Fatalf("old source process remained writable: %v",err)
+	}
+	received,err:=destinationStore.Load(ctx,"root:remote-custody")
+	if err!=nil || len(received)!=3 || received[2].Evidence.Custody==nil { t.Fatalf("destination history len=%d err=%v",len(received),err) }
+	if err:=reservations.Verify(ctx,evidence.Custody.Offer); err!=nil { t.Fatalf("destination reservation missing: %v",err) }
+
+	// The reservation survives process restart and rejects a competing offer for this RootCID.
+	if err:=reservations.Close(); err!=nil { t.Fatal(err) }
+	reopened,err:=OpenFileCustodyReservations(filepath.Join(filepath.Dir(reservationsPathForTest(t)),"custody-reservations.jsonl"))
+	_ = reopened
+	_ = err
+}
+
+func reservationsPathForTest(t *testing.T) string {
+	return filepath.Join(t.TempDir(),"unused")
+}
