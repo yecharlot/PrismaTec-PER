@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 var (
@@ -67,6 +68,7 @@ type LispMutation struct {
 type LispProgramResult struct {
 	Value any
 	Mutations []LispMutation
+	ContentManifest *ContentManifest
 	ExpectedVersion uint64
 	expectedVersionBound bool
 }
@@ -99,32 +101,45 @@ func CompileLispAIWithLimits(source string, limits LispCompileLimits) (*LispProg
 // It never mutates the Entity or Snapshot. The returned plan only takes effect
 // if its Operation is submitted through RequestTransition.
 func (p *LispProgram) Evaluate(ctx context.Context, snapshot Snapshot, limits LispLimits) (LispProgramResult, error) {
-	if p == nil || ctx == nil || limits.MaxSteps < 1 || limits.MaxDepth < 1 {
-		return LispProgramResult{}, ErrInvalidProposal
-	}
-	state := &lispEvaluation{
-		ctx: ctx,
-		snapshot: snapshot.Data(),
-		limits: normalizeLispLimits(limits),
-		env: &lispEnvironment{values: make(map[string]any)},
+	return p.evaluate(ctx, snapshot, "", nil, limits)
+}
+
+// EvaluateWithContent exposes the entity version's immutable content to LISPAI.
+// Content writes remain proposals: Operation() returns a governed manifest transition.
+func (p *LispProgram) EvaluateWithContent(ctx context.Context, snapshot Snapshot, root RootCID, store ContentBlockStore, limits LispLimits) (LispProgramResult, error) {
+	if root == "" || store == nil { return LispProgramResult{}, ErrContentStoreRequired }
+	return p.evaluate(ctx, snapshot, root, store, limits)
+}
+
+func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root RootCID, store ContentBlockStore, limits LispLimits) (LispProgramResult, error) {
+	if p == nil || ctx == nil || limits.MaxSteps < 1 || limits.MaxDepth < 1 { return LispProgramResult{}, ErrInvalidProposal }
+	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store}
+	if store != nil {
+		var manifest ContentManifest
+		var err error
+		if snapshot.ContentManifestCID != "" { manifest, err = loadVerifiedContentManifest(ctx, store, root, snapshot.Version, snapshot.ContentManifestCID) } else { manifest, err = NewContentManifest(root, snapshot.Version, nil) }
+		if err != nil { return LispProgramResult{}, err }
+		state.contentManifest = &manifest
 	}
 	value, err := state.evaluate(p.root, 0)
-	if err != nil {
-		return LispProgramResult{}, err
+	if err != nil { return LispProgramResult{}, err }
+	var nextManifest *ContentManifest
+	if state.contentChanged {
+		if snapshot.Version == ^uint64(0) { return LispProgramResult{}, ErrVersionExhausted }
+		manifest, manifestErr := NewContentManifest(root, snapshot.Version+1, state.contentManifest.Entries)
+		if manifestErr != nil { return LispProgramResult{}, manifestErr }
+		nextManifest = &manifest
 	}
-	return LispProgramResult{
-		Value: value,
-		Mutations: append([]LispMutation(nil), state.mutations...),
-		ExpectedVersion: snapshot.Version,
-		expectedVersionBound: true,
-	}, nil
+	return LispProgramResult{Value:value, Mutations:append([]LispMutation(nil), state.mutations...), ContentManifest:nextManifest, ExpectedVersion:snapshot.Version, expectedVersionBound:true}, nil
 }
 
 // Operation converts the evaluated plan into a normal REP transition operation.
 // The operation still cannot commit by itself; RequestTransition owns the commit.
 func (r LispProgramResult) Operation() TransitionOperation {
 	mutations := append([]LispMutation(nil), r.Mutations...)
-	return lispPlanOperation{mutations: mutations, expectedVersion:r.ExpectedVersion, versionBound:r.expectedVersionBound}
+	operation := lispPlanOperation{mutations:mutations, expectedVersion:r.ExpectedVersion, versionBound:r.expectedVersionBound}
+	if r.ContentManifest != nil { return ContentManifestTransition{Manifest:*r.ContentManifest, Operation:operation} }
+	return operation
 }
 
 type lispPlanOperation struct {
@@ -194,8 +209,25 @@ type lispEvaluation struct {
 	callDepth int
 	env *lispEnvironment
 	mutations []LispMutation
+	contentRoot RootCID
+	contentStore ContentBlockStore
+	contentManifest *ContentManifest
+	contentChanged bool
 }
 
+func (s *lispEvaluation) findContentEntry(name string) (ContentEntry, bool) {
+	if s.contentManifest == nil { return ContentEntry{}, false }
+	for _, entry := range s.contentManifest.Entries { if entry.Path == name { return entry, true } }
+	return ContentEntry{}, false
+}
+
+func (s *lispEvaluation) readContent(entry ContentEntry) (string, error) {
+	if s.contentStore == nil { return "", ErrContentStoreRequired }
+	block, err := s.contentStore.Get(s.ctx, entry.CID)
+	if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) { return "", ErrInvalidContentManifest }
+	if !utf8.Valid(block) { return "", fmt.Errorf("%w: content is not UTF-8 text", ErrLispEvaluation) }
+	return string(block), nil
+}
 func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 	if err := s.ctx.Err(); err != nil {
 		return nil, err
@@ -395,6 +427,59 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 			return nil, nil
 		}
 		return value, nil
+	case "content-get", "content-has?":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		name, ok := pathValue.(string); if !ok { return nil, ErrLispEvaluation }
+		entry, exists := s.findContentEntry(name)
+		if string(operator) == "content-has?" { return exists, nil }
+		if !exists { return nil, nil }
+		return s.readContent(entry)
+	case "content-list":
+		if len(arguments) != 0 { return nil, ErrLispSyntax }
+		if s.contentManifest == nil { return nil, ErrContentStoreRequired }
+		if len(s.contentManifest.Entries) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }
+		paths := make([]string, 0, len(s.contentManifest.Entries))
+		for _, entry := range s.contentManifest.Entries { paths = append(paths, entry.Path) }
+		sort.Strings(paths)
+		values := make([]any, len(paths)); for i, item := range paths { values[i] = item }
+		return values, nil
+	case "load-content":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		name, ok := pathValue.(string); if !ok { return nil, ErrLispEvaluation }
+		entry, exists := s.findContentEntry(name); if !exists { return nil, ErrLispEvaluation }
+		source, err := s.readContent(entry); if err != nil { return nil, err }
+		program, err := CompileLispAI(source); if err != nil { return nil, err }
+		return s.evaluate(program.root, depth+1)
+	case "eval-string":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		sourceValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		source, ok := sourceValue.(string); if !ok { return nil, ErrLispEvaluation }
+		program, err := CompileLispAI(source); if err != nil { return nil, err }
+		return s.evaluate(program.root, depth+1)
+	case "propose-content-set":
+		if len(arguments) != 3 { return nil, ErrLispSyntax }
+		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		logicalPath, pOK := values[0].(string); mediaType, mOK := values[1].(string); content, cOK := values[2].(string)
+		if !pOK || !mOK || !cOK { return nil, ErrLispEvaluation }
+		entry, err := StoreContentEntry(s.ctx, s.contentStore, logicalPath, mediaType, []byte(content)); if err != nil { return nil, err }
+		entries := append([]ContentEntry(nil), s.contentManifest.Entries...); replaced := false
+		for i := range entries { if entries[i].Path == logicalPath { entries[i] = entry; replaced = true; break } }
+		if !replaced { entries = append(entries, entry) }
+		manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries); if err != nil { return nil, err }
+		s.contentManifest = &manifest; s.contentChanged = true
+		return string(entry.CID), nil
+	case "propose-content-delete":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		if s.contentManifest == nil { return nil, ErrContentStoreRequired }
+		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		name, ok := pathValue.(string); if !ok || name == "" { return nil, ErrLispEvaluation }
+		entries := make([]ContentEntry, 0, len(s.contentManifest.Entries)); removed := false
+		for _, entry := range s.contentManifest.Entries { if entry.Path == name { removed = true; continue }; entries = append(entries, entry) }
+		if removed { manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries); if err != nil { return nil, err }; s.contentManifest = &manifest; s.contentChanged = true }
+		return removed, nil
 	case "propose-set":
 		if len(arguments) != 2 {
 			return nil, ErrLispSyntax
