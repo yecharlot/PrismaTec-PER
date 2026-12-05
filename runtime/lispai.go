@@ -24,6 +24,9 @@ var (
 	ErrLispParseDepthLimit = errors.New("per: LISPAI parse depth limit reached")
 	ErrLispCollectionLimit = errors.New("per: LISPAI collection size limit reached")
 	ErrLispArithmetic = errors.New("per: LISPAI arithmetic error")
+	ErrLispMacroExpansion = errors.New("per: LISPAI macro expansion failed")
+	ErrLispMacroEffect = errors.New("per: LISPAI macros cannot propose persistent effects")
+	ErrLispModule = errors.New("per: invalid LISPAI module")
 )
 
 type LispSymbol string
@@ -113,7 +116,7 @@ func (p *LispProgram) EvaluateWithContent(ctx context.Context, snapshot Snapshot
 
 func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root RootCID, store ContentBlockStore, limits LispLimits) (LispProgramResult, error) {
 	if p == nil || ctx == nil || limits.MaxSteps < 1 || limits.MaxDepth < 1 { return LispProgramResult{}, ErrInvalidProposal }
-	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store}
+	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store, modules:make(map[ContentCID]*lispModule)}
 	if store != nil {
 		var manifest ContentManifest
 		var err error
@@ -197,8 +200,19 @@ func normalizeLispLimits(limits LispLimits) LispLimits {
 
 type lispClosure struct {
 	parameters []string
-	body       []LispExpr
+	body []LispExpr
 	environment *lispEnvironment
+}
+
+type lispMacro struct {
+	parameters []string
+	body []LispExpr
+	environment *lispEnvironment
+}
+
+type lispModule struct {
+	name string
+	exports map[string]any
 }
 
 type lispEvaluation struct {
@@ -213,8 +227,63 @@ type lispEvaluation struct {
 	contentStore ContentBlockStore
 	contentManifest *ContentManifest
 	contentChanged bool
+	macroExpansion bool
+	modules map[ContentCID]*lispModule
 }
 
+func (s *lispEvaluation) expandMacro(macro *lispMacro, arguments []LispExpr, depth int) (LispExpr, error) {
+	if len(arguments) != len(macro.parameters) || s.callDepth >= s.limits.MaxCallDepth { return LispExpr{}, ErrLispMacroExpansion }
+	environment := &lispEnvironment{parent:macro.environment, values:make(map[string]any, len(arguments))}
+	for i, name := range macro.parameters { environment.define(name, LispSyntax{expression:cloneLispExpr(arguments[i])}) }
+	previous, previousMacroMode := s.env, s.macroExpansion; s.env, s.macroExpansion = environment, true; s.callDepth++
+	defer func(){ s.env, s.macroExpansion = previous, previousMacroMode; s.callDepth-- }()
+	var result any; var err error
+	for _, expression := range macro.body { result, err = s.evaluate(expression, depth+1); if err != nil { return LispExpr{}, err } }
+	syntax, ok := result.(LispSyntax); if !ok { return LispExpr{}, ErrLispMacroExpansion }
+	return cloneLispExpr(syntax.expression), nil
+}
+
+func (s *lispEvaluation) expandQuasiquote(expression LispExpr, depth int) (LispExpr, error) {
+	if !expression.IsList { return cloneLispExpr(expression), nil }
+	if len(expression.Children) > 0 {
+		if head, ok := expression.Children[0].Atom.(LispSymbol); ok && string(head) == "unquote" {
+			if len(expression.Children) != 2 { return LispExpr{}, ErrLispMacroExpansion }
+			value, err := s.evaluate(expression.Children[1], depth+1); if err != nil { return LispExpr{}, err }; return lispValueToExpr(value)
+		}
+		if head, ok := expression.Children[0].Atom.(LispSymbol); ok && string(head) == "unquote-splicing" { return LispExpr{}, ErrLispMacroExpansion }
+	}
+	children := make([]LispExpr, 0, len(expression.Children))
+	for _, child := range expression.Children {
+		if child.IsList && len(child.Children) > 0 {
+			if head, ok := child.Children[0].Atom.(LispSymbol); ok && string(head) == "unquote-splicing" {
+				if len(child.Children) != 2 { return LispExpr{}, ErrLispMacroExpansion }
+				value, err := s.evaluate(child.Children[1], depth+1); if err != nil { return LispExpr{}, err }
+				items, ok := value.([]any); if !ok { return LispExpr{}, ErrLispMacroExpansion }
+				for _, item := range items { converted, err := lispValueToExpr(item); if err != nil { return LispExpr{}, err }; children = append(children, converted) }; continue
+			}
+		}
+		converted, err := s.expandQuasiquote(child, depth+1); if err != nil { return LispExpr{}, err }; children = append(children, converted)
+	}
+	return LispExpr{IsList:true, Children:children}, nil
+}
+
+func lispValueToExpr(value any) (LispExpr, error) {
+	switch typed := value.(type) {
+	case LispSyntax: return cloneLispExpr(typed.expression), nil
+	case LispExpr: return cloneLispExpr(typed), nil
+	case LispSymbol, string, int64, bool: return LispExpr{Atom:typed}, nil
+	case nil: return LispExpr{Atom:nil}, nil
+	case []any:
+		children := make([]LispExpr, 0, len(typed)); for _, item := range typed { child, err := lispValueToExpr(item); if err != nil { return LispExpr{}, err }; children = append(children, child) }; return LispExpr{IsList:true, Children:children}, nil
+	default: return LispExpr{}, ErrLispMacroExpansion
+	}
+}
+
+func cloneLispExpr(expression LispExpr) LispExpr {
+	copyExpression := LispExpr{Atom:expression.Atom, IsList:expression.IsList}
+	if expression.IsList { copyExpression.Children = make([]LispExpr, len(expression.Children)); for i, child := range expression.Children { copyExpression.Children[i] = cloneLispExpr(child) } }
+	return copyExpression
+}
 func (s *lispEvaluation) findContentEntry(name string) (ContentEntry, bool) {
 	if s.contentManifest == nil { return ContentEntry{}, false }
 	for _, entry := range s.contentManifest.Entries { if entry.Path == name { return entry, true } }
@@ -257,12 +326,44 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return nil, fmt.Errorf("%w: operator must be a symbol", ErrLispEvaluation)
 	}
 	arguments := expression.Children[1:]
+	if candidate, found := s.env.get(string(operator)); found {
+		if macro, ok := candidate.(*lispMacro); ok {
+			expanded, err := s.expandMacro(macro, arguments, depth+1)
+			if err != nil { return nil, err }
+			return s.evaluate(expanded, depth+1)
+		}
+	}
 	switch string(operator) {
 	case "quote":
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
 		}
 		return LispSyntax{expression: arguments[0]}, nil
+	case "defmacro":
+		if len(arguments) < 3 || arguments[0].IsList || !arguments[1].IsList { return nil, ErrLispSyntax }
+		name, ok := arguments[0].Atom.(LispSymbol); if !ok { return nil, ErrLispSyntax }
+		parameters := make([]string, 0, len(arguments[1].Children)); seen := make(map[string]bool)
+		for _, parameter := range arguments[1].Children { symbol, valid := parameter.Atom.(LispSymbol); if !valid || parameter.IsList || seen[string(symbol)] { return nil, ErrLispSyntax }; seen[string(symbol)] = true; parameters = append(parameters, string(symbol)) }
+		macro := &lispMacro{parameters:parameters, body:append([]LispExpr(nil), arguments[2:]...), environment:s.env}
+		s.env.define(string(name), macro)
+		return macro, nil
+	case "quasiquote":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		expression, err := s.expandQuasiquote(arguments[0], depth+1); if err != nil { return nil, err }
+		return LispSyntax{expression:expression}, nil
+	case "unquote", "unquote-splicing":
+		return nil, ErrLispMacroExpansion
+	case "macroexpand-1":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		syntax, ok := value.(LispSyntax); if !ok { return nil, ErrLispMacroExpansion }
+		if !syntax.expression.IsList || len(syntax.expression.Children) == 0 { return syntax, nil }
+		macroName, ok := syntax.expression.Children[0].Atom.(LispSymbol); if !ok { return syntax, nil }
+		candidate, found := s.env.get(string(macroName)); if !found { return syntax, nil }
+		macro, ok := candidate.(*lispMacro); if !ok { return syntax, nil }
+		expanded, err := s.expandMacro(macro, syntax.expression.Children[1:], depth+1); if err != nil { return nil, err }
+		return LispSyntax{expression:expanded}, nil
+
 	case "eval":
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
@@ -410,6 +511,49 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 			body: append([]LispExpr(nil), arguments[1:]...),
 			environment: s.env,
 		}, nil
+	case "module":
+		if len(arguments) < 3 || arguments[0].IsList || !arguments[1].IsList || len(arguments[1].Children) < 2 { return nil, ErrLispModule }
+		moduleName, ok := arguments[0].Atom.(string); if !ok || moduleName == "" { return nil, ErrLispModule }
+		exportForm := arguments[1]; exportHead, ok := exportForm.Children[0].Atom.(LispSymbol); if !ok || string(exportHead) != "export" { return nil, ErrLispModule }
+		exportNames := make([]string, 0, len(exportForm.Children)-1); seenExports := make(map[string]bool)
+		for _, item := range exportForm.Children[1:] { name, valid := item.Atom.(LispSymbol); if !valid || item.IsList || seenExports[string(name)] { return nil, ErrLispModule }; seenExports[string(name)] = true; exportNames = append(exportNames, string(name)) }
+		moduleEnv := &lispEnvironment{parent:s.env, values:make(map[string]any)}; previous := s.env; s.env = moduleEnv
+		var result any; var moduleErr error
+		for _, body := range arguments[2:] { result, moduleErr = s.evaluate(body, depth+1); if moduleErr != nil { break } }
+		s.env = previous; if moduleErr != nil { return nil, moduleErr }
+		exports := make(map[string]any, len(exportNames))
+		for _, name := range exportNames { value, exists := moduleEnv.values[name]; if !exists { return nil, fmt.Errorf("%w: exported symbol %q is not defined by module", ErrLispModule, name) }; exports[name] = value }
+		return &lispModule{name:moduleName, exports:exports}, nil
+	case "load-module":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
+		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		name, ok := pathValue.(string); if !ok { return nil, ErrLispModule }
+		entry, exists := s.findContentEntry(name); if !exists { return nil, ErrLispModule }
+		if cached := s.modules[entry.CID]; cached != nil { return cached, nil }
+		source, err := s.readContent(entry); if err != nil { return nil, err }
+		program, err := CompileLispAI(source); if err != nil { return nil, err }
+		value, err := s.evaluate(program.root, depth+1); if err != nil { return nil, err }
+		module, ok := value.(*lispModule); if !ok { return nil, ErrLispModule }
+		s.modules[entry.CID] = module; return module, nil
+	case "module-ref", "import-module":
+		if len(arguments) < 2 || len(arguments) > 3 { return nil, ErrLispSyntax }
+		moduleValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		module, ok := moduleValue.(*lispModule); if !ok { return nil, ErrLispModule }
+		nameValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }
+		name, ok := nameValue.(string); if !ok { return nil, ErrLispModule }
+		exported, exists := module.exports[name]; if !exists { return nil, fmt.Errorf("%w: symbol %q is not exported", ErrLispModule, name) }
+		if string(operator) == "module-ref" { if len(arguments) != 2 { return nil, ErrLispSyntax }; return exported, nil }
+		alias := name; if len(arguments) == 3 { aliasValue, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; alias, ok = aliasValue.(string); if !ok || alias == "" { return nil, ErrLispModule } }
+		s.env.define(alias, exported); return exported, nil
+	case "import-all":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		moduleValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		module, ok := moduleValue.(*lispModule); if !ok { return nil, ErrLispModule }
+		names := make([]string, 0, len(module.exports)); for name := range module.exports { names = append(names, name) }; sort.Strings(names)
+		for _, name := range names { if _, exists := s.env.get(name); exists { return nil, fmt.Errorf("%w: import would shadow %q", ErrLispModule, name) }; s.env.define(name, module.exports[name]) }
+		return module, nil
+
 	case "get":
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
@@ -461,6 +605,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		program, err := CompileLispAI(source); if err != nil { return nil, err }
 		return s.evaluate(program.root, depth+1)
 	case "propose-content-set":
+		if s.macroExpansion { return nil, ErrLispMacroEffect }
 		if len(arguments) != 3 { return nil, ErrLispSyntax }
 		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
@@ -474,6 +619,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		s.contentManifest = &manifest; s.contentChanged = true
 		return string(entry.CID), nil
 	case "propose-content-delete":
+		if s.macroExpansion { return nil, ErrLispMacroEffect }
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
 		if s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
@@ -483,6 +629,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		if removed { manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries); if err != nil { return nil, err }; s.contentManifest = &manifest; s.contentChanged = true }
 		return removed, nil
 	case "propose-set":
+		if s.macroExpansion { return nil, ErrLispMacroEffect }
 		if len(arguments) != 2 {
 			return nil, ErrLispSyntax
 		}
@@ -502,6 +649,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		s.mutations = append(s.mutations, LispMutation{Key: keyString, Value: valueString})
 		return valueString, nil
 	case "propose-delete":
+		if s.macroExpansion { return nil, ErrLispMacroEffect }
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
 		}
