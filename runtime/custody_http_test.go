@@ -158,3 +158,5 @@ func (r *recordingCustodyRelay) Reconcile(_ context.Context,records []Record) er
 	r.records=append([]Record(nil),records...)
 	return nil
 }
+
+func (r *recordingCustodyRelay) DurableReconciliation() {}
