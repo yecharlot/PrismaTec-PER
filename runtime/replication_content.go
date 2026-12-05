@@ -1,4 +1,4 @@
-package runtime
+package per
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -106,7 +107,7 @@ func (r *HTTPReplicator) replicateContentForRecord(ctx context.Context, record R
 		if err != nil {
 			return fmt.Errorf("read content block %s: %w", cid, err)
 		}
-		if len(data) == 0 || len(data) > maxContentBlockBytes || rawSHA256CID(data) != cid {
+		if len(data) == 0 || len(data) > maxContentBlockBytes || rawSHA256CID(data) != string(cid) {
 			return ErrInvalidContentManifest
 		}
 		payload := contentBlockPayload{
@@ -187,7 +188,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 		http.Error(writer, ErrContentStoreRequired.Error(), http.StatusServiceUnavailable)
 		return
 	}
-	if mediaType := request.Header.Get("Content-Type"); !strings.HasPrefix(mediaType, "application/json") {
+	if mediaType, _, err := mime.ParseMediaType(request.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		http.Error(writer, "unsupported content type", http.StatusUnsupportedMediaType)
 		return
 	}
@@ -211,7 +212,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 	if envelope.Version != contentBlockProtocolVersion || envelope.SignerNodeID == "" ||
 		envelope.RootCID != root || envelope.EntityVersion != version || envelope.CID != cid ||
 		len(envelope.Data) == 0 || len(envelope.Data) > maxContentBlockBytes ||
-		!validRawSHA256CID(string(envelope.CID)) || rawSHA256CID(envelope.Data) != envelope.CID {
+		!validRawSHA256CID(string(envelope.CID)) || rawSHA256CID(envelope.Data) != string(envelope.CID) {
 		http.Error(writer, ErrInvalidContentManifest.Error(), http.StatusUnprocessableEntity)
 		return
 	}
@@ -347,7 +348,7 @@ func (receiver *HTTPRecordReceiver) serveContentBlockRead(writer http.ResponseWr
 		return
 	}
 	data, err := receiver.contentStore.Get(request.Context(), cid)
-	if err != nil || len(data) > maxContentBlockBytes || rawSHA256CID(data) != cid {
+	if err != nil || len(data) > maxContentBlockBytes || rawSHA256CID(data) != string(cid) {
 		http.Error(writer, ErrInvalidContentManifest.Error(), http.StatusServiceUnavailable)
 		return
 	}
@@ -468,7 +469,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 	if envelope.Version != contentBlockProtocolVersion || envelope.SignerNodeID != s.source ||
 		envelope.RootCID != root || envelope.EntityVersion != version || envelope.CID != cid ||
 		len(envelope.Data) == 0 || len(envelope.Data) > maxContentBlockBytes ||
-		rawSHA256CID(envelope.Data) != cid {
+		rawSHA256CID(envelope.Data) != string(cid) {
 		return nil, ErrInvalidContentManifest
 	}
 	payload := contentBlockPayload{
