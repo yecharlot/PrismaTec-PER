@@ -133,4 +133,24 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	},sourceStore); !errors.Is(err,ErrIdentityMismatch) {
 		t.Fatalf("old source recovered as custodian after handoff: %v",err)
 	}
+
+	// The outgoing process may restart only as a read-only relay to flush its durable outbox.
+	relay:=&recordingCustodyRelay{}
+	relayEntity,err:=RecoverEntity(ctx,Config{
+		Identity:Identity{RootCID:"root:remote-custody",NodeID:"node:destination",PeerID:"peer:source-relay"},
+		Authenticator:&testAuthenticator{},Persister:sourceStore,Replicator:relay,
+		CustodyProtocol:protocol,AllowCustodyRelay:true,
+	},sourceStore)
+	if err!=nil { t.Fatalf("recover source as read-only relay: %v",err) }
+	if len(relay.records)!=3 { t.Fatalf("relay reconciled %d records, want full history",len(relay.records)) }
+	if _,err:=relayEntity.RequestTransition(ctx,validRequest("relay-must-not-mutate",2,setValue("state","illegal"))); !errors.Is(err,ErrCustodyRelinquished) {
+		t.Fatalf("read-only relay mutated entity: %v",err)
+	}
+}
+
+type recordingCustodyRelay struct { records []Record }
+func (r *recordingCustodyRelay) Replicate(context.Context,Record) error { return nil }
+func (r *recordingCustodyRelay) Reconcile(_ context.Context,records []Record) error {
+	r.records=append([]Record(nil),records...)
+	return nil
 }
