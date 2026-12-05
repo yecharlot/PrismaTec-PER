@@ -142,3 +142,18 @@ The outbox closes two failure windows: (1) the process crashes after local trans
 **Semántica:** entrega at-least-once. El receptor debe deduplicar por RootCID + TransitionID y comprobar Evidence.Hash. No se afirma exactly-once ni consenso. Journal y outbox son archivos distintos; la reconciliación repara la brecha entre ambos, pero no los convierte en una transacción atómica.
 
 **Semantics:** at-least-once delivery. The receiver must deduplicate by RootCID + TransitionID and verify Evidence.Hash. Exactly-once and consensus are not claimed. The journal and outbox are separate files; reconciliation repairs the gap between them but does not make them an atomic transaction.
+
+
+## Contenido versionado y recuperación / Versioned content and recovery
+
+Cuando una entidad se crea con ContentBlockStore, el runtime persiste un manifiesto vacío de versión 0 antes del registro GENESIS. Cada transición confirmada produce un Content Manifest CID asociado a RootCID + Entity Version; los bloques de recursos conservan sus propios ContentCID. Ambos tipos de identificador son distintos.
+
+Durante la recuperación, un journal que contenga referencias a manifiestos exige un ContentBlockStore y verifica el manifiesto canónico, su RootCID/versión y cada bloque referenciado. La recuperación falla de forma segura si falta un bloque o su hash/tamaño no coincide. Los journals históricos sin el campo content_manifest_cid siguen siendo compatibles y no reciben una referencia inventada.
+
+La replicación HTTP transfiere el manifiesto y sus bloques firmados antes de persistir el registro; la sincronización pull descarga y verifica el contenido faltante antes de anexar el sufijo del historial. FileContentStore es local; el transporte de bloques usa HTTP(S) con firmas Ed25519 y limita cada bloque a 16 MiB. No equivale a una red IPFS ni ofrece DAG/chunking, pinning o descubrimiento de proveedores.
+
+When an entity is created with ContentBlockStore, the runtime persists an empty version-0 manifest before the GENESIS record. Each committed transition produces a Content Manifest CID associated with RootCID + Entity Version; resource blocks keep their own ContentCID. These identifier types are distinct.
+
+During recovery, a journal containing manifest references requires a ContentBlockStore and verifies the canonical manifest, its RootCID/version, and every referenced block. Recovery fails closed if a block is missing or its hash/size does not match. Historical journals without the content_manifest_cid field remain compatible and do not receive an invented reference.
+
+HTTP replication transfers the manifest and its signed blocks before persisting the record; pull synchronization downloads and verifies missing content before appending the history suffix. FileContentStore is local; block transport uses HTTP(S) with Ed25519 signatures and limits each block to 16 MiB. This is not an IPFS network and does not provide DAG/chunking, pinning, or provider discovery.
