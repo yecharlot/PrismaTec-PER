@@ -242,7 +242,7 @@ type lispEvaluation struct {
 }
 
 func lispMapKey(value any) (string, bool) {
-	switch key := value.(type) { case string: return key, key != ""; case LispSymbol: return string(key), string(key) != ""; default: return "", false }
+	switch key := value.(type) { case string: return key, key != ""; case LispSymbol: return string(key), string(key) != ""; case LispSyntax: if !key.expression.IsList { if symbol, ok := key.expression.Atom.(LispSymbol); ok { return string(symbol), string(symbol) != "" } }; return "", false; default: return "", false }
 }
 
 func cloneLispMap(values map[string]any) map[string]any {
@@ -273,7 +273,7 @@ func normalizeLispJSON(value any, maxDepth, maxCollection, depth int) (any, erro
 		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make([]any, len(typed)); for i, item := range typed { normalized, err := normalizeLispJSON(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[i] = normalized }; return result, nil
 	case map[string]any:
 		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make(map[string]any, len(typed)); for key, item := range typed { normalized, err := normalizeLispJSON(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[key] = normalized }
-		if typeName, ok := result["$type"].(string); ok { if fields, valid := result["fields"].(map[string]any); valid { return LispRecord{Type:typeName,Fields:fields}, nil } }; return result, nil
+		if typeName, ok := result["$type"].(string); ok && len(result) == 2 { if fields, valid := result["fields"].(map[string]any); valid { return LispRecord{Type:typeName,Fields:fields}, nil } }; return result, nil
 	default: return typed, nil
 	}
 }
