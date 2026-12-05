@@ -70,7 +70,7 @@ For an actual process replacement, the old process must close its journal before
 
 1. **No es consenso distribuido.** No hay elección de líder, quórum, resolución de conflictos, replicación multiwriter ni tolerancia a particiones.
 2. **No hay transferencia de custodia.** La recuperación exige el mismo NodeID. La autoridad no se reconstruye desde un nuevo custodio ni se transfiere automáticamente.
-3. **La autoridad sigue siendo estática.** La configuración suministrada al recuperar debe producir la misma huella que la autoridad sellada en génesis. Concesión, revocación y delegación como transiciones gobernadas siguen pendientes.
+3. **La autoridad ya admite gobernanza directa.** Las concesiones y revocaciones se registran como transiciones y se reconstruyen desde el journal. La delegación, la rotación del Owner y las firmas criptográficas de decisiones siguen pendientes.
 4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
 5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
 6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
@@ -78,7 +78,7 @@ For an actual process replacement, the old process must close its journal before
 
 1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
 2. **No custody transfer.** Recovery requires the same NodeID. Authority is not reconstructed for a new custodian or transferred automatically.
-3. **Authority remains static.** The configuration supplied at recovery must produce the same fingerprint sealed at genesis. Governed grant, revocation, and delegation transitions remain future work.
+3. **Authority now supports direct governance.** Grants and revocations are recorded as transitions and reconstructed from the journal. Delegation, Owner rotation, and cryptographic signatures for governance decisions remain future work.
 4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
 5. **No replication outbox.** If local persistence succeeds and replication fails, the entity is blocked on a pending transition: retry it with the same ID before proposing another. If the process crashes, recovery treats the durable record as part of local history; repair of remote replicas remains future work. The replication adapter must be idempotent by TransitionID.
 6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
