@@ -56,7 +56,7 @@ func NewContentManifest(root RootCID, version uint64, entries []ContentEntry) (C
 }
 
 func (m ContentManifest) Validate() error {
-	if m.SchemaVersion != ContentManifestSchemaVersion || m.RootCID == "" || m.Entries == nil {
+	if m.SchemaVersion != ContentManifestSchemaVersion || m.RootCID == "" {
 		return ErrInvalidContentManifest
 	}
 	seen := make(map[string]struct{}, len(m.Entries))
