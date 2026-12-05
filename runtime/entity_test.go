@@ -126,7 +126,7 @@ func TestNewEntityRequiresExplicitIdentityAndAdapters(t *testing.T) {
 	// EN: An entity must not appear ready when it lacks trust boundaries or the adapters
 	// that define where its transitions go.
 	base := Config{
-		Identity:      Identity{RootCID: "root:test"},
+		Identity:      Identity{RootCID: "root:test", NodeID:"node:test", PeerID:"peer:test"},
 		Authority:     NewAuthority("owner", nil),
 		Authenticator: &testAuthenticator{},
 		Persister:     &testPersister{},
@@ -165,7 +165,7 @@ func TestNewEntityCopiesInitialMemoryAndChecksInitialInvariants(t *testing.T) {
 	}
 
 	_, err := NewEntity(Config{
-		Identity:      Identity{RootCID: "root:invalid"},
+		Identity:      Identity{RootCID: "root:invalid", NodeID:"node:invalid", PeerID:"peer:invalid"},
 		Authenticator: &testAuthenticator{},
 		Persister:     &testPersister{},
 		Replicator:    &testReplicator{},
@@ -198,8 +198,8 @@ func TestRequestTransitionRejectsIncompleteProposal(t *testing.T) {
 			t.Errorf("case %d error = %v, want %v", index, err, ErrInvalidProposal)
 		}
 	}
-	if fixture.auth.callCount() != 0 || len(fixture.store.snapshot()) != 0 || len(fixture.repl.snapshot()) != 0 {
-		t.Fatal("incomplete proposal crossed an adapter boundary")
+	if fixture.auth.callCount() != 0 || len(fixture.store.snapshot()) != 1 || len(fixture.repl.snapshot()) != 1 {
+		t.Fatal("incomplete proposal crossed an adapter boundary beyond genesis")
 	}
 }
 
