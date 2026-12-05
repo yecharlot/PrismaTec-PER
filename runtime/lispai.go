@@ -694,7 +694,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
 		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
 		record, ok := value.(LispRecord); if !ok { return nil, ErrLispSchemaValidation }
-		schema, exists := s.schemas[record.Type]; if !exists { return nil, ErrLispSchemaUnknown }
+		if _, exists := s.schemas[record.Type]; !exists { return nil, ErrLispSchemaUnknown }
 		if err := validateLispRecordTree(record, s.schemas, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
 		return true, nil
 	case "record":
@@ -703,7 +703,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		fields := make(map[string]any, (len(values)-1)/2); for i := 1; i < len(values); i += 2 { key, ok := lispMapKey(values[i]); if !ok { return nil, ErrLispEvaluation }; if _, exists := fields[key]; exists { return nil, ErrLispSyntax }; fields[key] = values[i+1] }
 		record := LispRecord{Type:typeName, Fields:fields}
 		if len(s.schemas) > 0 {
-			schema, exists := s.schemas[typeName]; if !exists { return nil, ErrLispSchemaUnknown }
+			if _, exists := s.schemas[typeName]; !exists { return nil, ErrLispSchemaUnknown }
 			if err := validateLispRecordTree(record, s.schemas, s.limits.MaxDepth, s.limits.MaxCollectionSize); err != nil { return nil, err }
 		}
 		return record, nil
