@@ -18,6 +18,7 @@ type Evidence struct {
     PreviousHash string `json:"previous_hash,omitempty"`
     StateHash string `json:"state_hash"`
     Hash string `json:"hash"`
+    Custody *CustodyAcceptance `json:"custody,omitempty"`
 }
 
 type Record struct {
