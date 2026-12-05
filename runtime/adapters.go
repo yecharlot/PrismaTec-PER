@@ -19,3 +19,10 @@ type Persister interface {
 type Replicator interface {
 	Replicate(context.Context, Record) error
 }
+
+// Reconciler is an optional extension implemented by restart-aware replicators.
+// It rebuilds missing outbox entries from the authoritative local journal and
+// retries all unacknowledged records before the recovered entity becomes usable.
+type Reconciler interface {
+	Reconcile(context.Context, []Record) error
+}

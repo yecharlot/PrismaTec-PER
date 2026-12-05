@@ -12,11 +12,11 @@ Every mutation passes through `RequestTransition()`. The entity authenticates th
 
 ## Arquitectura: claridad antes que ceremonia / Architecture: clarity before ceremony
 
-PER utiliza una estructura por responsabilidades en el núcleo y feature-first en los dominios. Los archivos del paquete `runtime` se separan por concepto para que el flujo sea fácil de encontrar y revisar, sin fragmentar la implementación en capas innecesarias. Los dominios mantienen juntas sus entidades, reglas e invariantes; la infraestructura se conecta mediante puertos explícitos.
+PER utiliza una estructura por responsabilidades en el núcleo y feature-first en los dominios. Los archivos del paquete `runtime` se separan por concepto para que el flujo sea fácil de encontrar y revisar, sin fragmentar la implementación en capas innecesarias. Los dominios mantienen juntas sus entidades, reglas e invariantes; servicios coordinan y las entidades deciden.
 
-PER uses a responsibility-based core and feature-first domain structure. `runtime` files are separated by concept so the flow is easy to find and review, without fragmenting the implementation into unnecessary layers. Domains keep their entities, rules, and invariants together; infrastructure connects through explicit ports.
+PER uses a responsibility-based core and feature-first domains. Runtime files are separated by concept for reviewability without unnecessary layers. Domains keep entities, rules, and invariants together; services coordinate while entities decide.
 
-Consulta [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) para el mapa y las convenciones del repositorio.
+Consulta [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) para el mapa y las convenciones del repositorio.
 
 ## Modelo / Model
 
@@ -34,16 +34,20 @@ Consulta [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) para el mapa y las conve
 
 ## Desarrollo / Development
 
-Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente; las implementaciones locales de ejemplo no sustituyen almacenamiento durable ni consenso.
+Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente.
 
-Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly; local example implementations are not substitutes for durable storage or consensus.
+Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly.
 
-## Persistencia y recuperación / Persistence and recovery
+## Persistencia, recuperación y replicación / Persistence, Recovery, and Replication
 
-El runtime incluye un journal local durable `FileStore`, registro de génesis, recuperación validada y gobernanza de concesiones mediante transiciones `GrantCapability` y `RevokeCapability`. La autoridad vigente se reconstruye desde la historia. Esta implementación demuestra recuperación entre procesos sobre un journal compartido y un contrato verificable de transferencia de custodia entre NodeID. No demuestra consenso distribuido ni interoperabilidad de red del protocolo de aceptación. Consulta [Persistencia y recuperación](docs/PERSISTENCE_AND_RECOVERY.md) para el contrato y sus límites.
+El runtime incluye un journal local durable `FileStore`, génesis, recuperación validada, gobernanza de concesiones, y un contrato de transferencia de custodia. La extensión `FileOutboxReplicator` registra entregas pendientes de forma durable y `RecoverEntity` reconstruye el outbox desde la historia local después de un reinicio.
 
-The runtime includes a durable local `FileStore` journal, genesis records, validated recovery, and governed grants through `GrantCapability` and `RevokeCapability` transitions. Current authority is reconstructed from history. This implementation demonstrates process replacement over a shared journal and a verifiable NodeID custody-transfer contract. It does not demonstrate distributed consensus or network interoperability of the acceptance protocol. See [Persistence and recovery](docs/PERSISTENCE_AND_RECOVERY.md) for the contract and limitations.
+The runtime includes a durable local `FileStore` journal, genesis, validated recovery, grant governance, and a custody-transfer contract. The `FileOutboxReplicator` extension durably records pending deliveries, and `RecoverEntity` rebuilds the outbox from local history after restart.
+
+Esta fase ofrece entrega **at-least-once** con deduplicación idempotente requerida en el receptor. No implementa consenso distribuido, multi-writer, HA, bloqueo interproceso ni interoperabilidad de red incorporada. Consulta [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md) y [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
+
+This phase offers **at-least-once** delivery and requires idempotent receiver deduplication. It does not implement distributed consensus, multi-writer, HA, inter-process locking, or built-in network interoperability. See [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md) and [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
 
 ## Documentación / Documentation
 
-Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
+Consulta los documentos en [docs/](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades, herencias de PrismaTEC-Core y AlsetOS, y el experimento Smart-WMS. Cada documento es bilingüe.

@@ -158,6 +158,13 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         entity.identity.NodeID = record.Identity.NodeID
     }
     if entity.identity.NodeID != requestedNodeID { return nil, ErrIdentityMismatch }
+    // ES: La historia local es la fuente de verdad para reconstruir el outbox.
+    // EN: The local journal is the source of truth for rebuilding the outbox.
+    if reconciler, ok := config.Replicator.(Reconciler); ok {
+        if err := reconciler.Reconcile(ctx, records); err != nil {
+            return nil, fmt.Errorf("per: reconcile replication outbox: %w", err)
+        }
+    }
     return entity, nil
 }
 

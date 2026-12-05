@@ -22,7 +22,8 @@ runtime/                 Núcleo PER; puerta única de transición y conceptos t
   authority.go           Autoridad y autenticación
   memory.go              Snapshot, borrador aislado y copias
   evidence.go            Evidencia causal y record
-  adapters.go            Puertos de persistencia y replicación
+  adapters.go            Puertos de persistencia, replicación y reconciliación
+  outbox.go              Outbox durable y recuperación de entregas
   errors.go              Errores estables del runtime
   *_test.go              Pruebas de contratos del núcleo
 examples/smart-wms/      Experimento de dominio; crecerá por feature
@@ -64,7 +65,8 @@ runtime/                 PER core; sole transition gate and cross-cutting concep
   authority.go           Authority and authentication
   memory.go              Snapshot, isolated draft, and copies
   evidence.go            Causal evidence and record
-  adapters.go            Persistence and replication ports
+  adapters.go            Persistence, replication, and reconciliation ports
+  outbox.go              Durable outbox and delivery recovery
   errors.go              Stable runtime errors
   *_test.go              Core contract tests
 examples/smart-wms/      Domain experiment; grows by feature
