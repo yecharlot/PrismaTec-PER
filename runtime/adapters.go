@@ -26,3 +26,10 @@ type Replicator interface {
 type Reconciler interface {
 	Reconcile(context.Context, []Record) error
 }
+
+// DurableReconciler explicitly identifies a reconciler whose pending-delivery state
+// survives process restart. Read-only custody relay recovery requires this stronger port.
+type DurableReconciler interface {
+	Reconciler
+	DurableReconciliation()
+}
