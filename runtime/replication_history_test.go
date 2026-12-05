@@ -203,3 +203,57 @@ func TestConcurrentHistorySynchronizersCannotInterleaveJournalPrefixes(t *testin
 		t.Fatalf("concurrently synchronized history is invalid: %v",err)
 	}
 }
+
+func TestAtomicHistoryAppendRejectsConcurrentFork(t *testing.T) {
+	ctx := context.Background()
+	makeHistory := func(value string) []Record {
+		store, err := OpenFileStore(filepath.Join(t.TempDir(), value+".jsonl"))
+		if err != nil { t.Fatal(err) }
+		defer store.Close()
+		config := Config{
+			Identity:Identity{RootCID:"root:atomic-fork",NodeID:"node:source",PeerID:"peer:"+value},
+			Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+			Initial:map[string]string{"value":value},Authenticator:&testAuthenticator{},
+			Persister:store,Replicator:&testReplicator{},
+		}
+		if _, err := NewEntity(config); err != nil { t.Fatal(err) }
+		records, err := store.Load(ctx,"root:atomic-fork")
+		if err != nil { t.Fatal(err) }
+		return records
+	}
+	left := makeHistory("left")
+	right := makeHistory("right")
+	if recordsEqual(left[0],right[0]) { t.Fatal("test setup did not create divergent genesis records") }
+	target, err := OpenFileStore(filepath.Join(t.TempDir(),"target.jsonl"))
+	if err != nil { t.Fatal(err) }
+	defer target.Close()
+
+	type result struct { count int; err error }
+	results := make(chan result,2)
+	var wg sync.WaitGroup
+	for _, history := range [][]Record{left,right} {
+		history := history
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			count, err := target.AppendVerifiedHistory(ctx,"root:atomic-fork",history)
+			results <- result{count:count,err:err}
+		}()
+	}
+	wg.Wait()
+	close(results)
+	successes, divergences := 0,0
+	for result := range results {
+		if result.err==nil && result.count==1 { successes++; continue }
+		if errors.Is(result.err,ErrHistoryDivergence) { divergences++; continue }
+		t.Errorf("unexpected competing append result: count=%d err=%v",result.count,result.err)
+	}
+	if successes!=1 || divergences!=1 {
+		t.Fatalf("successful histories=%d divergent histories=%d; want one of each",successes,divergences)
+	}
+	stored, err := target.Load(ctx,"root:atomic-fork")
+	if err != nil { t.Fatal(err) }
+	if len(stored)!=1 || (!recordsEqual(stored[0],left[0]) && !recordsEqual(stored[0],right[0])) {
+		t.Fatalf("target journal contains neither complete winning prefix: %#v",stored)
+	}
+}
