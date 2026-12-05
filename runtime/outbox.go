@@ -136,7 +136,7 @@ func (o *FileOutbox) load() error {
 	if err := scanner.Err(); err != nil {
 		return fmt.Errorf("per: read outbox: %w", err)
 	}
-	_, err := o.file.Seek(0, io.SeekEnd)
+	_, err = o.file.Seek(0, io.SeekEnd)
 	return err
 }
 
