@@ -96,6 +96,9 @@ func TestCustodyTransferChangesNodeAndRecoversUnderNewCustodian(t *testing.T) {
     if got := entity.Identity().RootCID; got != "root:custody" {
         t.Fatalf("RootCID changed during custody transfer: %q", got)
     }
+    if _, err := entity.RequestTransition(ctx, TransitionRequest{ID:"source-must-stop", ActorID:"owner", Capability:CustodyTransferCapability, ExpectedVersion:1, Operation:TransferCustody{ToNodeID:"node:third"}}); !errors.Is(err, ErrCustodyRelinquished) {
+        t.Fatalf("source process after transfer = %v, want ErrCustodyRelinquished", err)
+    }
     if err := store.Close(); err != nil { t.Fatal(err) }
 
     recoveredStore, err := OpenFileStore(path)
