@@ -8,7 +8,7 @@ PER keeps three identifiers distinct:
 - **Entity Version** advances by one for every committed transition.
 - **Content Manifest CID** identifies the canonical manifest for one RootCID + Entity Version pair.
 
-A manifest contains a schema version, RootCID, entity version, and a sorted set of logical entries. Each entry contains a logical path, media type, immutable block CID, and byte size. The path is a name inside the manifest, not a filesystem path.
+A manifest contains a schema version, RootCID, entity version, and a sorted set of logical entries. Each entry contains a logical path, media type, immutable block CID, and byte size. The Go API keeps ContentManifestCID and ContentCID as distinct types. The path is a name inside the manifest, not a filesystem path.
 
 PER's current block identifiers use CIDv1, base32 multibase, the raw codec, and SHA2-256 multihash. This is a content-addressed CID representation compatible with raw CIDv1 blocks; it does not itself implement IPFS networking, DAG codecs, pinning, or provider discovery.
 
@@ -18,7 +18,7 @@ PER mantiene separados tres identificadores:
 - **Entity Version** avanza en uno por cada transición confirmada.
 - **Content Manifest CID** identifica el manifiesto canónico de un par RootCID + Entity Version.
 
-Un manifiesto contiene una versión de esquema, RootCID, versión de entidad y un conjunto ordenado de entradas lógicas. Cada entrada contiene ruta lógica, tipo MIME, CID del bloque inmutable y tamaño en bytes. La ruta es un nombre dentro del manifiesto, no una ruta del sistema de archivos.
+Un manifiesto contiene una versión de esquema, RootCID, versión de entidad y un conjunto ordenado de entradas lógicas. Cada entrada contiene ruta lógica, tipo MIME, CID del bloque inmutable y tamaño en bytes. La API Go mantiene ContentManifestCID y ContentCID como tipos distintos. La ruta es un nombre dentro del manifiesto, no una ruta del sistema de archivos.
 
 Los identificadores de bloque actuales de PER utilizan CIDv1, multibase base32, codec raw y multihash SHA2-256. Esta es una representación CID direccionada por contenido compatible con bloques raw CIDv1; no implementa por sí sola la red IPFS, codecs DAG, pinning ni descubrimiento de proveedores.
 
