@@ -567,3 +567,23 @@ func TestLISPAISchemaRequiresExplicitPresenceAndCompatibleConstraints(t *testing
 		}
 	}
 }
+
+
+func TestLISPAIRejectsNonSerializableAnyValuesAndCrossFamilyMigrations(t *testing.T) {
+	program, err := CompileLispAI(`(begin
+		(deftype "sample@1" (field "payload" any required))
+		(validate-record (record "sample@1" "payload" (lambda (x) x))))`)
+	if err != nil { t.Fatal(err) }
+	if _, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:200,MaxDepth:64}); !errors.Is(err,ErrLispSchemaValidation) {
+		t.Fatalf("non-serializable schema value error = %v",err)
+	}
+	program, err = CompileLispAI(`(begin
+		(deftype "source.item@1" (field "name" string required))
+		(deftype "target.item@2" (field "name" string required))
+		(defmigration "source.item@1" "target.item@2" (old)
+			(record "target.item@2" "name" (record-get old "name"))))`)
+	if err != nil { t.Fatal(err) }
+	if _, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64}); !errors.Is(err,ErrLispMigration) {
+		t.Fatalf("cross-family migration error = %v",err)
+	}
+}

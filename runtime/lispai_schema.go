@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"math/big"
 	"reflect"
 	"sort"
 	"strconv"
@@ -96,7 +97,7 @@ func loadLispSchemasFromManifest(ctx context.Context, store ContentBlockStore, m
 
 func validateLispSchemaDefinition(schema LispSchema, maxFields int) error {
 	version, ok := schemaVersion(schema.ID)
-	if !ok || version != schema.Version || len(schema.Fields) == 0 || len(schema.Fields) > maxFields { return ErrLispSchema }
+	if !ok || version != schema.Version || len(schema.Fields) == 0 || len(schema.Fields) > maxFields || schema.AllowAdditional { return ErrLispSchema }
 	seen := make(map[string]bool, len(schema.Fields))
 	for _, field := range schema.Fields {
 		if field.Name == "" || !utf8.ValidString(field.Name) || seen[field.Name] { return ErrLispSchema }
@@ -251,7 +252,7 @@ func (s *lispEvaluation) defineMigration(arguments []LispExpr, depth int) (any,e
 	if !fromOK || !toOK || from==to { return nil,ErrLispMigration }
 	fromVersion, fromValid := schemaVersion(from)
 	toVersion, toValid := schemaVersion(to)
-	if !fromValid || !toValid || toVersion <= fromVersion { return nil,ErrLispMigration }
+	if !fromValid || !toValid || toVersion <= fromVersion || strings.TrimSuffix(from,"@"+strconv.FormatUint(fromVersion,10)) != strings.TrimSuffix(to,"@"+strconv.FormatUint(toVersion,10)) { return nil,ErrLispMigration }
 	if _,ok:=s.schemas[from]; !ok { return nil,ErrLispSchemaUnknown }
 	if _,ok:=s.schemas[to]; !ok { return nil,ErrLispSchemaUnknown }
 	params:=arguments[2]
@@ -316,7 +317,8 @@ func lispSchemaValueMatches(value any,field LispFieldSchema,maxDepth,maxCollecti
 	case "map": _,typeOK=value.(map[string]any)
 	case "list": _,typeOK=value.([]any)
 	case "record": _,typeOK=value.(LispRecord)
-	case "any": typeOK=true
+	case "any":
+		switch value.(type) { case nil,bool,string,int64,float64,LispSymbol,map[string]any,[]any,LispRecord: typeOK=true }
 	}
 	if !typeOK{return false}
 	if len(field.OneOf)>0{matched:=false;for _,candidate:=range field.OneOf{if reflect.DeepEqual(candidate,value){matched=true;break}};if !matched{return false}}
@@ -327,8 +329,10 @@ func lispSchemaValueMatches(value any,field LispFieldSchema,maxDepth,maxCollecti
 			if field.Max!=nil && typed > *field.Max { return false }
 		case float64:
 			if math.IsNaN(typed)||math.IsInf(typed,0){return false}
-			if field.Min!=nil && typed < float64(*field.Min) { return false }
-			if field.Max!=nil && typed > float64(*field.Max) { return false }
+			rational := new(big.Rat).SetFloat64(typed)
+			if rational == nil { return false }
+			if field.Min!=nil && rational.Cmp(new(big.Rat).SetInt64(*field.Min)) < 0 { return false }
+			if field.Max!=nil && rational.Cmp(new(big.Rat).SetInt64(*field.Max)) > 0 { return false }
 		default:return false
 		}
 	}
@@ -339,6 +343,9 @@ func lispSchemaValueMatches(value any,field LispFieldSchema,maxDepth,maxCollecti
 	switch typed:=value.(type){
 	case []any: for _,item:=range typed{if depth>=maxDepth||!lispSchemaValueMatches(item,LispFieldSchema{Type:"any"},maxDepth,maxCollection,depth+1){return false}}
 	case map[string]any: for _,item:=range typed{if depth>=maxDepth||!lispSchemaValueMatches(item,LispFieldSchema{Type:"any"},maxDepth,maxCollection,depth+1){return false}}
+	case LispRecord:
+		if typed.Type == "" || len(typed.Fields)>maxCollection { return false }
+		for _,item:=range typed.Fields { if depth>=maxDepth||!lispSchemaValueMatches(item,LispFieldSchema{Type:"any"},maxDepth,maxCollection,depth+1){return false} }
 	}
 	return true
 }
