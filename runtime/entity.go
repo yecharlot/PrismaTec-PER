@@ -57,7 +57,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
 	if err != nil { return nil, fmt.Errorf("per: load entity journal: %w", err) }
 	if len(records) == 0 || !records[0].Genesis { return nil, ErrInvalidJournal }
 	genesis := records[0]
-	if genesis.Identity != config.Identity { return nil, ErrIdentityMismatch }
+	if genesis.Identity.RootCID != config.Identity.RootCID || genesis.Identity.NodeID != config.Identity.NodeID { return nil, ErrIdentityMismatch }
 	authorityHash, err := config.Authority.digest()
 	if err != nil { return nil, err }
 	if genesis.AuthorityHash != authorityHash { return nil, ErrAuthorityMismatch }
@@ -66,7 +66,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
 		if err := invariant(genesis.Snapshot); err != nil { return nil, fmt.Errorf("%w: genesis invariant: %v", ErrInvalidJournal, err) }
 	}
 	entity := &Entity{
-		identity:genesis.Identity, authority:config.Authority, state:genesis.Snapshot.Data(),
+		identity:config.Identity, authority:config.Authority, state:genesis.Snapshot.Data(),
 		version:0, previousEvidence:genesis.Evidence.Hash, authenticator:config.Authenticator,
 		persister:config.Persister, replicator:config.Replicator,
 		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
@@ -93,7 +93,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
 
 func verifyRecord(record Record, previous string, version uint64, genesis bool) error {
 	e := record.Evidence
-	if e.RootCID != record.Identity.RootCID || e.NodeID != record.Identity.NodeID ||
+	if e.RootCID != record.Identity.RootCID || e.NodeID != record.Identity.NodeID || e.AuthorityHash != record.AuthorityHash ||
 		e.FromVersion != version || e.PreviousHash != previous {
 		return ErrInvalidJournal
 	}
