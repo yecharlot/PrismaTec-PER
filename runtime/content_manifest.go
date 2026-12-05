@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"context"
+	"mime"
 	"path"
 	"sort"
 	"strings"
@@ -68,6 +70,7 @@ func (m ContentManifest) Validate() error {
 			return fmt.Errorf("%w: invalid entry %q", ErrInvalidContentManifest, entry.Path)
 		}
 		if _, exists := seen[entry.Path]; exists { return fmt.Errorf("%w: duplicate path %q", ErrInvalidContentManifest, entry.Path) }
+		if _, _, err := mime.ParseMediaType(entry.MediaType); err != nil { return fmt.Errorf("%w: invalid media type %q", ErrInvalidContentManifest, entry.MediaType) }
 		seen[entry.Path] = struct{}{}
 	}
 	return nil
@@ -137,4 +140,29 @@ func appendUvarint(dst []byte, value uint64) []byte {
 func sha256Digest(data []byte) []byte {
 	sum := sha256.Sum256(data)
 	return sum[:]
+}
+
+
+// ContentManifestTransition couples a content manifest with an optional ordinary
+// state operation. Both are committed as one entity transition.
+type ContentManifestTransition struct {
+	Manifest ContentManifest
+	Operation TransitionOperation
+}
+
+func (t ContentManifestTransition) Apply(state *MutableState) error {
+	if t.Operation == nil { return nil }
+	return t.Operation.Apply(state)
+}
+
+func (t ContentManifestTransition) ManifestForTransition() ContentManifest { return t.Manifest }
+
+// StoreContentEntry writes immutable bytes first and returns the manifest entry
+// that may be included in a later governed ContentManifestTransition.
+func StoreContentEntry(ctx context.Context, store ContentBlockStore, logicalPath, mediaType string, content []byte) (ContentEntry, error) {
+	if store == nil || logicalPath == "" || mediaType == "" || len(content) == 0 { return ContentEntry{}, ErrInvalidProposal }
+	if _, _, err := mime.ParseMediaType(mediaType); err != nil { return ContentEntry{}, ErrInvalidContentManifest }
+	cid, err := store.Put(ctx, content)
+	if err != nil { return ContentEntry{}, err }
+	return ContentEntry{Path:logicalPath, MediaType:mediaType, CID:cid, Size:uint64(len(content))}, nil
 }
