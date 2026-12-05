@@ -263,14 +263,15 @@ func lispJSONValue(value any, maxCollection int) (any, error) {
 	}
 }
 
-func normalizeLispJSON(value any) (any, error) {
+func normalizeLispJSON(value any, maxDepth, maxCollection, depth int) (any, error) {
+	if depth > maxDepth { return nil, ErrLispDepthLimit }
 	switch typed := value.(type) {
 	case json.Number:
 		if integer, err := typed.Int64(); err == nil { return integer, nil }; decimal, err := typed.Float64(); if err != nil { return nil, ErrLispEvaluation }; return decimal, nil
 	case []any:
-		result := make([]any, len(typed)); for i, item := range typed { normalized, err := normalizeLispJSON(item); if err != nil { return nil, err }; result[i] = normalized }; return result, nil
+		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make([]any, len(typed)); for i, item := range typed { normalized, err := normalizeLispJSON(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[i] = normalized }; return result, nil
 	case map[string]any:
-		result := make(map[string]any, len(typed)); for key, item := range typed { normalized, err := normalizeLispJSON(item); if err != nil { return nil, err }; result[key] = normalized }
+		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make(map[string]any, len(typed)); for key, item := range typed { normalized, err := normalizeLispJSON(item, maxDepth, maxCollection, depth+1); if err != nil { return nil, err }; result[key] = normalized }
 		if typeName, ok := result["$type"].(string); ok { if fields, valid := result["fields"].(map[string]any); valid { return LispRecord{Type:typeName,Fields:fields}, nil } }; return result, nil
 	default: return typed, nil
 	}
@@ -315,8 +316,14 @@ func lispValueToExpr(value any) (LispExpr, error) {
 	switch typed := value.(type) {
 	case LispSyntax: return cloneLispExpr(typed.expression), nil
 	case LispExpr: return cloneLispExpr(typed), nil
-	case LispSymbol, string, int64, bool: return LispExpr{Atom:typed}, nil
+	case LispSymbol, string, int64, float64, bool: return LispExpr{Atom:typed}, nil
 	case nil: return LispExpr{Atom:nil}, nil
+	case map[string]any:
+		if len(typed) > defaultLispMaxCollectionSize { return LispExpr{}, ErrLispCollectionLimit }; keys := make([]string, 0, len(typed)); for key := range typed { keys = append(keys, key) }; sort.Strings(keys)
+		children := []LispExpr{{Atom:LispSymbol("map")}}; for _, key := range keys { keyExpr, _ := lispValueToExpr(key); valueExpr, err := lispValueToExpr(typed[key]); if err != nil { return LispExpr{}, err }; children = append(children, keyExpr, valueExpr) }; return LispExpr{IsList:true,Children:children}, nil
+	case LispRecord:
+		if typed.Type == "" || len(typed.Fields) > defaultLispMaxCollectionSize { return LispExpr{}, ErrLispCollectionLimit }; keys := make([]string, 0, len(typed.Fields)); for key := range typed.Fields { keys = append(keys, key) }; sort.Strings(keys)
+		typeExpr, _ := lispValueToExpr(typed.Type); children := []LispExpr{{Atom:LispSymbol("record")},typeExpr}; for _, key := range keys { keyExpr, _ := lispValueToExpr(key); valueExpr, err := lispValueToExpr(typed.Fields[key]); if err != nil { return LispExpr{}, err }; children = append(children,keyExpr,valueExpr) }; return LispExpr{IsList:true,Children:children}, nil
 	case []any:
 		children := make([]LispExpr, 0, len(typed)); for _, item := range typed { child, err := lispValueToExpr(item); if err != nil { return LispExpr{}, err }; children = append(children, child) }; return LispExpr{IsList:true, Children:children}, nil
 	default: return LispExpr{}, ErrLispMacroExpansion
@@ -650,7 +657,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		jsonValue, err := lispJSONValue(value, s.limits.MaxCollectionSize); if err != nil { return nil, err }; encoded, err := json.Marshal(jsonValue); if err != nil { return nil, fmt.Errorf("%w: JSON encoding failed", ErrLispEvaluation) }; return string(encoded), nil
 	case "from-json":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; source, ok := value.(string); if !ok || len(source) > defaultLispMaxSourceBytes { return nil, ErrLispSourceLimit }
-		decoder := json.NewDecoder(bytes.NewBufferString(source)); decoder.UseNumber(); var decoded any; if err := decoder.Decode(&decoded); err != nil { return nil, ErrLispEvaluation }; var trailing any; if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispEvaluation }; return normalizeLispJSON(decoded)
+		decoder := json.NewDecoder(bytes.NewBufferString(source)); decoder.UseNumber(); var decoded any; if err := decoder.Decode(&decoded); err != nil { return nil, ErrLispEvaluation }; var trailing any; if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispEvaluation }; return normalizeLispJSON(decoded, s.limits.MaxDepth, s.limits.MaxCollectionSize, 0)
 	case "get":
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
