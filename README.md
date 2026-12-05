@@ -48,6 +48,15 @@ El runtime incluye un adaptador HTTP(S) de replicación con firma Ed25519 por No
 
 The runtime includes an HTTP(S) replication adapter with Ed25519 signatures per NodeID and a receiver that validates causal continuity before persisting to an independent journal. `HTTPHistorySynchronizer` restores a missing history suffix from a signed complete snapshot and rejects divergent prefixes. The journal, outbox, and custody reservations use kernel locks for same-host process exclusion; the kernel releases them after a crash. The outbox retains **at-least-once** delivery and the receiver deduplicates by RootCID + TransitionID. This does not provide consensus, multi-writer, HA, or cross-host lock coordination; locks require a compatible local filesystem. See [docs/HTTP_REPLICATION.md](docs/HTTP_REPLICATION.md), [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md), and [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
 
+## Contenido versionado y LISPAI / Versioned Content and LISPAI
+
+Cada versión confirmada puede vincular un Content Manifest CID sin cambiar el RootCID estable. Los bloques se almacenan de forma inmutable y se verifican por CID; la implementación actual FileContentStore es local, no una red IPFS. LISPAI puede leer contenido textual versionado, cargar programas simbólicos y proponer cambios de contenido, pero todas las propuestas siguen sujetas a autoridad, invariantes y RequestTransition(). La replicación HTTP actual transporta referencias a manifiestos, no los bloques de contenido.
+
+Each committed version can reference a Content Manifest CID without changing the stable RootCID. Blocks are stored immutably and verified by CID; the current FileContentStore implementation is local, not an IPFS network. LISPAI can read versioned text content, load symbolic programs, and propose content changes, but every proposal remains subject to authority, invariants, and RequestTransition(). Current HTTP replication transports manifest references, not content blocks.
+
+Consulta [docs/CONTENT_MANIFESTS.md](docs/CONTENT_MANIFESTS.md) y [docs/LISPAI_SYMBOLIC_RUNTIME.md](docs/LISPAI_SYMBOLIC_RUNTIME.md) para el alcance y los límites.
+See [docs/CONTENT_MANIFESTS.md](docs/CONTENT_MANIFESTS.md) and [docs/LISPAI_SYMBOLIC_RUNTIME.md](docs/LISPAI_SYMBOLIC_RUNTIME.md) for scope and limitations.
+
 ## Documentación / Documentation
 
 Consulta los documentos en [docs/](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades, herencias de PrismaTEC-Core y AlsetOS, y el experimento Smart-WMS. Cada documento es bilingüe. La campaña de límites de escritura y recuperación tras crash está documentada en [APPEND_CRASH_BOUNDARY_TESTS.md](docs/APPEND_CRASH_BOUNDARY_TESTS.md).
