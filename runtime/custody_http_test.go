@@ -47,6 +47,10 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	reservations,err:=OpenFileCustodyReservations(reservationPath); if err!=nil { t.Fatal(err) }
 	defer reservations.Close()
 	verifier:=&pinnedCustodyVerifier{keys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub}}
+	if _,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
+		Store:destinationStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub,"node:destination":destinationPub},
+		NodeID:"node:destination",PrivateKey:sourcePriv,Reservations:reservations,
+	}); err==nil { t.Fatal("receiver accepted a private key that does not belong to its NodeID") }
 	receiver,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
 		Store:destinationStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub,"node:destination":destinationPub},
 		CustodyProtocol:verifier,NodeID:"node:destination",PrivateKey:destinationPriv,Reservations:reservations,
