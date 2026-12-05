@@ -48,6 +48,10 @@ func OpenFileStore(path string) (*FileStore, error) {
 	store := &FileStore{path:path, file:file, seen:make(map[string]string)}
 	existing, err := os.ReadFile(path)
 	if err != nil { file.Close(); return nil, fmt.Errorf("per: read existing journal: %w", err) }
+	if len(existing) > 0 && existing[len(existing)-1] != '\n' {
+		file.Close()
+		return nil, errors.New("per: journal has an incomplete final record")
+	}
 	scanner := bufio.NewScanner(strings.NewReader(string(existing)))
 	scanner.Buffer(make([]byte,64*1024),16*1024*1024)
 	for scanner.Scan() {
@@ -55,7 +59,9 @@ func OpenFileStore(path string) (*FileStore, error) {
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil { file.Close(); return nil, fmt.Errorf("per: decode existing journal: %w",err) }
 		encoded, err := json.Marshal(record)
 		if err != nil { file.Close(); return nil, err }
-		store.seen[journalKey(record.Identity.RootCID,record.Evidence.TransitionID)] = string(encoded)
+		key := journalKey(record.Identity.RootCID,record.Evidence.TransitionID)
+		if previous, exists := store.seen[key]; exists && previous != string(encoded) { file.Close(); return nil, ErrJournalConflict }
+		store.seen[key] = string(encoded)
 	}
 	if err := scanner.Err(); err != nil { file.Close(); return nil, err }
 	return store,nil
