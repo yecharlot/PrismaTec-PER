@@ -127,6 +127,7 @@ func NewHTTPRecordReceiver(config HTTPRecordReceiverConfig) (*HTTPRecordReceiver
 
 func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Request) {
  if r.URL.Path==CustodyAcceptanceHTTPPath { receiver.serveCustodyAcceptance(w,r); return }
+ if r.URL.Path==ReplicationHistoryHTTPPath { receiver.serveHistory(w,r); return }
  if r.URL.Path!=ReplicationHTTPPath { http.NotFound(w,r); return }
  if r.Method!=http.MethodPost { w.Header().Set("Allow",http.MethodPost); http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
  mediaType,_,mediaErr:=mime.ParseMediaType(r.Header.Get("Content-Type"))
