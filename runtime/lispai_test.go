@@ -207,3 +207,62 @@ func TestLISPAIContentBuiltinsRequireExplicitReadOnlyContentContext(t *testing.T
 	_, err = program.Evaluate(context.Background(), Snapshot{}, LispLimits{MaxSteps:20,MaxDepth:10})
 	if !errors.Is(err, ErrContentStoreRequired) { t.Fatalf("content read without store error = %v, want ErrContentStoreRequired", err) }
 }
+
+
+func TestLISPAIMacrosExpandSymbolicCodeWithoutPersistentEffects(t *testing.T) {
+	source := `(begin
+		(defmacro choose-if (condition body)
+			(quasiquote (if (unquote condition) (unquote body) false)))
+		(define expanded (macroexpand-1 (quote (choose-if true (+ 20 22)))))
+		(eval expanded))`
+	program, err := CompileLispAI(source)
+	if err != nil { t.Fatal(err) }
+	result, err := program.Evaluate(context.Background(), Snapshot{}, LispLimits{MaxSteps:300,MaxDepth:64,MaxCallDepth:32})
+	if err != nil { t.Fatal(err) }
+	if result.Value != int64(42) { t.Fatalf("macro result = %#v, want 42", result.Value) }
+	if len(result.Mutations) != 0 { t.Fatalf("macro expansion unexpectedly proposed persistent mutations: %+v", result.Mutations) }
+}
+
+func TestLISPAIMacroCannotProposePersistentEffects(t *testing.T) {
+	program, err := CompileLispAI(`(begin
+		(defmacro forbidden ()
+			(begin (propose-set "secret" "changed") (quasiquote true)))
+		(forbidden))`)
+	if err != nil { t.Fatal(err) }
+	_, err = program.Evaluate(context.Background(), Snapshot{}, LispLimits{MaxSteps:100,MaxDepth:32})
+	if !errors.Is(err, ErrLispMacroEffect) { t.Fatalf("macro effect error = %v, want ErrLispMacroEffect", err) }
+}
+
+func TestLISPAIVersionedModulesRequireExplicitExports(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-modules"
+	contentStore, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &testPersister{}
+	entity, err := NewEntity(Config{
+		Identity:Identity{RootCID:root,NodeID:"node:modules",PeerID:"peer:modules"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:contentStore,
+	})
+	if err != nil { t.Fatal(err) }
+	moduleEntry, err := StoreContentEntry(ctx,contentStore,"modules/math.lisp","text/plain",[]byte(`(module "math" (export inc) (define hidden 999) (defun inc (n) (+ n 1)))`))
+	if err != nil { t.Fatal(err) }
+	manifest, err := NewContentManifest(root,1,[]ContentEntry{moduleEntry})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"module-source",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); err != nil { t.Fatal(err) }
+
+	program, err := CompileLispAI(`(begin
+		(define math (load-module "modules/math.lisp"))
+		(import-module math "inc" "increment")
+		(increment 41))`)
+	if err != nil { t.Fatal(err) }
+	result, err := program.EvaluateWithContent(ctx,entity.Snapshot(),root,contentStore,LispLimits{MaxSteps:300,MaxDepth:64,MaxCallDepth:32})
+	if err != nil { t.Fatal(err) }
+	if result.Value != int64(42) { t.Fatalf("module function result = %#v, want 42",result.Value) }
+
+	privateAccess, err := CompileLispAI(`(begin (define math (load-module "modules/math.lisp")) (module-ref math "hidden"))`)
+	if err != nil { t.Fatal(err) }
+	if _, err := privateAccess.EvaluateWithContent(ctx,entity.Snapshot(),root,contentStore,LispLimits{MaxSteps:200,MaxDepth:64}); !errors.Is(err,ErrLispModule) {
+		t.Fatalf("private module symbol access error = %v, want ErrLispModule",err)
+	}
+}
