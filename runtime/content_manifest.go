@@ -50,7 +50,7 @@ func NewContentManifest(root RootCID, version uint64, entries []ContentEntry) (C
 		SchemaVersion: ContentManifestSchemaVersion,
 		RootCID: root,
 		EntityVersion: version,
-		Entries: append([]ContentEntry(nil), entries...),
+		Entries: append(make([]ContentEntry, 0, len(entries)), entries...),
 	}
 	if err := manifest.Validate(); err != nil { return ContentManifest{}, err }
 	sort.Slice(manifest.Entries, func(i, j int) bool { return manifest.Entries[i].Path < manifest.Entries[j].Path })
