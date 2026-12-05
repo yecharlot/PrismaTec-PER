@@ -241,6 +241,40 @@ type lispEvaluation struct {
 	loadingModules map[ContentCID]bool
 }
 
+func lispMapKey(value any) (string, bool) {
+	switch key := value.(type) { case string: return key, key != ""; case LispSymbol: return string(key), string(key) != ""; default: return "", false }
+}
+
+func cloneLispMap(values map[string]any) map[string]any {
+	result := make(map[string]any, len(values)); for key, value := range values { result[key] = value }; return result
+}
+
+func lispJSONValue(value any, maxCollection int) (any, error) {
+	switch typed := value.(type) {
+	case nil, bool, string, int64, float64: return typed, nil
+	case LispSymbol: return string(typed), nil
+	case LispRecord:
+		if typed.Type == "" || len(typed.Fields) > maxCollection { return nil, ErrLispCollectionLimit }; fields, err := lispJSONValue(typed.Fields, maxCollection); if err != nil { return nil, err }; return map[string]any{"$type":typed.Type,"fields":fields}, nil
+	case map[string]any:
+		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make(map[string]any, len(typed)); for key, item := range typed { value, err := lispJSONValue(item, maxCollection); if err != nil { return nil, err }; result[key] = value }; return result, nil
+	case []any:
+		if len(typed) > maxCollection { return nil, ErrLispCollectionLimit }; result := make([]any, len(typed)); for i, item := range typed { value, err := lispJSONValue(item, maxCollection); if err != nil { return nil, err }; result[i] = value }; return result, nil
+	default: return nil, ErrLispEvaluation
+	}
+}
+
+func normalizeLispJSON(value any) (any, error) {
+	switch typed := value.(type) {
+	case json.Number:
+		if integer, err := typed.Int64(); err == nil { return integer, nil }; decimal, err := typed.Float64(); if err != nil { return nil, ErrLispEvaluation }; return decimal, nil
+	case []any:
+		result := make([]any, len(typed)); for i, item := range typed { normalized, err := normalizeLispJSON(item); if err != nil { return nil, err }; result[i] = normalized }; return result, nil
+	case map[string]any:
+		result := make(map[string]any, len(typed)); for key, item := range typed { normalized, err := normalizeLispJSON(item); if err != nil { return nil, err }; result[key] = normalized }
+		if typeName, ok := result["$type"].(string); ok { if fields, valid := result["fields"].(map[string]any); valid { return LispRecord{Type:typeName,Fields:fields}, nil } }; return result, nil
+	default: return typed, nil
+	}
+}
 func (s *lispEvaluation) expandMacro(macro *lispMacro, arguments []LispExpr, depth int) (LispExpr, error) {
 	if len(arguments) != len(macro.parameters) || s.callDepth >= s.limits.MaxCallDepth { return LispExpr{}, ErrLispMacroExpansion }
 	environment := &lispEnvironment{parent:macro.environment, values:make(map[string]any, len(arguments))}
@@ -567,6 +601,56 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		for _, name := range names { if _, exists := s.env.get(name); exists { return nil, fmt.Errorf("%w: import would shadow %q", ErrLispModule, name) }; s.env.define(name, module.exports[name]) }
 		return module, nil
 
+	case "map":
+		if len(arguments)%2 != 0 || len(arguments)/2 > s.limits.MaxCollectionSize { return nil, ErrLispSyntax }
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		result := make(map[string]any, len(values)/2)
+		for i := 0; i < len(values); i += 2 { key, ok := lispMapKey(values[i]); if !ok { return nil, ErrLispEvaluation }; if _, exists := result[key]; exists { return nil, ErrLispSyntax }; result[key] = values[i+1] }
+		return result, nil
+	case "map-get":
+		if len(arguments) < 2 || len(arguments) > 3 { return nil, ErrLispSyntax }
+		mapValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; values, ok := mapValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
+		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
+		if value, exists := values[key]; exists { return value, nil }; if len(arguments) == 3 { return s.evaluate(arguments[2], depth+1) }; return nil, nil
+	case "map-set":
+		if len(arguments) != 3 { return nil, ErrLispSyntax }
+		mapValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; values, ok := mapValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
+		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
+		value, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; result := cloneLispMap(values); result[key] = value; return result, nil
+	case "map-keys":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		mapValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; values, ok := mapValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
+		if len(values) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }; keys := make([]string, 0, len(values)); for key := range values { keys = append(keys, key) }; sort.Strings(keys)
+		result := make([]any, len(keys)); for i, key := range keys { result[i] = key }; return result, nil
+	case "map-merge":
+		if len(arguments) != 2 { return nil, ErrLispSyntax }
+		leftValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; left, ok := leftValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
+		rightValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; right, ok := rightValue.(map[string]any); if !ok { return nil, ErrLispEvaluation }
+		if len(left)+len(right) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }; result := cloneLispMap(left); for key, value := range right { result[key] = value }; return result, nil
+	case "record":
+		if len(arguments) < 1 || (len(arguments)-1)%2 != 0 || (len(arguments)-1)/2 > s.limits.MaxCollectionSize { return nil, ErrLispSyntax }
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }; typeName, ok := values[0].(string); if !ok || typeName == "" { return nil, ErrLispEvaluation }
+		fields := make(map[string]any, (len(values)-1)/2); for i := 1; i < len(values); i += 2 { key, ok := lispMapKey(values[i]); if !ok { return nil, ErrLispEvaluation }; if _, exists := fields[key]; exists { return nil, ErrLispSyntax }; fields[key] = values[i+1] }
+		return LispRecord{Type:typeName, Fields:fields}, nil
+	case "record-type", "record-fields":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
+		if string(operator) == "record-type" { return record.Type, nil }; return cloneLispMap(record.Fields), nil
+	case "record-get":
+		if len(arguments) < 2 || len(arguments) > 3 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
+		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
+		if field, exists := record.Fields[key]; exists { return field, nil }; if len(arguments) == 3 { return s.evaluate(arguments[2], depth+1) }; return nil, nil
+	case "record-set":
+		if len(arguments) != 3 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; record, ok := value.(LispRecord); if !ok { return nil, ErrLispEvaluation }
+		keyValue, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }; key, ok := lispMapKey(keyValue); if !ok { return nil, ErrLispEvaluation }
+		field, err := s.evaluate(arguments[2], depth+1); if err != nil { return nil, err }; copyRecord := LispRecord{Type:record.Type, Fields:cloneLispMap(record.Fields)}; copyRecord.Fields[key] = field; return copyRecord, nil
+	case "to-json":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		jsonValue, err := lispJSONValue(value, s.limits.MaxCollectionSize); if err != nil { return nil, err }; encoded, err := json.Marshal(jsonValue); if err != nil { return nil, fmt.Errorf("%w: JSON encoding failed", ErrLispEvaluation) }; return string(encoded), nil
+	case "from-json":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }; value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }; source, ok := value.(string); if !ok || len(source) > defaultLispMaxSourceBytes { return nil, ErrLispSourceLimit }
+		decoder := json.NewDecoder(bytes.NewBufferString(source)); decoder.UseNumber(); var decoded any; if err := decoder.Decode(&decoded); err != nil { return nil, ErrLispEvaluation }; var trailing any; if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispEvaluation }; return normalizeLispJSON(decoded)
 	case "get":
 		if len(arguments) != 1 {
 			return nil, ErrLispSyntax
