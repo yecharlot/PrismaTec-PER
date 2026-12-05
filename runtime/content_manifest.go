@@ -63,7 +63,7 @@ func (m ContentManifest) Validate() error {
 	}
 	seen := make(map[string]struct{}, len(m.Entries))
 	for _, entry := range m.Entries {
-		if entry.Path == "" || strings.Contains(entry.Path, "\\") || path.IsAbs(entry.Path) ||
+		if entry.Path == "" || strings.ContainsRune(entry.Path, 92) || path.IsAbs(entry.Path) ||
 			path.Clean(entry.Path) != entry.Path || entry.Path == "." || entry.Path == ".." ||
 			strings.HasPrefix(entry.Path, "../") || entry.MediaType == "" || entry.Size == 0 ||
 			!validRawSHA256CID(string(entry.CID)) {
