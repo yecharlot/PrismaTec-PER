@@ -255,6 +255,8 @@ func verifyRecord(record Record, previous string, version uint64, genesis bool) 
     }
     stateDigest, err := stateHash(record.Snapshot)
     if err != nil || stateDigest != e.StateHash { return ErrInvalidJournal }
+    if record.Snapshot.ContentManifestCID != e.ContentManifestCID { return ErrInvalidJournal }
+    if e.ContentManifestCID != "" && !validRawSHA256CID(string(e.ContentManifestCID)) { return ErrInvalidJournal }
     expected, err := evidenceHash(e)
     if err != nil || expected != e.Hash { return ErrInvalidJournal }
     return nil
