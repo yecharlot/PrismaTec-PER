@@ -13,6 +13,7 @@ import (
  "net/http"
  "net/url"
  "sync"
+ "strings"
  "time"
 )
 
@@ -38,12 +39,14 @@ type HTTPReplicatorConfig struct {
  PrivateKey ed25519.PrivateKey
  Client *http.Client
  AllowInsecureHTTP bool
+ ContentStore ContentBlockStore
 }
 type HTTPReplicator struct {
  endpoint string
  signer NodeID
  privateKey ed25519.PrivateKey
  client *http.Client
+ contentStore ContentBlockStore
 }
 
 func NewHTTPReplicator(config HTTPReplicatorConfig) (*HTTPReplicator, error) {
@@ -64,11 +67,12 @@ func NewHTTPReplicator(config HTTPReplicatorConfig) (*HTTPReplicator, error) {
   client = &copied
  }
  return &HTTPReplicator{endpoint:config.Endpoint, signer:config.SignerNodeID,
-  privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...), client:client}, nil
+  privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...), client:client, contentStore:config.ContentStore}, nil
 }
 
 func (r *HTTPReplicator) Replicate(ctx context.Context, record Record) error {
  if record.Identity.RootCID == "" || record.Evidence.TransitionID == "" || record.Evidence.Hash == "" { return ErrInvalidProposal }
+ if err := r.replicateContentForRecord(ctx, record); err != nil { return fmt.Errorf("per: replicate referenced content: %w", err) }
  payload := replicationSigningPayload{Version:replicationProtocolVersion,SignerNodeID:r.signer,Record:record}
  canonical, err := json.Marshal(payload)
  if err != nil { return fmt.Errorf("per: encode replication payload: %w",err) }
@@ -122,10 +126,11 @@ func NewHTTPRecordReceiver(config HTTPRecordReceiverConfig) (*HTTPRecordReceiver
   if !ok || !bytes.Equal(localKey,config.PrivateKey.Public().(ed25519.PublicKey)) { return nil,ErrInvalidConfig }
  }
  return &HTTPRecordReceiver{store:config.Store,trusted:trusted,custody:config.CustodyProtocol,
-  nodeID:config.NodeID,privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...),reservations:config.Reservations},nil
+  nodeID:config.NodeID,privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...),reservations:config.Reservations,contentStore:config.ContentStore},nil
 }
 
 func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Request) {
+ if strings.HasPrefix(r.URL.Path, ContentHTTPPathPrefix) { receiver.serveContentBlock(w,r); return }
  if r.URL.Path==CustodyAcceptanceHTTPPath { receiver.serveCustodyAcceptance(w,r); return }
  if r.URL.Path==ReplicationHistoryHTTPPath { receiver.serveHistory(w,r); return }
  if r.URL.Path!=ReplicationHTTPPath { http.NotFound(w,r); return }
@@ -159,6 +164,11 @@ func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Requ
   if err:=validateReplicationHistory(r.Context(),history,receiver.custody); err!=nil {
    http.Error(w,"stored receiver history is invalid",http.StatusInternalServerError); return
   }
+ }
+ if err:=receiver.ensureRecordContent(r.Context(),record); err!=nil {
+  status:=http.StatusUnprocessableEntity
+  if errors.Is(err,ErrContentStoreRequired) { status=http.StatusServiceUnavailable }
+  http.Error(w,err.Error(),status); return
  }
  for _,existing:=range history {
   if existing.Evidence.TransitionID==record.Evidence.TransitionID {
@@ -302,6 +312,7 @@ func (receiver *HTTPRecordReceiver) serveCustodyAcceptance(w http.ResponseWriter
   http.Error(w,"destination does not have a valid history prefix",http.StatusConflict); return
  }
  last:=history[len(history)-1]
+ if err:=receiver.ensureRecordContent(r.Context(),last); err!=nil { http.Error(w,"destination history content is incomplete",http.StatusConflict); return }
  offer:=payload.Offer
  for _, record := range history {
   if record.Evidence.TransitionID == offer.TransitionID {
