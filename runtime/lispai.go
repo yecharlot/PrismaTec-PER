@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/big"
 	"reflect"
 	"strconv"
 	"strings"
@@ -259,7 +260,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 			return s.evaluate(arguments[1], depth+1)
 		}
 		return s.evaluate(arguments[2], depth+1)
-	case "begin":
+	case "begin", "progn":
 		var result any
 		var err error
 		for _, part := range arguments {
@@ -270,19 +271,94 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		}
 		return result, nil
 	case "define":
-		if len(arguments) != 2 || arguments[0].IsList {
-			return nil, ErrLispSyntax
+		if len(arguments) == 2 && !arguments[0].IsList {
+			name, ok := arguments[0].Atom.(LispSymbol)
+			if !ok { return nil, ErrLispSyntax }
+			value, err := s.evaluate(arguments[1], depth+1)
+			if err != nil { return nil, err }
+			s.env.define(string(name), value)
+			return value, nil
 		}
+		if len(arguments) >= 2 && arguments[0].IsList && len(arguments[0].Children) > 0 {
+			name, ok := arguments[0].Children[0].Atom.(LispSymbol)
+			if !ok || arguments[0].Children[0].IsList { return nil, ErrLispSyntax }
+			parameters := make([]string, 0, len(arguments[0].Children)-1)
+			seen := map[string]bool{}
+			for _, parameter := range arguments[0].Children[1:] {
+				symbol, valid := parameter.Atom.(LispSymbol)
+				if !valid || parameter.IsList || seen[string(symbol)] { return nil, ErrLispSyntax }
+				seen[string(symbol)] = true
+				parameters = append(parameters, string(symbol))
+			}
+			closure := &lispClosure{parameters:parameters, body:append([]LispExpr(nil), arguments[1:]...), environment:s.env}
+			s.env.define(string(name), closure)
+			return closure, nil
+		}
+		return nil, ErrLispSyntax
+	case "defun":
+		if len(arguments) < 3 || arguments[1].IsList == false { return nil, ErrLispSyntax }
 		name, ok := arguments[0].Atom.(LispSymbol)
-		if !ok {
-			return nil, ErrLispSyntax
-		}
+		if !ok || arguments[0].IsList { return nil, ErrLispSyntax }
+		params := LispExpr{IsList:true, Children:arguments[1].Children}
+		lambda := LispExpr{IsList:true, Children:append([]LispExpr{{Atom:LispSymbol("lambda")}, params}, arguments[2:]...)}
+		define := LispExpr{IsList:true, Children:[]LispExpr{{Atom:LispSymbol("define")},{Atom:name},lambda}}
+		return s.evaluate(define, depth+1)
+	case "set!":
+		if len(arguments) != 2 || arguments[0].IsList { return nil, ErrLispSyntax }
+		name, ok := arguments[0].Atom.(LispSymbol)
+		if !ok { return nil, ErrLispSyntax }
 		value, err := s.evaluate(arguments[1], depth+1)
-		if err != nil {
-			return nil, err
-		}
-		s.env.define(string(name), value)
+		if err != nil { return nil, err }
+		if !s.env.assign(string(name), value) { return nil, fmt.Errorf("%w: cannot assign unbound symbol %q", ErrLispEvaluation, name) }
 		return value, nil
+	case "let":
+		if len(arguments) < 2 || !arguments[0].IsList { return nil, ErrLispSyntax }
+		bindings := make(map[string]any, len(arguments[0].Children))
+		for _, binding := range arguments[0].Children {
+			if !binding.IsList || len(binding.Children) != 2 || binding.Children[0].IsList { return nil, ErrLispSyntax }
+			name, ok := binding.Children[0].Atom.(LispSymbol)
+			if !ok { return nil, ErrLispSyntax }
+			if _, duplicate := bindings[string(name)]; duplicate { return nil, ErrLispSyntax }
+			value, err := s.evaluate(binding.Children[1], depth+1)
+			if err != nil { return nil, err }
+			bindings[string(name)] = value
+		}
+		local := &lispEnvironment{parent:s.env, values:bindings}
+		previous := s.env; s.env = local; defer func(){ s.env = previous }()
+		var result any
+		for _, expression := range arguments[1:] { value, err := s.evaluate(expression, depth+1); if err != nil { return nil, err }; result = value }
+		return result, nil
+	case "cond":
+		for _, clause := range arguments {
+			if !clause.IsList || len(clause.Children) < 2 { return nil, ErrLispSyntax }
+			isElse := !clause.Children[0].IsList && clause.Children[0].Atom == LispSymbol("else")
+			matched := isElse
+			if !isElse {
+				condition, err := s.evaluate(clause.Children[0], depth+1); if err != nil { return nil, err }
+				matched, err = lispTruth(condition); if err != nil { return nil, err }
+			}
+			if matched { var result any; for _, expression := range clause.Children[1:] { value, err := s.evaluate(expression, depth+1); if err != nil { return nil, err }; result = value }; return result, nil }
+		}
+		return nil, nil
+	case "and", "or":
+		wantTrue := string(operator) == "and"
+		result := wantTrue
+		for _, expression := range arguments {
+			value, err := s.evaluate(expression, depth+1); if err != nil { return nil, err }
+			truth, err := lispTruth(value); if err != nil { return nil, err }
+			if wantTrue && !truth { return false, nil }
+			if !wantTrue && truth { return true, nil }
+			result = truth
+		}
+		return result, nil
+	case "when", "unless":
+		if len(arguments) < 1 { return nil, ErrLispSyntax }
+		condition, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		truth, err := lispTruth(condition); if err != nil { return nil, err }
+		if (string(operator) == "when" && !truth) || (string(operator) == "unless" && truth) { return nil, nil }
+		var result any
+		for _, expression := range arguments[1:] { value, err := s.evaluate(expression, depth+1); if err != nil { return nil, err }; result = value }
+		return result, nil
 	case "lambda":
 		if len(arguments) < 2 || !arguments[0].IsList {
 			return nil, ErrLispSyntax
@@ -364,6 +440,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		}
 		return reflect.DeepEqual(left, right), nil
 	case "list":
+		if len(arguments) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }
 		values := make([]any, 0, len(arguments))
 		for _, argument := range arguments {
 			value, err := s.evaluate(argument, depth+1)
@@ -373,6 +450,58 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 			values = append(values, value)
 		}
 		return values, nil
+	case "not":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		truth, err := lispTruth(value); if err != nil { return nil, err }; return !truth, nil
+	case "+", "-", "*", "/":
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		return lispArithmetic(string(operator), values)
+	case "<", "<=", ">", ">=":
+		if len(arguments) != 2 { return nil, ErrLispSyntax }
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		left, ok1 := values[0].(int64); right, ok2 := values[1].(int64)
+		if !ok1 || !ok2 { return nil, ErrLispArithmetic }
+		switch string(operator) { case "<": return left < right, nil; case "<=": return left <= right, nil; case ">": return left > right, nil; default: return left >= right, nil }
+	case "string-append":
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		var builder strings.Builder
+		for _, value := range values { part, ok := value.(string); if !ok { return nil, ErrLispEvaluation }; builder.WriteString(part) }
+		return builder.String(), nil
+	case "length":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		switch typed := value.(type) { case string: return int64(len([]rune(typed))), nil; case []any: return int64(len(typed)), nil; default: return nil, ErrLispEvaluation }
+	case "car", "first", "cdr", "rest":
+		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		list, ok := value.([]any); if !ok { return nil, ErrLispEvaluation }
+		if string(operator) == "car" || string(operator) == "first" { if len(list)==0 { return nil,nil }; return list[0],nil }
+		if len(list)==0 { return []any{},nil }; return append([]any(nil),list[1:]...),nil
+	case "cons":
+		if len(arguments) != 2 { return nil, ErrLispSyntax }
+		head, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
+		tail, err := s.evaluate(arguments[1], depth+1); if err != nil { return nil, err }
+		list, ok := tail.([]any); if !ok || len(list)+1 > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }
+		return append([]any{head},list...),nil
+	case "append":
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		result := []any{}
+		for _, value := range values { list, ok := value.([]any); if !ok || len(result)+len(list)>s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }; result=append(result,list...) }
+		return result,nil
+	case "null?":
+		if len(arguments)!=1 { return nil,ErrLispSyntax }
+		value,err:=s.evaluate(arguments[0],depth+1); if err!=nil{return nil,err}
+		if value==nil{return true,nil}; list,ok:=value.([]any); return ok && len(list)==0,nil
+	case "has-key?":
+		if len(arguments)!=1 { return nil,ErrLispSyntax }
+		key,err:=s.evaluate(arguments[0],depth+1); if err!=nil{return nil,err}
+		name,ok:=key.(string); if !ok{return nil,ErrLispEvaluation}; _,exists:=s.snapshot[name]; return exists,nil
+	case "keys":
+		if len(arguments)!=0 { return nil,ErrLispSyntax }
+		keys:=make([]string,0,len(s.snapshot)); for key:=range s.snapshot{keys=append(keys,key)}; sort.Strings(keys)
+		if len(keys)>s.limits.MaxCollectionSize{return nil,ErrLispCollectionLimit}
+		result:=make([]any,len(keys)); for i,key:=range keys{result[i]=key}; return result,nil
 	case "apply":
 		if len(arguments) != 2 {
 			return nil, ErrLispSyntax
@@ -407,7 +536,16 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 	}
 }
 
+func (s *lispEvaluation) evaluateArguments(expressions []LispExpr, depth int) ([]any, error) {
+	if len(expressions) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }
+	values := make([]any, 0, len(expressions))
+	for _, expression := range expressions { value, err := s.evaluate(expression, depth+1); if err != nil { return nil, err }; values = append(values, value) }
+	return values, nil
+}
+
 func (s *lispEvaluation) apply(function any, arguments []any, depth int) (any, error) {
+	if len(arguments) > s.limits.MaxCollectionSize { return nil, ErrLispCollectionLimit }
+	if s.callDepth >= s.limits.MaxCallDepth { return nil, ErrLispDepthLimit }
 	closure, ok := function.(*lispClosure)
 	if !ok {
 		return nil, fmt.Errorf("%w: value is not callable", ErrLispEvaluation)
@@ -421,7 +559,8 @@ func (s *lispEvaluation) apply(function any, arguments []any, depth int) (any, e
 	}
 	previous := s.env
 	s.env = environment
-	defer func() { s.env = previous }()
+	s.callDepth++
+	defer func() { s.env = previous; s.callDepth-- }()
 	var result any
 	var err error
 	for _, expression := range closure.body {
@@ -431,6 +570,27 @@ func (s *lispEvaluation) apply(function any, arguments []any, depth int) (any, e
 		}
 	}
 	return result, nil
+}
+
+func lispArithmetic(operator string, values []any) (any, error) {
+	if operator == "-" && len(values)==1 { value,ok:=values[0].(int64); if !ok || value == -1<<63 { return nil,ErrLispArithmetic }; return -value,nil }
+	if operator == "/" && len(values)!=2 { return nil,ErrLispSyntax }
+	if (operator=="+" || operator=="*") && len(values)==0 { if operator=="+" { return int64(0),nil }; return int64(1),nil }
+	if (operator=="-" || operator=="/") && len(values)<2 { return nil,ErrLispSyntax }
+	convert:=func(v any)(*big.Int,bool){ n,ok:=v.(int64); if !ok{return nil,false}; return big.NewInt(n),true }
+	var result *big.Int
+	for i,value:=range values {
+		current,ok:=convert(value); if !ok{return nil,ErrLispArithmetic}
+		if i==0 { result=current; continue }
+		switch operator {
+		case "+": result.Add(result,current)
+		case "-": result.Sub(result,current)
+		case "*": result.Mul(result,current)
+		case "/": if current.Sign()==0 {return nil,ErrLispArithmetic}; quotient,remainder:=new(big.Int),new(big.Int); quotient.QuoRem(result,current,remainder); if remainder.Sign()!=0{return nil,ErrLispArithmetic}; result=quotient
+		}
+		if !result.IsInt64(){return nil,ErrLispArithmetic}
+	}
+	return result.Int64(),nil
 }
 
 func lispTruth(value any) (bool, error) {
