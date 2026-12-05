@@ -1,7 +1,7 @@
 package per
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -18,6 +18,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -441,6 +442,7 @@ func TestConcurrentCompetingCustodyOffersOnlyOneReservationWins(t *testing.T) {
 	client := server.Client()
 
 	const contenders = 24
+	offers := make([]CustodyOffer, contenders)
 	type result struct {
 		offer CustodyOffer
 		status int
@@ -458,6 +460,7 @@ func TestConcurrentCompetingCustodyOffersOnlyOneReservationWins(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		offers[i] = offer
 		group.Add(1)
 		go func(offer CustodyOffer) {
 			defer group.Done()
@@ -514,14 +517,12 @@ func TestConcurrentCompetingCustodyOffersOnlyOneReservationWins(t *testing.T) {
 	if err := reservations.Verify(ctx, accepted[0]); err != nil {
 		t.Fatalf("winning offer was not durably reserved: %v", err)
 	}
-	for i := 0; i < contenders; i++ {
-		loserID := fmt.Sprintf("competing-handoff-%02d", i)
-		if loserID == accepted[0].TransitionID {
+	for _, loser := range offers {
+		if loser == accepted[0] {
 			continue
 		}
-		loser := CustodyOffer{RootCID: root, TransitionID: loserID}
 		if err := reservations.Verify(ctx, loser); !errors.Is(err, ErrCustodyReservationConflict) {
-			t.Fatalf("losing offer %s unexpectedly verifies: %v", loserID, err)
+			t.Fatalf("losing offer %s unexpectedly verifies: %v", loser.TransitionID, err)
 		}
 	}
 }
@@ -536,6 +537,3 @@ func mustStateHash(t *testing.T, snapshot Snapshot) string {
 	return digest
 }
 
-// Keep bufio linked to this file's imports so the subprocess readiness protocol
-// can be upgraded to a pipe without changing the helper's public test contract.
-var _ = bufio.ErrInvalidUnreadByte
