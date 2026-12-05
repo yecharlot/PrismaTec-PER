@@ -1,7 +1,3 @@
-// ES: La evidencia causal describe el vínculo entre una transición y el estado que
-// produjo. Se concentra aquí la representación estable que intercambian los adaptadores.
-// EN: Causal evidence describes the link between a transition and the state it produced.
-// This file contains the stable representation exchanged with adapters.
 package per
 
 import (
@@ -10,13 +6,12 @@ import (
 	"encoding/json"
 )
 
-// Evidence is causal proof material linking one committed version to its predecessor.
-// ES: El hash encadena identidad, propuesta, versiones, memoria y evidencia previa.
-// EN: The hash links identity, proposal, versions, memory, and preceding evidence.
 type Evidence struct {
 	TransitionID string  `json:"transition_id"`
 	RootCID      RootCID `json:"root_cid"`
 	ActorID      string  `json:"actor_id"`
+	Capability   string  `json:"capability"`
+	NodeID       NodeID  `json:"node_id"`
 	FromVersion  uint64  `json:"from_version"`
 	ToVersion    uint64  `json:"to_version"`
 	PreviousHash string  `json:"previous_hash,omitempty"`
@@ -24,40 +19,57 @@ type Evidence struct {
 	Hash         string  `json:"hash"`
 }
 
-// Record is the durable/replicable unit produced by an accepted transition.
-// ES: Agrupa identidad, snapshot y evidencia para preservar su relación causal.
-// EN: It groups identity, snapshot, and evidence to preserve their causal relationship.
 type Record struct {
-	Identity Identity `json:"identity"`
-	Snapshot Snapshot `json:"snapshot"`
-	Evidence Evidence `json:"evidence"`
+	Identity      Identity `json:"identity"`
+	Snapshot      Snapshot `json:"snapshot"`
+	AuthorityHash string   `json:"authority_hash"`
+	Genesis       bool     `json:"genesis,omitempty"`
+	Evidence      Evidence `json:"evidence"`
 }
 
-// makeEvidence calculates deterministic state and causal hashes for a candidate version.
-// ES: JSON codifica mapas de claves string de forma determinista en Go; el hash final
-// cubre todos los campos salvo su propio valor.
-// EN: Go deterministically encodes string-keyed maps as JSON; the final hash covers all
-// fields except its own value.
-func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous string) (Evidence, error) {
-	stateBytes, err := json.Marshal(next.values)
-	if err != nil {
-		return Evidence{}, err
-	}
-	stateDigest := sha256.Sum256(stateBytes)
-	evidence := Evidence{
-		TransitionID: request.ID,
-		RootCID:      root,
-		ActorID:      request.ActorID,
-		FromVersion:  from,
-		ToVersion:    next.Version,
-		PreviousHash: previous,
-		StateHash:    hex.EncodeToString(stateDigest[:]),
-	}
+func stateHash(snapshot Snapshot) (string, error) {
+	stateBytes, err := json.Marshal(snapshot.values)
+	if err != nil { return "", err }
+	digest := sha256.Sum256(stateBytes)
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func evidenceHash(evidence Evidence) (string, error) {
+	evidence.Hash = ""
 	canonical, err := json.Marshal(evidence)
-	if err != nil {
-		return Evidence{}, err
-	}
+	if err != nil { return "", err }
 	digest := sha256.Sum256(canonical)
-	evidence.Hash = hex.EncodeToString(digest[:])
-	return evidence, nil
+	return hex.EncodeToString(digest[:]), nil
+}
+
+func sha256Hex(data []byte) string {
+	digest := sha256.Sum256(data)
+	return hex.EncodeToString(digest[:])
+}
+
+func makeEvidence(root RootCID, request TransitionRequest, identity Identity, from uint64, next Snapshot, previous string) (Evidence, error) {
+	digest, err := stateHash(next)
+	if err != nil { return Evidence{}, err }
+	evidence := Evidence{
+		TransitionID: request.ID, RootCID: root, ActorID: request.ActorID,
+		Capability: request.Capability, NodeID: identity.NodeID,
+		FromVersion: from, ToVersion: next.Version, PreviousHash: previous, StateHash: digest,
+	}
+	evidence.Hash, err = evidenceHash(evidence)
+	return evidence, err
+}
+
+func makeGenesis(identity Identity, authority Authority, initial Snapshot) (Record, error) {
+	authHash, err := authority.digest()
+	if err != nil { return Record{}, err }
+	stateDigest, err := stateHash(initial)
+	if err != nil { return Record{}, err }
+	evidence := Evidence{
+		TransitionID: "GENESIS", RootCID: identity.RootCID, ActorID: authority.OwnerID,
+		Capability: "entity.genesis", NodeID: identity.NodeID,
+		FromVersion: 0, ToVersion: 0, StateHash: stateDigest,
+	}
+	evidence.Hash, err = evidenceHash(evidence)
+	if err != nil { return Record{}, err }
+	return Record{Identity:identity, Snapshot:initial, AuthorityHash:authHash, Genesis:true, Evidence:evidence}, nil
 }
