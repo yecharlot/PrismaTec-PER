@@ -101,6 +101,7 @@ type HTTPRecordReceiverConfig struct {
  NodeID NodeID
  PrivateKey ed25519.PrivateKey
  Reservations CustodyReservationStore
+ ContentStore ContentBlockStore
 }
 type HTTPRecordReceiver struct {
  store ReplicationJournal
@@ -109,6 +110,7 @@ type HTTPRecordReceiver struct {
  nodeID NodeID
  privateKey ed25519.PrivateKey
  reservations CustodyReservationStore
+ contentStore ContentBlockStore
  mu sync.Mutex
 }
 
