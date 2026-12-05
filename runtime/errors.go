@@ -24,4 +24,5 @@ var (
     ErrStorageLocked = errors.New("per: durable storage is already open by another process")
     ErrStorageLockUnsupported = errors.New("per: inter-process storage locking is unsupported")
     ErrHistoryDivergence = errors.New("per: local and remote entity histories diverge")
+    ErrInvalidHistorySignature = errors.New("per: remote history signature is invalid")
 )
