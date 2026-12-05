@@ -1,0 +1,186 @@
+package per
+
+import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+)
+
+const CustodyAcceptanceHTTPPath = "/v1/custody/acceptance"
+const custodyProtocolVersion = 1
+
+type custodyRequestPayload struct {
+	Version int `json:"version"`
+	SignerNodeID NodeID `json:"signer_node_id"`
+	Offer CustodyOffer `json:"offer"`
+}
+type signedCustodyRequest struct {
+	custodyRequestPayload
+	Signature []byte `json:"signature"`
+}
+type custodyAcceptancePayload struct {
+	Version int `json:"version"`
+	Offer CustodyOffer `json:"offer"`
+}
+type signedCustodyAcceptance struct {
+	custodyAcceptancePayload
+	Signature []byte `json:"signature"`
+}
+
+// CustodyReservationStore durably reserves one exact offer per RootCID.
+// A reservation is fail-closed: it is not automatically expired or released.
+type CustodyReservationStore interface {
+	Reserve(context.Context, CustodyOffer) error
+	Verify(context.Context, CustodyOffer) error
+}
+
+// FileCustodyReservations is a single-process durable reservation journal.
+// The exclusive lock file prevents a second process from opening the same registry.
+// A stale lock after an unclean host crash requires operator inspection/removal.
+type FileCustodyReservations struct {
+	mu sync.Mutex
+	file *os.File
+	lock *os.File
+	offers map[RootCID]CustodyOffer
+}
+
+func OpenFileCustodyReservations(path string) (*FileCustodyReservations, error) {
+	if path == "" { return nil, ErrInvalidConfig }
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return nil, err }
+	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil { return nil, fmt.Errorf("per: custody registry is already locked or has a stale lock: %w", err) }
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o600)
+	if err != nil { lock.Close(); os.Remove(path+".lock"); return nil, err }
+	registry := &FileCustodyReservations{file:file,lock:lock,offers:make(map[RootCID]CustodyOffer)}
+	data, err := os.ReadFile(path)
+	if err != nil { registry.Close(); return nil, err }
+	if len(data)>0 && data[len(data)-1]!='\n' { registry.Close(); return nil, errors.New("per: custody reservation journal has an incomplete final record") }
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	for decoder.More() {
+		var offer CustodyOffer
+		if err := decoder.Decode(&offer); err != nil { registry.Close(); return nil, fmt.Errorf("per: decode custody reservation: %w",err) }
+		if offer.RootCID=="" || offer.ToNodeID=="" || offer.Challenge=="" { registry.Close(); return nil, ErrInvalidCustodyTransfer }
+		if previous,ok:=registry.offers[offer.RootCID]; ok && previous!=offer { registry.Close(); return nil, ErrInvalidCustodyTransfer }
+		registry.offers[offer.RootCID]=offer
+	}
+	return registry,nil
+}
+
+func (s *FileCustodyReservations) Reserve(ctx context.Context, offer CustodyOffer) error {
+	if err:=ctx.Err(); err!=nil { return err }
+	if offer.RootCID=="" || offer.FromNodeID=="" || offer.ToNodeID=="" || offer.FromNodeID==offer.ToNodeID || offer.Challenge=="" { return ErrInvalidCustodyTransfer }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
+	if previous,ok:=s.offers[offer.RootCID]; ok {
+		if previous==offer { return nil }
+		return ErrCustodyReservationConflict
+	}
+	data,err:=json.Marshal(offer); if err!=nil { return err }; data=append(data,'\n')
+	info,err:=s.file.Stat(); if err!=nil { return err }
+	start:=info.Size()
+	n,writeErr:=s.file.Write(data)
+	if writeErr!=nil || n!=len(data) {
+		_ = s.file.Truncate(start); _,_ = s.file.Seek(0,io.SeekEnd); _ = s.file.Sync()
+		if writeErr!=nil { return writeErr }; return io.ErrShortWrite
+	}
+	if err:=s.file.Sync(); err!=nil {
+		_ = s.file.Truncate(start); _,_ = s.file.Seek(0,io.SeekEnd); _ = s.file.Sync()
+		return err
+	}
+	s.offers[offer.RootCID]=offer
+	return nil
+}
+func (s *FileCustodyReservations) Verify(ctx context.Context, offer CustodyOffer) error {
+	if err:=ctx.Err(); err!=nil { return err }
+	s.mu.Lock(); defer s.mu.Unlock()
+	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
+	if existing,ok:=s.offers[offer.RootCID]; !ok || existing!=offer { return ErrCustodyReservationConflict }
+	return nil
+}
+func (s *FileCustodyReservations) Close() error {
+	s.mu.Lock(); defer s.mu.Unlock()
+	if s.file==nil { return nil }
+	syncErr:=s.file.Sync()
+	closeErr:=s.file.Close()
+	lockCloseErr:=s.lock.Close()
+	removeErr:=os.Remove(s.lock.Name())
+	s.file=nil; s.lock=nil
+	return errors.Join(syncErr,closeErr,lockCloseErr,removeErr)
+}
+
+// HTTPRemoteCustodyProtocol requests destination acceptance over authenticated HTTPS
+// and verifies the returned Ed25519 signature against a pinned NodeID key.
+type HTTPRemoteCustodyProtocolConfig struct {
+	SourceNodeID NodeID
+	SourcePrivateKey ed25519.PrivateKey
+	DestinationEndpoints map[NodeID]string
+	DestinationKeys map[NodeID]ed25519.PublicKey
+	Client *http.Client
+	AllowInsecureHTTP bool
+}
+type HTTPRemoteCustodyProtocol struct {
+	source NodeID
+	privateKey ed25519.PrivateKey
+	endpoints map[NodeID]string
+	keys map[NodeID]ed25519.PublicKey
+	client *http.Client
+}
+func NewHTTPRemoteCustodyProtocol(config HTTPRemoteCustodyProtocolConfig) (*HTTPRemoteCustodyProtocol,error) {
+	if config.SourceNodeID=="" || len(config.SourcePrivateKey)!=ed25519.PrivateKeySize || len(config.DestinationEndpoints)==0 || len(config.DestinationKeys)==0 { return nil,ErrInvalidConfig }
+	endpoints:=make(map[NodeID]string,len(config.DestinationEndpoints))
+	for node,endpoint:=range config.DestinationEndpoints {
+		parsed,err:=url.Parse(endpoint)
+		if node=="" || err!=nil || parsed.Host=="" || parsed.User!=nil || parsed.Fragment!="" || parsed.RawQuery!="" || parsed.Path!="" { return nil,ErrInvalidConfig }
+		if parsed.Scheme!="https" && !(config.AllowInsecureHTTP && parsed.Scheme=="http") { return nil,ErrInvalidConfig }
+		endpoints[node]=endpoint+CustodyAcceptanceHTTPPath
+	}
+	keys:=make(map[NodeID]ed25519.PublicKey,len(config.DestinationKeys))
+	for node,key:=range config.DestinationKeys {
+		if node=="" || len(key)!=ed25519.PublicKeySize { return nil,ErrInvalidConfig }
+		keys[node]=append(ed25519.PublicKey(nil),key...)
+	}
+	for node:=range endpoints { if len(keys[node])==0 { return nil,fmt.Errorf("%w: missing pinned destination key for %s",ErrInvalidConfig,node) } }
+	client:=&http.Client{Timeout:10*time.Second,CheckRedirect:func(*http.Request,[]*http.Request) error { return http.ErrUseLastResponse }}
+	if config.Client!=nil { copied:=*config.Client; copied.CheckRedirect=func(*http.Request,[]*http.Request) error { return http.ErrUseLastResponse }; client=&copied }
+	return &HTTPRemoteCustodyProtocol{source:config.SourceNodeID,privateKey:append(ed25519.PrivateKey(nil),config.SourcePrivateKey...),endpoints:endpoints,keys:keys,client:client},nil
+}
+func (p *HTTPRemoteCustodyProtocol) RequestAcceptance(ctx context.Context,offer CustodyOffer) (CustodyAcceptance,error) {
+	endpoint,ok:=p.endpoints[offer.ToNodeID]; if !ok { return CustodyAcceptance{},ErrInvalidCustodyTransfer }
+	payload:=custodyRequestPayload{Version:custodyProtocolVersion,SignerNodeID:p.source,Offer:offer}
+	canonical,err:=json.Marshal(payload); if err!=nil { return CustodyAcceptance{},err }
+	envelope:=signedCustodyRequest{custodyRequestPayload:payload,Signature:ed25519.Sign(p.privateKey,canonical)}
+	body,err:=json.Marshal(envelope); if err!=nil { return CustodyAcceptance{},err }
+	request,err:=http.NewRequestWithContext(ctx,http.MethodPost,endpoint,bytes.NewReader(body)); if err!=nil { return CustodyAcceptance{},err }
+	request.Header.Set("Content-Type","application/json")
+	response,err:=p.client.Do(request); if err!=nil { return CustodyAcceptance{},fmt.Errorf("per: request remote custody acceptance: %w",err) }
+	defer response.Body.Close()
+	if response.StatusCode!=http.StatusOK { _,_=io.Copy(io.Discard,io.LimitReader(response.Body,4096)); return CustodyAcceptance{},fmt.Errorf("per: custody destination returned HTTP %d",response.StatusCode) }
+	response.Body=http.MaxBytesReader(nil,response.Body,64*1024)
+	decoder:=json.NewDecoder(response.Body); decoder.DisallowUnknownFields()
+	var signed signedCustodyAcceptance
+	if err:=decoder.Decode(&signed); err!=nil { return CustodyAcceptance{},fmt.Errorf("per: decode custody acceptance: %w",err) }
+	var trailing any; if err:=decoder.Decode(&trailing); err!=io.EOF { return CustodyAcceptance{},errors.New("per: invalid trailing custody acceptance data") }
+	if signed.Version!=custodyProtocolVersion || signed.Offer!=offer { return CustodyAcceptance{},ErrInvalidCustodyAcceptance }
+	acceptance:=CustodyAcceptance{Offer:offer,Proof:append([]byte(nil),signed.Signature...)}
+	if err:=p.VerifyAcceptance(ctx,offer,acceptance); err!=nil { return CustodyAcceptance{},err }
+	return acceptance,nil
+}
+func (p *HTTPRemoteCustodyProtocol) VerifyAcceptance(_ context.Context,offer CustodyOffer,acceptance CustodyAcceptance) error {
+	key,ok:=p.keys[offer.ToNodeID]
+	if !ok || acceptance.Offer!=offer || len(acceptance.Proof)!=ed25519.SignatureSize { return ErrInvalidCustodyAcceptance }
+	payload:=custodyAcceptancePayload{Version:custodyProtocolVersion,Offer:offer}
+	canonical,err:=json.Marshal(payload); if err!=nil { return err }
+	if !ed25519.Verify(key,canonical,acceptance.Proof) { return ErrInvalidCustodyAcceptance }
+	return nil
+}
