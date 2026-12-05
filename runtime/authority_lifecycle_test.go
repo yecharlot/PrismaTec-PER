@@ -85,3 +85,31 @@ func TestOnlyOwnerCanMutateAuthorityAndOwnerHasNoOperationalWildcard(t *testing.
     }
     if fixture.entity.Snapshot().Version != 0 { t.Fatal("rejected authority request changed entity version") }
 }
+
+
+type invalidAuthorityMutation struct { changeOwner bool }
+func (invalidAuthorityMutation) Apply(*MutableState) error { return nil }
+func (m invalidAuthorityMutation) ApplyAuthority(current Authority) (Authority, error) {
+    next := NewAuthority(current.OwnerID, nil)
+    next.grants = cloneGrants(current.grants)
+    if m.changeOwner {
+        next.OwnerID = "attacker"
+    } else {
+        next.grants["worker"] = map[string]bool{"one":true, "two":true}
+    }
+    return next, nil
+}
+
+func TestAuthorityMutationCannotReplaceOwnerOrBatchGrants(t *testing.T) {
+    for _, changeOwner := range []bool{true, false} {
+        fixture := newTestFixture(t, nil)
+        request := TransitionRequest{
+            ID:"invalid-governance", ActorID:"owner", Capability:AuthorityManageCapability,
+            ExpectedVersion:0, Operation:invalidAuthorityMutation{changeOwner:changeOwner},
+        }
+        if _, err := fixture.entity.RequestTransition(context.Background(), request); !errors.Is(err, ErrInvalidAuthorityMutation) {
+            t.Fatalf("invalid authority mutation (changeOwner=%v) = %v, want ErrInvalidAuthorityMutation", changeOwner, err)
+        }
+        if fixture.entity.Snapshot().Version != 0 { t.Fatal("invalid authority mutation advanced entity version") }
+    }
+}
