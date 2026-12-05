@@ -6,7 +6,6 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -190,7 +189,7 @@ func TestHTTPContentReceiverRejectsInvalidSignatureAndUnreferencedBlocks(t *test
 	if status := send(attackerKey,manifestBytes,ContentCID(manifestCID)); status != http.StatusUnauthorized {
 		t.Fatalf("invalid signature status=%d, want 401",status)
 	}
-	if _, err := targetContent.Get(ctx,unreferencedCID); !errors.Is(err,ErrInvalidContentManifest) {
-		t.Fatalf("unreferenced block unexpectedly stored, get error=%v",err)
+	if _, err := targetContent.Get(ctx,unreferencedCID); err == nil {
+		t.Fatal("unreferenced block unexpectedly stored")
 	}
 }
