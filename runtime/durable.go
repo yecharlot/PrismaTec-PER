@@ -24,12 +24,25 @@ type RecordReader interface {
 	Load(context.Context, RootCID) ([]Record, error)
 }
 
+// durableFile is the minimal file contract used by durable journals. Keeping the
+// boundary explicit allows deterministic fault injection without changing production
+// filesystem behavior; os.File satisfies this interface.
+type durableFile interface {
+	io.Reader
+	io.Writer
+	Sync() error
+	Stat() (os.FileInfo, error)
+	Truncate(int64) error
+	Seek(int64, int) (int64, error)
+	Close() error
+}
+
 // FileStore is a single-writer append-only journal protected by a kernel process lock.
 // Use one FileStore instance per journal path; concurrent processes are rejected.
 type FileStore struct {
 	mu   sync.Mutex
 	path string
-	file *os.File
+	file durableFile
 	lock *processLock
 	seen map[string]string
 }
