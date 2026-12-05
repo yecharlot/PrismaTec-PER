@@ -74,19 +74,24 @@ func OpenFileStore(path string) (*FileStore, error) {
 
 // Persist appends a record and fsyncs it before reporting success.
 func (s *FileStore) Persist(ctx context.Context, record Record) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.persistLocked(ctx, record)
+}
+
+// persistLocked appends one record while the caller holds s.mu.
+func (s *FileStore) persistLocked(ctx context.Context, record Record) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if s.file == nil {
+		return errors.New("per: journal is closed")
 	}
 	data, err := json.Marshal(record)
 	if err != nil {
 		return fmt.Errorf("per: encode journal record: %w", err)
 	}
 	data = append(data, '\n')
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.file == nil {
-		return errors.New("per: journal is closed")
-	}
 	key := journalKey(record.Identity.RootCID,record.Evidence.TransitionID)
 	if previous, exists := s.seen[key]; exists {
 		if previous == string(data[:len(data)-1]) { return nil }
@@ -109,41 +114,63 @@ func (s *FileStore) Persist(ctx context.Context, record Record) error {
 	return nil
 }
 
-// Load reads and decodes all records for root. A truncated final line is rejected.
-func (s *FileStore) Load(ctx context.Context, root RootCID) ([]Record, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+// AppendVerifiedHistory atomically checks the current journal prefix and appends the
+// missing suffix while holding the journal mutex. A concurrent synchronizer cannot
+// interleave a different history between prefix validation and append.
+func (s *FileStore) AppendVerifiedHistory(ctx context.Context, root RootCID, complete []Record) (int, error) {
+	if err := ctx.Err(); err != nil { return 0, err }
+	if root == "" || len(complete) == 0 { return 0, ErrInvalidJournal }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.file == nil {
-		return nil, errors.New("per: journal is closed")
+	if s.file == nil { return 0, errors.New("per: journal is closed") }
+	local, err := s.loadLocked(ctx, root)
+	if err != nil { return 0, err }
+	if len(local) > len(complete) { return 0, ErrHistoryDivergence }
+	for i := range local {
+		if !recordsEqual(local[i], complete[i]) { return 0, ErrHistoryDivergence }
 	}
+	for i := range complete {
+		if complete[i].Identity.RootCID != root || complete[i].Evidence.RootCID != root {
+			return 0, ErrIdentityMismatch
+		}
+	}
+	appended := 0
+	for _, record := range complete[len(local):] {
+		if err := s.persistLocked(ctx, record); err != nil { return appended, err }
+		appended++
+	}
+	return appended, nil
+}
+
+// Load reads and decodes all records for root. A truncated final line is rejected.
+func (s *FileStore) Load(ctx context.Context, root RootCID) ([]Record, error) {
+	if err := ctx.Err(); err != nil { return nil, err }
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.file == nil { return nil, errors.New("per: journal is closed") }
+	return s.loadLocked(ctx, root)
+}
+
+// loadLocked reads the journal while the caller holds s.mu.
+func (s *FileStore) loadLocked(ctx context.Context, root RootCID) ([]Record, error) {
 	if _, err := s.file.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("per: seek journal: %w", err)
 	}
 	defer s.file.Seek(0, io.SeekEnd)
-
 	scanner := bufio.NewScanner(s.file)
 	scanner.Buffer(make([]byte, 64*1024), 16*1024*1024)
 	var records []Record
 	line := 0
 	for scanner.Scan() {
 		line++
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+		if err := ctx.Err(); err != nil { return nil, err }
 		var record Record
 		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil {
 			return nil, fmt.Errorf("per: decode journal line %d: %w", line, err)
 		}
-		if record.Identity.RootCID == root {
-			records = append(records, record)
-		}
+		if record.Identity.RootCID == root { records = append(records, record) }
 	}
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("per: read journal: %w", err)
-	}
+	if err := scanner.Err(); err != nil { return nil, fmt.Errorf("per: read journal: %w", err) }
 	return records, nil
 }
 
