@@ -290,14 +290,12 @@ func (o *FileOutbox) Close() error {
 	if o.file == nil {
 		return nil
 	}
-	if err := o.file.Sync(); err != nil {
-		return err
-	}
+	syncErr := o.file.Sync()
 	closeErr := o.file.Close()
 	o.file = nil
 	lockErr := o.lock.Close()
 	o.lock = nil
-	return errors.Join(closeErr, lockErr)
+	return errors.Join(syncErr, closeErr, lockErr)
 }
 
 func cloneRecord(record Record) (Record, error) {
