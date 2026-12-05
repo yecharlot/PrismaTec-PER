@@ -1,0 +1,123 @@
+# Foundational integration addendum / Adenda de integración fundacional
+
+This document extends the existing PER Manifest without replacing it. The original principles remain normative: the Persistent Entity is the unit of continuity; authority belongs to the entity; every persistent mutation passes through `RequestTransition()`; processes, applications, hosts, and transports are replaceable; internal capabilities do not become independent sovereign services.
+
+Este documento amplía el Manifiesto vigente de PER sin sustituirlo. Se mantienen como normativos sus principios: la Persistent Entity es la unidad de continuidad; la autoridad pertenece a la entidad; toda mutación persistente atraviesa `RequestTransition()`; procesos, aplicaciones, hosts y transportes son reemplazables; las capacidades internas no se convierten en servicios soberanos independientes.
+
+## 1. Identity, version, and content / Identidad, versión y contenido
+
+- **RootCID** identifies the persistent entity across its versions, processes, applications, and custodians.
+- **Entity Version** identifies a committed evolution of that entity.
+- **Content Manifest CID** identifies the immutable manifest describing the content composition of one version.
+- **IPFS CID** identifies an addressed content block or DAG node; it is not an entity authority token and does not replace RootCID.
+
+A versioned content manifest may reference data, schemas, symbolic programs, functions, WASM modules, policies, endpoint descriptions, documents, and other resources. A content change that is accepted as an entity evolution creates a new entity version and a new manifest reference while preserving RootCID.
+
+The current PER journal versions state transitions but does not yet persist a typed Content Manifest or an IPFS adapter. This distinction is a target contract, not a claim that the content-addressed composition is already implemented.
+
+- **RootCID** identifica la entidad persistente a través de sus versiones, procesos, aplicaciones y custodios.
+- **Entity Version** identifica una evolución confirmada de esa entidad.
+- **Content Manifest CID** identifica el manifiesto inmutable que describe la composición de contenido de una versión.
+- **IPFS CID** identifica un bloque o nodo DAG direccionado por contenido; no es un token de autoridad de la entidad ni sustituye RootCID.
+
+Un manifiesto versionado puede referenciar datos, esquemas, programas simbólicos, funciones, módulos WASM, políticas, descripciones de endpoints, documentos y otros recursos. Un cambio de contenido aceptado como evolución de la entidad genera una nueva versión y una nueva referencia de manifiesto, conservando RootCID.
+
+El journal actual de PER versiona transiciones de estado, pero todavía no persiste un Content Manifest tipado ni incorpora un adaptador IPFS. Esta distinción es un contrato objetivo, no una afirmación de que la composición direccionada por contenido ya esté implementada.
+
+## 2. Endogenous logical and symbolic capabilities / Capacidades lógicas y simbólicas endógenas
+
+LISPAI, Zyrion, Mind, Gene, Pulse, Memory, Capability, and Identity remain internal capabilities of the Persistent Entity.
+
+- **LISPAI** represents and transforms symbolic structures. Its initial PER subset supports S-expressions, `quote`/`eval`, `define`, `lambda`, `apply`, snapshot reads, and transition proposals.
+- **Zyrion** provides the ternary values 0, 1, and 2. Value 2 opens another evaluation level under the same rule. It must not be silently coerced to false or true.
+- **Mind** evaluates and decides; its decision does not grant authority.
+- **Gene** executes capabilities only through explicit capability boundaries and sandbox contracts.
+- **Pulse** expresses interaction and communication between entities; a transport library does not replace its semantics.
+
+LISPAI evaluation produces a plan. The plan only mutates entity state when submitted through `RequestTransition()`. The interpreter does not receive an Entity pointer and cannot mutate committed memory directly.
+
+LISPAI, Zyrion, Mind, Gene, Pulse, Memory, Capability e Identity siguen siendo capacidades internas de la Persistent Entity.
+
+- **LISPAI** representa y transforma estructuras simbólicas. El subconjunto inicial de PER admite S-expressions, `quote`/`eval`, `define`, `lambda`, `apply`, lectura de snapshots y propuestas de transición.
+- **Zyrion** proporciona los valores ternarios 0, 1 y 2. El valor 2 abre otro nivel de evaluación bajo la misma regla. Nunca debe convertirse silenciosamente en falso o verdadero.
+- **Mind** evalúa y decide; su decisión no concede autoridad.
+- **Gene** ejecuta capacidades únicamente mediante fronteras explícitas de capacidad y contratos de aislamiento.
+- **Pulse** expresa interacción y comunicación entre entidades; una biblioteca de transporte no sustituye su semántica.
+
+La evaluación LISPAI produce un plan. Ese plan solo modifica el estado de la entidad cuando se presenta mediante `RequestTransition()`. El intérprete no recibe un puntero a Entity y no puede modificar directamente la memoria confirmada.
+
+## 3. Zyrion semantics / Semántica Zyrion
+
+`0` and `1` are terminal results. `2` requires an explicit next-level frame. The same evaluator rule is reused at each level. The terminal 0/1 result propagates as the resolved result. Missing expansion, cycles, cancellation, and resource limits leave the result unresolved and fail closed.
+
+The current implementation deliberately does not invent generic ternary truth tables or operators. Their semantics must be recovered from the original Zyrion design and specified before adding compound operators. Zyrion can be attached to REP invariants through `ZyrionTrueInvariant`: only a resolved 1 satisfies the invariant.
+
+`0` y `1` son resultados terminales. `2` exige un marco explícito del siguiente nivel. La misma regla evaluadora se reutiliza en cada nivel. El resultado terminal 0/1 se propaga como resultado resuelto. La falta de expansión, los ciclos, la cancelación y los límites de recursos mantienen el resultado indeterminado y provocan un fallo seguro.
+
+La implementación actual no inventa tablas de verdad ni operadores ternarios genéricos. Sus semánticas deben recuperarse del diseño original de Zyrion y especificarse antes de añadir operadores compuestos. Zyrion puede conectarse a invariantes REP mediante `ZyrionTrueInvariant`: solo un 1 resuelto satisface la invariante.
+
+## 4. Communication and distribution / Comunicación y distribución
+
+- **Outbox durable** preserves pending delivery and retry state. It is a reliability mechanism, not the semantic definition of Pulse, not consensus, and not authority.
+- **HTTP(S)** is an existing authenticated replication adapter in PER.
+- **libp2p** may provide peer transport and secure connections.
+- **Kademlia** may provide peer/content/provider discovery.
+- **GossipSub** may distribute announcements and topic messages.
+- **Pulse** remains the entity-level interaction contract above those transports.
+
+Discovery, transport, gossip, replication, and consensus are separate responsibilities. A received message or gossip announcement is not an authorized state transition. Any persistent effect must be verified and pass through `RequestTransition()`.
+
+- **Outbox durable** conserva entregas pendientes y estado de reintentos. Es un mecanismo de fiabilidad, no la definición semántica de Pulse, no es consenso y no es autoridad.
+- **HTTP(S)** es un adaptador de replicación autenticada ya existente en PER.
+- **libp2p** puede proporcionar transporte entre pares y conexiones seguras.
+- **Kademlia** puede proporcionar descubrimiento de pares, contenido y proveedores.
+- **GossipSub** puede distribuir anuncios y mensajes por temas.
+- **Pulse** conserva el contrato de interacción a nivel de entidad por encima de esos transportes.
+
+Descubrimiento, transporte, gossip, replicación y consenso son responsabilidades distintas. Un mensaje recibido o un anuncio gossip no constituye una transición de estado autorizada. Todo efecto persistente debe verificarse y pasar por `RequestTransition()`.
+
+## 5. Applications, authentication, and endpoints / Aplicaciones, autenticación y endpoints
+
+Users, credentials, sessions, roles, policies, organizations, endpoint definitions, and domain objects may be modelled as Persistent Entities. Routers and services coordinate requests but do not become alternative authorities over entity state. Endpoint definitions and access policies may themselves be versioned content associated with entities.
+
+This is an architectural application path, not an assertion that authentication entities, role entities, policy entities, or endpoint entities are already implemented in the current branch.
+
+Usuarios, credenciales, sesiones, roles, políticas, organizaciones, definiciones de endpoints y objetos de dominio pueden modelarse como Persistent Entities. Routers y servicios coordinan solicitudes, pero no se convierten en autoridades alternativas sobre el estado de las entidades. Las definiciones de endpoints y políticas de acceso pueden ser contenido versionado asociado a entidades.
+
+Esta es una vía arquitectónica para aplicaciones, no una afirmación de que las entidades de autenticación, roles, políticas o endpoints ya estén implementadas en la rama actual.
+
+## 6. Implementation status / Estado de implementación
+
+Implemented in this slice:
+- bounded recursive Zyrion evaluator with trace, cycle/depth/step protection, cancellation, and fail-closed unresolved state;
+- adapter that allows only resolved Zyrion value 1 to satisfy a REP invariant;
+- bounded symbolic LISPAI subset with quote/eval, define/lambda/apply, snapshot reads, and transition-plan output;
+- LISPAI plans take effect only as a normal REP `TransitionOperation`.
+
+Not implemented by this slice:
+- typed Content Manifest and version-to-manifest linkage;
+- IPFS storage, pinning, provider discovery, and garbage collection;
+- full LISPAI compatibility, macro system, compiler/bytecode, and Gene sandbox integration;
+- complete Mind/Gene/Pulse implementation and signed Pulse protocol;
+- libp2p, Kademlia, GossipSub adapters in PER;
+- distributed consensus/quorum, multiwriter conflict resolution, full HA, and Owner rotation.
+
+Implementado en esta etapa:
+- evaluador Zyrion recursivo y acotado, con traza, protección de ciclos/profundidad/pasos, cancelación y estado indeterminado fail-closed;
+- adaptador que solo permite que el valor Zyrion 1 resuelto satisfaga una invariante REP;
+- subconjunto simbólico LISPAI acotado con quote/eval, define/lambda/apply, lectura de snapshots y salida de planes de transición;
+- los planes LISPAI solo tienen efecto como una `TransitionOperation` normal de REP.
+
+No implementado por esta etapa:
+- Content Manifest tipado y vínculo versión-manifiesto;
+- almacenamiento IPFS, pinning, descubrimiento de proveedores y garbage collection;
+- compatibilidad completa LISPAI, sistema de macros, compilador/bytecode e integración con sandbox Gene;
+- implementación completa de Mind/Gene/Pulse y protocolo Pulse firmado;
+- adaptadores libp2p, Kademlia y GossipSub en PER;
+- consenso/quórum distribuido, resolución multiwriter, HA completa y rotación de Owner.
+
+## 7. Non-negotiable boundary / Frontera no negociable
+
+The original PER Manifest remains authoritative. No feature in this addendum introduces a second mutation path, makes a transport a source of authority, equates RootCID with a version-specific content CID, or turns internal organism capabilities into independent sovereign services.
+
+El Manifiesto original de PER continúa siendo la autoridad. Ninguna funcionalidad de esta adenda introduce una segunda vía de mutación, convierte un transporte en fuente de autoridad, equipara RootCID con el CID de contenido de una versión específica ni transforma capacidades internas del organismo en servicios soberanos independientes.
