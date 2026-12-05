@@ -218,7 +218,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 	}
 	publicKey := receiver.trusted[envelope.SignerNodeID]
 	if len(publicKey) != ed25519.PublicKeySize {
-		http.Error(writer, ErrInvalidReplicationSignature.Error(), http.StatusUnauthorized)
+		http.Error(writer, ErrInvalidContentSignature.Error(), http.StatusUnauthorized)
 		return
 	}
 	payload := contentBlockPayload{
@@ -228,7 +228,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 	}
 	signingBytes, err := payload.signingBytes()
 	if err != nil || !ed25519.Verify(publicKey, signingBytes, envelope.Signature) {
-		http.Error(writer, ErrInvalidReplicationSignature.Error(), http.StatusUnauthorized)
+		http.Error(writer, ErrInvalidContentSignature.Error(), http.StatusUnauthorized)
 		return
 	}
 
@@ -251,7 +251,7 @@ func (receiver *HTTPRecordReceiver) receiveContentBlock(writer http.ResponseWrit
 			http.Error(writer, "content block version is ahead of entity history", http.StatusConflict)
 			return
 		case version == last.Snapshot.Version+1 && envelope.SignerNodeID != last.Identity.NodeID:
-			http.Error(writer, ErrInvalidReplicationSignature.Error(), http.StatusUnauthorized)
+			http.Error(writer, ErrInvalidContentSignature.Error(), http.StatusUnauthorized)
 			return
 		case version <= last.Snapshot.Version:
 			if !contentBlockReferenced(request.Context(), receiver.contentStore, history, version, cid) {
@@ -408,7 +408,8 @@ func (s *HTTPHistorySynchronizer) syncHistoryContent(ctx context.Context, root R
 		}
 		manifest, err := DecodeContentManifest(manifestData)
 		if err != nil || manifest.RootCID != root || manifest.EntityVersion != record.Snapshot.Version ||
-			manifest.CID() != manifestCID {
+			manifestCIDValue, cidErr := manifest.CID()
+		if cidErr != nil || manifestCIDValue != manifestCID {
 			return ErrInvalidContentManifest
 		}
 		for _, entry := range manifest.Entries {
@@ -429,7 +430,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 	}
 	seen[cid] = struct{}{}
 	if data, err := s.contentStore.Get(ctx, cid); err == nil {
-		if len(data) > 0 && len(data) <= maxContentBlockBytes && rawSHA256CID(data) == cid {
+		if len(data) > 0 && len(data) <= maxContentBlockBytes && rawSHA256CID(data) == string(cid) {
 			return data, nil
 		}
 		return nil, ErrInvalidContentManifest
@@ -479,7 +480,7 @@ func (s *HTTPHistorySynchronizer) ensureLocalContentBlock(ctx context.Context, r
 	}
 	signingBytes, err := payload.signingBytes()
 	if err != nil || !ed25519.Verify(s.publicKey, signingBytes, envelope.Signature) {
-		return nil, ErrInvalidReplicationSignature
+		return nil, ErrInvalidContentSignature
 	}
 	storedCID, err := s.contentStore.Put(ctx, envelope.Data)
 	if err != nil || storedCID != cid {
