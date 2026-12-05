@@ -266,3 +266,29 @@ func TestLISPAIVersionedModulesRequireExplicitExports(t *testing.T) {
 		t.Fatalf("private module symbol access error = %v, want ErrLispModule",err)
 	}
 }
+
+
+func TestLISPAIRejectsCyclicVersionedModuleDependencies(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-module-cycle"
+	contentStore, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &testPersister{}
+	entity, err := NewEntity(Config{
+		Identity:Identity{RootCID:root,NodeID:"node:module-cycle",PeerID:"peer:module-cycle"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:contentStore,
+	})
+	if err != nil { t.Fatal(err) }
+	a, err := StoreContentEntry(ctx,contentStore,"modules/a.lisp","text/plain",[]byte(`(module "a" (export f) (define b (load-module "modules/b.lisp")) (defun f () 1))`))
+	if err != nil { t.Fatal(err) }
+	b, err := StoreContentEntry(ctx,contentStore,"modules/b.lisp","text/plain",[]byte(`(module "b" (export g) (define a (load-module "modules/a.lisp")) (defun g () 2))`))
+	if err != nil { t.Fatal(err) }
+	manifest, err := NewContentManifest(root,1,[]ContentEntry{a,b})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"module-cycle-content",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); err != nil { t.Fatal(err) }
+	program, err := CompileLispAI(`(load-module "modules/a.lisp")`)
+	if err != nil { t.Fatal(err) }
+	_, err = program.EvaluateWithContent(ctx,entity.Snapshot(),root,contentStore,LispLimits{MaxSteps:300,MaxDepth:64,MaxCallDepth:32})
+	if !errors.Is(err,ErrLispModule) { t.Fatalf("cyclic module load error = %v, want ErrLispModule",err) }
+}
