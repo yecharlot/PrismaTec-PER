@@ -99,6 +99,7 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	config.Persister=destinationStore
 	config.Replicator=&testReplicator{}
 	// A source process cannot impersonate the destination by changing Config.NodeID.
+	config.CustodyProtocol=protocol
 	if _,err:=RecoverEntity(ctx,config,destinationStore); !errors.Is(err,ErrCustodyIdentityMismatch) {
 		t.Fatalf("source key activated destination NodeID: %v",err)
 	}
