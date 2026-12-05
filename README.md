@@ -40,9 +40,9 @@ Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production 
 
 ## Persistencia y recuperación / Persistence and recovery
 
-El runtime incluye un journal local durable `FileStore`, registro de génesis, recuperación validada y gobernanza de concesiones mediante transiciones `GrantCapability` y `RevokeCapability`. La autoridad vigente se reconstruye desde la historia. Esta implementación demuestra recuperación entre procesos sobre un journal compartido, no consenso distribuido ni transferencia de custodia. Consulta [Persistencia y recuperación](docs/PERSISTENCE_AND_RECOVERY.md) para el contrato y sus límites.
+El runtime incluye un journal local durable `FileStore`, registro de génesis, recuperación validada y gobernanza de concesiones mediante transiciones `GrantCapability` y `RevokeCapability`. La autoridad vigente se reconstruye desde la historia. Esta implementación demuestra recuperación entre procesos sobre un journal compartido y un contrato verificable de transferencia de custodia entre NodeID. No demuestra consenso distribuido ni interoperabilidad de red del protocolo de aceptación. Consulta [Persistencia y recuperación](docs/PERSISTENCE_AND_RECOVERY.md) para el contrato y sus límites.
 
-The runtime includes a durable local `FileStore` journal, genesis records, validated recovery, and governed grants through `GrantCapability` and `RevokeCapability` transitions. Current authority is reconstructed from history. This implementation demonstrates process replacement over a shared journal, not distributed consensus or custody transfer. See [Persistence and recovery](docs/PERSISTENCE_AND_RECOVERY.md) for the contract and limitations.
+The runtime includes a durable local `FileStore` journal, genesis records, validated recovery, and governed grants through `GrantCapability` and `RevokeCapability` transitions. Current authority is reconstructed from history. This implementation demonstrates process replacement over a shared journal and a verifiable NodeID custody-transfer contract. It does not demonstrate distributed consensus or network interoperability of the acceptance protocol. See [Persistence and recovery](docs/PERSISTENCE_AND_RECOVERY.md) for the contract and limitations.
 
 ## Documentación / Documentation
 
