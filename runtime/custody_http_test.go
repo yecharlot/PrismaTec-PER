@@ -1,6 +1,7 @@
 package per
 
 import (
+	"sync"
 	"bytes"
 	"net/http"
 	"context"
@@ -48,6 +49,7 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	reservationPath:=filepath.Join(t.TempDir(),"custody-reservations.jsonl")
 	reservations,err:=OpenFileCustodyReservations(reservationPath); if err!=nil { t.Fatal(err) }
 	defer reservations.Close()
+	completion := &failOnceCustodyCompletion{CustodyReservationStore: reservations}
 	verifier:=&pinnedCustodyVerifier{keys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub}}
 	if _,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
 		Store:destinationStore,TrustedNodeKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub,"node:destination":destinationPub},
@@ -73,11 +75,21 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	if err!=nil { t.Fatal(err) }
 	entity.custodyProtocol=protocol
 	entity.replicator=replicator
-	evidence,err:=entity.RequestTransition(ctx,TransitionRequest{
+	handoff := TransitionRequest{
 		ID:"remote-custody-handoff",ActorID:"owner",Capability:CustodyTransferCapability,
 		ExpectedVersion:1,Operation:TransferCustody{ToNodeID:"node:destination"},
-	})
-	if err!=nil { t.Fatalf("remote custody handoff: %v",err) }
+	}
+	if _,err:=entity.RequestTransition(ctx,handoff); err==nil {
+		t.Fatal("expected injected destination completion failure")
+	}
+	if entity.Identity().NodeID!="node:source" || entity.Snapshot().Version!=1 {
+		t.Fatal("source committed custody before destination acknowledged completion")
+	}
+	if _,err:=entity.RequestTransition(ctx,validRequest("must-not-overtake-pending-handoff",1,setValue("state","illegal"))); !errors.Is(err,ErrPendingTransition) {
+		t.Fatalf("pending handoff allowed another transition: %v",err)
+	}
+	evidence,err:=entity.RequestTransition(ctx,handoff)
+	if err!=nil { t.Fatalf("retry remote custody handoff after lost completion acknowledgement: %v",err) }
 	if evidence.Custody==nil || len(evidence.Custody.Proof)!=ed25519.SignatureSize { t.Fatal("missing Ed25519 destination proof") }
 	if entity.Identity().NodeID!="node:destination" { t.Fatal("source did not commit destination NodeID") }
 	if _,err:=entity.RequestTransition(ctx,validRequest("old-node-must-stop",2,setValue("state","illegal"))); !errors.Is(err,ErrCustodyRelinquished) {
@@ -225,4 +237,21 @@ func TestCustodyAcceptanceRejectsTransitionIDAlreadyInHistory(t *testing.T) {
 	if err := reservations.Verify(ctx, offer); !errors.Is(err, ErrCustodyReservationConflict) {
 		t.Fatalf("reused historical ID consumed a reservation: %v", err)
 	}
+}
+
+type failOnceCustodyCompletion struct {
+	CustodyReservationStore
+	mu sync.Mutex
+	failed bool
+}
+
+func (s *failOnceCustodyCompletion) Complete(ctx context.Context, offer CustodyOffer) error {
+	s.mu.Lock()
+	if !s.failed {
+		s.failed = true
+		s.mu.Unlock()
+		return errors.New("injected custody reservation completion failure")
+	}
+	s.mu.Unlock()
+	return s.CustodyReservationStore.Complete(ctx, offer)
 }
