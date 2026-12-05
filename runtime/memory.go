@@ -13,8 +13,9 @@ import "sort"
 // ES: Una instantánea permite leer memoria y versión sin entregar acceso de escritura.
 // EN: A snapshot permits reading memory and version without granting write access.
 type Snapshot struct {
-	Version uint64          `json:"version"`
-	values  map[string]string
+	Version uint64 `json:"version"`
+	ContentManifestCID ContentManifestCID `json:"content_manifest_cid,omitempty"`
+	values map[string]string
 }
 
 // Data returns a copy of the snapshot's key/value memory.
