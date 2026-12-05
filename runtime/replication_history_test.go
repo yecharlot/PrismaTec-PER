@@ -131,8 +131,8 @@ func TestHTTPHistorySynchronizationRejectsWrongPinnedKey(t *testing.T) {
 		SourcePublicKey:wrongKey,Store:localStore,AllowInsecureHTTP:true,
 	})
 	if err != nil { t.Fatal(err) }
-	if _, err := synchronizer.Sync(ctx,"root:wrong-history-key"); err == nil {
-		t.Fatal("history with an invalid pinned source key was accepted")
+	if _, err := synchronizer.Sync(ctx,"root:wrong-history-key"); !errors.Is(err, ErrInvalidHistorySignature) {
+		t.Fatalf("invalid pinned source key error = %v, want ErrInvalidHistorySignature", err)
 	}
 	if records, err := localStore.Load(ctx,"root:wrong-history-key"); err != nil || len(records) != 0 {
 		t.Fatalf("invalid history was persisted: records=%d err=%v",len(records),err)
