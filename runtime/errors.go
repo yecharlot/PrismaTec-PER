@@ -13,4 +13,5 @@ var (
 	ErrAuthorityMismatch = errors.New("per: recovered authority does not match supplied authority")
 	ErrJournalConflict = errors.New("per: journal transition ID conflicts with an existing record")
 	ErrVersionExhausted = errors.New("per: entity version counter exhausted")
+	ErrPendingTransition = errors.New("per: a previous transition is awaiting replication; retry it before proposing another")
 )
