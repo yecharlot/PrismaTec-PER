@@ -156,7 +156,14 @@ func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Requ
  }
  for _,existing:=range history {
   if existing.Evidence.TransitionID==record.Evidence.TransitionID {
-   if recordsEqual(existing,record) { w.WriteHeader(http.StatusOK); return }
+   if recordsEqual(existing,record) {
+    if acceptance:=record.Evidence.Custody; acceptance!=nil && receiver.reservations!=nil {
+     if err:=receiver.reservations.Complete(r.Context(),acceptance.Offer); err!=nil {
+      http.Error(w,"cannot complete durable custody reservation",http.StatusInternalServerError); return
+     }
+    }
+    w.WriteHeader(http.StatusOK); return
+   }
    http.Error(w,"transition ID conflicts with stored record",http.StatusConflict); return
   }
  }
@@ -177,6 +184,11 @@ func (receiver *HTTPRecordReceiver) ServeHTTP(w http.ResponseWriter,r *http.Requ
  if err:=receiver.store.Persist(r.Context(),record); err!=nil {
   if errors.Is(err,ErrJournalConflict) { http.Error(w,"transition ID conflict",http.StatusConflict); return }
   http.Error(w,"receiver journal persistence failed",http.StatusInternalServerError); return
+ }
+ if acceptance:=record.Evidence.Custody; acceptance!=nil {
+  if err:=receiver.reservations.Complete(r.Context(),acceptance.Offer); err!=nil {
+   http.Error(w,"record persisted but custody reservation completion failed",http.StatusInternalServerError); return
+  }
  }
  w.WriteHeader(http.StatusCreated)
 }
