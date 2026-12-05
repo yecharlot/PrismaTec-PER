@@ -101,6 +101,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         persister:config.Persister, replicator:config.Replicator,
         custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
     }
+    custodyTransferred := false
     for _, record := range records[1:] {
         if record.Genesis || record.Identity.RootCID != entity.identity.RootCID {
             return nil, ErrInvalidJournal
@@ -109,6 +110,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         if acceptance == nil {
             if record.Identity.NodeID != entity.identity.NodeID { return nil, ErrInvalidJournal }
         } else {
+            custodyTransferred = true
             offer := acceptance.Offer
             previousSnapshot := Snapshot{Version:entity.version, values:clone(entity.state)}
             previousStateHash, hashErr := stateHash(previousSnapshot)
@@ -158,6 +160,13 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         entity.identity.NodeID = record.Identity.NodeID
     }
     if entity.identity.NodeID != requestedNodeID { return nil, ErrIdentityMismatch }
+    if custodyTransferred {
+        verifier, ok := config.CustodyProtocol.(LocalCustodianVerifier)
+        if !ok { return nil, ErrCustodyIdentityMismatch }
+        if err := verifier.VerifyLocalCustodian(requestedNodeID); err != nil {
+            return nil, fmt.Errorf("%w: %v", ErrCustodyIdentityMismatch, err)
+        }
+    }
     // ES: La historia local es la fuente de verdad para reconstruir el outbox.
     // EN: The local journal is the source of truth for rebuilding the outbox.
     if reconciler, ok := config.Replicator.(Reconciler); ok {
