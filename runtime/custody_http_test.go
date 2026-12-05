@@ -43,7 +43,8 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	destinationStore,err:=OpenFileStore(filepath.Join(t.TempDir(),"destination.jsonl")); if err!=nil { t.Fatal(err) }
 	defer destinationStore.Close()
 	for _,record:=range prefix { if err:=destinationStore.Persist(ctx,record); err!=nil { t.Fatal(err) } }
-	reservations,err:=OpenFileCustodyReservations(filepath.Join(t.TempDir(),"custody-reservations.jsonl")); if err!=nil { t.Fatal(err) }
+	reservationPath:=filepath.Join(t.TempDir(),"custody-reservations.jsonl")
+	reservations,err:=OpenFileCustodyReservations(reservationPath); if err!=nil { t.Fatal(err) }
 	defer reservations.Close()
 	verifier:=&pinnedCustodyVerifier{keys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub}}
 	receiver,err:=NewHTTPRecordReceiver(HTTPRecordReceiverConfig{
@@ -82,9 +83,37 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 
 	// The reservation survives process restart and rejects a competing offer for this RootCID.
 	if err:=reservations.Close(); err!=nil { t.Fatal(err) }
-	reopened,err:=OpenFileCustodyReservations(filepath.Join(filepath.Dir(reservationsPathForTest(t)),"custody-reservations.jsonl"))
-	_ = reopened
-	_ = err
+	reopened,err:=OpenFileCustodyReservations(reservationPath)
+	if err!=nil { t.Fatal(err) }
+	defer reopened.Close()
+	if err:=reopened.Verify(ctx,evidence.Custody.Offer); err!=nil { t.Fatalf("reservation lost after restart: %v",err) }
+	competing:=evidence.Custody.Offer
+	competing.TransitionID="competing-transfer"
+	competing.Challenge="different-challenge"
+	if err:=reopened.Reserve(ctx,competing); !errors.Is(err,ErrCustodyReservationConflict) {
+		t.Fatalf("competing custody reservation = %v, want conflict",err)
+	}
+
+	config.Identity.NodeID="node:destination"
+	config.Identity.PeerID="peer:destination-process"
+	config.Persister=destinationStore
+	config.Replicator=&testReplicator{}
+	config.CustodyProtocol=protocol
+	recovered,err:=RecoverEntity(ctx,config,destinationStore)
+	if err!=nil { t.Fatalf("recover destination after remote handoff: %v",err) }
+	if recovered.Identity().NodeID!="node:destination" || recovered.Snapshot().Version!=2 {
+		t.Fatalf("destination recovered identity=%+v version=%d",recovered.Identity(),recovered.Snapshot().Version)
+	}
+	if _,err:=recovered.RequestTransition(ctx,validRequest("destination-continues",2,setValue("state","continued"))); err!=nil {
+		t.Fatalf("destination could not continue after handoff: %v",err)
+	}
+	if _,err:=RecoverEntity(ctx,Config{
+		Identity:Identity{RootCID:"root:remote-custody",NodeID:"node:source",PeerID:"peer:stale-source"},
+		Authenticator:&testAuthenticator{},Persister:sourceStore,Replicator:&testReplicator{},
+		CustodyProtocol:protocol,
+	},sourceStore); !errors.Is(err,ErrIdentityMismatch) {
+		t.Fatalf("old source recovered as custodian after handoff: %v",err)
+	}
 }
 
 func reservationsPathForTest(t *testing.T) string {
