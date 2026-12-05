@@ -5,6 +5,7 @@ import (
  "context"
  "crypto/ed25519"
  "encoding/json"
+ "encoding/hex"
  "errors"
  "fmt"
  "io"
@@ -280,8 +281,11 @@ func (receiver *HTTPRecordReceiver) serveCustodyAcceptance(w http.ResponseWriter
  var trailing any
  if err:=decoder.Decode(&trailing); !errors.Is(err,io.EOF) { http.Error(w,"multiple JSON values are not accepted",http.StatusBadRequest); return }
  payload:=request.custodyRequestPayload
+ challenge,challengeErr:=hex.DecodeString(payload.Offer.Challenge)
  if payload.Version!=custodyProtocolVersion || payload.SignerNodeID=="" || payload.Offer.FromNodeID!=payload.SignerNodeID ||
-  payload.Offer.ToNodeID!=receiver.nodeID || payload.Offer.RootCID=="" || payload.Offer.Challenge=="" {
+  payload.Offer.ToNodeID!=receiver.nodeID || payload.Offer.RootCID=="" || payload.Offer.TransitionID=="" ||
+  payload.Offer.PreviousEvidenceHash=="" || payload.Offer.StateHash=="" || payload.Offer.AuthorityHash=="" ||
+  challengeErr!=nil || len(challenge)!=32 {
   http.Error(w,"custody request identity mismatch",http.StatusBadRequest); return
  }
  publicKey,ok:=receiver.trusted[payload.SignerNodeID]
