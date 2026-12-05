@@ -11,4 +11,5 @@ var (
 	ErrInvalidJournal = errors.New("per: journal does not represent a valid entity history")
 	ErrIdentityMismatch = errors.New("per: recovered identity does not match requested identity")
 	ErrAuthorityMismatch = errors.New("per: recovered authority does not match supplied authority")
+	ErrJournalConflict = errors.New("per: journal transition ID conflicts with an existing record")
 )
