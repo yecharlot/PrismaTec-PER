@@ -122,9 +122,6 @@ func (s *HTTPHistorySynchronizer) Sync(ctx context.Context, root RootCID) (int, 
 	if err := validateReplicationHistory(ctx, payload.Records, s.custody); err != nil {
 		return 0, fmt.Errorf("%w: remote history validation: %v", ErrInvalidJournal, err)
 	}
-	if err := s.syncHistoryContent(ctx, root, payload.Records); err != nil {
-		return 0, fmt.Errorf("per: synchronize versioned content before history append: %w", err)
-	}
 	local, err := s.store.Load(ctx, root)
 	if err != nil { return 0, fmt.Errorf("per: load local history before sync: %w", err) }
 	if len(local) > len(payload.Records) { return 0, ErrHistoryDivergence }
@@ -133,6 +130,9 @@ func (s *HTTPHistorySynchronizer) Sync(ctx context.Context, root RootCID) (int, 
 		for i := range local {
 			if !recordsEqual(local[i], payload.Records[i]) { return 0, ErrHistoryDivergence }
 		}
+	}
+	if err := s.syncHistoryContent(ctx, root, payload.Records); err != nil {
+		return 0, fmt.Errorf("per: synchronize versioned content before history append: %w", err)
 	}
 	if appender, ok := s.store.(AtomicHistoryAppender); ok {
 		appended, err := appender.AppendVerifiedHistory(ctx, root, payload.Records)
