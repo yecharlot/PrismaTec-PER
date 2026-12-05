@@ -163,3 +163,7 @@ func storeRecords(t *testing.T, store *FileStore) []Record {
     if err != nil { t.Fatal(err) }
     return records
 }
+
+// The deterministic test adapter models a trusted local process; production adapters
+// must bind this check to actual private-key possession.
+func (p *testCustodyProtocol) VerifyLocalCustodian(NodeID) error { return nil }
