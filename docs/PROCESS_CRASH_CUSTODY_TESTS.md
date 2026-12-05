@@ -21,7 +21,7 @@ La prueba falla si el registro durable se pierde, si el outbox no conserva el tr
 
 ## EN — Scenario and observed guarantees
 
-The automated test `TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath` models two independent Go processes, each with its own durable journal. The destination runs a test HTTP server; the source is launched as a separate process of the same test binary.
+The automated test `TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath` models two independent Go processes, each with its own durable journal. The destination runs a TLS test server with its test certificate explicitly pinned by the source; the source is launched as a separate process of the same test binary.
 
 Sequence:
 
@@ -42,7 +42,7 @@ The test fails if the durable record is lost, the outbox does not retain work, t
 
 - This is an OS-process crash test, not a physical power-loss test. It uses `os.Exit`, which bypasses Go cleanup, but does not simulate kernel panic, VM reset, disk-controller cache loss, filesystem corruption, or hardware failure.
 - The destination HTTP server remains running while the source process dies. Destination-process death is covered separately by reservation restart tests, not simultaneously in this scenario.
-- The test uses loopback HTTP with explicit insecure-transport opt-in. Ed25519 signatures and pinned keys are real; production deployment must use HTTPS and securely provision, protect, rotate, and revoke keys.
+- The custody request and replication recovery use loopback HTTPS with an ephemeral test certificate explicitly trusted by the source client. Ed25519 signatures and pinned NodeID keys are real. The deliberately unavailable endpoint is used only to force the outbox failure window. Production deployment must securely provision, protect, rotate, and revoke keys and use certificates anchored in the deployment's trust policy.
 - The test validates one handoff and recovery path. It does not prove consensus, quorum, universal split-brain prevention, leader election, multi-writer safety, HA, or correctness under arbitrary network partitions.
 - The test's process boundaries and local filesystem are real, but both processes run on the same CI host and filesystem. It does not establish cross-host filesystem semantics or network behavior across physical machines.
 - Existing outbox and crash-stress tests remain complementary; passing this test does not replace them.
