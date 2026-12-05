@@ -93,7 +93,7 @@ func (s *lispEvaluation) defineSchema(arguments []LispExpr, depth int) (any, err
 		field := LispFieldSchema{Name:name, Type:string(fieldType)}
 		switch field.Type { case "string","integer","number","boolean","map","list","record","any": default: return nil, ErrLispSchema }
 		for _, option := range expression.Children[3:] {
-			if !option.IsList && !option.IsList {
+			if !option.IsList {
 				switch option.Atom.(type) {
 				case LispSymbol:
 					switch string(option.Atom.(LispSymbol)) { case "required": field.Required = true; case "optional": field.Required = false; default: return nil, ErrLispSchema }
