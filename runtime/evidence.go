@@ -47,12 +47,12 @@ func sha256Hex(data []byte) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func makeEvidence(root RootCID, request TransitionRequest, identity Identity, from uint64, next Snapshot, previous string) (Evidence, error) {
+func makeEvidence(root RootCID, request TransitionRequest, identity Identity, authorityHash string, from uint64, next Snapshot, previous string) (Evidence, error) {
 	digest, err := stateHash(next)
 	if err != nil { return Evidence{}, err }
 	evidence := Evidence{
 		TransitionID: request.ID, RootCID: root, ActorID: request.ActorID,
-		Capability: request.Capability, NodeID: identity.NodeID,
+		Capability: request.Capability, AuthorityHash: authorityHash, NodeID: identity.NodeID,
 		FromVersion: from, ToVersion: next.Version, PreviousHash: previous, StateHash: digest,
 	}
 	evidence.Hash, err = evidenceHash(evidence)
@@ -66,7 +66,7 @@ func makeGenesis(identity Identity, authority Authority, initial Snapshot) (Reco
 	if err != nil { return Record{}, err }
 	evidence := Evidence{
 		TransitionID: "GENESIS", RootCID: identity.RootCID, ActorID: authority.OwnerID,
-		Capability: "entity.genesis", NodeID: identity.NodeID,
+		Capability: "entity.genesis", AuthorityHash: authHash, NodeID: identity.NodeID,
 		FromVersion: 0, ToVersion: 0, StateHash: stateDigest,
 	}
 	evidence.Hash, err = evidenceHash(evidence)
