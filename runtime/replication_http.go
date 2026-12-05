@@ -116,6 +116,10 @@ func NewHTTPRecordReceiver(config HTTPRecordReceiverConfig) (*HTTPRecordReceiver
  }
  if (config.NodeID=="") != (len(config.PrivateKey)==0) || (config.NodeID!="" && len(config.PrivateKey)!=ed25519.PrivateKeySize) { return nil,ErrInvalidConfig }
  if config.Reservations!=nil && config.NodeID=="" { return nil,ErrInvalidConfig }
+ if config.NodeID!="" {
+  localKey,ok:=trusted[config.NodeID]
+  if !ok || !bytes.Equal(localKey,config.PrivateKey.Public().(ed25519.PublicKey)) { return nil,ErrInvalidConfig }
+ }
  return &HTTPRecordReceiver{store:config.Store,trusted:trusted,custody:config.CustodyProtocol,
   nodeID:config.NodeID,privateKey:append(ed25519.PrivateKey(nil),config.PrivateKey...),reservations:config.Reservations},nil
 }
