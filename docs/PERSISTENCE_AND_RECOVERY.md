@@ -1,0 +1,91 @@
+# Persistencia y recuperación / Persistence and Recovery
+
+## Alcance de esta fase / Scope of this phase
+
+Esta fase incorpora una primera implementación local verificable de continuidad entre procesos. No convierte PER en un sistema distribuido ni afirma continuidad entre custodios o nodos.
+
+This phase adds a first locally verifiable implementation of continuity across process replacement. It does not turn PER into a distributed system and does not claim continuity across custodians or nodes.
+
+## Qué queda implementado / Implemented
+
+- **Génesis durable:** `NewEntity` valida el estado inicial y registra un primer `Record` de tipo `GENESIS` antes de devolver la entidad.
+- **Journal local:** `FileStore` agrega registros JSONL, usa permisos restrictivos y ejecuta `fsync` antes de confirmar una escritura.
+- **Recuperación:** `RecoverEntity` reconstruye memoria, versión, evidencia e identificadores de transición desde un `RecordReader`.
+- **Verificación:** se comprueban RootCID, NodeID, secuencia de versiones, hash de estado, encadenamiento causal, huella de autoridad e invariantes.
+- **Protección contra replay:** un `TransitionID` solo puede utilizarse una vez; el identificador reservado `GENESIS` no puede reutilizarse.
+- **Autoridad explícita:** ser Owner no concede automáticamente cualquier capacidad. Las capacidades operativas requieren concesiones explícitas.
+- **Identidad de transporte:** al recuperar la entidad puede cambiar `PeerID`, pero RootCID y NodeID deben coincidir. Un cambio de NodeID requiere una transferencia de custodia gobernada, todavía no implementada.
+
+- **Durable genesis:** `NewEntity` validates the initial state and writes a `GENESIS` record before returning the entity.
+- **Local journal:** `FileStore` appends JSONL records, uses restrictive permissions, and calls `fsync` before confirming a write.
+- **Recovery:** `RecoverEntity` rebuilds memory, version, evidence, and transition identifiers from a `RecordReader`.
+- **Verification:** RootCID, NodeID, version sequence, state hash, causal chain, authority fingerprint, and invariants are checked.
+- **Replay protection:** a `TransitionID` can be used only once; the reserved `GENESIS` identifier cannot be reused.
+- **Explicit authority:** being Owner does not automatically grant every capability. Operational capabilities require explicit grants.
+- **Transport identity:** recovery may use a new `PeerID`, but RootCID and NodeID must match. Changing NodeID requires a governed custody transfer, which is not implemented yet.
+
+## Uso / Usage
+
+```go
+store, err := per.OpenFileStore("data/entity.jsonl")
+if err != nil {
+    return err
+}
+defer store.Close()
+
+config := per.Config{
+    Identity: per.Identity{
+        RootCID: "root:inventory:sku-1",
+        NodeID:  "node:warehouse-a",
+        PeerID:  "peer:process-a",
+    },
+    Authority:     per.NewAuthority("owner", grants),
+    Initial:       initialState,
+    Authenticator: authenticator,
+    Persister:     store,
+    Replicator:    replicator,
+    Invariants:    invariants,
+}
+
+entity, err := per.NewEntity(config) // writes GENESIS
+if err != nil {
+    return err
+}
+
+// After process replacement, open the same journal with a new PeerID.
+config.Identity.PeerID = "peer:process-b"
+recovered, err := per.RecoverEntity(ctx, config, store)
+if err != nil {
+    return err
+}
+_ = entity
+_ = recovered
+```
+
+En una sustitución real del proceso, el proceso anterior debe cerrar su journal antes de que el nuevo lo abra. `FileStore` está diseñado para un único escritor y una instancia por ruta dentro de un proceso.
+
+For an actual process replacement, the old process must close its journal before the new process opens it. `FileStore` is designed for one writer and one instance per path within a process.
+
+## Límites conocidos / Known limits
+
+1. **No es consenso distribuido.** No hay elección de líder, quórum, resolución de conflictos, replicación multiwriter ni tolerancia a particiones.
+2. **No hay transferencia de custodia.** La recuperación exige el mismo NodeID. La autoridad no se reconstruye desde un nuevo custodio ni se transfiere automáticamente.
+3. **La autoridad sigue siendo estática.** La configuración suministrada al recuperar debe producir la misma huella que la autoridad sellada en génesis. Concesión, revocación y delegación como transiciones gobernadas siguen pendientes.
+4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
+5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
+6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
+7. **No se ha demostrado continuidad entre nodos.** Esta fase prueba la ruta de recuperación local mediante un journal compartido; no acredita recuperación remota, custodia distribuida ni operación bajo fallos de red.
+
+1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
+2. **No custody transfer.** Recovery requires the same NodeID. Authority is not reconstructed for a new custodian or transferred automatically.
+3. **Authority remains static.** The configuration supplied at recovery must produce the same fingerprint sealed at genesis. Governed grant, revocation, and delegation transitions remain future work.
+4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
+5. **No replication outbox.** If local persistence succeeds and replication fails, a durable record may exist without remote confirmation. The local journal is recoverable, but replica reconciliation requires a later phase.
+6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
+7. **No node-to-node continuity demonstrated.** This phase tests local recovery through a shared journal; it does not establish remote recovery, distributed custody, or operation through network failures.
+
+## Criterio de aceptación de esta fase / Phase acceptance criterion
+
+Un proceso nuevo debe poder abrir el journal, verificar génesis e historia, recuperar el estado y la versión, rechazar un actor no autorizado y aceptar una transición con una concesión explícita. Las pruebas automatizadas de esta propiedad están en `runtime/durable_test.go`.
+
+A new process must be able to open the journal, verify genesis and history, recover state and version, reject an unauthorized actor, and accept a transition with an explicit grant. Automated tests for this property are in `runtime/durable_test.go`.
