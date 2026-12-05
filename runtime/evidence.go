@@ -19,6 +19,7 @@ type Evidence struct {
     StateHash string `json:"state_hash"`
     Hash string `json:"hash"`
     Custody *CustodyAcceptance `json:"custody,omitempty"`
+    ContentManifestCID ContentManifestCID `json:"content_manifest_cid,omitempty"`
 }
 
 type Record struct {
@@ -67,10 +68,18 @@ func makeGenesis(identity Identity, authority Authority, initial Snapshot, manif
     if err != nil { return Record{}, err }
     stateDigest, err := stateHash(initial)
     if err != nil { return Record{}, err }
+    var manifestCID ContentManifestCID
+    if len(manifestCIDs) > 1 { return Record{}, ErrInvalidContentManifest }
+    if len(manifestCIDs) == 1 {
+        manifestCID = manifestCIDs[0]
+        if manifestCID != initial.ContentManifestCID { return Record{}, ErrInvalidContentManifest }
+    } else {
+        manifestCID = initial.ContentManifestCID
+    }
     evidence := Evidence{
         TransitionID:"GENESIS", RootCID:identity.RootCID, ActorID:authority.OwnerID,
         Capability:"entity.genesis", AuthorityHash:authHash, NodeID:identity.NodeID,
-        FromVersion:0, ToVersion:0, StateHash:stateDigest,
+        FromVersion:0, ToVersion:0, StateHash:stateDigest, ContentManifestCID:manifestCID,
     }
     evidence.Hash, err = evidenceHash(evidence)
     if err != nil { return Record{}, err }
