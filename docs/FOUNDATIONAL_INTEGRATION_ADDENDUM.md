@@ -13,7 +13,7 @@ Este documento amplía el Manifiesto vigente de PER sin sustituirlo. Se mantiene
 
 A versioned content manifest may reference data, schemas, symbolic programs, functions, WASM modules, policies, endpoint descriptions, documents, and other resources. A content change that is accepted as an entity evolution creates a new entity version and a new manifest reference while preserving RootCID.
 
-The current PER journal versions state transitions but does not yet persist a typed Content Manifest or an IPFS adapter. This distinction is a target contract, not a claim that the content-addressed composition is already implemented.
+The runtime now persists a typed, canonical Content Manifest for each committed version and binds its CID into both the snapshot and causal evidence. The current `FileContentStore` is a local immutable block store using CIDv1 raw/SHA-256 identifiers; it is not an IPFS network adapter. HTTP record replication currently transports manifest references, not the referenced content blocks. Pinning, provider discovery, remote block synchronization, and garbage collection remain separate work.
 
 - **RootCID** identifica la entidad persistente a través de sus versiones, procesos, aplicaciones y custodios.
 - **Entity Version** identifica una evolución confirmada de esa entidad.
@@ -22,13 +22,13 @@ The current PER journal versions state transitions but does not yet persist a ty
 
 Un manifiesto versionado puede referenciar datos, esquemas, programas simbólicos, funciones, módulos WASM, políticas, descripciones de endpoints, documentos y otros recursos. Un cambio de contenido aceptado como evolución de la entidad genera una nueva versión y una nueva referencia de manifiesto, conservando RootCID.
 
-El journal actual de PER versiona transiciones de estado, pero todavía no persiste un Content Manifest tipado ni incorpora un adaptador IPFS. Esta distinción es un contrato objetivo, no una afirmación de que la composición direccionada por contenido ya esté implementada.
+El runtime ya persiste un Content Manifest tipado y canónico por cada versión confirmada y vincula su CID tanto al snapshot como a la evidencia causal. El `FileContentStore` actual es un almacén local e inmutable de bloques que utiliza identificadores CIDv1 raw/SHA-256; no es un adaptador de red IPFS. La replicación HTTP de registros transporta actualmente las referencias a los manifiestos, no los bloques de contenido referenciados. Pinning, descubrimiento de proveedores, sincronización remota de bloques y garbage collection siguen siendo trabajos separados.
 
 ## 2. Endogenous logical and symbolic capabilities / Capacidades lógicas y simbólicas endógenas
 
 LISPAI, Zyrion, Mind, Gene, Pulse, Memory, Capability, and Identity remain internal capabilities of the Persistent Entity.
 
-- **LISPAI** represents and transforms symbolic structures. Its initial PER subset supports S-expressions, `quote`/`eval`, `define`, `lambda`, `apply`, snapshot reads, and transition proposals.
+- **LISPAI** represents, evaluates, composes, and evolves symbolic programs. The bounded PER runtime supports S-expressions, `quote`/`eval`, lexical environments, `define`, `lambda`, `defun`, `apply`, `set!`, `let`, `cond`, boolean composition, arithmetic, list operations, snapshot reads, and transition proposals. With `EvaluateWithContent`, it can inspect versioned text content, load and evaluate stored symbolic programs, and propose content replacement or removal. Its plans remain bound to the snapshot version and take effect only through `RequestTransition()`.
 - **Zyrion** provides the ternary values 0, 1, and 2. Value 2 opens another evaluation level under the same rule. It must not be silently coerced to false or true.
 - **Mind** evaluates and decides; its decision does not grant authority.
 - **Gene** executes capabilities only through explicit capability boundaries and sandbox contracts.
@@ -38,7 +38,7 @@ LISPAI evaluation produces a plan. The plan only mutates entity state when submi
 
 LISPAI, Zyrion, Mind, Gene, Pulse, Memory, Capability e Identity siguen siendo capacidades internas de la Persistent Entity.
 
-- **LISPAI** representa y transforma estructuras simbólicas. El subconjunto inicial de PER admite S-expressions, `quote`/`eval`, `define`, `lambda`, `apply`, lectura de snapshots y propuestas de transición.
+- **LISPAI** representa, evalúa, compone y evoluciona programas simbólicos. El runtime acotado de PER admite S-expressions, `quote`/`eval`, entornos léxicos, `define`, `lambda`, `defun`, `apply`, `set!`, `let`, `cond`, composición booleana, aritmética, operaciones de listas, lectura de snapshots y propuestas de transición. Mediante `EvaluateWithContent` puede inspeccionar contenido textual versionado, cargar y evaluar programas simbólicos almacenados y proponer reemplazo o eliminación de contenido. Sus planes permanecen vinculados a la versión del snapshot y solo producen efecto mediante `RequestTransition()`.
 - **Zyrion** proporciona los valores ternarios 0, 1 y 2. El valor 2 abre otro nivel de evaluación bajo la misma regla. Nunca debe convertirse silenciosamente en falso o verdadero.
 - **Mind** evalúa y decide; su decisión no concede autoridad.
 - **Gene** ejecuta capacidades únicamente mediante fronteras explícitas de capacidad y contratos de aislamiento.
@@ -91,13 +91,14 @@ Esta es una vía arquitectónica para aplicaciones, no una afirmación de que la
 Implemented in this slice:
 - bounded recursive Zyrion evaluator with trace, cycle/depth/step protection, cancellation, and fail-closed unresolved state;
 - adapter that allows only resolved Zyrion value 1 to satisfy a REP invariant;
-- bounded symbolic LISPAI subset with quote/eval, define/lambda/apply, snapshot reads, and transition-plan output;
-- LISPAI plans take effect only as a normal REP `TransitionOperation`.
+- typed, canonical Content Manifest per entity version, with immutable CIDv1 raw/SHA-256 blocks;
+- local `FileContentStore`, read-after-write verification, and block/manifest integrity checks;
+- manifest CID bound to snapshot and causal evidence, checked during journal recovery;
+- LISPAI content reads, stored-program evaluation, and content mutation proposals, all snapshot-version-bound and governed by `RequestTransition()`.
 
 Not implemented by this slice:
-- typed Content Manifest and version-to-manifest linkage;
-- IPFS storage, pinning, provider discovery, and garbage collection;
-- full LISPAI compatibility, macro system, compiler/bytecode, and Gene sandbox integration;
+- IPFS network integration, pinning, provider discovery, remote content-block replication, and garbage collection;
+- full LISPAI compatibility with Common Lisp or the complete historical AlsetOS language, macros, compiler/bytecode, and Gene sandbox integration;
 - complete Mind/Gene/Pulse implementation and signed Pulse protocol;
 - libp2p, Kademlia, GossipSub adapters in PER;
 - distributed consensus/quorum, multiwriter conflict resolution, full HA, and Owner rotation.
@@ -105,13 +106,14 @@ Not implemented by this slice:
 Implementado en esta etapa:
 - evaluador Zyrion recursivo y acotado, con traza, protección de ciclos/profundidad/pasos, cancelación y estado indeterminado fail-closed;
 - adaptador que solo permite que el valor Zyrion 1 resuelto satisfaga una invariante REP;
-- subconjunto simbólico LISPAI acotado con quote/eval, define/lambda/apply, lectura de snapshots y salida de planes de transición;
-- los planes LISPAI solo tienen efecto como una `TransitionOperation` normal de REP.
+- Content Manifest tipado y canónico por versión de entidad, con bloques CIDv1 raw/SHA-256 inmutables;
+- `FileContentStore` local, verificación read-after-write e integridad de bloques/manifiestos;
+- CID del manifiesto vinculado al snapshot y a la evidencia causal, y verificado durante la recuperación del journal;
+- lectura de contenido, evaluación de programas almacenados y propuestas de mutación de contenido desde LISPAI, vinculadas a la versión del snapshot y gobernadas por `RequestTransition()`.
 
 No implementado por esta etapa:
-- Content Manifest tipado y vínculo versión-manifiesto;
-- almacenamiento IPFS, pinning, descubrimiento de proveedores y garbage collection;
-- compatibilidad completa LISPAI, sistema de macros, compilador/bytecode e integración con sandbox Gene;
+- integración con la red IPFS, pinning, descubrimiento de proveedores, replicación remota de bloques de contenido y garbage collection;
+- compatibilidad completa LISPAI con Common Lisp o con todo el lenguaje histórico de AlsetOS, macros, compilador/bytecode e integración con sandbox Gene;
 - implementación completa de Mind/Gene/Pulse y protocolo Pulse firmado;
 - adaptadores libp2p, Kademlia y GossipSub en PER;
 - consenso/quórum distribuido, resolución multiwriter, HA completa y rotación de Owner.
