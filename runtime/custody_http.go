@@ -60,17 +60,17 @@ type custodyReservationEvent struct {
 type FileCustodyReservations struct {
 	mu sync.Mutex
 	file *os.File
-	lock *os.File
+	lock *processLock
 	offers map[RootCID]custodyReservation
 }
 
 func OpenFileCustodyReservations(path string) (*FileCustodyReservations, error) {
 	if path == "" { return nil, ErrInvalidConfig }
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil { return nil, err }
-	lock, err := os.OpenFile(path+".lock", os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-	if err != nil { return nil, fmt.Errorf("per: custody registry is already locked or has a stale lock: %w", err) }
+	lock, err := acquireProcessLock(path + ".lock")
+	if err != nil { return nil, fmt.Errorf("per: custody registry cannot be opened: %w", err) }
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o600)
-	if err != nil { lock.Close(); os.Remove(path+".lock"); return nil, err }
+	if err != nil { _ = lock.Close(); return nil, err }
 	registry := &FileCustodyReservations{file:file,lock:lock,offers:make(map[RootCID]custodyReservation)}
 	data, err := os.ReadFile(path)
 	if err != nil { registry.Close(); return nil, err }
@@ -158,9 +158,8 @@ func (s *FileCustodyReservations) Close() error {
 	syncErr:=s.file.Sync()
 	closeErr:=s.file.Close()
 	lockCloseErr:=s.lock.Close()
-	removeErr:=os.Remove(s.lock.Name())
 	s.file=nil; s.lock=nil
-	return errors.Join(syncErr,closeErr,lockCloseErr,removeErr)
+	return errors.Join(syncErr,closeErr,lockCloseErr)
 }
 
 // HTTPRemoteCustodyProtocol requests destination acceptance over authenticated HTTPS
