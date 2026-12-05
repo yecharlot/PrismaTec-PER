@@ -117,7 +117,7 @@ func TestContentManifestTransitionRejectsWrongVersionAndMissingBlocks(t *testing
 	if !errors.Is(err, ErrInvalidContentManifest) { t.Fatalf("wrong manifest version error = %v", err) }
 	if entity.Snapshot().Version != 0 || len(journal.records) != 1 { t.Fatal("wrong-version manifest changed committed entity") }
 
-	missingCID := ContentManifestCID(rawSHA256CID([]byte("not stored")))
+	missingCID := ContentCID(rawSHA256CID([]byte("not stored")))
 	missing, err := NewContentManifest("root:content-reject", 1, []ContentEntry{{Path:"missing.bin",MediaType:"application/octet-stream",CID:missingCID,Size:10}})
 	if err != nil { t.Fatal(err) }
 	_, err = entity.RequestTransition(ctx, TransitionRequest{ID:"missing-block", ActorID:"worker", Capability:"write", ExpectedVersion:0, Operation:ContentManifestTransition{Manifest:missing}})
