@@ -153,6 +153,10 @@ func (receiver *HTTPRecordReceiver) serveHistory(w http.ResponseWriter, r *http.
 	records, err := receiver.store.Load(r.Context(), root)
 	if err != nil { http.Error(w, "source journal unavailable", http.StatusInternalServerError); return }
 	if len(records) == 0 { http.NotFound(w, r); return }
+	if records[len(records)-1].Identity.NodeID != receiver.nodeID {
+		http.Error(w, "history signer is not the current custodian", http.StatusUnauthorized)
+		return
+	}
 	if err := validateReplicationHistory(r.Context(), records, receiver.custody); err != nil {
 		http.Error(w, "source history is invalid", http.StatusInternalServerError)
 		return
