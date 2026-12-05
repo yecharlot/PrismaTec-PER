@@ -33,16 +33,23 @@ func OpenFileContentStore(root string) (*FileContentStore, error) {
 func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentCID, error) {
 	if err := ctx.Err(); err != nil { return "", err }
 	if s == nil || s.root == "" || len(data) == 0 { return "", ErrInvalidProposal }
+	data = append([]byte(nil), data...)
+	rootInfo, rootErr := os.Lstat(s.root)
+	if rootErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidConfig }
 	cid := ContentCID(rawSHA256CID(data))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir := filepath.Join(s.root, string(cid)[1:3])
 	if err := os.MkdirAll(dir, 0o700); err != nil { return "", fmt.Errorf("per: create content shard: %w", err) }
+	shardInfo, shardErr := os.Lstat(dir)
+	if shardErr != nil || !shardInfo.IsDir() || shardInfo.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidContentManifest }
 	target := filepath.Join(dir, string(cid))
-	if existing, err := os.ReadFile(target); err == nil {
-		if rawSHA256CID(existing) != string(cid) { return "", ErrInvalidContentManifest }
+	if info, statErr := os.Lstat(target); statErr == nil {
+		if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 { return "", ErrInvalidContentManifest }
+		existing, readErr := os.ReadFile(target)
+		if readErr != nil || rawSHA256CID(existing) != string(cid) { return "", ErrInvalidContentManifest }
 		return cid, nil
-	} else if !errors.Is(err, os.ErrNotExist) { return "", fmt.Errorf("per: inspect content block: %w", err) }
+	} else if !errors.Is(statErr, os.ErrNotExist) { return "", fmt.Errorf("per: inspect content block: %w", statErr) }
 	tmp, err := os.CreateTemp(dir, ".block-*")
 	if err != nil { return "", fmt.Errorf("per: create content temporary: %w", err) }
 	tmpName := tmp.Name()
@@ -69,7 +76,12 @@ func (s *FileContentStore) Get(ctx context.Context, cid ContentCID) ([]byte, err
 	if s == nil || s.root == "" || !validRawSHA256CID(string(cid)) { return nil, ErrInvalidContentManifest }
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	path := filepath.Join(s.root, string(cid)[1:3], string(cid))
+	rootInfo, rootErr := os.Lstat(s.root)
+	if rootErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 { return nil, ErrInvalidContentManifest }
+	dir := filepath.Join(s.root, string(cid)[1:3])
+	shardInfo, shardErr := os.Lstat(dir)
+	if shardErr != nil || !shardInfo.IsDir() || shardInfo.Mode()&os.ModeSymlink != 0 { return nil, ErrInvalidContentManifest }
+	path := filepath.Join(dir, string(cid))
 	info, err := os.Lstat(path)
 	if err != nil { return nil, err }
 	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 { return nil, ErrInvalidContentManifest }
