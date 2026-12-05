@@ -280,11 +280,7 @@ func (e *Entity) ContentManifestCID() ContentManifestCID {
 	return e.contentManifestCID
 }
 
-func (e *Entity) ContentManifestCID() ContentManifestCID {
-    e.mu.Lock()
-    defer e.mu.Unlock()
-    return e.contentManifestCID
-}
+
 
 func (e *Entity) Identity() Identity {
     e.mu.Lock()
