@@ -13,7 +13,7 @@ Este documento amplía el Manifiesto vigente de PER sin sustituirlo. Se mantiene
 
 A versioned content manifest may reference data, schemas, symbolic programs, functions, WASM modules, policies, endpoint descriptions, documents, and other resources. A content change that is accepted as an entity evolution creates a new entity version and a new manifest reference while preserving RootCID.
 
-The runtime now persists a typed, canonical Content Manifest for each committed version and binds its CID into both the snapshot and causal evidence. The current `FileContentStore` is a local immutable block store using CIDv1 raw/SHA-256 identifiers; it is not an IPFS network adapter. HTTP record replication currently transports manifest references, not the referenced content blocks. Pinning, provider discovery, remote block synchronization, and garbage collection remain separate work.
+The runtime now persists a typed, canonical Content Manifest for each committed version and binds its CID into both the snapshot and causal evidence. HTTP replication transfers the manifest and referenced blocks through Ed25519-signed HTTP(S) envelopes before persisting the corresponding entity record; history synchronization can pull missing blocks before appending records. The current `FileContentStore` is a local immutable block store using CIDv1 raw/SHA-256 identifiers, not an IPFS network adapter. Kademlia/GossipSub, pinning, provider discovery, chunked DAG/file transport, and garbage collection remain separate work.
 
 - **RootCID** identifica la entidad persistente a través de sus versiones, procesos, aplicaciones y custodios.
 - **Entity Version** identifica una evolución confirmada de esa entidad.
@@ -22,7 +22,7 @@ The runtime now persists a typed, canonical Content Manifest for each committed 
 
 Un manifiesto versionado puede referenciar datos, esquemas, programas simbólicos, funciones, módulos WASM, políticas, descripciones de endpoints, documentos y otros recursos. Un cambio de contenido aceptado como evolución de la entidad genera una nueva versión y una nueva referencia de manifiesto, conservando RootCID.
 
-El runtime ya persiste un Content Manifest tipado y canónico por cada versión confirmada y vincula su CID tanto al snapshot como a la evidencia causal. El `FileContentStore` actual es un almacén local e inmutable de bloques que utiliza identificadores CIDv1 raw/SHA-256; no es un adaptador de red IPFS. La replicación HTTP de registros transporta actualmente las referencias a los manifiestos, no los bloques de contenido referenciados. Pinning, descubrimiento de proveedores, sincronización remota de bloques y garbage collection siguen siendo trabajos separados.
+El runtime ya persiste un Content Manifest tipado y canónico por cada versión confirmada y vincula su CID tanto al snapshot como a la evidencia causal. La replicación HTTP transfiere el manifiesto y sus bloques referenciados mediante sobres HTTP(S) firmados con Ed25519 antes de persistir el registro de entidad correspondiente; la sincronización de historial puede descargar los bloques faltantes antes de anexar registros. El `FileContentStore` actual es un almacén local e inmutable de bloques que utiliza identificadores CIDv1 raw/SHA-256, no un adaptador de red IPFS. Kademlia/GossipSub, pinning, descubrimiento de proveedores, transporte de archivos/DAG fragmentados y garbage collection siguen siendo trabajos separados.
 
 ## 2. Endogenous logical and symbolic capabilities / Capacidades lógicas y simbólicas endógenas
 
