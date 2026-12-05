@@ -175,6 +175,7 @@ func (e *Entity) commit(record Record) {
     // The destination must recover from the verified journal to become an active custodian.
     if record.Evidence.Custody != nil { e.custodyRelinquished = true }
     e.state = record.Snapshot.Data()
+    e.contentManifestCID = record.Evidence.ContentManifestCID
     e.authority = authority
     e.version = record.Snapshot.Version
     e.previousEvidence = record.Evidence.Hash
