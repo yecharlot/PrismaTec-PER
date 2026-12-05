@@ -50,4 +50,4 @@ The runtime includes an HTTP(S) replication adapter with Ed25519 signatures per 
 
 ## Documentación / Documentation
 
-Consulta los documentos en [docs/](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades, herencias de PrismaTEC-Core y AlsetOS, y el experimento Smart-WMS. Cada documento es bilingüe.
+Consulta los documentos en [docs/](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades, herencias de PrismaTEC-Core y AlsetOS, y el experimento Smart-WMS. Cada documento es bilingüe. La campaña de límites de escritura y recuperación tras crash está documentada en [APPEND_CRASH_BOUNDARY_TESTS.md](docs/APPEND_CRASH_BOUNDARY_TESTS.md).
