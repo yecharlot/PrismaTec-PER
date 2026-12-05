@@ -13,8 +13,8 @@ import (
 // its JSON must include memory, not only the version.
 func TestRecordJSONContainsTransitionMemory(t *testing.T) {
 	entity, err := NewEntity(Config{
-		Identity:      Identity{RootCID: "root:json-test"},
-		Authority:     NewAuthority("owner", nil),
+		Identity:      Identity{RootCID: "root:json-test", NodeID:"node:json-test", PeerID:"peer:json-test"},
+		Authority:     NewAuthority("owner", map[string][]string{"owner":{"write"}}),
 		Initial:       map[string]string{"key": "before"},
 		Authenticator: allowAllAuthenticator{},
 		Persister:     discardPersister{},
