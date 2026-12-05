@@ -80,7 +80,7 @@ For an actual process replacement, the old process must close its journal before
 2. **No custody transfer.** Recovery requires the same NodeID. Authority is not reconstructed for a new custodian or transferred automatically.
 3. **Authority remains static.** The configuration supplied at recovery must produce the same fingerprint sealed at genesis. Governed grant, revocation, and delegation transitions remain future work.
 4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
-5. **No replication outbox.** If local persistence succeeds and replication fails, a durable record may exist without remote confirmation. The local journal is recoverable, but replica reconciliation requires a later phase.
+5. **No replication outbox.** If local persistence succeeds and replication fails, the entity is blocked on a pending transition: retry it with the same ID before proposing another. If the process crashes, recovery treats the durable record as part of local history; repair of remote replicas remains future work. The replication adapter must be idempotent by TransitionID.
 6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
 7. **No node-to-node continuity demonstrated.** This phase tests local recovery through a shared journal; it does not establish remote recovery, distributed custody, or operation through network failures.
 
