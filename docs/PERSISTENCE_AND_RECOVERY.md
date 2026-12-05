@@ -2,9 +2,9 @@
 
 ## Alcance de esta fase / Scope of this phase
 
-Esta fase incorpora una primera implementación local verificable de continuidad entre procesos. No convierte PER en un sistema distribuido ni afirma continuidad entre custodios o nodos.
+Esta fase incorpora recuperación local entre procesos y un primer contrato verificable de transferencia de custodia. No convierte PER en un sistema distribuido ni demuestra interoperabilidad real entre nodos.
 
-This phase adds a first locally verifiable implementation of continuity across process replacement. It does not turn PER into a distributed system and does not claim continuity across custodians or nodes.
+This phase adds local process recovery and a first verifiable custody-transfer contract. It does not turn PER into a distributed system or demonstrate real node-to-node interoperability.
 
 ## Qué queda implementado / Implemented
 
@@ -14,7 +14,7 @@ This phase adds a first locally verifiable implementation of continuity across p
 - **Verificación:** se comprueban RootCID, NodeID, secuencia de versiones, hash de estado, encadenamiento causal, huella de autoridad e invariantes.
 - **Protección contra replay:** un `TransitionID` solo puede utilizarse una vez; el identificador reservado `GENESIS` no puede reutilizarse.
 - **Autoridad explícita:** ser Owner no concede automáticamente cualquier capacidad. Las capacidades operativas requieren concesiones explícitas.
-- **Identidad de transporte:** al recuperar la entidad puede cambiar `PeerID`, pero RootCID y NodeID deben coincidir. Un cambio de NodeID requiere una transferencia de custodia gobernada, todavía no implementada.
+- **Identidad de transporte:** al recuperar la entidad puede cambiar `PeerID`, pero RootCID y NodeID deben coincidir. El cambio de NodeID se registra mediante una transición con aceptación verificable del destino; el protocolo concreto de red y claves es un adaptador externo.
 
 - **Durable genesis:** `NewEntity` validates the initial state and writes a `GENESIS` record before returning the entity.
 - **Local journal:** `FileStore` appends JSONL records, uses restrictive permissions, and calls `fsync` before confirming a write.
@@ -22,7 +22,7 @@ This phase adds a first locally verifiable implementation of continuity across p
 - **Verification:** RootCID, NodeID, version sequence, state hash, causal chain, authority fingerprint, and invariants are checked.
 - **Replay protection:** a `TransitionID` can be used only once; the reserved `GENESIS` identifier cannot be reused.
 - **Explicit authority:** being Owner does not automatically grant every capability. Operational capabilities require explicit grants.
-- **Transport identity:** recovery may use a new `PeerID`, but RootCID and NodeID must match. Changing NodeID requires a governed custody transfer, which is not implemented yet.
+- **Transport identity:** recovery may use a new `PeerID`, but RootCID and NodeID must match. Changing NodeID is recorded through a transition with verifiable destination acceptance; the concrete network and key protocol is an external adapter.
 
 ## Uso / Usage
 
@@ -69,20 +69,20 @@ For an actual process replacement, the old process must close its journal before
 ## Límites conocidos / Known limits
 
 1. **No es consenso distribuido.** No hay elección de líder, quórum, resolución de conflictos, replicación multiwriter ni tolerancia a particiones.
-2. **No hay transferencia de custodia.** La recuperación exige el mismo NodeID. La autoridad no se reconstruye desde un nuevo custodio ni se transfiere automáticamente.
+2. **Transferencia de custodia limitada.** El journal puede registrar un cambio de NodeID con aceptación verificable y la recuperación puede continuar bajo el nuevo custodio. No hay consenso distribuido ni interoperabilidad de red incorporada.
 3. **La autoridad ya admite gobernanza directa.** Las concesiones y revocaciones se registran como transiciones y se reconstruyen desde el journal. La delegación, la rotación del Owner y las firmas criptográficas de decisiones siguen pendientes.
 4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
 5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
 6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
-7. **No se ha demostrado continuidad entre nodos.** Esta fase prueba la ruta de recuperación local mediante un journal compartido; no acredita recuperación remota, custodia distribuida ni operación bajo fallos de red.
+7. **No se ha demostrado interoperabilidad entre nodos independientes.** Las pruebas usan un journal compartido y un protocolo determinista de aceptación; no acreditan despliegue remoto, consenso, bloqueo de journals independientes ni operación bajo particiones.
 
 1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
-2. **No custody transfer.** Recovery requires the same NodeID. Authority is not reconstructed for a new custodian or transferred automatically.
+2. **Limited custody transfer.** The journal can record a NodeID change with verifiable acceptance and recovery can continue under the new custodian. Distributed consensus and built-in network interoperability are not provided.
 3. **Authority now supports direct governance.** Grants and revocations are recorded as transitions and reconstructed from the journal. Delegation, Owner rotation, and cryptographic signatures for governance decisions remain future work.
 4. **No digital signature on evidence.** SHA-256 detects changes that do not recompute the chain; it does not prove who signed or prevent an actor with rewrite access from fabricating a new chain.
 5. **No replication outbox.** If local persistence succeeds and replication fails, the entity is blocked on a pending transition: retry it with the same ID before proposing another. If the process crashes, recovery treats the durable record as part of local history; repair of remote replicas remains future work. The replication adapter must be idempotent by TransitionID.
 6. **Single writer.** Do not open the same file from multiple processes or concurrent instances. Inter-process locking is not implemented.
-7. **No node-to-node continuity demonstrated.** This phase tests local recovery through a shared journal; it does not establish remote recovery, distributed custody, or operation through network failures.
+7. **No interoperability between independent nodes demonstrated.** Tests use a shared journal and deterministic acceptance protocol; they do not establish remote deployment, consensus, locking across independent journals, or operation through partitions.
 
 ## Criterio de aceptación de esta fase / Phase acceptance criterion
 
@@ -99,7 +99,7 @@ Las operaciones `GrantCapability` y `RevokeCapability` implementan `AuthorityMut
 
 Los journals anteriores a esta ampliación no contienen instantáneas de autoridad. Siguen siendo recuperables si se suministra la misma autoridad estática cuya huella fue sellada en génesis; esos journals antiguos no pueden contener mutaciones de autoridad. Los journals nuevos son autocontenidos respecto a la evolución de concesiones.
 
-**Límite:** esto implementa gobernanza de concesiones directas por el Owner. No implementa delegación de autoridad, firmas criptográficas de las decisiones, rotación del Owner ni transferencia de custodia a otro NodeID.
+**Límite:** esto implementa gobernanza de concesiones directas por el Owner. No implementa delegación de autoridad, firmas criptográficas de las decisiones ni rotación del Owner.
 
 Authority is no longer exclusively an external static configuration. Each new record contains a canonical snapshot of current grants, and its fingerprint is included in causal evidence. Recovery reconstructs authority by replaying the journal; the recovering process does not become the owner and cannot replace grants.
 
@@ -107,7 +107,7 @@ Authority is no longer exclusively an external static configuration. Each new re
 
 Journals created before this extension contain no authority snapshots. They remain recoverable when the same static authority fingerprint sealed at genesis is supplied; such legacy journals cannot contain authority mutations. New journals are self-describing with respect to grant evolution.
 
-**Limit:** this implements direct grant governance by the Owner. It does not implement authority delegation, cryptographic signatures for governance decisions, Owner rotation, or custody transfer to another NodeID.
+**Limit:** this implements direct grant governance by the Owner. It does not implement authority delegation, cryptographic signatures for governance decisions, or Owner rotation.
 
 
 ## Transferencia de custodia / Custody transfer
