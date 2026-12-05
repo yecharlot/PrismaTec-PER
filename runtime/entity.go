@@ -162,6 +162,11 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
             if !validAuthorityEvolution(entity.authority, nextAuthority, record.Evidence) { return nil, ErrInvalidJournal }
         }
         if err := verifyRecord(record, entity.previousEvidence, entity.version, false); err != nil { return nil, err }
+        if entity.contentManifestCID != "" && record.Evidence.ContentManifestCID == "" { return nil, ErrInvalidJournal }
+        if record.Evidence.ContentManifestCID != "" {
+            if config.ContentStore == nil { return nil, ErrInvalidConfig }
+            if _, err := loadVerifiedContentManifest(ctx, config.ContentStore, record.Identity.RootCID, record.Snapshot.Version, record.Evidence.ContentManifestCID); err != nil { return nil, err }
+        }
 		if entity.contentManifestCID != "" && record.Evidence.ContentManifestCID == "" { return nil, ErrInvalidJournal }
 		if record.Evidence.ContentManifestCID != "" {
 			if config.ContentStore == nil { return nil, ErrInvalidConfig }
@@ -175,6 +180,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         if _, exists := entity.transitionIDs[id]; exists { return nil, ErrInvalidJournal }
         entity.transitionIDs[id] = struct{}{}
         entity.state = record.Snapshot.Data()
+        entity.contentManifestCID = record.Evidence.ContentManifestCID
         entity.version = record.Snapshot.Version
         entity.previousEvidence = record.Evidence.Hash
         entity.history = append(entity.history, record.Evidence)
@@ -272,6 +278,12 @@ func (e *Entity) ContentManifestCID() ContentManifestCID {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.contentManifestCID
+}
+
+func (e *Entity) ContentManifestCID() ContentManifestCID {
+    e.mu.Lock()
+    defer e.mu.Unlock()
+    return e.contentManifestCID
 }
 
 func (e *Entity) Identity() Identity {
