@@ -45,10 +45,10 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	for _, invariant := range e.invariants {
 		if err := invariant(next); err != nil { return Evidence{}, fmt.Errorf("per: invariant rejected transition: %w", err) }
 	}
-	evidence, err := makeEvidence(e.identity.RootCID, request, e.identity, e.version, next, e.previousEvidence)
-	if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
 	authorityHash, err := e.authority.digest()
 	if err != nil { return Evidence{}, err }
+	evidence, err := makeEvidence(e.identity.RootCID, request, e.identity, authorityHash, e.version, next, e.previousEvidence)
+	if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
 	record := Record{Identity:e.identity, Snapshot:next, AuthorityHash:authorityHash, Evidence:evidence}
 	if err := e.persister.Persist(ctx, record); err != nil { return Evidence{}, fmt.Errorf("per: persist transition: %w", err) }
 	if err := e.replicator.Replicate(ctx, record); err != nil { return Evidence{}, fmt.Errorf("per: replicate transition: %w", err) }
