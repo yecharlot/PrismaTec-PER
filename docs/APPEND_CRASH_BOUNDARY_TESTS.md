@@ -13,7 +13,7 @@ This campaign tests internal write windows in the `FileStore` and `FileCustodyRe
 - `TestJournalAppendRollsBackShortWriteAndSyncFailure`: se inyectan una escritura corta y un error de `Sync()`. Se verifica rollback, ausencia de mutación lógica y retry correcto.
 - `TestReservationCrashDuringPartialAppendFailsClosed`: muerte del proceso en medio del evento de reserva; la cola truncada es rechazada al reabrir.
 - `TestReservationCrashAfterCompleteWriteBeforeSyncRecoversExactOffer`: muerte después de completar la línea y antes de `Sync()`; se verifica recuperación de la oferta visible.
-- `TestReservationAppendRollsBackShortWriteAndSyncFailure`: rollback de escritura corta/error de sincronización y retry de la misma oferta.
+- `TestReservationAppendRollsBackShortWriteAndSyncFailure`: rollback de escritura corta/error de sincronización y retry de la misma oferta.\n- `TestFileStoreKernelLockIsReleasedAfterSIGKILL` and `TestReservationKernelLockIsReleasedAfterSIGKILL`: a lock-holding process is killed, a competing open is rejected while it lives, and a new process acquires the OS lock after SIGKILL.\n- `TestFileStoreKernelLockIsReleasedAfterSIGKILL` y `TestReservationKernelLockIsReleasedAfterSIGKILL`: un proceso mantiene el lock, un segundo proceso recibe `ErrStorageLocked`, el primero recibe SIGKILL y un nuevo proceso recupera el lock.
 
 ## Interpretación y límites / Interpretation and limits
 
