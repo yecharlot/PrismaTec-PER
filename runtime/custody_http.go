@@ -43,6 +43,15 @@ type signedCustodyAcceptance struct {
 type CustodyReservationStore interface {
 	Reserve(context.Context, CustodyOffer) error
 	Verify(context.Context, CustodyOffer) error
+	Complete(context.Context, CustodyOffer) error
+}
+type custodyReservation struct {
+	Offer CustodyOffer
+	Completed bool
+}
+type custodyReservationEvent struct {
+	Kind string \`json:"kind"\`
+	Offer CustodyOffer \`json:"offer"\`
 }
 
 // FileCustodyReservations is a single-process durable reservation journal.
@@ -52,7 +61,7 @@ type FileCustodyReservations struct {
 	mu sync.Mutex
 	file *os.File
 	lock *os.File
-	offers map[RootCID]CustodyOffer
+	offers map[RootCID]custodyReservation
 }
 
 func OpenFileCustodyReservations(path string) (*FileCustodyReservations, error) {
@@ -62,36 +71,41 @@ func OpenFileCustodyReservations(path string) (*FileCustodyReservations, error) 
 	if err != nil { return nil, fmt.Errorf("per: custody registry is already locked or has a stale lock: %w", err) }
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o600)
 	if err != nil { lock.Close(); os.Remove(path+".lock"); return nil, err }
-	registry := &FileCustodyReservations{file:file,lock:lock,offers:make(map[RootCID]CustodyOffer)}
+	registry := &FileCustodyReservations{file:file,lock:lock,offers:make(map[RootCID]custodyReservation)}
 	data, err := os.ReadFile(path)
 	if err != nil { registry.Close(); return nil, err }
 	if len(data)>0 && data[len(data)-1]!='\n' { registry.Close(); return nil, errors.New("per: custody reservation journal has an incomplete final record") }
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	scanner.Buffer(make([]byte, 4096), 64*1024)
 	for scanner.Scan() {
-		var offer CustodyOffer
-		if err := json.Unmarshal(scanner.Bytes(), &offer); err != nil { registry.Close(); return nil, fmt.Errorf("per: decode custody reservation: %w",err) }
-		if offer.RootCID=="" || offer.ToNodeID=="" || offer.Challenge=="" { registry.Close(); return nil, ErrInvalidCustodyTransfer }
-		if previous,ok:=registry.offers[offer.RootCID]; ok && previous!=offer { registry.Close(); return nil, ErrInvalidCustodyTransfer }
-		registry.offers[offer.RootCID]=offer
+		var event custodyReservationEvent
+		if err := json.Unmarshal(scanner.Bytes(), &event); err != nil { registry.Close(); return nil, fmt.Errorf("per: decode custody reservation: %w",err) }
+		if event.Offer.RootCID=="" || event.Offer.ToNodeID=="" || event.Offer.Challenge=="" { registry.Close(); return nil, ErrInvalidCustodyTransfer }
+		previous,exists:=registry.offers[event.Offer.RootCID]
+		switch event.Kind {
+		case "reserve":
+			if !exists { registry.offers[event.Offer.RootCID]=custodyReservation{Offer:event.Offer}; continue }
+			if previous.Offer==event.Offer { continue }
+			if previous.Completed && event.Offer.FromNodeID==previous.Offer.ToNodeID && event.Offer.ExpectedVersion>previous.Offer.ExpectedVersion {
+				registry.offers[event.Offer.RootCID]=custodyReservation{Offer:event.Offer}
+				continue
+			}
+			registry.Close(); return nil, ErrCustodyReservationConflict
+		case "complete":
+			if !exists || previous.Offer!=event.Offer { registry.Close(); return nil, ErrCustodyReservationConflict }
+			previous.Completed=true
+			registry.offers[event.Offer.RootCID]=previous
+		default:
+			registry.Close(); return nil, ErrInvalidCustodyTransfer
+		}
 	}
 	if err:=scanner.Err(); err!=nil { registry.Close(); return nil, err }
 	return registry,nil
 }
 
-func (s *FileCustodyReservations) Reserve(ctx context.Context, offer CustodyOffer) error {
-	if err:=ctx.Err(); err!=nil { return err }
-	if offer.RootCID=="" || offer.FromNodeID=="" || offer.ToNodeID=="" || offer.FromNodeID==offer.ToNodeID || offer.Challenge=="" { return ErrInvalidCustodyTransfer }
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
-	if previous,ok:=s.offers[offer.RootCID]; ok {
-		if previous==offer { return nil }
-		return ErrCustodyReservationConflict
-	}
-	data,err:=json.Marshal(offer); if err!=nil { return err }; data=append(data,'\n')
-	info,err:=s.file.Stat(); if err!=nil { return err }
-	start:=info.Size()
+func (s *FileCustodyReservations) appendEvent(event custodyReservationEvent) error {
+	data,err:=json.Marshal(event); if err!=nil { return err }; data=append(data,'\n')
+	info,err:=s.file.Stat(); if err!=nil { return err }; start:=info.Size()
 	n,writeErr:=s.file.Write(data)
 	if writeErr!=nil || n!=len(data) {
 		_ = s.file.Truncate(start); _,_ = s.file.Seek(0,io.SeekEnd); _ = s.file.Sync()
@@ -101,14 +115,41 @@ func (s *FileCustodyReservations) Reserve(ctx context.Context, offer CustodyOffe
 		_ = s.file.Truncate(start); _,_ = s.file.Seek(0,io.SeekEnd); _ = s.file.Sync()
 		return err
 	}
-	s.offers[offer.RootCID]=offer
+	return nil
+}
+func (s *FileCustodyReservations) Reserve(ctx context.Context, offer CustodyOffer) error {
+	if err:=ctx.Err(); err!=nil { return err }
+	if offer.RootCID=="" || offer.FromNodeID=="" || offer.ToNodeID=="" || offer.FromNodeID==offer.ToNodeID || offer.Challenge=="" { return ErrInvalidCustodyTransfer }
+	s.mu.Lock(); defer s.mu.Unlock()
+	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
+	if previous,ok:=s.offers[offer.RootCID]; ok {
+		if previous.Offer==offer { return nil }
+		if !previous.Completed || offer.FromNodeID!=previous.Offer.ToNodeID || offer.ExpectedVersion<=previous.Offer.ExpectedVersion {
+			return ErrCustodyReservationConflict
+		}
+	}
+	if err:=s.appendEvent(custodyReservationEvent{Kind:"reserve",Offer:offer}); err!=nil { return err }
+	s.offers[offer.RootCID]=custodyReservation{Offer:offer}
 	return nil
 }
 func (s *FileCustodyReservations) Verify(ctx context.Context, offer CustodyOffer) error {
 	if err:=ctx.Err(); err!=nil { return err }
 	s.mu.Lock(); defer s.mu.Unlock()
 	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
-	if existing,ok:=s.offers[offer.RootCID]; !ok || existing!=offer { return ErrCustodyReservationConflict }
+	reservation,ok:=s.offers[offer.RootCID]
+	if !ok || reservation.Offer!=offer || reservation.Completed { return ErrCustodyReservationConflict }
+	return nil
+}
+func (s *FileCustodyReservations) Complete(ctx context.Context, offer CustodyOffer) error {
+	if err:=ctx.Err(); err!=nil { return err }
+	s.mu.Lock(); defer s.mu.Unlock()
+	if s.file==nil { return errors.New("per: custody reservation registry is closed") }
+	reservation,ok:=s.offers[offer.RootCID]
+	if !ok || reservation.Offer!=offer { return ErrCustodyReservationConflict }
+	if reservation.Completed { return nil }
+	if err:=s.appendEvent(custodyReservationEvent{Kind:"complete",Offer:offer}); err!=nil { return err }
+	reservation.Completed=true
+	s.offers[offer.RootCID]=reservation
 	return nil
 }
 func (s *FileCustodyReservations) Close() error {
