@@ -33,6 +33,19 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if e.pending != nil {
+		pending := e.pending
+		if request.ID != pending.record.Evidence.TransitionID ||
+			request.ActorID != pending.actorID || request.Capability != pending.capability ||
+			request.ExpectedVersion != pending.expectedVersion {
+			return Evidence{}, ErrPendingTransition
+		}
+		if err := e.replicator.Replicate(ctx, pending.record); err != nil {
+			return Evidence{}, fmt.Errorf("per: retry pending replication: %w", err)
+		}
+		e.commit(pending.record)
+		return pending.record.Evidence, nil
+	}
 	if _, exists := e.transitionIDs[request.ID]; exists { return Evidence{}, ErrDuplicateTransition }
 	if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
 		return Evidence{}, fmt.Errorf("per: actor authentication: %w", err)
@@ -52,9 +65,19 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
 	record := Record{Identity:e.identity, Snapshot:next, AuthorityHash:authorityHash, Evidence:evidence}
 	if err := e.persister.Persist(ctx, record); err != nil { return Evidence{}, fmt.Errorf("per: persist transition: %w", err) }
-	if err := e.replicator.Replicate(ctx, record); err != nil { return Evidence{}, fmt.Errorf("per: replicate transition: %w", err) }
-	e.state, e.version, e.previousEvidence = clone(next.values), next.Version, evidence.Hash
-	e.history = append(e.history, evidence)
-	e.transitionIDs[request.ID] = struct{}{}
+	e.pending = &pendingTransition{record:record, actorID:request.ActorID, capability:request.Capability, expectedVersion:request.ExpectedVersion}
+	if err := e.replicator.Replicate(ctx, record); err != nil {
+		return Evidence{}, fmt.Errorf("per: replicate transition: %w", err)
+	}
+	e.commit(record)
 	return evidence, nil
+}
+
+func (e *Entity) commit(record Record) {
+	e.state = record.Snapshot.Data()
+	e.version = record.Snapshot.Version
+	e.previousEvidence = record.Evidence.Hash
+	e.history = append(e.history, record.Evidence)
+	e.transitionIDs[record.Evidence.TransitionID] = struct{}{}
+	e.pending = nil
 }
