@@ -25,4 +25,5 @@ var (
     ErrStorageLockUnsupported = errors.New("per: inter-process storage locking is unsupported")
     ErrHistoryDivergence = errors.New("per: local and remote entity histories diverge")
     ErrInvalidHistorySignature = errors.New("per: remote history signature is invalid")
+    ErrContentStoreRequired = errors.New("per: content block store is required for manifest transitions")
 )
