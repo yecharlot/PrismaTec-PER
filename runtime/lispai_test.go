@@ -292,3 +292,38 @@ func TestLISPAIRejectsCyclicVersionedModuleDependencies(t *testing.T) {
 	_, err = program.EvaluateWithContent(ctx,entity.Snapshot(),root,contentStore,LispLimits{MaxSteps:300,MaxDepth:64,MaxCallDepth:32})
 	if !errors.Is(err,ErrLispModule) { t.Fatalf("cyclic module load error = %v, want ErrLispModule",err) }
 }
+
+
+func TestLISPAITypedRecordsAndMapsRoundTripThroughJSON(t *testing.T) {
+	program, err := CompileLispAI(`(begin
+		(define spec (record "EntitySpec" "name" "inventory" "enabled" true "limits" (map "max" 10)))
+		(define encoded (to-json spec))
+		(define decoded (from-json encoded))
+		(define changed (record-set decoded "name" "warehouse"))
+		(list (record-type changed) (record-get changed "name") (map-get (record-get changed "limits") "max")))`)
+	if err != nil { t.Fatal(err) }
+	result, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64,MaxCollectionSize:100})
+	if err != nil { t.Fatal(err) }
+	values, ok := result.Value.([]any)
+	if !ok || len(values)!=3 || values[0]!="EntitySpec" || values[1]!="warehouse" || values[2]!=int64(10) {
+		t.Fatalf("typed record round-trip = %#v, want [EntitySpec warehouse 10]",result.Value)
+	}
+}
+
+func TestLISPAIMapUpdatesArePersistentAndJSONDepthIsBounded(t *testing.T) {
+	program, err := CompileLispAI(`(begin
+		(define original (map "a" 1))
+		(define updated (map-set original "b" 2))
+		(list (map-get original "b") (map-get updated "b")))`)
+	if err != nil { t.Fatal(err) }
+	result, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:100,MaxDepth:32})
+	if err != nil { t.Fatal(err) }
+	values, ok := result.Value.([]any)
+	if !ok || len(values)!=2 || values[0]!=nil || values[1]!=int64(2) { t.Fatalf("persistent map update = %#v",result.Value) }
+
+	deep, err := CompileLispAI(`(from-json "{\"a\":{\"b\":{\"c\":1}}}")`)
+	if err != nil { t.Fatal(err) }
+	if _, err := deep.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:100,MaxDepth:2}); !errors.Is(err,ErrLispDepthLimit) {
+		t.Fatalf("deep JSON error = %v, want ErrLispDepthLimit",err)
+	}
+}
