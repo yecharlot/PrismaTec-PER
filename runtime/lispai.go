@@ -429,6 +429,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return value, nil
 	case "content-get", "content-has?":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
 		name, ok := pathValue.(string); if !ok { return nil, ErrLispEvaluation }
 		entry, exists := s.findContentEntry(name)
@@ -446,6 +447,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		return values, nil
 	case "load-content":
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
+		if s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
 		name, ok := pathValue.(string); if !ok { return nil, ErrLispEvaluation }
 		entry, exists := s.findContentEntry(name); if !exists { return nil, ErrLispEvaluation }
