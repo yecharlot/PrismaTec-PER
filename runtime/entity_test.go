@@ -300,8 +300,8 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 			t.Fatalf("RequestTransition() error = %v, want persistence failure", err)
 		}
 		assertUnchanged(t, fixture, "before", 0)
-		if len(fixture.repl.snapshot()) != 0 {
-			t.Fatal("replication ran after persistence failed")
+		if len(fixture.repl.snapshot()) != 1 {
+			t.Fatal("replication ran after persistence failed; expected genesis only")
 		}
 	})
 
