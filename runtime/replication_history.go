@@ -27,6 +27,12 @@ type signedReplicationHistory struct {
 	Signature []byte `json:"signature"`
 }
 
+// AtomicHistoryAppender validates the complete remote snapshot against the current
+// local prefix and appends its missing suffix as one serialized journal operation.
+type AtomicHistoryAppender interface {
+	AppendVerifiedHistory(context.Context, RootCID, []Record) (int, error)
+}
+
 // HTTPHistorySynchronizer fetches one signed, complete history snapshot and appends
 // only the missing suffix. Run it before RecoverEntity; do not sync a journal while
 // an Entity for the same RootCID is active in the process.
@@ -123,6 +129,13 @@ func (s *HTTPHistorySynchronizer) Sync(ctx context.Context, root RootCID) (int, 
 			if !recordsEqual(local[i], payload.Records[i]) { return 0, ErrHistoryDivergence }
 		}
 	}
+	if appender, ok := s.store.(AtomicHistoryAppender); ok {
+		appended, err := appender.AppendVerifiedHistory(ctx, root, payload.Records)
+		if err != nil { return appended, fmt.Errorf("per: atomically append synchronized history: %w", err) }
+		return appended, nil
+	}
+	// Generic adapters retain the documented single-writer requirement. FileStore
+	// implements AtomicHistoryAppender and closes the prefix-check/append race.
 	appended := 0
 	for _, record := range payload.Records[len(local):] {
 		if err := s.store.Persist(ctx, record); err != nil {
