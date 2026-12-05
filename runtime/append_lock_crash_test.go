@@ -18,6 +18,7 @@ func TestFileStoreLockHolderHelper(t *testing.T) {
 	if os.Getenv(fileStoreLockHolderEnv) != "1" { t.Skip("subprocess helper") }
 	store, err := OpenFileStore(os.Getenv("PRISMATEC_PER_LOCK_PATH"))
 	if err != nil { t.Fatal(err) }
+	_ = store // Keep the lock-owning adapter alive until the parent kills this process.
 	if err := os.WriteFile(os.Getenv("PRISMATEC_PER_LOCK_READY"), []byte("locked"), 0o600); err != nil { t.Fatal(err) }
 	select {}
 }
@@ -26,6 +27,7 @@ func TestReservationLockHolderHelper(t *testing.T) {
 	if os.Getenv(reservationLockHolderEnv) != "1" { t.Skip("subprocess helper") }
 	registry, err := OpenFileCustodyReservations(os.Getenv("PRISMATEC_PER_LOCK_PATH"))
 	if err != nil { t.Fatal(err) }
+	_ = registry // Keep the lock-owning adapter alive until the parent kills this process.
 	if err := os.WriteFile(os.Getenv("PRISMATEC_PER_LOCK_READY"), []byte("locked"), 0o600); err != nil { t.Fatal(err) }
 	select {}
 }
