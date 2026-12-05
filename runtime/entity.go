@@ -46,7 +46,7 @@ func NewEntity(config Config) (*Entity, error) {
 	return &Entity{
 		identity:config.Identity, authority:config.Authority, state:state,
 		authenticator:config.Authenticator, persister:config.Persister, replicator:config.Replicator,
-		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
+		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
 		previousEvidence:genesis.Evidence.Hash,
 	}, nil
 }
@@ -74,7 +74,7 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
 		identity:config.Identity, authority:config.Authority, state:genesis.Snapshot.Data(),
 		version:0, previousEvidence:genesis.Evidence.Hash, authenticator:config.Authenticator,
 		persister:config.Persister, replicator:config.Replicator,
-		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
+		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
 	}
 	for _, record := range records[1:] {
 		if record.Genesis || record.Identity.RootCID != entity.identity.RootCID || record.Identity.NodeID != entity.identity.NodeID || record.AuthorityHash != authorityHash {
