@@ -16,14 +16,18 @@ import (
 
 const custodyCrashHelperEnv = "PRISMATEC_PER_CUSTODY_CRASH_HELPER"
 
-type exitAfterDurableHandoffReplicator struct{}
+type exitAfterOutboxFailureReplicator struct {
+	downstream Replicator
+}
 
-func (exitAfterDurableHandoffReplicator) Replicate(_ context.Context, record Record) error {
-	if !record.Genesis {
-		// RequestTransition has already persisted the transition before calling
-		// Replicate. os.Exit deliberately bypasses Go defers to model process death.
+func (r exitAfterOutboxFailureReplicator) Replicate(ctx context.Context, record Record) error {
+	err := r.downstream.Replicate(ctx, record)
+	if err != nil {
+		// The FileOutboxReplicator has already fsynced the enqueue before trying
+		// the unavailable endpoint. os.Exit bypasses defers and models abrupt death.
 		os.Exit(86)
 	}
+	os.Exit(87) // The test requires the remote delivery to be unavailable.
 	return nil
 }
 
@@ -37,6 +41,8 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 	defer cancel()
 
 	sourcePath := os.Getenv("PRISMATEC_PER_SOURCE_JOURNAL")
+	outboxPath := os.Getenv("PRISMATEC_PER_SOURCE_OUTBOX")
+	offlineEndpoint := os.Getenv("PRISMATEC_PER_OFFLINE_REPLICATION_ENDPOINT")
 	root := RootCID(os.Getenv("PRISMATEC_PER_ROOT_CID"))
 	sourcePrivate, err := base64.StdEncoding.DecodeString(os.Getenv("PRISMATEC_PER_SOURCE_PRIVATE"))
 	if err != nil {
@@ -58,6 +64,23 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 	}
 	sourceNode := NodeID("node:crash-source")
 	destinationNode := NodeID("node:crash-destination")
+	outbox, err := OpenFileOutbox(outboxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offlineReplicator, err := NewHTTPReplicator(HTTPReplicatorConfig{
+		Endpoint: offlineEndpoint,
+		SignerNodeID: sourceNode,
+		PrivateKey: ed25519.PrivateKey(sourcePrivate),
+		AllowInsecureHTTP: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	durableOutbox, err := NewFileOutboxReplicator(outbox, offlineReplicator)
+	if err != nil {
+		t.Fatal(err)
+	}
 	protocol, err := NewHTTPRemoteCustodyProtocol(HTTPRemoteCustodyProtocolConfig{
 		SourceNodeID: sourceNode,
 		SourcePrivateKey: ed25519.PrivateKey(sourcePrivate),
@@ -75,7 +98,7 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 		Identity: Identity{RootCID: root, NodeID: sourceNode, PeerID: "peer:source-subprocess"},
 		Authenticator: &testAuthenticator{},
 		Persister: store,
-		Replicator: exitAfterDurableHandoffReplicator{},
+		Replicator: exitAfterOutboxFailureReplicator{downstream: durableOutbox},
 		CustodyProtocol: protocol,
 	}, store)
 	if err != nil {
@@ -114,6 +137,7 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 	sourcePath := filepath.Join(dir, "source.journal")
 	destinationPath := filepath.Join(dir, "destination.journal")
 	reservationPath := filepath.Join(dir, "destination-reservations.journal")
+	outboxPath := filepath.Join(dir, "source.outbox")
 
 	// Process A creates the entity's durable genesis. The destination receives
 	// that verified prefix before it is allowed to reserve a custody handoff.
@@ -176,11 +200,15 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 
 	// Launch a genuinely separate Go test process. It authenticates to the
 	// destination, obtains its signed reservation, persists the handoff locally,
-	// then dies inside Replicate before the transfer record reaches the destination.
+	// then queues the signed record in its durable outbox. The replication endpoint
+	// is deliberately unreachable, so the child dies after the outbox fsync and
+	// before the destination receives the handoff record.
 	command := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCustodyCrashProcessHelper$")
 	command.Env = append(os.Environ(),
 		custodyCrashHelperEnv+"=1",
 		"PRISMATEC_PER_SOURCE_JOURNAL="+sourcePath,
+		"PRISMATEC_PER_SOURCE_OUTBOX="+outboxPath,
+		"PRISMATEC_PER_OFFLINE_REPLICATION_ENDPOINT=http://127.0.0.1:1"+ReplicationHTTPPath,
 		"PRISMATEC_PER_ROOT_CID="+string(root),
 		"PRISMATEC_PER_SOURCE_PRIVATE="+base64.StdEncoding.EncodeToString(sourcePrivate),
 		"PRISMATEC_PER_SOURCE_PUBLIC="+base64.StdEncoding.EncodeToString(sourcePublic),
@@ -194,8 +222,8 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 	}
 
 	// The source process is gone and its OS file lock has been released. Its
-	// journal must contain the complete handoff even though destination delivery
-	// did not happen before the crash.
+	// journal must contain the complete handoff. The outbox must also contain the
+	// unacknowledged handoff because the destination was unreachable at crash time.
 	restartedSource, err := OpenFileStore(sourcePath)
 	if err != nil {
 		t.Fatal(err)
@@ -223,8 +251,19 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 		t.Fatalf("destination lost pending reservation across source process death: %v", err)
 	}
 
-	// A restarted source relay can deliver the already committed record. The
-	// receiver validates the pinned source signature, the destination reservation,
+	// Reopen the outbox as a new process would. It must retain the handoff enqueue
+	// with no acknowledgement. Reconcile also reconstructs any missing entries
+	// from the source journal and delivers idempotently.
+	restartedOutbox, err := OpenFileOutbox(outboxPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restartedOutbox.Close()
+	pending, err := restartedOutbox.Pending(ctx)
+	if err != nil || len(pending) != 1 || pending[0].Evidence.TransitionID != handoff.Evidence.TransitionID {
+		t.Fatalf("durable outbox pending=%d err=%v; want exact unacknowledged handoff", len(pending), err)
+	}
+	// The receiver validates the pinned source signature, the destination reservation,
 	// the full causal chain and the destination's Ed25519 acceptance proof.
 	replicator, err := NewHTTPReplicator(HTTPReplicatorConfig{
 		Endpoint: server.URL + ReplicationHTTPPath,
@@ -235,10 +274,16 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, record := range sourceHistory {
-		if err := replicator.Replicate(ctx, record); err != nil {
-			t.Fatalf("relay durable source record %s: %v", record.Evidence.TransitionID, err)
-		}
+	durableRelay, err := NewFileOutboxReplicator(restartedOutbox, replicator)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := durableRelay.Reconcile(ctx, sourceHistory); err != nil {
+		t.Fatalf("reconcile durable source outbox after process restart: %v", err)
+	}
+	pending, err = restartedOutbox.Pending(ctx)
+	if err != nil || len(pending) != 0 {
+		t.Fatalf("outbox after successful reconciliation pending=%d err=%v; want empty", len(pending), err)
 	}
 	afterDelivery, err := destinationStore.Load(ctx, root)
 	if err != nil || len(afterDelivery) != 2 || !recordsEqual(afterDelivery[1], handoff) {
