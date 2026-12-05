@@ -309,12 +309,26 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 	t.Run("replication failure", func(t *testing.T) {
 		fixture := newTestFixture(t, map[string]string{"value": "before"})
 		fixture.repl.err = errors.New("replica unavailable")
-		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("replicate-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "replicate transition") {
+		request := validRequest("replicate-fail", 0, setValue("value", "after"))
+		if _, err := fixture.entity.RequestTransition(context.Background(), request); err == nil || !containsText(err.Error(), "replicate transition") {
 			t.Fatalf("RequestTransition() error = %v, want replication failure", err)
 		}
 		assertUnchanged(t, fixture, "before", 0)
 		if got := len(fixture.store.snapshot()); got != 2 {
 			t.Fatalf("persisted records = %d, want 2 including genesis before replication failure", got)
+		}
+		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("different", 0, setValue("value", "fork"))); !errors.Is(err, ErrPendingTransition) {
+			t.Fatalf("proposal while replication pending = %v, want ErrPendingTransition", err)
+		}
+		fixture.repl.err = nil
+		if _, err := fixture.entity.RequestTransition(context.Background(), request); err != nil {
+			t.Fatalf("retry pending transition: %v", err)
+		}
+		if got := fixture.entity.Snapshot(); got.Version != 1 {
+			t.Fatalf("retry did not commit pending transition; version = %d", got.Version)
+		}
+		if got := len(fixture.store.snapshot()); got != 2 {
+			t.Fatalf("retry appended a duplicate durable record: count = %d", got)
 		}
 	})
 }
