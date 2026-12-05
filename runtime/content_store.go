@@ -13,8 +13,8 @@ import (
 // ContentBlockStore stores immutable blocks under their content-derived CID.
 // Implementations may be local or remote; a local implementation is not IPFS.
 type ContentBlockStore interface {
-	Put(context.Context, []byte) (ContentManifestCID, error)
-	Get(context.Context, ContentManifestCID) ([]byte, error)
+	Put(context.Context, []byte) (ContentCID, error)
+	Get(context.Context, ContentCID) ([]byte, error)
 }
 
 type FileContentStore struct {
@@ -30,10 +30,10 @@ func OpenFileContentStore(root string) (*FileContentStore, error) {
 	return &FileContentStore{root: root}, nil
 }
 
-func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentManifestCID, error) {
+func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentCID, error) {
 	if err := ctx.Err(); err != nil { return "", err }
 	if s == nil || s.root == "" || len(data) == 0 { return "", ErrInvalidProposal }
-	cid := ContentManifestCID(rawSHA256CID(data))
+	cid := ContentCID(rawSHA256CID(data))
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dir := filepath.Join(s.root, string(cid)[1:3])
@@ -64,7 +64,7 @@ func (s *FileContentStore) Put(ctx context.Context, data []byte) (ContentManifes
 	return cid, nil
 }
 
-func (s *FileContentStore) Get(ctx context.Context, cid ContentManifestCID) ([]byte, error) {
+func (s *FileContentStore) Get(ctx context.Context, cid ContentCID) ([]byte, error) {
 	if err := ctx.Err(); err != nil { return nil, err }
 	if s == nil || s.root == "" || !validRawSHA256CID(string(cid)) { return nil, ErrInvalidContentManifest }
 	s.mu.RLock()
@@ -82,7 +82,7 @@ func (s *FileContentStore) Get(ctx context.Context, cid ContentManifestCID) ([]b
 
 func loadVerifiedContentManifest(ctx context.Context, store ContentBlockStore, root RootCID, version uint64, cid ContentManifestCID) (ContentManifest, error) {
 	if store == nil || !validRawSHA256CID(string(cid)) { return ContentManifest{}, ErrInvalidContentManifest }
-	data, err := store.Get(ctx, cid)
+	data, err := store.Get(ctx, ContentCID(cid))
 	if err != nil { return ContentManifest{}, fmt.Errorf("%w: manifest block unavailable: %v", ErrInvalidContentManifest, err) }
 	if rawSHA256CID(data) != string(cid) { return ContentManifest{}, ErrInvalidContentManifest }
 	manifest, err := DecodeContentManifest(data)
