@@ -15,4 +15,7 @@ var (
     ErrVersionExhausted = errors.New("per: entity version counter exhausted")
     ErrPendingTransition = errors.New("per: a previous transition is awaiting replication; retry it before proposing another")
     ErrInvalidAuthorityMutation = errors.New("per: authority mutation must change exactly one grant without changing the owner")
+    ErrInvalidCustodyTransfer = errors.New("per: invalid custody transfer request")
+    ErrCustodyProtocolRequired = errors.New("per: custody acceptance protocol is required")
+    ErrInvalidCustodyAcceptance = errors.New("per: destination custody acceptance is invalid")
 )
