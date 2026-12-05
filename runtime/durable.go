@@ -24,8 +24,8 @@ type RecordReader interface {
 	Load(context.Context, RootCID) ([]Record, error)
 }
 
-// FileStore is a single-process, single-writer append-only journal.
-// Use one FileStore instance per journal path in a process.
+// FileStore is a single-writer append-only journal protected by a kernel process lock.
+// Use one FileStore instance per journal path; concurrent processes are rejected.
 type FileStore struct {
 	mu   sync.Mutex
 	path string
