@@ -157,6 +157,14 @@ func (t ContentManifestTransition) Apply(state *MutableState) error {
 
 func (t ContentManifestTransition) ManifestForTransition() ContentManifest { return t.Manifest }
 
+// ExpectedEntityVersion preserves LISPAI's snapshot binding through the manifest wrapper.
+func (t ContentManifestTransition) ExpectedEntityVersion() (uint64, bool) {
+	if bound, ok := t.Operation.(interface{ ExpectedEntityVersion() (uint64, bool) }); ok {
+		return bound.ExpectedEntityVersion()
+	}
+	return 0, false
+}
+
 // StoreContentEntry writes immutable bytes first and returns the manifest entry
 // that may be included in a later governed ContentManifestTransition.
 func StoreContentEntry(ctx context.Context, store ContentBlockStore, logicalPath, mediaType string, content []byte) (ContentEntry, error) {
