@@ -100,7 +100,7 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	competing.ToNodeID="node:third"
 	competing.ExpectedVersion=2
 	competing.TransitionID="destination-to-third"
-	competing.Challenge="different-challenge"
+	competing.Challenge="ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 	if err:=reopened.Reserve(ctx,competing); err!=nil {
 		t.Fatalf("next legitimate custodian could not reserve handoff: %v",err)
 	}
