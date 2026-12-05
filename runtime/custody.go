@@ -67,3 +67,10 @@ func validateAcceptance(ctx context.Context, protocol CustodyProtocol, offer Cus
     }
     return nil
 }
+
+// LocalCustodianVerifier proves that the recovering process controls the key bound
+// to the NodeID that currently owns the entity. Historical acceptance alone is not
+// sufficient to activate a new process as custodian.
+type LocalCustodianVerifier interface {
+	VerifyLocalCustodian(NodeID) error
+}
