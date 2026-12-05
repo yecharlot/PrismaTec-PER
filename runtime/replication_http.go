@@ -306,10 +306,11 @@ func (receiver *HTTPRecordReceiver) serveCustodyAcceptance(w http.ResponseWriter
  authority,authorityErr:=authorityFromSnapshot(last.Authority)
  authorityDigest:=""
  if authorityErr==nil { authorityDigest,authorityErr=authority.digest() }
- if stateErr!=nil || authorityErr!=nil || last.Identity.NodeID!=payload.SignerNodeID ||
-  offer.FromNodeID!=last.Identity.NodeID || offer.RootCID!=last.Identity.RootCID ||
-  offer.ExpectedVersion!=last.Snapshot.Version || offer.PreviousEvidenceHash!=last.Evidence.Hash ||
-  offer.StateHash!=stateDigest || offer.AuthorityHash!=authorityDigest {
+ if stateErr!=nil || authorityErr!=nil || !authority.allows(authority.OwnerID,CustodyTransferCapability) ||
+  last.Identity.NodeID!=payload.SignerNodeID || offer.FromNodeID!=last.Identity.NodeID ||
+  offer.RootCID!=last.Identity.RootCID || offer.ExpectedVersion!=last.Snapshot.Version ||
+  offer.PreviousEvidenceHash!=last.Evidence.Hash || offer.StateHash!=stateDigest ||
+  offer.AuthorityHash!=authorityDigest {
   http.Error(w,"custody offer does not match destination history head",http.StatusConflict); return
  }
  if err:=receiver.reservations.Reserve(r.Context(),offer); err!=nil {
