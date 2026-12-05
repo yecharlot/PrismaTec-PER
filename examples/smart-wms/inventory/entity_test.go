@@ -109,8 +109,8 @@ func TestInventoryReceiveDispatchAndAdjustmentCommitWithEvidence(t *testing.T) {
 	if state.Quantity != 10 || state.Version != 3 || state.ProductID != "sku-1" || state.WarehouseID != "warehouse-a" {
 		t.Fatalf("Read() = %+v, want quantity 10, version 3 and stable identity", state)
 	}
-	if len(fixture.store.records) != 3 || len(fixture.replica.records) != 3 {
-		t.Fatalf("adapter records = persisted %d, replicated %d; want 3 each", len(fixture.store.records), len(fixture.replica.records))
+	if len(fixture.store.records) != 4 || len(fixture.replica.records) != 4 {
+		t.Fatalf("adapter records = persisted %d, replicated %d; want 4 including genesis", len(fixture.store.records), len(fixture.replica.records))
 	}
 }
 
