@@ -114,15 +114,20 @@ func TestHTTPOutboxRetainsRecordAcrossRequestTimeoutAndRetry(t *testing.T) {
 	var firstCall atomic.Bool
 	firstCall.Store(true)
 	entered := make(chan struct{}, 1)
+	releaseFirstRequest := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if firstCall.CompareAndSwap(true, false) {
 			entered <- struct{}{}
-			<-r.Context().Done()
+			<-releaseFirstRequest
 			return
 		}
 		receiver.ServeHTTP(w, r)
 	}))
-	defer server.Close()
+	defer func() {
+		// Always release the intentionally stalled handler before waiting for shutdown.
+		close(releaseFirstRequest)
+		server.Close()
+	}()
 
 	client := &http.Client{Timeout: 500 * time.Millisecond}
 	replicator, err := NewHTTPReplicator(HTTPReplicatorConfig{
