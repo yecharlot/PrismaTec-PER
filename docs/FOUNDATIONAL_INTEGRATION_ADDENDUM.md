@@ -94,11 +94,11 @@ Implemented in this slice:
 - typed, canonical Content Manifest per entity version, with immutable CIDv1 raw/SHA-256 blocks;
 - local `FileContentStore`, read-after-write verification, and block/manifest integrity checks;
 - manifest CID bound to snapshot and causal evidence, checked during journal recovery;
-- LISPAI content reads, stored-program evaluation, and content mutation proposals, all snapshot-version-bound and governed by `RequestTransition()`.
+- LISPAI content reads, stored-program evaluation, isolated modules with explicit exports, bounded macros/quasiquote, typed records/maps, JSON data conversion, and content mutation proposals, all snapshot-version-bound and governed by `RequestTransition()`.
 
 Not implemented by this slice:
 - IPFS network integration, pinning, provider discovery, remote content-block replication, and garbage collection;
-- full LISPAI compatibility with Common Lisp or the complete historical AlsetOS language, macros, compiler/bytecode, and Gene sandbox integration;
+- full LISPAI compatibility with Common Lisp or the complete historical AlsetOS language, declarative type/schema definitions and migrations, compiler/bytecode, and Gene sandbox integration;
 - complete Mind/Gene/Pulse implementation and signed Pulse protocol;
 - libp2p, Kademlia, GossipSub adapters in PER;
 - distributed consensus/quorum, multiwriter conflict resolution, full HA, and Owner rotation.
@@ -109,11 +109,11 @@ Implementado en esta etapa:
 - Content Manifest tipado y canónico por versión de entidad, con bloques CIDv1 raw/SHA-256 inmutables;
 - `FileContentStore` local, verificación read-after-write e integridad de bloques/manifiestos;
 - CID del manifiesto vinculado al snapshot y a la evidencia causal, y verificado durante la recuperación del journal;
-- lectura de contenido, evaluación de programas almacenados y propuestas de mutación de contenido desde LISPAI, vinculadas a la versión del snapshot y gobernadas por `RequestTransition()`.
+- lectura de contenido, evaluación de programas almacenados, módulos aislados con exportaciones explícitas, macros/quasiquote acotados, records/maps tipados, conversión JSON y propuestas de mutación de contenido desde LISPAI, vinculadas a la versión del snapshot y gobernadas por `RequestTransition()`.
 
 No implementado por esta etapa:
 - integración con la red IPFS, pinning, descubrimiento de proveedores, replicación remota de bloques de contenido y garbage collection;
-- compatibilidad completa LISPAI con Common Lisp o con todo el lenguaje histórico de AlsetOS, macros, compilador/bytecode e integración con sandbox Gene;
+- compatibilidad completa LISPAI con Common Lisp o con todo el lenguaje histórico de AlsetOS, definiciones declarativas de tipos/esquemas y migraciones, compilador/bytecode e integración con sandbox Gene;
 - implementación completa de Mind/Gene/Pulse y protocolo Pulse firmado;
 - adaptadores libp2p, Kademlia y GossipSub en PER;
 - consenso/quórum distribuido, resolución multiwriter, HA completa y rotación de Owner.
