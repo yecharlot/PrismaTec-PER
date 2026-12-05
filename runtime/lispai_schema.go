@@ -1,15 +1,25 @@
 package per
 
 import (
+	"bytes"
+	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"math"
 	"reflect"
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
+
+const lispSchemaContentPrefix = "__per/schemas/"
+const lispSchemaMediaType = "application/vnd.prismatec.per-schema+json"
+const lispMigrationContentPrefix = "__per/migrations/"
 
 // LispFieldSchema describes one field in an immutable, explicitly versioned LISPAI record type.
 type LispFieldSchema struct {
@@ -33,10 +43,95 @@ type LispSchema struct {
 }
 
 func schemaVersion(id string) (uint64, bool) {
+	if len(id) == 0 || len(id) > 512 || !utf8.ValidString(id) { return 0, false }
+	for _, r := range id { if r < 0x21 || r == 0x7f { return 0, false } }
 	index := strings.LastIndex(id, "@")
 	if index <= 0 || index == len(id)-1 { return 0, false }
 	version, err := strconv.ParseUint(id[index+1:], 10, 64)
-	return version, err == nil && version > 0
+	return version, err == nil && version > 0 && strconv.FormatUint(version, 10) == id[index+1:]
+}
+
+func schemaContentPath(id string) string {
+	return lispSchemaContentPrefix + base64.RawURLEncoding.EncodeToString([]byte(id)) + ".json"
+}
+
+func isReservedLispContentPath(path string) bool {
+	return strings.HasPrefix(path, lispSchemaContentPrefix) || strings.HasPrefix(path, lispMigrationContentPrefix)
+}
+
+func loadLispSchemasFromManifest(ctx context.Context, store ContentBlockStore, manifest *ContentManifest, maxSchemas int) (map[string]LispSchema, error) {
+	loaded := make(map[string]LispSchema)
+	if manifest == nil { return loaded, nil }
+	for _, entry := range manifest.Entries {
+		if !strings.HasPrefix(entry.Path, lispSchemaContentPrefix) { continue }
+		if len(loaded) >= maxSchemas || entry.Size == 0 || entry.Size > defaultLispMaxSourceBytes || !strings.HasSuffix(entry.Path, ".json") || entry.MediaType != lispSchemaMediaType { return nil, ErrLispSchemaIntegrity }
+		encodedID := strings.TrimSuffix(strings.TrimPrefix(entry.Path, lispSchemaContentPrefix), ".json")
+		idBytes, err := base64.RawURLEncoding.DecodeString(encodedID)
+		if err != nil || base64.RawURLEncoding.EncodeToString(idBytes) != encodedID { return nil, ErrLispSchemaIntegrity }
+		block, err := store.Get(ctx, entry.CID)
+		if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) || !utf8.Valid(block) { return nil, ErrLispSchemaIntegrity }
+		decoder := json.NewDecoder(bytes.NewReader(block))
+		decoder.DisallowUnknownFields()
+		decoder.UseNumber()
+		var value LispSchema
+		if err := decoder.Decode(&value); err != nil { return nil, ErrLispSchemaIntegrity }
+		var trailing any
+		if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispSchemaIntegrity }
+		for i, field := range value.Fields {
+			for j, candidate := range field.OneOf {
+				number, ok := candidate.(json.Number); if !ok { continue }
+				if integer, err := number.Int64(); err == nil { value.Fields[i].OneOf[j] = integer; continue }
+				decimal, err := number.Float64(); if err != nil || math.IsNaN(decimal) || math.IsInf(decimal, 0) { return nil, ErrLispSchemaIntegrity }
+				value.Fields[i].OneOf[j] = decimal
+			}
+		}
+		if string(idBytes) != value.ID || schemaContentPath(value.ID) != entry.Path || validateLispSchemaDefinition(value, maxSchemas) != nil { return nil, ErrLispSchemaIntegrity }
+		canonical, err := json.Marshal(value)
+		if err != nil || !bytes.Equal(canonical, block) { return nil, ErrLispSchemaIntegrity }
+		if _, duplicate := loaded[value.ID]; duplicate { return nil, ErrLispSchemaIntegrity }
+		loaded[value.ID] = cloneLispSchema(value)
+	}
+	return loaded, nil
+}
+
+func validateLispSchemaDefinition(schema LispSchema, maxFields int) error {
+	version, ok := schemaVersion(schema.ID)
+	if !ok || version != schema.Version || len(schema.Fields) == 0 || len(schema.Fields) > maxFields { return ErrLispSchema }
+	seen := make(map[string]bool, len(schema.Fields))
+	for _, field := range schema.Fields {
+		if field.Name == "" || !utf8.ValidString(field.Name) || seen[field.Name] { return ErrLispSchema }
+		seen[field.Name] = true
+		switch field.Type { case "string","integer","number","boolean","map","list","record","any": default: return ErrLispSchema }
+		if field.Min != nil && field.Max != nil && *field.Min > *field.Max { return ErrLispSchema }
+		if field.MinLength != nil && field.MaxLength != nil && *field.MinLength > *field.MaxLength { return ErrLispSchema }
+		if (field.Min != nil || field.Max != nil) && field.Type != "integer" && field.Type != "number" { return ErrLispSchema }
+		if (field.MinLength != nil || field.MaxLength != nil) && field.Type != "string" && field.Type != "list" && field.Type != "map" { return ErrLispSchema }
+		for i, candidate := range field.OneOf {
+			valid := false
+			switch field.Type { case "string": _,valid=candidate.(string); case "integer": _,valid=candidate.(int64); case "number": switch candidate.(type) { case int64,float64: valid=true }; case "boolean": _,valid=candidate.(bool) }
+			if !valid { return ErrLispSchema }
+			for _, previous := range field.OneOf[:i] { if reflect.DeepEqual(previous,candidate) { return ErrLispSchema } }
+		}
+	}
+	fingerprint, err := schemaFingerprint(schema)
+	if err != nil || fingerprint != schema.Fingerprint { return ErrLispSchemaIntegrity }
+	return nil
+}
+
+func (s *lispEvaluation) persistSchema(schema LispSchema) error {
+	if s.contentStore == nil || s.contentManifest == nil { return nil }
+	if _, exists := s.findContentEntry(schemaContentPath(schema.ID)); exists { return ErrLispSchema }
+	encoded, err := json.Marshal(schema)
+	if err != nil { return ErrLispSchema }
+	entry, err := StoreContentEntry(s.ctx, s.contentStore, schemaContentPath(schema.ID), lispSchemaMediaType, encoded)
+	if err != nil { return err }
+	entries := append([]ContentEntry(nil), s.contentManifest.Entries...)
+	entries = append(entries, entry)
+	manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries)
+	if err != nil { return err }
+	s.contentManifest = &manifest
+	s.contentChanged = true
+	return nil
 }
 
 func (s *lispEvaluation) schemaSnapshot() []LispSchema {
@@ -91,12 +186,14 @@ func (s *lispEvaluation) defineSchema(arguments []LispExpr, depth int) (any, err
 		if !ok || name == "" || !typeOK || expression.Children[1].IsList || expression.Children[2].IsList || seen[name] { return nil, ErrLispSchema }
 		seen[name] = true
 		field := LispFieldSchema{Name:name, Type:string(fieldType)}
+		presenceSpecified := false
+		constraintsSeen := make(map[string]bool)
 		switch field.Type { case "string","integer","number","boolean","map","list","record","any": default: return nil, ErrLispSchema }
 		for _, option := range expression.Children[3:] {
 			if !option.IsList {
 				switch option.Atom.(type) {
 				case LispSymbol:
-					switch string(option.Atom.(LispSymbol)) { case "required": field.Required = true; case "optional": field.Required = false; default: return nil, ErrLispSchema }
+					switch string(option.Atom.(LispSymbol)) { case "required": if presenceSpecified { return nil, ErrLispSchema }; field.Required = true; presenceSpecified = true; case "optional": if presenceSpecified { return nil, ErrLispSchema }; field.Required = false; presenceSpecified = true; default: return nil, ErrLispSchema }
 				default: return nil, ErrLispSchema
 				}
 				continue
@@ -104,6 +201,9 @@ func (s *lispEvaluation) defineSchema(arguments []LispExpr, depth int) (any, err
 			if !option.IsList || len(option.Children) < 2 { return nil, ErrLispSchema }
 			constraint, ok := option.Children[0].Atom.(LispSymbol)
 			if !ok || option.Children[0].IsList { return nil, ErrLispSchema }
+			constraintName := string(constraint)
+			if constraintsSeen[constraintName] { return nil, ErrLispSchema }
+			constraintsSeen[constraintName] = true
 			valueExpr := option.Children[1:]
 			switch string(constraint) {
 			case "min","max","min-length","max-length":
@@ -123,15 +223,23 @@ func (s *lispEvaluation) defineSchema(arguments []LispExpr, depth int) (any, err
 		}
 		if field.Min != nil && field.Max != nil && *field.Min > *field.Max { return nil, ErrLispSchema }
 		if field.MinLength != nil && field.MaxLength != nil && *field.MinLength > *field.MaxLength { return nil, ErrLispSchema }
+		if !presenceSpecified { return nil, ErrLispSchema }
 		if (field.Min != nil || field.Max != nil) && field.Type != "integer" && field.Type != "number" { return nil, ErrLispSchema }
 		if (field.MinLength != nil || field.MaxLength != nil) && field.Type != "string" && field.Type != "list" && field.Type != "map" { return nil, ErrLispSchema }
+		for _, candidate := range field.OneOf {
+			valid := false
+			switch field.Type { case "string": _,valid=candidate.(string); case "integer": _,valid=candidate.(int64); case "number": switch candidate.(type) { case int64,float64: valid=true }; case "boolean": _,valid=candidate.(bool) }
+			if !valid { return nil, ErrLispSchema }
+		}
 		schema.Fields = append(schema.Fields,field)
 	}
 	sort.Slice(schema.Fields,func(i,j int)bool{return schema.Fields[i].Name<schema.Fields[j].Name})
 	fingerprint, err := schemaFingerprint(schema)
 	if err != nil { return nil, ErrLispSchema }
 	schema.Fingerprint = fingerprint
-	s.schemas[id] = schema
+	if err := validateLispSchemaDefinition(schema, s.limits.MaxCollectionSize); err != nil { return nil, err }
+	if err := s.persistSchema(schema); err != nil { return nil, err }
+	s.schemas[id] = cloneLispSchema(schema)
 	return id,nil
 }
 
@@ -141,6 +249,9 @@ func (s *lispEvaluation) defineMigration(arguments []LispExpr, depth int) (any,e
 	toValue,err:=s.evaluate(arguments[1],depth); if err!=nil{return nil,err}
 	from,fromOK:=fromValue.(string); to,toOK:=toValue.(string)
 	if !fromOK || !toOK || from==to { return nil,ErrLispMigration }
+	fromVersion, fromValid := schemaVersion(from)
+	toVersion, toValid := schemaVersion(to)
+	if !fromValid || !toValid || toVersion <= fromVersion { return nil,ErrLispMigration }
 	if _,ok:=s.schemas[from]; !ok { return nil,ErrLispSchemaUnknown }
 	if _,ok:=s.schemas[to]; !ok { return nil,ErrLispSchemaUnknown }
 	params:=arguments[2]
@@ -161,13 +272,24 @@ func (s *lispEvaluation) previewMigration(record LispRecord,target string,depth 
 	migration:=s.migrations[record.Type+"\x00"+target]
 	if migration==nil{return nil,ErrLispMigration}
 	previous:=s.migrationMode; s.migrationMode=true
-	value,err:=s.apply(migration,[]any{record},depth)
-	s.migrationMode=previous
+	var value any
+	var err error
+	func() { defer func(){ s.migrationMode=previous }(); value,err=s.apply(migration,[]any{record},depth) }()
 	if err!=nil{return nil,err}
 	migrated,ok:=value.(LispRecord)
 	if !ok || migrated.Type!=target{return nil,ErrLispMigration}
 	if err:=validateLispRecord(migrated,targetSchema,s.limits.MaxDepth,s.limits.MaxCollectionSize);err!=nil{return nil,err}
 	return migrated,nil
+}
+
+func decodeLispJSON(source []byte, maxDepth, maxCollection int) (any,error) {
+	if len(source) > defaultLispMaxSourceBytes || !utf8.Valid(source) { return nil, ErrLispSourceLimit }
+	decoder := json.NewDecoder(bytes.NewReader(source)); decoder.UseNumber()
+	var decoded any
+	if err := decoder.Decode(&decoded); err != nil { return nil, ErrLispEvaluation }
+	var trailing any
+	if err := decoder.Decode(&trailing); err != io.EOF { return nil, ErrLispEvaluation }
+	return normalizeLispJSON(decoded,maxDepth,maxCollection,0)
 }
 
 func validateLispRecord(record LispRecord,schema LispSchema,maxDepth,maxCollection int)error {
@@ -199,9 +321,16 @@ func lispSchemaValueMatches(value any,field LispFieldSchema,maxDepth,maxCollecti
 	if !typeOK{return false}
 	if len(field.OneOf)>0{matched:=false;for _,candidate:=range field.OneOf{if reflect.DeepEqual(candidate,value){matched=true;break}};if !matched{return false}}
 	if field.Min!=nil||field.Max!=nil{
-		var number float64
-		switch typed:=value.(type){case int64:number=float64(typed);case float64:number=typed;default:return false}
-		if field.Min!=nil&&number<float64(*field.Min){return false};if field.Max!=nil&&number>float64(*field.Max){return false}
+		switch typed:=value.(type){
+		case int64:
+			if field.Min!=nil && typed < *field.Min { return false }
+			if field.Max!=nil && typed > *field.Max { return false }
+		case float64:
+			if math.IsNaN(typed)||math.IsInf(typed,0){return false}
+			if field.Min!=nil && typed < float64(*field.Min) { return false }
+			if field.Max!=nil && typed > float64(*field.Max) { return false }
+		default:return false
+		}
 	}
 	var length int64=-1
 	switch typed:=value.(type){case string:length=int64(len([]rune(typed)));case []any:if len(typed)>maxCollection{return false};length=int64(len(typed));case map[string]any:if len(typed)>maxCollection{return false};length=int64(len(typed))}

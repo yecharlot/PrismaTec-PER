@@ -402,3 +402,168 @@ func TestLISPAIMigrationCannotProposePersistentEffects(t *testing.T) {
 	if err!=nil{t.Fatal(err)}
 	if _,err=program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:300,MaxDepth:64});!errors.Is(err,ErrLispMigrationEffect){t.Fatalf("migration effect error = %v",err)}
 }
+
+
+func TestLISPAISchemaCatalogPersistsAndRecoversWithEntity(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-schema-catalog"
+	store, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &contentTestJournal{}
+	config := Config{
+		Identity:Identity{RootCID:root,NodeID:"node:schema",PeerID:"peer:schema"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:store,
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+	declaration, err := CompileLispAI(`(deftype "stock.item@1"
+		(field "sku" string required (min-length 2))
+		(field "quantity" integer required (min 0) (max 100)))`)
+	if err != nil { t.Fatal(err) }
+	plan, err := declaration.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:200,MaxDepth:64})
+	if err != nil { t.Fatal(err) }
+	if plan.ContentManifest == nil || len(plan.Schemas)!=1 { t.Fatalf("schema declaration did not produce persisted catalog plan: %+v",plan) }
+	if entity.Snapshot().Version != 0 { t.Fatal("schema evaluation mutated the entity before RequestTransition") }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"schema-catalog-v1",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:plan.Operation()}); err != nil { t.Fatal(err) }
+	if entity.Snapshot().Version != 1 { t.Fatal("schema catalog transition was not committed") }
+
+	validate, err := CompileLispAI(`(validate-record (record "stock.item@1" "sku" "P-10" "quantity" 9))`)
+	if err != nil { t.Fatal(err) }
+	result, err := validate.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:200,MaxDepth:64})
+	if err != nil || result.Value != true { t.Fatalf("persisted schema validation = %#v, %v",result.Value,err) }
+
+	recovered, err := RecoverEntity(ctx,config,journal)
+	if err != nil { t.Fatal(err) }
+	result, err = validate.EvaluateWithContent(ctx,recovered.Snapshot(),root,store,LispLimits{MaxSteps:200,MaxDepth:64})
+	if err != nil || result.Value != true { t.Fatalf("recovered schema validation = %#v, %v",result.Value,err) }
+}
+
+func TestLISPAIContentMigrationIsProposedThenGovernedAndRecoverable(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-content-migration"
+	store, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &contentTestJournal{}
+	config := Config{
+		Identity:Identity{RootCID:root,NodeID:"node:migration",PeerID:"peer:migration"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:store,
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+	recordBytes := []byte(`{"$type":"inventory.item@1","fields":{"count":7,"sku":"A-1"}}`)
+	recordEntry, err := StoreContentEntry(ctx,store,"records/item.json","application/json",recordBytes)
+	if err != nil { t.Fatal(err) }
+	migrationSource := `(begin
+		(deftype "inventory.item@1"
+			(field "sku" string required)
+			(field "count" integer required (min 0)))
+		(deftype "inventory.item@2"
+			(field "sku" string required)
+			(field "quantity" integer required (min 0))
+			(field "state" string required (one-of "available" "held")))
+		(defmigration "inventory.item@1" "inventory.item@2" (old)
+			(record "inventory.item@2"
+				"sku" (record-get old "sku")
+				"quantity" (record-get old "count")
+				"state" "available")))`
+	migrationEntry, err := StoreContentEntry(ctx,store,"migrations/inventory-v1-v2.lisp","text/plain",[]byte(migrationSource))
+	if err != nil { t.Fatal(err) }
+	initialManifest, err := NewContentManifest(root,1,[]ContentEntry{recordEntry,migrationEntry})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"seed-migration-fixtures",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:initialManifest}}); err != nil { t.Fatal(err) }
+
+	program, err := CompileLispAI(`(begin
+		(load-content "migrations/inventory-v1-v2.lisp")
+		(migrate-content "records/item.json" "inventory.item@2"))`)
+	if err != nil { t.Fatal(err) }
+	plan, err := program.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:1000,MaxDepth:96,MaxCallDepth:32})
+	if err != nil { t.Fatal(err) }
+	if plan.ContentManifest == nil || len(plan.Schemas)!=2 { t.Fatalf("migration plan lacks schema/content manifest: %+v",plan) }
+	if entity.Snapshot().Version != 1 { t.Fatal("migration preview changed entity before governed transition") }
+	current, err := loadVerifiedContentManifest(ctx,store,root,1,entity.Snapshot().ContentManifestCID)
+	if err != nil { t.Fatal(err) }
+	for _, entry := range current.Entries {
+		if entry.Path=="records/item.json" && entry.CID!=recordEntry.CID { t.Fatal("uncommitted migration replaced the committed record") }
+	}
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"apply-inventory-v1-v2",ActorID:"worker",Capability:"write",ExpectedVersion:1,Operation:plan.Operation()}); err != nil { t.Fatal(err) }
+	if entity.Snapshot().Version != 2 { t.Fatal("migration transition did not advance entity version") }
+
+	validate, err := CompileLispAI(`(validate-record (from-json (content-get "records/item.json")))`)
+	if err != nil { t.Fatal(err) }
+	result, err := validate.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:300,MaxDepth:64})
+	if err != nil || result.Value != true { t.Fatalf("migrated record validation = %#v, %v",result.Value,err) }
+	migrated, err := CompileLispAI(`(from-json (content-get "records/item.json"))`)
+	if err != nil { t.Fatal(err) }
+	result, err = migrated.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:300,MaxDepth:64})
+	if err != nil { t.Fatal(err) }
+	record, ok := result.Value.(LispRecord)
+	if !ok || record.Type!="inventory.item@2" || record.Fields["quantity"]!=int64(7) { t.Fatalf("migrated content = %#v",result.Value) }
+
+	recovered, err := RecoverEntity(ctx,config,journal)
+	if err != nil { t.Fatal(err) }
+	result, err = validate.EvaluateWithContent(ctx,recovered.Snapshot(),root,store,LispLimits{MaxSteps:300,MaxDepth:64})
+	if err != nil || result.Value != true { t.Fatalf("recovered migrated record validation = %#v, %v",result.Value,err) }
+}
+
+func TestLISPAIRejectsCorruptPersistedSchemaCatalog(t *testing.T) {
+	ctx := context.Background()
+	const root RootCID = "root:lispai-corrupt-schema"
+	store, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	journal := &contentTestJournal{}
+	entity, err := NewEntity(Config{
+		Identity:Identity{RootCID:root,NodeID:"node:corrupt",PeerID:"peer:corrupt"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:store,
+	})
+	if err != nil { t.Fatal(err) }
+	entry, err := StoreContentEntry(ctx,store,schemaContentPath("stock.item@1"),lispSchemaMediaType,[]byte(`{"id":"stock.item@1","version":1,"fields":[],"fingerprint":"sha256:broken"}`))
+	if err != nil { t.Fatal(err) }
+	manifest, err := NewContentManifest(root,1,[]ContentEntry{entry})
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx,TransitionRequest{ID:"inject-invalid-schema-catalog",ActorID:"worker",Capability:"write",ExpectedVersion:0,Operation:ContentManifestTransition{Manifest:manifest}}); err != nil { t.Fatal(err) }
+	program, err := CompileLispAI(`(list 1 2 3)`)
+	if err != nil { t.Fatal(err) }
+	if _, err := program.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:100,MaxDepth:32}); !errors.Is(err,ErrLispSchemaIntegrity) {
+		t.Fatalf("corrupt schema catalog error = %v, want ErrLispSchemaIntegrity",err)
+	}
+}
+
+func TestLISPAIReservedSchemaPathsCannotBeModifiedByContentProposals(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenFileContentStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	const root RootCID = "root:lispai-reserved-path"
+	journal := &contentTestJournal{}
+	entity, err := NewEntity(Config{
+		Identity:Identity{RootCID:root,NodeID:"node:reserved",PeerID:"peer:reserved"},
+		Authority:NewAuthority("owner",map[string][]string{"worker":{"write"}}),
+		Authenticator:&testAuthenticator{},Persister:journal,Replicator:&testReplicator{},ContentStore:store,
+	})
+	if err != nil { t.Fatal(err) }
+	for _, source := range []string{
+		`(propose-content-set "__per/schemas/fake.json" "application/json" "{}")`,
+		`(propose-content-delete "__per/schemas/fake.json")`,
+	}{
+		program, err := CompileLispAI(source); if err != nil { t.Fatal(err) }
+		if _, err := program.EvaluateWithContent(ctx,entity.Snapshot(),root,store,LispLimits{MaxSteps:100,MaxDepth:32}); !errors.Is(err,ErrLispSchema) && !errors.Is(err,ErrLispEvaluation) {
+			t.Fatalf("reserved path proposal error = %v",err)
+		}
+	}
+}
+
+func TestLISPAISchemaRequiresExplicitPresenceAndCompatibleConstraints(t *testing.T) {
+	for _, source := range []string{
+		`(deftype "sample@1" (field "name" string))`,
+		`(deftype "sample@1" (field "name" string required optional))`,
+		`(deftype "sample@1" (field "count" integer required (min 0) (min 1)))`,
+		`(deftype "sample@1" (field "count" integer required (one-of "zero" "one")))`,
+	}{
+		program, err := CompileLispAI(source); if err != nil { t.Fatal(err) }
+		if _, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:200,MaxDepth:64}); !errors.Is(err,ErrLispSchema) {
+			t.Fatalf("invalid schema declaration error = %v",err)
+		}
+	}
+}

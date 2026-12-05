@@ -4,17 +4,17 @@
 
 ## ES — Tipos declarativos y evolución de esquemas
 
-La capa de tipos declarativos añade contratos locales a LISPAI sin convertir los records en objetos mutables del runtime:
+La capa de tipos declarativos añade contratos locales a LISPAI sin convertir los records en objetos mutables del runtime. Cuando se evalúa con `EvaluateWithContent`, el catálogo se conserva en el Content Manifest bajo el espacio reservado `__per/schemas/`; cada esquema se guarda como bloque JSON canónico direccionado por CID. El catálogo se carga y verifica automáticamente desde el manifiesto exacto del snapshot. Una entrada reservada malformada, con huella incorrecta o con ruta/ID inconsistente hace fallar la evaluación (fail-closed). Los builtins ordinarios de contenido no pueden sobrescribir ni borrar ese espacio reservado.
 
 - `deftype` registra un identificador versionado con sufijo obligatorio `@N`, campos ordenados y huella SHA-256 determinista;
 - cada campo declara tipo (`string`, `integer`, `number`, `boolean`, `map`, `list`, `record` o `any`), obligatoriedad y restricciones opcionales;
 - restricciones implementadas: `min`, `max`, `min-length`, `max-length` y `one-of`;
 - `record` valida automáticamente cuando existe un esquema registrado; `record-set` vuelve a validar el resultado; `validate-record` permite una comprobación explícita;
 - una evaluación que declara esquemas devuelve sus definiciones y huellas en `LispProgramResult.Schemas`;
-- `defmigration` registra una transformación pura entre dos IDs de esquema conocidos; `preview-migration` ejecuta la transformación sobre un valor aislado y valida el resultado contra el esquema destino;
+- `defmigration` registra una transformación pura y directa entre dos IDs de esquema conocidos, solo hacia una versión superior; `preview-migration` ejecuta la transformación sobre un valor aislado y valida el resultado contra el esquema destino; `migrate-content` lee un record JSON versionado del manifiesto, aplica esa transformación y propone un nuevo bloque en la misma ruta lógica;
 - las migraciones no pueden emitir propuestas persistentes; el resultado solo puede convertirse en una propuesta normal y confirmarse mediante `RequestTransition()`.
 
-Las definiciones y migraciones deben almacenarse como programas de contenido versionado para que su origen sea reproducible. El ID versionado y la huella identifican el contrato; el runtime no sobrescribe un esquema ya definido durante una evaluación. Las migraciones implementadas son directas entre dos versiones explícitas: todavía no hay selección automática de rutas, migraciones en cadena, rollback automático ni un registro global de esquemas. `preview-migration` no modifica entidades ni contenido.
+Las definiciones y migraciones deben almacenarse como programas de contenido versionado para que su origen sea reproducible. `migrate-content` no altera la entidad: el bloque nuevo y el catálogo se incluyen en el `ContentManifestTransition` del plan y solo se vuelven actuales cuando `RequestTransition()` acepta, persiste y replica el registro. El ID versionado y la huella identifican el contrato; el runtime no sobrescribe un esquema ya definido durante una evaluación. Las migraciones implementadas son directas entre dos versiones explícitas: todavía no hay selección automática de rutas, migraciones en cadena, rollback automático ni un registro global de esquemas. `preview-migration` no modifica entidades ni contenido.
 
 
 LISPAI es una capacidad endógena de la Persistent Entity. Su cometido en PER es representar, transformar, componer y evaluar estructuras y programas simbólicos; no es un servicio externo ni una autoridad paralela.
@@ -53,15 +53,15 @@ Los bloques nuevos se almacenan de forma inmutable durante la evaluación. Si la
 
 The declarative type layer adds local contracts to LISPAI without turning records into mutable runtime objects:
 
-- `deftype` registers a versioned identifier with a mandatory `@N` suffix, ordered fields, and a deterministic SHA-256 fingerprint;
+- `deftype` registers a versioned identifier with a mandatory `@N` suffix, ordered fields, and a deterministic SHA-256 fingerprint. With `EvaluateWithContent`, the catalog is persisted under the reserved `__per/schemas/` namespace in the version-bound Content Manifest. Schema blocks are canonical JSON, CID-addressed, and automatically loaded and verified from the exact snapshot manifest. Corrupt, tampered, or path/ID-mismatched catalog entries fail closed; ordinary content builtins cannot overwrite or delete the reserved namespace;
 - each field declares a type (`string`, `integer`, `number`, `boolean`, `map`, `list`, `record`, or `any`), required/optional status, and optional constraints;
 - implemented constraints: `min`, `max`, `min-length`, `max-length`, and `one-of`;
 - `record` validates automatically when a schema is registered; `record-set` revalidates the result; `validate-record` performs an explicit check;
 - evaluations that declare schemas return their definitions and fingerprints through `LispProgramResult.Schemas`;
-- `defmigration` registers a pure transformation between two known schema IDs; `preview-migration` runs it on an isolated value and validates the result against the target schema;
+- `defmigration` registers a pure direct transformation between two known schema IDs, only toward a higher version; `preview-migration` runs it on an isolated value and validates the result against the target schema; `migrate-content` reads a versioned JSON record from the manifest, applies that transformation, and proposes a new block at the same logical path;
 - migrations cannot emit persistent proposals; their result can only become a normal proposal and be committed through `RequestTransition()`.
 
-Definitions and migrations should be stored as versioned content programs so their origin is reproducible. The versioned ID and fingerprint identify the contract; the runtime does not overwrite a schema already defined in an evaluation. Implemented migrations are direct between two explicit versions: automatic path selection, chained migrations, automatic rollback, and a global schema registry do not exist yet. `preview-migration` does not mutate entities or content.
+Definitions and migrations should be stored as versioned content programs so their origin is reproducible. `migrate-content` does not mutate the entity: the new block and catalog are included in the plan's `ContentManifestTransition` and become current only when `RequestTransition()` accepts, persists, and replicates the record. The versioned ID and fingerprint identify the contract; the runtime does not overwrite a schema already defined in an evaluation. Implemented migrations are direct between two explicit versions: automatic path selection, chained migrations, automatic rollback, and a global schema registry do not exist yet. `preview-migration` does not mutate entities or content.
 
 
 LISPAI is an endogenous Persistent Entity capability. Its purpose in PER is to represent, transform, compose, and evaluate symbolic structures and programs; it is not an external service or a parallel authority.

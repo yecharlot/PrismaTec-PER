@@ -35,6 +35,7 @@ var (
 	ErrLispSchemaValidation = errors.New("per: LISPAI record violates schema")
 	ErrLispMigration = errors.New("per: invalid LISPAI migration")
 	ErrLispMigrationEffect = errors.New("per: migrations cannot propose persistent effects")
+	ErrLispSchemaIntegrity = errors.New("per: persisted LISPAI schema catalog is invalid")
 )
 
 type LispSymbol string
@@ -138,6 +139,8 @@ func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root Root
 		if snapshot.ContentManifestCID != "" { manifest, err = loadVerifiedContentManifest(ctx, store, root, snapshot.Version, snapshot.ContentManifestCID) } else { manifest, err = NewContentManifest(root, snapshot.Version, nil) }
 		if err != nil { return LispProgramResult{}, err }
 		state.contentManifest = &manifest
+		state.schemas, err = loadLispSchemasFromManifest(ctx, store, state.contentManifest, state.limits.MaxCollectionSize)
+		if err != nil { return LispProgramResult{}, err }
 	}
 	value, err := state.evaluate(p.root, 0)
 	if err != nil { return LispProgramResult{}, err }
@@ -351,10 +354,16 @@ func (s *lispEvaluation) findContentEntry(name string) (ContentEntry, bool) {
 	return ContentEntry{}, false
 }
 
-func (s *lispEvaluation) readContent(entry ContentEntry) (string, error) {
-	if s.contentStore == nil { return "", ErrContentStoreRequired }
+func (s *lispEvaluation) readContentBytes(entry ContentEntry) ([]byte, error) {
+	if s.contentStore == nil { return nil, ErrContentStoreRequired }
 	block, err := s.contentStore.Get(s.ctx, entry.CID)
-	if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) { return "", ErrInvalidContentManifest }
+	if err != nil || uint64(len(block)) != entry.Size || rawSHA256CID(block) != string(entry.CID) { return nil, ErrInvalidContentManifest }
+	return block, nil
+}
+
+func (s *lispEvaluation) readContent(entry ContentEntry) (string, error) {
+	block, err := s.readContentBytes(entry)
+	if err != nil { return "", err }
 	if !utf8.Valid(block) { return "", fmt.Errorf("%w: content is not UTF-8 text", ErrLispEvaluation) }
 	return string(block), nil
 }
@@ -650,6 +659,30 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 	case "defmigration":
 		if s.macroExpansion || s.migrationMode { return nil, ErrLispMigration }
 		return s.defineMigration(arguments, depth+1)
+	case "migrate-content":
+		if s.macroExpansion { return nil, ErrLispMacroEffect }
+		if s.migrationMode { return nil, ErrLispMigrationEffect }
+		if len(arguments) != 2 || s.contentStore == nil || s.contentManifest == nil { return nil, ErrContentStoreRequired }
+		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
+		logicalPath, pathOK := values[0].(string); target, targetOK := values[1].(string)
+		if !pathOK || !targetOK || logicalPath == "" || isReservedLispContentPath(logicalPath) { return nil, ErrLispMigration }
+		entry, exists := s.findContentEntry(logicalPath); if !exists { return nil, ErrLispMigration }
+		encoded, err := s.readContentBytes(entry); if err != nil { return nil, err }
+		decoded, err := decodeLispJSON(encoded, s.limits.MaxDepth, s.limits.MaxCollectionSize); if err != nil { return nil, err }
+		record, ok := decoded.(LispRecord); if !ok { return nil, ErrLispMigration }
+		canonicalValue, err := lispJSONValue(record, s.limits.MaxDepth, s.limits.MaxCollectionSize, 0); if err != nil { return nil, err }
+		canonicalBytes, err := json.Marshal(canonicalValue); if err != nil || !bytes.Equal(canonicalBytes, encoded) { return nil, ErrLispMigration }
+		migrated, err := s.previewMigration(record, target, depth+1); if err != nil { return nil, err }
+		jsonValue, err := lispJSONValue(migrated, s.limits.MaxDepth, s.limits.MaxCollectionSize, 0); if err != nil { return nil, err }
+		content, err := json.Marshal(jsonValue); if err != nil { return nil, ErrLispMigration }
+		nextEntry, err := StoreContentEntry(s.ctx, s.contentStore, logicalPath, entry.MediaType, content); if err != nil { return nil, err }
+		entries := append([]ContentEntry(nil), s.contentManifest.Entries...)
+		replaced := false
+		for i := range entries { if entries[i].Path == logicalPath { entries[i] = nextEntry; replaced = true; break } }
+		if !replaced { return nil, ErrLispMigration }
+		manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries); if err != nil { return nil, err }
+		s.contentManifest = &manifest; s.contentChanged = true
+		return string(nextEntry.CID), nil
 	case "preview-migration":
 		if len(arguments) != 2 { return nil, ErrLispSyntax }
 		value, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
@@ -753,6 +786,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		values, err := s.evaluateArguments(arguments, depth+1); if err != nil { return nil, err }
 		logicalPath, pOK := values[0].(string); mediaType, mOK := values[1].(string); content, cOK := values[2].(string)
 		if !pOK || !mOK || !cOK { return nil, ErrLispEvaluation }
+		if isReservedLispContentPath(logicalPath) { return nil, ErrLispSchema }
 		entry, err := StoreContentEntry(s.ctx, s.contentStore, logicalPath, mediaType, []byte(content)); if err != nil { return nil, err }
 		entries := append([]ContentEntry(nil), s.contentManifest.Entries...); replaced := false
 		for i := range entries { if entries[i].Path == logicalPath { entries[i] = entry; replaced = true; break } }
@@ -766,7 +800,7 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		if len(arguments) != 1 { return nil, ErrLispSyntax }
 		if s.contentManifest == nil { return nil, ErrContentStoreRequired }
 		pathValue, err := s.evaluate(arguments[0], depth+1); if err != nil { return nil, err }
-		name, ok := pathValue.(string); if !ok || name == "" { return nil, ErrLispEvaluation }
+		name, ok := pathValue.(string); if !ok || name == "" || isReservedLispContentPath(name) { return nil, ErrLispEvaluation }
 		entries := make([]ContentEntry, 0, len(s.contentManifest.Entries)); removed := false
 		for _, entry := range s.contentManifest.Entries { if entry.Path == name { removed = true; continue }; entries = append(entries, entry) }
 		if removed { manifest, err := NewContentManifest(s.contentRoot, s.contentManifest.EntityVersion, entries); if err != nil { return nil, err }; s.contentManifest = &manifest; s.contentChanged = true }
