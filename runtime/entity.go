@@ -22,7 +22,7 @@ type Entity struct {
 }
 
 func NewEntity(config Config) (*Entity, error) {
-	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || config.Authority.OwnerID == "" {
+	if config.Identity.RootCID == "" || config.Identity.NodeID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || config.Authority.OwnerID == "" {
 		return nil, ErrInvalidConfig
 	}
 	if reader, ok := config.Persister.(RecordReader); ok {
