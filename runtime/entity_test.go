@@ -166,6 +166,7 @@ func TestNewEntityCopiesInitialMemoryAndChecksInitialInvariants(t *testing.T) {
 
 	_, err := NewEntity(Config{
 		Identity:      Identity{RootCID: "root:invalid", NodeID:"node:invalid", PeerID:"peer:invalid"},
+		Authority:     NewAuthority("owner", nil),
 		Authenticator: &testAuthenticator{},
 		Persister:     &testPersister{},
 		Replicator:    &testReplicator{},
