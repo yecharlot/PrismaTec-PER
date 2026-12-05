@@ -79,20 +79,28 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	}
 	received,err:=destinationStore.Load(ctx,"root:remote-custody")
 	if err!=nil || len(received)!=3 || received[2].Evidence.Custody==nil { t.Fatalf("destination history len=%d err=%v",len(received),err) }
-	if err:=reservations.Verify(ctx,evidence.Custody.Offer); err!=nil { t.Fatalf("destination reservation missing: %v",err) }
+	if err:=reservations.Verify(ctx,evidence.Custody.Offer); !errors.Is(err,ErrCustodyReservationConflict) {
+		t.Fatalf("completed reservation remained pending: %v",err)
+	}
 
 	// The reservation survives process restart and rejects a competing offer for this RootCID.
 	if err:=reservations.Close(); err!=nil { t.Fatal(err) }
 	reopened,err:=OpenFileCustodyReservations(reservationPath)
 	if err!=nil { t.Fatal(err) }
 	defer reopened.Close()
-	if err:=reopened.Verify(ctx,evidence.Custody.Offer); err!=nil { t.Fatalf("reservation lost after restart: %v",err) }
-	competing:=evidence.Custody.Offer
-	competing.TransitionID="competing-transfer"
-	competing.Challenge="different-challenge"
-	if err:=reopened.Reserve(ctx,competing); !errors.Is(err,ErrCustodyReservationConflict) {
-		t.Fatalf("competing custody reservation = %v, want conflict",err)
+	if err:=reopened.Verify(ctx,evidence.Custody.Offer); !errors.Is(err,ErrCustodyReservationConflict) {
+		t.Fatalf("completed reservation was not restored after restart: %v",err)
 	}
+	competing:=evidence.Custody.Offer
+	competing.FromNodeID="node:destination"
+	competing.ToNodeID="node:third"
+	competing.ExpectedVersion=2
+	competing.TransitionID="destination-to-third"
+	competing.Challenge="different-challenge"
+	if err:=reopened.Reserve(ctx,competing); err!=nil {
+		t.Fatalf("next legitimate custodian could not reserve handoff: %v",err)
+	}
+	if err:=reopened.Verify(ctx,competing); err!=nil { t.Fatalf("next reservation not active: %v",err) }
 
 	config.Identity.NodeID="node:destination"
 	config.Identity.PeerID="peer:destination-process"
