@@ -52,6 +52,30 @@ Ejecutar `Sync` durante el arranque, antes de `RecoverEntity`. No sincronizar el
 
 Run `Sync` during startup, before `RecoverEntity`. Do not synchronize a journal while an Entity with the same RootCID is active and writing. For histories containing previous custody transfers, the custody verifier must have the pinned public keys for historical nodes.
 
+
+
+## Replicación de contenido direccionado / Content-addressed block replication
+
+El endpoint `/v1/content/{cid}?root_cid=...&entity_version=...&manifest_cid=...` recibe bloques firmados y también sirve bloques firmados para la sincronización pull. El sobre Ed25519 vincula el NodeID firmante, RootCID, versión de entidad, CID del manifiesto, CID del bloque y bytes. El CID del bloque y el CID del manifiesto son tipos distintos en la API.
+
+El emisor envía primero el bloque del manifiesto y después cada bloque referenciado. El receptor comprueba la firma contra la clave fijada, el hash del CID, RootCID/versión del manifiesto y la pertenencia/tamaño de cada bloque de contenido. Rechaza bloques que no estén referenciados por ese manifiesto. El registro de entidad solo se persiste después de verificar que el manifiesto y todos sus bloques están disponibles en el almacén local.
+
+`HTTPReplicatorConfig.ContentStore`, `HTTPRecordReceiverConfig.ContentStore` y `HTTPHistorySynchronizerConfig.ContentStore` deben apuntar a almacenes compatibles. Si el registro tiene un Content Manifest CID y el emisor o receptor no dispone de almacén, la replicación falla de forma cerrada. Los bloques se transfieren antes del registro; una entrega parcial puede dejar bloques inmutables todavía no referenciados, pero el reintento es idempotente. No hay garbage collection.
+
+Durante `HTTPHistorySynchronizer.Sync`, primero se valida la historia remota y se compara el prefijo local. Solo si no existe divergencia se descargan y verifican los manifiestos/bloques faltantes; después se añade el sufijo de registros. Ejecutar esta sincronización al arrancar, antes de `RecoverEntity`, y no mientras la entidad esté activa.
+
+The `/v1/content/{cid}?root_cid=...&entity_version=...&manifest_cid=...` endpoint accepts signed blocks and also serves signed blocks for pull synchronization. The Ed25519 envelope binds signer NodeID, RootCID, entity version, manifest CID, block CID, and bytes. Block CID and manifest CID are distinct types in the API.
+
+The sender transmits the manifest block first, followed by each referenced block. The receiver checks the pinned signer key, CID hash, manifest RootCID/version, and membership/size of every content block. It rejects blocks not referenced by that manifest. The entity record is persisted only after the manifest and all its blocks are verified as locally available.
+
+`HTTPReplicatorConfig.ContentStore`, `HTTPRecordReceiverConfig.ContentStore`, and `HTTPHistorySynchronizerConfig.ContentStore` must point to compatible stores. If a record has a Content Manifest CID and the sender or receiver has no store, replication fails closed. Blocks are transferred before the record; partial delivery may leave immutable but not-yet-referenced blocks, while retry is idempotent. Garbage collection is not implemented.
+
+During `HTTPHistorySynchronizer.Sync`, remote history is validated and the local prefix is compared first. Only if there is no divergence are missing manifests/blocks downloaded and verified; the missing record suffix is appended afterward. Run this synchronization at startup, before `RecoverEntity`, and not while the entity is active.
+
+El transporte limita cada bloque a 16 MiB. No hay fragmentación/chunking de archivos grandes, DAG IPFS, pinning ni descubrimiento de proveedores. Las pruebas nuevas cubren transferencia entre journals y almacenes independientes mediante TLS local, sincronización pull de contenido, rechazo de firmas inválidas y rechazo de bloques no referenciados. Son pruebas de integración dentro del host de CI; no prueban particiones entre hosts, provisioning/rotación de claves de producción ni IPFS distribuido.
+
+The transport limits each block to 16 MiB. There is no chunking for large files, IPFS DAG, pinning, or provider discovery. New tests cover transfer between independent journals and stores over local TLS, pull synchronization of content, rejection of invalid signatures, and rejection of unreferenced blocks. These are integration tests within the CI host; they do not prove cross-host partition behavior, production key provisioning/rotation, or distributed IPFS.
+
 ## Configuración conceptual / Configuration outline
 
 El receptor debe abrir un \`FileCustodyReservations\` persistente y configurar \`HTTPRecordReceiver\` con su propio \`NodeID\`, clave privada, claves públicas confiables del origen y un verificador de pruebas históricas. El servidor debe enrutar tanto \`ReplicationHTTPPath\` como \`CustodyAcceptanceHTTPPath\` al mismo receptor.
