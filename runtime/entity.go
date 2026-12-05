@@ -6,6 +6,13 @@ import (
 	"sync"
 )
 
+type pendingTransition struct {
+	record Record
+	actorID string
+	capability string
+	expectedVersion uint64
+}
+
 type Entity struct {
 	mu               sync.Mutex
 	identity         Identity
@@ -15,6 +22,7 @@ type Entity struct {
 	previousEvidence string
 	history          []Evidence
 	transitionIDs    map[string]struct{}
+	pending          *pendingTransition
 	authenticator    Authenticator
 	persister        Persister
 	replicator       Replicator
