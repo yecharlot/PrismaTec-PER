@@ -26,4 +26,5 @@ var (
     ErrHistoryDivergence = errors.New("per: local and remote entity histories diverge")
     ErrInvalidHistorySignature = errors.New("per: remote history signature is invalid")
     ErrContentStoreRequired = errors.New("per: content block store is required for manifest transitions")
+	ErrInvalidContentSignature = errors.New("per: content block signature is invalid")
 )
