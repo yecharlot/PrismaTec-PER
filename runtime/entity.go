@@ -1,92 +1,124 @@
-// Package per implements the Go reference runtime for Persistent Entities.
-//
-// ES: La implementación se divide por responsabilidades en archivos pequeños dentro
-// del mismo paquete. Así Identity, Memory, Authority, Evidence y Transition Engine son
-// fáciles de localizar, sin romper la encapsulación privada de Entity ni introducir
-// capas y abstracciones que el modelo todavía no necesita.
-//
-// EN: The implementation is split by responsibility into small files in the same
-// package. Identity, Memory, Authority, Evidence, and the Transition Engine are easy to
-// find without breaking Entity's private encapsulation or adding layers and abstractions
-// the model does not yet need.
 package per
 
 import (
+	"context"
 	"fmt"
 	"sync"
 )
 
-// Entity is a sovereign unit whose committed memory changes only through transitions.
-//
-// ES: Los campos que expresan continuidad permanecen privados. El mutex serializa
-// propuestas concurrentes; snapshots e historial se copian al salir. Esta referencia
-// inicial es local y no afirma resolver elección de líder ni conflictos distribuidos.
-// EN: Continuity-bearing fields remain private. The mutex serializes concurrent
-// proposals; snapshots and history are copied on read. This initial reference is local
-// and does not claim to solve leader election or distributed conflicts.
 type Entity struct {
-	mu                sync.Mutex
-	identity          Identity
-	authority         Authority
-	state             map[string]string
-	version           uint64
-	previousEvidence  string
-	history           []Evidence
-	authenticator     Authenticator
-	persister         Persister
-	replicator        Replicator
-	invariants        []Invariant
+	mu               sync.Mutex
+	identity         Identity
+	authority        Authority
+	state            map[string]string
+	version          uint64
+	previousEvidence string
+	history          []Evidence
+	transitionIDs    map[string]struct{}
+	authenticator    Authenticator
+	persister        Persister
+	replicator       Replicator
+	invariants       []Invariant
 }
 
-// NewEntity creates an entity only when all trust and durability boundaries are explicit.
-//
-// ES: Valida identidad, adaptadores y estado inicial. Copia la memoria y las invariantes
-// recibidas, de modo que el llamador no conserve una ruta mutable hacia la entidad.
-// EN: Validates identity, adapters, and initial state. It copies memory and invariants
-// so the caller does not retain a mutable path into the entity.
 func NewEntity(config Config) (*Entity, error) {
-	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil {
+	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || config.Authority.OwnerID == "" {
 		return nil, ErrInvalidConfig
 	}
-
 	state := clone(config.Initial)
-	entity := &Entity{
-		identity:      config.Identity,
-		authority:     config.Authority,
-		state:         state,
-		authenticator: config.Authenticator,
-		persister:     config.Persister,
-		replicator:    config.Replicator,
-		invariants:    append([]Invariant(nil), config.Invariants...),
+	initial := Snapshot{Version:0, values:clone(state)}
+	for _, invariant := range config.Invariants {
+		if err := invariant(initial); err != nil { return nil, fmt.Errorf("per: invalid initial state: %w", err) }
 	}
-	initial := Snapshot{Version: 0, values: clone(state)}
-	for _, invariant := range entity.invariants {
-		if err := invariant(initial); err != nil {
-			return nil, fmt.Errorf("per: invalid initial state: %w", err)
+	genesis, err := makeGenesis(config.Identity, config.Authority, initial)
+	if err != nil { return nil, fmt.Errorf("per: create genesis: %w", err) }
+	if err := config.Persister.Persist(context.Background(), genesis); err != nil {
+		return nil, fmt.Errorf("per: persist genesis: %w", err)
+	}
+	if err := config.Replicator.Replicate(context.Background(), genesis); err != nil {
+		return nil, fmt.Errorf("per: replicate genesis: %w", err)
+	}
+	return &Entity{
+		identity:config.Identity, authority:config.Authority, state:state,
+		authenticator:config.Authenticator, persister:config.Persister, replicator:config.Replicator,
+		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
+		previousEvidence:genesis.Evidence.Hash,
+	}, nil
+}
+
+// RecoverEntity reconstructs an entity from a verified genesis record and causal journal.
+// Authority is supplied by the caller but must match the authority fingerprint sealed at
+// genesis; recovery never grants ownership to the process performing recovery.
+func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*Entity, error) {
+	if config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || reader == nil {
+		return nil, ErrInvalidConfig
+	}
+	records, err := reader.Load(ctx, config.Identity.RootCID)
+	if err != nil { return nil, fmt.Errorf("per: load entity journal: %w", err) }
+	if len(records) == 0 || !records[0].Genesis { return nil, ErrInvalidJournal }
+	genesis := records[0]
+	if genesis.Identity != config.Identity { return nil, ErrIdentityMismatch }
+	authorityHash, err := config.Authority.digest()
+	if err != nil { return nil, err }
+	if genesis.AuthorityHash != authorityHash { return nil, ErrAuthorityMismatch }
+	if err := verifyRecord(genesis, "", 0, true); err != nil { return nil, err }
+	for _, invariant := range config.Invariants {
+		if err := invariant(genesis.Snapshot); err != nil { return nil, fmt.Errorf("%w: genesis invariant: %v", ErrInvalidJournal, err) }
+	}
+	entity := &Entity{
+		identity:genesis.Identity, authority:config.Authority, state:genesis.Snapshot.Data(),
+		version:0, previousEvidence:genesis.Evidence.Hash, authenticator:config.Authenticator,
+		persister:config.Persister, replicator:config.Replicator,
+		invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:make(map[string]struct{}),
+	}
+	for _, record := range records[1:] {
+		if record.Genesis || record.Identity != entity.identity || record.AuthorityHash != authorityHash {
+			return nil, ErrInvalidJournal
 		}
+		if err := verifyRecord(record, entity.previousEvidence, entity.version, false); err != nil { return nil, err }
+		for _, invariant := range entity.invariants {
+			if err := invariant(record.Snapshot); err != nil { return nil, fmt.Errorf("%w: recovered invariant: %v", ErrInvalidJournal, err) }
+		}
+		id := record.Evidence.TransitionID
+		if id == "" { return nil, ErrInvalidJournal }
+		if _, exists := entity.transitionIDs[id]; exists { return nil, ErrInvalidJournal }
+		entity.transitionIDs[id] = struct{}{}
+		entity.state = record.Snapshot.Data()
+		entity.version = record.Snapshot.Version
+		entity.previousEvidence = record.Evidence.Hash
+		entity.history = append(entity.history, record.Evidence)
 	}
 	return entity, nil
 }
 
-// Snapshot returns an isolated read view of the latest committed entity state.
-// ES: Las modificaciones posteriores sobre Data() nunca afectan al runtime.
-// EN: Later modifications to Data() never affect the runtime.
-func (e *Entity) Snapshot() Snapshot {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	return Snapshot{Version: e.version, values: clone(e.state)}
+func verifyRecord(record Record, previous string, version uint64, genesis bool) error {
+	e := record.Evidence
+	if e.RootCID != record.Identity.RootCID || e.NodeID != record.Identity.NodeID ||
+		e.FromVersion != version || e.PreviousHash != previous {
+		return ErrInvalidJournal
+	}
+	if genesis {
+		if e.TransitionID != "GENESIS" || e.ToVersion != 0 || record.Snapshot.Version != 0 || !record.Genesis {
+			return ErrInvalidJournal
+		}
+	} else if e.TransitionID == "" || e.ToVersion != version+1 || record.Snapshot.Version != e.ToVersion {
+		return ErrInvalidJournal
+	}
+	stateDigest, err := stateHash(record.Snapshot)
+	if err != nil || stateDigest != e.StateHash { return ErrInvalidJournal }
+	expected, err := evidenceHash(e)
+	if err != nil || expected != e.Hash { return ErrInvalidJournal }
+	return nil
 }
 
-// Identity returns the immutable identity tuple without conflating its three identifiers.
-// ES: La tupla se copia por valor y no ofrece operación de cambio de identidad.
-// EN: The tuple is returned by value and no identity-changing operation is provided.
+func (e *Entity) Snapshot() Snapshot {
+	e.mu.Lock(); defer e.mu.Unlock()
+	return Snapshot{Version:e.version, values:clone(e.state)}
+}
+
 func (e *Entity) Identity() Identity { return e.identity }
 
-// History returns a copy of the committed causal evidence sequence.
-// ES: Evidencia no confirmada nunca aparece en este historial.
-// EN: Uncommitted evidence never appears in this history.
 func (e *Entity) History() []Evidence {
-	e.mu.Lock()
-	defer e.mu.Unlock()
+	e.mu.Lock(); defer e.mu.Unlock()
 	return append([]Evidence(nil), e.history...)
 }
