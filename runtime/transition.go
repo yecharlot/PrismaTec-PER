@@ -34,6 +34,10 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     if request.ID == "" || request.ActorID == "" || request.Capability == "" || request.Operation == nil {
         return Evidence{}, ErrInvalidProposal
     }
+    if bound, ok := request.Operation.(interface{ ExpectedEntityVersion() (uint64, bool) }); ok {
+        version, isBound := bound.ExpectedEntityVersion()
+        if isBound && version != request.ExpectedVersion { return Evidence{}, ErrStaleVersion }
+    }
     e.mu.Lock()
     defer e.mu.Unlock()
     if e.custodyRelinquished { return Evidence{}, ErrCustodyRelinquished }
