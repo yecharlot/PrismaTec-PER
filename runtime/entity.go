@@ -174,8 +174,8 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
             if !config.AllowCustodyRelay {
                 return nil, fmt.Errorf("%w: %v", ErrCustodyIdentityMismatch, identityErr)
             }
-            if _, ok := config.Replicator.(Reconciler); !ok {
-                return nil, fmt.Errorf("%w: custody relay requires a durable reconciler: %v", ErrCustodyIdentityMismatch, identityErr)
+            if _, ok := config.Replicator.(DurableReconciler); !ok {
+                return nil, fmt.Errorf("%w: custody relay requires a DurableReconciler: %v", ErrCustodyIdentityMismatch, identityErr)
             }
             entity.custodyRelinquished = true
         }
