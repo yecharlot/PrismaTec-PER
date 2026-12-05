@@ -116,7 +116,7 @@ func (p *LispProgram) EvaluateWithContent(ctx context.Context, snapshot Snapshot
 
 func (p *LispProgram) evaluate(ctx context.Context, snapshot Snapshot, root RootCID, store ContentBlockStore, limits LispLimits) (LispProgramResult, error) {
 	if p == nil || ctx == nil || limits.MaxSteps < 1 || limits.MaxDepth < 1 { return LispProgramResult{}, ErrInvalidProposal }
-	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store, modules:make(map[ContentCID]*lispModule)}
+	state := &lispEvaluation{ctx:ctx, snapshot:snapshot.Data(), limits:normalizeLispLimits(limits), env:&lispEnvironment{values:make(map[string]any)}, contentRoot:root, contentStore:store, modules:make(map[ContentCID]*lispModule), loadingModules:make(map[ContentCID]bool)}
 	if store != nil {
 		var manifest ContentManifest
 		var err error
@@ -229,6 +229,7 @@ type lispEvaluation struct {
 	contentChanged bool
 	macroExpansion bool
 	modules map[ContentCID]*lispModule
+	loadingModules map[ContentCID]bool
 }
 
 func (s *lispEvaluation) expandMacro(macro *lispMacro, arguments []LispExpr, depth int) (LispExpr, error) {
@@ -531,6 +532,9 @@ func (s *lispEvaluation) evaluate(expression LispExpr, depth int) (any, error) {
 		name, ok := pathValue.(string); if !ok { return nil, ErrLispModule }
 		entry, exists := s.findContentEntry(name); if !exists { return nil, ErrLispModule }
 		if cached := s.modules[entry.CID]; cached != nil { return cached, nil }
+		if s.loadingModules[entry.CID] { return nil, fmt.Errorf("%w: cyclic module dependency", ErrLispModule) }
+		s.loadingModules[entry.CID] = true
+		defer delete(s.loadingModules, entry.CID)
 		source, err := s.readContent(entry); if err != nil { return nil, err }
 		program, err := CompileLispAI(source); if err != nil { return nil, err }
 		value, err := s.evaluate(program.root, depth+1); if err != nil { return nil, err }
