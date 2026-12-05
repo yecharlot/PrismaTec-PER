@@ -54,9 +54,8 @@ type custodyReservationEvent struct {
 	Offer CustodyOffer `json:"offer"`
 }
 
-// FileCustodyReservations is a single-process durable reservation journal.
-// The exclusive lock file prevents a second process from opening the same registry.
-// A stale lock after an unclean host crash requires operator inspection/removal.
+// FileCustodyReservations is a durable reservation journal protected by a kernel process lock.
+// The kernel releases the lock after process exit; the persistent lock file is reused safely.
 type FileCustodyReservations struct {
 	mu sync.Mutex
 	file *os.File
