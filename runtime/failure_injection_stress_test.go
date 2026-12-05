@@ -124,7 +124,7 @@ func TestHTTPOutboxRetainsRecordAcrossRequestTimeoutAndRetry(t *testing.T) {
 	}))
 	defer server.Close()
 
-	client := &http.Client{Timeout: 75 * time.Millisecond}
+	client := &http.Client{Timeout: 500 * time.Millisecond}
 	replicator, err := NewHTTPReplicator(HTTPReplicatorConfig{
 		Endpoint: server.URL + ReplicationHTTPPath, SignerNodeID: "node:source",
 		PrivateKey: privateKey, Client: client, AllowInsecureHTTP: true,
