@@ -39,6 +39,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	}
 	if !e.authority.allows(request.ActorID, request.Capability) { return Evidence{}, ErrUnauthorized }
 	if request.ExpectedVersion != e.version { return Evidence{}, ErrStaleVersion }
+	if e.version == ^uint64(0) { return Evidence{}, ErrVersionExhausted }
 	draft := &MutableState{values:clone(e.state)}
 	if err := request.Operation.Apply(draft); err != nil { return Evidence{}, fmt.Errorf("per: execute transition: %w", err) }
 	next := Snapshot{Version:e.version+1, values:clone(draft.values)}
