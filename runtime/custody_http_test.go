@@ -57,7 +57,7 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	protocol,err:=NewHTTPRemoteCustodyProtocol(HTTPRemoteCustodyProtocolConfig{
 		SourceNodeID:"node:source",SourcePrivateKey:sourcePriv,
 		DestinationEndpoints:map[NodeID]string{"node:destination":server.URL},
-		DestinationKeys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub},
+		DestinationKeys:map[NodeID]ed25519.PublicKey{"node:source":sourcePub,"node:destination":destinationPub},
 		AllowInsecureHTTP:true,
 	})
 	if err!=nil { t.Fatal(err) }
@@ -98,7 +98,17 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	config.Identity.PeerID="peer:destination-process"
 	config.Persister=destinationStore
 	config.Replicator=&testReplicator{}
-	config.CustodyProtocol=protocol
+	// A source process cannot impersonate the destination by changing Config.NodeID.
+	if _,err:=RecoverEntity(ctx,config,destinationStore); !errors.Is(err,ErrCustodyIdentityMismatch) {
+		t.Fatalf("source key activated destination NodeID: %v",err)
+	}
+	destinationProtocol,err:=NewHTTPRemoteCustodyProtocol(HTTPRemoteCustodyProtocolConfig{
+		SourceNodeID:"node:destination",SourcePrivateKey:destinationPriv,
+		DestinationEndpoints:map[NodeID]string{"node:destination":"https://destination.invalid"},
+		DestinationKeys:map[NodeID]ed25519.PublicKey{"node:destination":destinationPub},
+	})
+	if err!=nil { t.Fatal(err) }
+	config.CustodyProtocol=destinationProtocol
 	recovered,err:=RecoverEntity(ctx,config,destinationStore)
 	if err!=nil { t.Fatalf("recover destination after remote handoff: %v",err) }
 	if recovered.Identity().NodeID!="node:destination" || recovered.Snapshot().Version!=2 {
@@ -114,8 +124,4 @@ func TestRemoteEd25519CustodyHandoffAndPersistentFencing(t *testing.T) {
 	},sourceStore); !errors.Is(err,ErrIdentityMismatch) {
 		t.Fatalf("old source recovered as custodian after handoff: %v",err)
 	}
-}
-
-func reservationsPathForTest(t *testing.T) string {
-	return filepath.Join(t.TempDir(),"unused")
 }
