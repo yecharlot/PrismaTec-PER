@@ -2,9 +2,9 @@
 
 ## Alcance de esta fase / Scope of this phase
 
-Esta fase incorpora recuperación local entre procesos y un primer contrato verificable de transferencia de custodia. No convierte PER en un sistema distribuido ni demuestra interoperabilidad real entre nodos.
+Esta fase incorpora recuperación local, outbox durable y transporte HTTP(S) autenticado entre nodos con journals independientes. No convierte PER en un sistema de consenso distribuido ni demuestra despliegue productivo multi-sitio.
 
-This phase adds local process recovery and a first verifiable custody-transfer contract. It does not turn PER into a distributed system or demonstrate real node-to-node interoperability.
+This phase adds local recovery, a durable outbox, and authenticated HTTP(S) transport between nodes with independent journals. It does not turn PER into a distributed-consensus system or demonstrate production multi-site deployment.
 
 ## Qué queda implementado / Implemented
 
@@ -74,7 +74,7 @@ For an actual process replacement, the old process must close its journal before
 4. **No hay firma digital de evidencia.** SHA-256 permite detectar alteraciones accidentales o modificaciones que no recalculen toda la cadena; no demuestra quién firmó ni impide que un actor con capacidad de reescritura fabrique otra cadena.
 5. **No hay outbox de replicación.** Si persistencia local tiene éxito y replicación falla, puede existir un registro durable aún no confirmado por el adaptador remoto. El journal local es recuperable, pero la reconciliación de réplicas requiere una fase posterior.
 6. **Single writer.** No abrir el mismo archivo desde varios procesos o instancias concurrentes. No se implementa bloqueo interproceso.
-7. **No se ha demostrado interoperabilidad entre nodos independientes.** Las pruebas usan un journal compartido y un protocolo determinista de aceptación; no acreditan despliegue remoto, consenso, bloqueo de journals independientes ni operación bajo particiones.
+7. **Replicación HTTP demostrada en pruebas locales.** El adaptador HTTP(S) firma registros con Ed25519 y el receptor valida la secuencia antes de persistir en un FileStore independiente. Las pruebas usan servidores HTTP locales; no acreditan despliegue productivo multi-sitio, consenso, bloqueo interproceso ni operación bajo particiones. La aceptación de custodia entre nodos sigue dependiendo de un CustodyProtocol criptográfico separado.
 
 1. **Not distributed consensus.** There is no leader election, quorum, conflict resolution, multi-writer replication, or partition tolerance.
 2. **Limited custody transfer.** The journal can record a NodeID change with verifiable acceptance and recovery can continue under the new custodian. Distributed consensus and built-in network interoperability are not provided.

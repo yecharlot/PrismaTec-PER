@@ -60,6 +60,6 @@ The same `FileOutbox` must be opened alongside the journal during recovery. The 
 
 ## Criterio de aceptación / Acceptance criterion
 
-Después de reiniciar con un journal válido y un outbox incompleto o vacío, la recuperación debe reconstruir las entradas faltantes, entregar cada transición no confirmada, persistir confirmaciones y no volver a entregar registros ya confirmados. Las pruebas usan un adaptador remoto determinista; no demuestran interoperabilidad de red.
+Después de reiniciar con un journal válido y un outbox incompleto o vacío, la recuperación debe reconstruir las entradas faltantes, entregar cada transición no confirmada, persistir confirmaciones y no volver a entregar registros ya confirmados. La integración con el adaptador HTTP(S) y un journal remoto independiente se prueba en HTTP_REPLICATION.md.
 
-After restart with a valid journal and an incomplete or empty outbox, recovery must reconstruct missing entries, deliver every unacknowledged transition, persist acknowledgements, and avoid redelivering acknowledged records. Tests use a deterministic downstream adapter; they do not demonstrate network interoperability.
+After restart with a valid journal and an incomplete or empty outbox, recovery must reconstruct missing entries, deliver every unacknowledged transition, persist acknowledgements, and avoid redelivering acknowledged records. Integration with the HTTP(S) adapter and an independent remote journal is tested in HTTP_REPLICATION.md.

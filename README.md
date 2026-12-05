@@ -44,9 +44,9 @@ El runtime incluye un journal local durable `FileStore`, génesis, recuperación
 
 The runtime includes a durable local `FileStore` journal, genesis, validated recovery, grant governance, and a custody-transfer contract. The `FileOutboxReplicator` extension durably records pending deliveries, and `RecoverEntity` rebuilds the outbox from local history after restart.
 
-Esta fase ofrece entrega **at-least-once** con deduplicación idempotente requerida en el receptor. No implementa consenso distribuido, multi-writer, HA, bloqueo interproceso ni interoperabilidad de red incorporada. Consulta [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md) y [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
+El runtime incluye un adaptador HTTP(S) de replicación con firma Ed25519 por NodeID y un receptor que valida continuidad causal antes de persistir en un journal independiente. El outbox conserva entrega **at-least-once** y el receptor deduplica por RootCID + TransitionID. La implementación no incorpora consenso, multi-writer, HA ni bloqueo interproceso. Consulta [docs/HTTP_REPLICATION.md](docs/HTTP_REPLICATION.md), [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md) y [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
 
-This phase offers **at-least-once** delivery and requires idempotent receiver deduplication. It does not implement distributed consensus, multi-writer, HA, inter-process locking, or built-in network interoperability. See [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md) and [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
+The runtime includes an HTTP(S) replication adapter with Ed25519 signatures per NodeID and a receiver that validates causal continuity before persisting to an independent journal. The outbox retains **at-least-once** delivery and the receiver deduplicates by RootCID + TransitionID. This implementation does not provide consensus, multi-writer, HA, or inter-process locking. See [docs/HTTP_REPLICATION.md](docs/HTTP_REPLICATION.md), [docs/PERSISTENCE_AND_RECOVERY.md](docs/PERSISTENCE_AND_RECOVERY.md), and [docs/REPLICATION_OUTBOX.md](docs/REPLICATION_OUTBOX.md).
 
 ## Documentación / Documentation
 
