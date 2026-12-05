@@ -161,7 +161,7 @@ func TestJournalAppendRollsBackShortWriteAndSyncFailure(t *testing.T) {
 			store.file = fault
 			if err := store.Persist(context.Background(), record); err == nil { t.Fatal("injected append fault unexpectedly succeeded") }
 			fault.mode = ""
-			records, err := store.Load(context.Background(), RootCID("root:append-crash"))
+			records, err = store.Load(context.Background(), RootCID("root:append-crash"))
 			if err != nil || len(records) != 1 { t.Fatalf("journal after rollback records=%d err=%v", len(records), err) }
 			if err := store.Persist(context.Background(), record); err != nil { t.Fatalf("retry after rollback: %v", err) }
 			records, err = store.Load(context.Background(), RootCID("root:append-crash"))
