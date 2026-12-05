@@ -181,7 +181,7 @@ type HTTPRemoteCustodyProtocol struct {
 	client *http.Client
 }
 func NewHTTPRemoteCustodyProtocol(config HTTPRemoteCustodyProtocolConfig) (*HTTPRemoteCustodyProtocol,error) {
-	if config.SourceNodeID=="" || len(config.SourcePrivateKey)!=ed25519.PrivateKeySize || len(config.DestinationEndpoints)==0 || len(config.DestinationKeys)==0 { return nil,ErrInvalidConfig }
+	if config.SourceNodeID=="" || len(config.SourcePrivateKey)!=ed25519.PrivateKeySize || len(config.DestinationKeys)==0 { return nil,ErrInvalidConfig }
 	endpoints:=make(map[NodeID]string,len(config.DestinationEndpoints))
 	for node,endpoint:=range config.DestinationEndpoints {
 		parsed,err:=url.Parse(endpoint)
