@@ -80,6 +80,9 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
     if err != nil { return Evidence{}, err }
     evidence, err := makeEvidence(e.identity.RootCID, request, e.identity, authorityHash, e.version, next, e.previousEvidence)
     if err != nil { return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err) }
+    if !validAuthorityEvolution(e.authority, nextAuthority, evidence) {
+        return Evidence{}, ErrInvalidAuthorityMutation
+    }
     record := Record{
         Identity:e.identity, Snapshot:next, Authority:nextAuthority.snapshot(),
         AuthorityHash:authorityHash, Evidence:evidence,
