@@ -37,7 +37,7 @@ func custodyConfig(path string, protocol CustodyProtocol) (Config, *FileStore) {
             "worker":{"write"},
         }),
         Initial:map[string]string{"status":"active"},
-        Authenticator:&testAuthenticator{}, Persister:store, Replicator:&testReplicator(),
+        Authenticator:&testAuthenticator{}, Persister:store, Replicator:&testReplicator{},
         CustodyProtocol:protocol,
     }
     return config, store
