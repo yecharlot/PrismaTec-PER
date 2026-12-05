@@ -40,6 +40,7 @@ type CustodyProtocol interface {
 type TransferCustody struct { ToNodeID NodeID }
 
 func (TransferCustody) Apply(*MutableState) error { return nil }
+func (t TransferCustody) DestinationNode() NodeID { return t.ToNodeID }
 
 func newCustodyOffer(root RootCID, from, to NodeID, transitionID string, version uint64, previous string) (CustodyOffer, error) {
     if root == "" || from == "" || to == "" || from == to || transitionID == "" {
