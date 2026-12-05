@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"strings"
 )
 
 // RecordReader loads the complete journal for one RootCID in commit order.
@@ -29,6 +30,7 @@ type FileStore struct {
 	mu   sync.Mutex
 	path string
 	file *os.File
+	seen map[string]string
 }
 
 // OpenFileStore opens or creates a journal. The parent directory is created if needed.
@@ -43,7 +45,20 @@ func OpenFileStore(path string) (*FileStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("per: open journal: %w", err)
 	}
-	return &FileStore{path: path, file: file}, nil
+	store := &FileStore{path:path, file:file, seen:make(map[string]string)}
+	existing, err := os.ReadFile(path)
+	if err != nil { file.Close(); return nil, fmt.Errorf("per: read existing journal: %w", err) }
+	scanner := bufio.NewScanner(strings.NewReader(string(existing)))
+	scanner.Buffer(make([]byte,64*1024),16*1024*1024)
+	for scanner.Scan() {
+		var record Record
+		if err := json.Unmarshal(scanner.Bytes(), &record); err != nil { file.Close(); return nil, fmt.Errorf("per: decode existing journal: %w",err) }
+		encoded, err := json.Marshal(record)
+		if err != nil { file.Close(); return nil, err }
+		store.seen[journalKey(record.Identity.RootCID,record.Evidence.TransitionID)] = string(encoded)
+	}
+	if err := scanner.Err(); err != nil { file.Close(); return nil, err }
+	return store,nil
 }
 
 // Persist appends a record and fsyncs it before reporting success.
@@ -61,12 +76,18 @@ func (s *FileStore) Persist(ctx context.Context, record Record) error {
 	if s.file == nil {
 		return errors.New("per: journal is closed")
 	}
+	key := journalKey(record.Identity.RootCID,record.Evidence.TransitionID)
+	if previous, exists := s.seen[key]; exists {
+		if previous == string(data[:len(data)-1]) { return nil }
+		return ErrJournalConflict
+	}
 	if _, err := s.file.Write(data); err != nil {
 		return fmt.Errorf("per: append journal record: %w", err)
 	}
 	if err := s.file.Sync(); err != nil {
 		return fmt.Errorf("per: sync journal record: %w", err)
 	}
+	s.seen[key] = string(data[:len(data)-1])
 	return nil
 }
 
@@ -121,4 +142,9 @@ func (s *FileStore) Close() error {
 	err := s.file.Close()
 	s.file = nil
 	return err
+}
+
+
+func journalKey(root RootCID, transitionID string) string {
+	return string(root) + "\x00" + transitionID
 }
