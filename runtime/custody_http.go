@@ -72,7 +72,7 @@ func validateCustodyOffer(offer CustodyOffer) error {
 // The kernel releases the lock after process exit; the persistent lock file is reused safely.
 type FileCustodyReservations struct {
 	mu sync.Mutex
-	file *os.File
+	file durableFile
 	lock *processLock
 	offers map[RootCID]custodyReservation
 }
