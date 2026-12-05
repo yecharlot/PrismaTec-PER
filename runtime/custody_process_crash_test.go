@@ -3,9 +3,12 @@ package per
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/tls"
+	"crypto/x509"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -57,6 +60,19 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 		t.Fatal(err)
 	}
 	endpoint := os.Getenv("PRISMATEC_PER_DESTINATION_ENDPOINT")
+	certificateDER, err := base64.StdEncoding.DecodeString(os.Getenv("PRISMATEC_PER_DESTINATION_CERT"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	certificate, err := x509.ParseCertificate(certificateDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(certificate)
+	tlsClient := &http.Client{Transport: &http.Transport{
+		TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12},
+	}}
 
 	store, err := OpenFileStore(sourcePath)
 	if err != nil {
@@ -72,7 +88,6 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 		Endpoint: offlineEndpoint,
 		SignerNodeID: sourceNode,
 		PrivateKey: ed25519.PrivateKey(sourcePrivate),
-		AllowInsecureHTTP: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +104,7 @@ func TestCustodyCrashProcessHelper(t *testing.T) {
 			sourceNode: ed25519.PublicKey(sourcePublic),
 			destinationNode: ed25519.PublicKey(destinationPublic),
 		},
-		AllowInsecureHTTP: true,
+		Client: tlsClient,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +208,7 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(receiver)
+	server := httptest.NewTLSServer(receiver)
 	defer server.Close()
 	defer destinationStore.Close()
 	defer reservations.Close()
@@ -208,12 +223,13 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 		custodyCrashHelperEnv+"=1",
 		"PRISMATEC_PER_SOURCE_JOURNAL="+sourcePath,
 		"PRISMATEC_PER_SOURCE_OUTBOX="+outboxPath,
-		"PRISMATEC_PER_OFFLINE_REPLICATION_ENDPOINT=http://127.0.0.1:1"+ReplicationHTTPPath,
+		"PRISMATEC_PER_OFFLINE_REPLICATION_ENDPOINT=https://127.0.0.1:1"+ReplicationHTTPPath,
 		"PRISMATEC_PER_ROOT_CID="+string(root),
 		"PRISMATEC_PER_SOURCE_PRIVATE="+base64.StdEncoding.EncodeToString(sourcePrivate),
 		"PRISMATEC_PER_SOURCE_PUBLIC="+base64.StdEncoding.EncodeToString(sourcePublic),
 		"PRISMATEC_PER_DESTINATION_PUBLIC="+base64.StdEncoding.EncodeToString(destinationPublic),
 		"PRISMATEC_PER_DESTINATION_ENDPOINT="+server.URL,
+		"PRISMATEC_PER_DESTINATION_CERT="+base64.StdEncoding.EncodeToString(server.Certificate().Raw),
 	)
 	childOutput, childErr := command.CombinedOutput()
 	var exitErr *exec.ExitError
@@ -269,7 +285,13 @@ func TestTwoProcessCustodyHandoffSurvivesAbruptSourceDeath(t *testing.T) {
 		Endpoint: server.URL + ReplicationHTTPPath,
 		SignerNodeID: sourceNode,
 		PrivateKey: sourcePrivate,
-		AllowInsecureHTTP: true,
+		Client: &http.Client{Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{RootCAs: func() *x509.CertPool {
+				pool := x509.NewCertPool()
+				pool.AddCert(server.Certificate())
+				return pool
+			}(), MinVersion: tls.VersionTLS12},
+		}},
 	})
 	if err != nil {
 		t.Fatal(err)
