@@ -27,6 +27,7 @@ type Entity struct {
     persister Persister
     replicator Replicator
     custodyProtocol CustodyProtocol
+    custodyRelinquished bool
     invariants []Invariant
 }
 
