@@ -1,22 +1,21 @@
-// ES: La autoridad establece quién puede proponer qué cambios. La autenticación
-// identifica al actor, pero no le concede por sí misma permiso sobre una entidad.
-// EN: Authority defines who may propose which changes. Authentication identifies an
-// actor but does not itself grant permission over an entity.
+// ES: La autoridad establece quién puede proponer qué cambios. Autenticación identifica
+// al actor, pero no concede permisos. El propietario conserva autoridad de gobernanza,
+// no una excepción implícita para ejecutar cualquier capacidad.
+// EN: Authority defines who may propose changes. Authentication identifies an actor but
+// grants no permissions. The owner retains governance authority, not an implicit bypass.
 package per
 
-import "context"
+import (
+	"context"
+	"encoding/json"
+	"sort"
+)
 
-// Authority grants capabilities to named actors under the entity's authority.
-// ES: La autoridad pertenece al modelo de la entidad; poseer un ID de actor no basta.
-// EN: Authority belongs to the entity's model; possessing an actor ID is insufficient.
 type Authority struct {
 	OwnerID string
 	grants  map[string]map[string]bool
 }
 
-// NewAuthority constructs an authority map and defensively copies all grants.
-// ES: El propietario y las concesiones se mantienen diferenciados y no comparten mapas.
-// EN: The owner and grants remain distinct and do not share caller-owned maps.
 func NewAuthority(owner string, grants map[string][]string) Authority {
 	copied := make(map[string]map[string]bool, len(grants))
 	for actor, capabilities := range grants {
@@ -28,17 +27,35 @@ func NewAuthority(owner string, grants map[string][]string) Authority {
 	return Authority{OwnerID: owner, grants: copied}
 }
 
-// allows reports whether an actor is owner or explicitly granted the capability.
+// allows requires an explicit capability grant. The owner may administer authority
+// through a future governed transition, but ownership alone is not a wildcard.
 func (a Authority) allows(actor, capability string) bool {
-	if actor == a.OwnerID && a.OwnerID != "" {
-		return true
-	}
 	return a.grants[actor][capability]
 }
 
-// Authenticator establishes that a proposal's actor is genuine.
-// ES: La autenticación responde quién presenta la propuesta; no concede autoridad.
-// EN: Authentication answers who submitted the proposal; it does not grant authority.
+type authorityJSON struct {
+	OwnerID string              `json:"owner_id"`
+	Grants  map[string][]string `json:"grants"`
+}
+
+func (a Authority) canonical() ([]byte, error) {
+	actors := make([]string, 0, len(a.grants))
+	for actor := range a.grants { actors = append(actors, actor) }
+	sort.Strings(actors)
+	grants := make(map[string][]string, len(actors))
+	for _, actor := range actors {
+		for capability := range a.grants[actor] { grants[actor] = append(grants[actor], capability) }
+		sort.Strings(grants[actor])
+	}
+	return json.Marshal(authorityJSON{OwnerID:a.OwnerID, Grants:grants})
+}
+
+func (a Authority) digest() (string, error) {
+	data, err := a.canonical()
+	if err != nil { return "", err }
+	return sha256Hex(data), nil
+}
+
 type Authenticator interface {
 	Authenticate(context.Context, string) error
 }
