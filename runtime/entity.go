@@ -29,6 +29,8 @@ type Entity struct {
     custodyProtocol CustodyProtocol
     custodyRelinquished bool
     invariants []Invariant
+	contentStore ContentBlockStore
+	contentManifestCID ContentManifestCID
 }
 
 func NewEntity(config Config) (*Entity, error) {
@@ -45,7 +47,15 @@ func NewEntity(config Config) (*Entity, error) {
     for _, invariant := range config.Invariants {
         if err := invariant(initial); err != nil { return nil, fmt.Errorf("per: invalid initial state: %w", err) }
     }
-    genesis, err := makeGenesis(config.Identity, config.Authority, initial)
+    var initialManifestCID ContentManifestCID
+	if config.ContentStore != nil {
+		manifest, manifestErr := NewContentManifest(config.Identity.RootCID, 0, []ContentEntry{})
+		if manifestErr != nil { return nil, manifestErr }
+		initialManifestCID, manifestErr = persistContentManifest(context.Background(), config.ContentStore, manifest)
+		if manifestErr != nil { return nil, fmt.Errorf("per: persist genesis content manifest: %w", manifestErr) }
+		initial.ContentManifestCID = initialManifestCID
+	}
+	genesis, err := makeGenesis(config.Identity, config.Authority, initial, initialManifestCID)
     if err != nil { return nil, fmt.Errorf("per: create genesis: %w", err) }
     if err := config.Persister.Persist(context.Background(), genesis); err != nil {
         return nil, fmt.Errorf("per: persist genesis: %w", err)
@@ -56,7 +66,8 @@ func NewEntity(config Config) (*Entity, error) {
     return &Entity{
         identity:config.Identity, authority:config.Authority, state:state,
         authenticator:config.Authenticator, persister:config.Persister, replicator:config.Replicator,
-        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
+        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...),
+		contentStore:config.ContentStore, contentManifestCID:initialManifestCID, transitionIDs:map[string]struct{}{"GENESIS":{}},
         previousEvidence:genesis.Evidence.Hash,
     }, nil
 }
@@ -92,6 +103,10 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         if digestErr != nil || suppliedHash != authorityHash { return nil, ErrAuthorityMismatch }
     }
     if err := verifyRecord(genesis, "", 0, true); err != nil { return nil, err }
+	if genesis.Evidence.ContentManifestCID != "" {
+		if config.ContentStore == nil { return nil, ErrInvalidConfig }
+		if _, err := loadVerifiedContentManifest(ctx, config.ContentStore, genesis.Identity.RootCID, 0, genesis.Evidence.ContentManifestCID); err != nil { return nil, err }
+	}
     for _, invariant := range config.Invariants {
         if err := invariant(genesis.Snapshot); err != nil { return nil, fmt.Errorf("%w: genesis invariant: %v", ErrInvalidJournal, err) }
     }
@@ -99,7 +114,9 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
         identity:Identity{RootCID:genesis.Identity.RootCID, NodeID:genesis.Identity.NodeID, PeerID:config.Identity.PeerID}, authority:authority, state:genesis.Snapshot.Data(),
         version:0, previousEvidence:genesis.Evidence.Hash, authenticator:config.Authenticator,
         persister:config.Persister, replicator:config.Replicator,
-        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...), transitionIDs:map[string]struct{}{"GENESIS":{}},
+        custodyProtocol:config.CustodyProtocol, invariants:append([]Invariant(nil), config.Invariants...),
+		contentStore:config.ContentStore, contentManifestCID:genesis.Evidence.ContentManifestCID,
+		transitionIDs:map[string]struct{}{"GENESIS":{}},
     }
     custodyTransferred := false
     for _, record := range records[1:] {
@@ -145,6 +162,11 @@ func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*En
             if !validAuthorityEvolution(entity.authority, nextAuthority, record.Evidence) { return nil, ErrInvalidJournal }
         }
         if err := verifyRecord(record, entity.previousEvidence, entity.version, false); err != nil { return nil, err }
+		if entity.contentManifestCID != "" && record.Evidence.ContentManifestCID == "" { return nil, ErrInvalidJournal }
+		if record.Evidence.ContentManifestCID != "" {
+			if config.ContentStore == nil { return nil, ErrInvalidConfig }
+			if _, err := loadVerifiedContentManifest(ctx, config.ContentStore, record.Identity.RootCID, record.Snapshot.Version, record.Evidence.ContentManifestCID); err != nil { return nil, err }
+		}
         for _, invariant := range entity.invariants {
             if err := invariant(record.Snapshot); err != nil { return nil, fmt.Errorf("%w: recovered invariant: %v", ErrInvalidJournal, err) }
         }
@@ -241,7 +263,13 @@ func verifyRecord(record Record, previous string, version uint64, genesis bool) 
 func (e *Entity) Snapshot() Snapshot {
     e.mu.Lock()
     defer e.mu.Unlock()
-    return Snapshot{Version:e.version, values:clone(e.state)}
+    return Snapshot{Version:e.version, ContentManifestCID:e.contentManifestCID, values:clone(e.state)}
+}
+
+func (e *Entity) ContentManifestCID() ContentManifestCID {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.contentManifestCID
 }
 
 func (e *Entity) Identity() Identity {
