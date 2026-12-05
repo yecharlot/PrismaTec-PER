@@ -55,7 +55,7 @@ func NewEntity(config Config) (*Entity, error) {
 // Authority is supplied by the caller but must match the authority fingerprint sealed at
 // genesis; recovery never grants ownership to the process performing recovery.
 func RecoverEntity(ctx context.Context, config Config, reader RecordReader) (*Entity, error) {
-	if config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || reader == nil {
+	if config.Identity.RootCID == "" || config.Identity.NodeID == "" || config.Authority.OwnerID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil || reader == nil {
 		return nil, ErrInvalidConfig
 	}
 	records, err := reader.Load(ctx, config.Identity.RootCID)
