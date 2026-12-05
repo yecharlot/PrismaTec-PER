@@ -37,6 +37,7 @@ type outboxEvent struct {
 type FileOutbox struct {
 	mu          sync.Mutex
 	file        *os.File
+	lock        *processLock
 	pending     map[string]Record
 	acknowledged map[string]string
 	order       []string
@@ -50,16 +51,20 @@ func OpenFileOutbox(path string) (*FileOutbox, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("per: create outbox directory: %w", err)
 	}
+	lock, err := acquireProcessLock(path + ".lock")
+	if err != nil { return nil, err }
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_RDWR, 0o600)
 	if err != nil {
+		_ = lock.Close()
 		return nil, fmt.Errorf("per: open outbox: %w", err)
 	}
 	outbox := &FileOutbox{
-		file: file, pending: make(map[string]Record),
+		file: file, lock: lock, pending: make(map[string]Record),
 		acknowledged: make(map[string]string),
 	}
 	if err := outbox.load(); err != nil {
 		_ = file.Close()
+		_ = lock.Close()
 		return nil, err
 	}
 	return outbox, nil
@@ -288,9 +293,11 @@ func (o *FileOutbox) Close() error {
 	if err := o.file.Sync(); err != nil {
 		return err
 	}
-	err := o.file.Close()
+	closeErr := o.file.Close()
 	o.file = nil
-	return err
+	lockErr := o.lock.Close()
+	o.lock = nil
+	return errors.Join(closeErr, lockErr)
 }
 
 func cloneRecord(record Record) (Record, error) {
