@@ -141,6 +141,9 @@ func (entity *InventoryEntity) Adjust(ctx context.Context, transitionID, actorID
 }
 
 func (entity *InventoryEntity) change(ctx context.Context, transitionID, actorID string, expectedVersion, delta int64) (per.Evidence, error) {
+	if expectedVersion < 0 {
+		return per.Evidence{}, fmt.Errorf("inventory: expected version cannot be negative")
+	}
 	return entity.runtime.RequestTransition(ctx, per.TransitionRequest{
 		ID:              transitionID,
 		ActorID:         actorID,
