@@ -327,3 +327,12 @@ func TestLISPAIMapUpdatesArePersistentAndJSONDepthIsBounded(t *testing.T) {
 		t.Fatalf("deep JSON error = %v, want ErrLispDepthLimit",err)
 	}
 }
+
+
+func TestLISPAIMapsAcceptQuotedSymbolKeys(t *testing.T) {
+	program, err := CompileLispAI(`(begin (define values (map (quote answer) 42)) (map-get values (quote answer)))`)
+	if err != nil { t.Fatal(err) }
+	result, err := program.Evaluate(context.Background(),Snapshot{},LispLimits{MaxSteps:100,MaxDepth:32})
+	if err != nil { t.Fatal(err) }
+	if result.Value != int64(42) { t.Fatalf("quoted symbol map lookup = %#v, want 42",result.Value) }
+}
