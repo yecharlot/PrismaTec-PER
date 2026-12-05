@@ -358,3 +358,7 @@ func (r *FileOutboxReplicator) flush(ctx context.Context) error {
 	}
 	return nil
 }
+
+// DurableReconciliation marks this adapter as restart-recoverable: queue entries and
+// acknowledgements are persisted by FileOutbox before/after downstream delivery.
+func (r *FileOutboxReplicator) DurableReconciliation() {}
