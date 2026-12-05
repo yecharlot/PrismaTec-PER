@@ -38,6 +38,12 @@ Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los
 
 Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly; local example implementations are not substitutes for durable storage or consensus.
 
+## Persistencia y recuperación / Persistence and recovery
+
+El runtime incluye un journal local durable `FileStore`, registro de génesis y recuperación validada mediante `RecoverEntity`. Esta primera implementación demuestra recuperación entre procesos sobre un journal compartido, no consenso distribuido ni transferencia de custodia. Consulta [Persistencia y recuperación](docs/PERSISTENCE_AND_RECOVERY.md) para el contrato y sus límites.
+
+The runtime includes a durable local `FileStore` journal, genesis records, and validated recovery through `RecoverEntity`. This first implementation demonstrates process replacement over a shared journal, not distributed consensus or custody transfer. See [Persistence and recovery](docs/PERSISTENCE_AND_RECOVERY.md) for the contract and limitations.
+
 ## Documentación / Documentation
 
 Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
