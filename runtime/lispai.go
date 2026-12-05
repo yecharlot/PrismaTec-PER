@@ -1,9 +1,12 @@
 package per
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"reflect"
 	"sort"
@@ -39,6 +42,12 @@ type LispExpr struct {
 
 type LispSyntax struct {
 	expression LispExpr
+}
+
+// LispRecord is a typed symbolic value whose fields can be serialized into versioned content.
+type LispRecord struct {
+	Type string
+	Fields map[string]any
 }
 
 type LispLimits struct {
