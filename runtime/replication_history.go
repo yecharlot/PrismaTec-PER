@@ -44,6 +44,7 @@ type HTTPHistorySynchronizerConfig struct {
 	CustodyProtocol CustodyProtocol
 	Client *http.Client
 	AllowInsecureHTTP bool
+ ContentStore ContentBlockStore
 }
 type HTTPHistorySynchronizer struct {
 	endpoint string
@@ -52,6 +53,7 @@ type HTTPHistorySynchronizer struct {
 	store ReplicationJournal
 	custody CustodyProtocol
 	client *http.Client
+ contentStore ContentBlockStore
 }
 
 func NewHTTPHistorySynchronizer(config HTTPHistorySynchronizerConfig) (*HTTPHistorySynchronizer, error) {
@@ -73,7 +75,7 @@ func NewHTTPHistorySynchronizer(config HTTPHistorySynchronizerConfig) (*HTTPHist
 	return &HTTPHistorySynchronizer{
 		endpoint: config.Endpoint, source: config.SourceNodeID,
 		publicKey: append(ed25519.PublicKey(nil), config.SourcePublicKey...),
-		store: config.Store, custody: config.CustodyProtocol, client: client,
+		store: config.Store, custody: config.CustodyProtocol, client: client, contentStore:config.ContentStore,
 	}, nil
 }
 
@@ -119,6 +121,9 @@ func (s *HTTPHistorySynchronizer) Sync(ctx context.Context, root RootCID) (int, 
 	}
 	if err := validateReplicationHistory(ctx, payload.Records, s.custody); err != nil {
 		return 0, fmt.Errorf("%w: remote history validation: %v", ErrInvalidJournal, err)
+	}
+	if err := s.syncHistoryContent(ctx, root, payload.Records); err != nil {
+		return 0, fmt.Errorf("per: synchronize versioned content before history append: %w", err)
 	}
 	local, err := s.store.Load(ctx, root)
 	if err != nil { return 0, fmt.Errorf("per: load local history before sync: %w", err) }
