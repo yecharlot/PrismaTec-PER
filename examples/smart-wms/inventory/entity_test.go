@@ -48,7 +48,7 @@ func newFixture(t *testing.T, initial int64, grants map[string][]string) fixture
 	t.Helper()
 	store, replica := &testPersister{}, &testReplicator{}
 	entity, err := New(Config{
-		Identity:      per.Identity{RootCID: "root:inventory:sku-1"},
+		Identity:      per.Identity{RootCID: "root:inventory:sku-1", NodeID:"node:warehouse-a", PeerID:"peer:test"},
 		Authority:     per.NewAuthority("owner", grants),
 		ProductID:     "sku-1",
 		WarehouseID:   "warehouse-a",
