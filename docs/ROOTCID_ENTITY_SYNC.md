@@ -62,7 +62,7 @@ The DHT must already be configured, bootstrapped and connected to the intended n
 - CID verification establishes byte integrity; the signed manifest binds the advertised RootCID, version, head CID, evidence hash, and signer PeerID to the connected provider identity.
 - A valid PeerID signature proves control of that transport identity, not that the peer is an authorized custodian. Applications must still define a custody trust policy before accepting untrusted providers.
 - This protocol does not implement leader election, consensus, merge/conflict resolution, revocation, or exactly-once delivery.
-- A malicious provider can advertise a false or stale head; CID and causal validation reject malformed content, but authenticity of custody claims needs a signature/authorization layer.
+- A malicious provider can advertise a false or stale head; signatures bind the manifest to its transport identity, while applications still need an explicit custody authorization policy to decide whether that identity may represent the RootCID.
 - Equal-version conflicting heads are rejected. There is no automatic fork merge.
 - Public block exchange must not be used for confidential records. Encryption, access control, and capability-based serving must be completed before private data is distributed.
 - The current tests use two independent libp2p hosts and independent Pebble stores, with a deterministic provider-routing test double. A live multi-node Kademlia bootstrap test is still required before claiming production-ready DHT behavior.
