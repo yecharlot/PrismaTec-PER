@@ -168,8 +168,11 @@ func (d *PeerDiscovery) Provide(ctx context.Context, key cid.Cid, _ bool) error 
 // FindProvidersAsync collects candidates for a bounded discovery window, then
 // streams the complete candidate set. Delivery is deliberately not bounded by
 // the discovery timer: a slow block/manifest probe must not lose later peers.
+// Callers that stop reading early must cancel ctx to release the sender.
 func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
-	out := make(chan peer.AddrInfo)
+	bufferSize := count
+	if bufferSize <= 0 || bufferSize > 256 { bufferSize = 256 }
+	out := make(chan peer.AddrInfo, bufferSize)
 	if d == nil || !key.Defined() {
 		close(out)
 		return out
