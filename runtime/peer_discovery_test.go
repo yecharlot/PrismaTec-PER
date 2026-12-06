@@ -376,3 +376,26 @@ func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
 		t.Fatalf("received %d candidates after slow consumption, want 3", len(received))
 	}
 }
+
+func TestPeerDiscoveryExpiresTransientPeers(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	remoteHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer remoteHost.Close()
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+
+	if err := discovery.addPeer(peer.AddrInfo{ID: remoteHost.ID(), Addrs: remoteHost.Addrs()}, 20*time.Millisecond); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(discovery.Peers()); got != 1 {
+		t.Fatalf("known peers before expiry=%d, want 1", got)
+	}
+	time.Sleep(30 * time.Millisecond)
+	if got := len(discovery.Peers()); got != 0 {
+		t.Fatalf("known peers after expiry=%d, want 0", got)
+	}
+}
