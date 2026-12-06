@@ -44,7 +44,7 @@ Automated tests cover independent libp2p hosts with explicit addresses and no DH
 
 ## Eventos y reconciliación
 
-`EntityEventBus` usa GossipSub sobre el host libp2p que ya posee la aplicación. `networkID` se transforma en un topic aislado por nombre; no es un secreto, una credencial ni una frontera de autorización. Los eventos de cabeza contienen únicamente `RootCID`, versión, CID de cabeza y hash de evidencia. Son avisos, no órdenes: el consumidor debe verificar y recuperar mediante `EntitySync` con `CustodyAuthorizer`. No se publican snapshots ni bloques privados.
+`EntityEventBus` usa GossipSub sobre el host libp2p que ya posee la aplicación. `networkID` se transforma en un topic aislado por nombre y el router usa identificadores de protocolo propios de PER, separados del GossipSub público predeterminado; no es un secreto, una credencial ni una frontera de autorización. Los eventos de cabeza contienen únicamente `RootCID`, versión, CID de cabeza y hash de evidencia. Son avisos, no órdenes: el consumidor debe verificar y recuperar mediante `EntitySync` con `CustodyAuthorizer`. No se publican snapshots ni bloques privados.
 
 Las revocaciones incluyen emisor, serial, fecha y firma Ed25519 del emisor. El receptor verifica esa firma y persiste el hecho antes de continuar; un peer intermedio puede retransmitirlo sin suplantar al emisor original. El índice de revocaciones firmadas se escribe en el mismo batch que el marcador local. Los marcadores locales heredados sin firma siguen siendo efectivos en ese almacén, pero no se retransmiten porque no existe prueba criptográfica de autoridad del emisor.
 
@@ -54,7 +54,7 @@ GossipSub no es una cola durable ni garantiza entrega a peers desconectados. `En
 
 ## Events and reconciliation
 
-`EntityEventBus` uses the application's existing libp2p host and GossipSub. `networkID` is hashed into a topic namespace; it is not a secret, credential, or authorization boundary. Head events carry only `RootCID`, version, head CID, and evidence hash. They are hints, not commands: consumers must verify and recover through `EntitySync` with `CustodyAuthorizer`. Snapshots and private blocks are never published.
+`EntityEventBus` uses the application's existing libp2p host and GossipSub. `networkID` is hashed into a topic namespace, and the router uses PER-specific protocol identifiers separated from the default public GossipSub network; it is not a secret, credential, or authorization boundary. Head events carry only `RootCID`, version, head CID, and evidence hash. They are hints, not commands: consumers must verify and recover through `EntitySync` with `CustodyAuthorizer`. Snapshots and private blocks are never published.
 
 Revocations carry the issuer, serial, timestamp, and the issuer's Ed25519 signature. Receivers verify the signature and persist the fact before continuing; an intermediate peer can relay it without impersonating the original issuer. The signed revocation index is written in the same batch as the local denial marker. Legacy unsigned local markers remain effective in that store but are not relayed because they contain no cryptographic proof of issuer authority.
 
