@@ -9,8 +9,9 @@ import (
 	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
-	"github.com/libp2p/go-libp2p/core/peerstore"\n\tmultiaddr "github.com/multiformats/go-multiaddr"
+	"github.com/libp2p/go-libp2p/core/peerstore"
 	"github.com/libp2p/go-libp2p/core/routing"
+	multiaddr "github.com/multiformats/go-multiaddr"
 	"github.com/libp2p/go-libp2p/p2p/discovery/mdns"
 )
 
@@ -74,9 +75,7 @@ func (d *PeerDiscovery) AddPeer(info peer.AddrInfo) error {
 	if d == nil || d.host == nil || info.ID == "" || info.ID == d.host.ID() || len(info.Addrs) == 0 {
 		return ErrInvalidConfig
 	}
-	if err := d.host.Peerstore().AddAddrs(info.ID, info.Addrs, peerstore.PermanentAddrTTL); err != nil {
-		return fmt.Errorf("per: register peer addresses: %w", err)
-	}
+	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, peerstore.PermanentAddrTTL)
 	copyInfo := peer.AddrInfo{ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...)}
 	d.mu.Lock()
 	d.peers[info.ID] = copyInfo
