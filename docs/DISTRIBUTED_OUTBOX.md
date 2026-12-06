@@ -1,32 +1,47 @@
-# Distributed Transactional Outbox
+# Durable Outbox over IPFS Content-Addressed Storage
 
 ## Purpose
 
-PER commits a transition record and its outbound delivery envelope through one atomic persistence boundary. Remote replication is performed asynchronously by one or more dispatchers.
+PER commits each transition as immutable content-addressed blocks. The record block, outbox envelope block, commit manifest and new entity head are written in one Pebble atomic write batch. Remote replication runs asynchronously through `OutboxDispatcher`.
 
 ## Commit protocol
 
 1. `RequestTransition()` authenticates the actor, checks authority and expected version, executes against an isolated draft, evaluates invariants, and creates causal evidence.
-2. It builds an `OutboxMessage` whose stable ID is derived from `RootCID` and `TransitionRequest.ID`.
-3. `Persister.PersistWithOutbox(record, message)` MUST insert the entity record and outbox row in the same database transaction. A successful return means both are durable. A failed return must leave neither committed.
-4. Only after that atomic operation succeeds does the process update its in-memory state.
-5. An `OutboxDispatcher` leases pending messages, publishes the record through `Replicator`, and acknowledges successful delivery. Failed delivery is rescheduled with exponential backoff.
+2. It builds an `OutboxMessage` with a stable ID derived from `RootCID` and `TransitionRequest.ID`.
+3. `IPFSStore.PersistWithOutbox()` serializes the record and envelope, computes CIDv1/raw/SHA-256 identifiers, and stages both blocks plus a new commit manifest.
+4. The manifest references the previous commit CID, the record `ContentCID`, and the outbox message CID. The batch also moves the entity head pointer and updates the message-ID index.
+5. The Pebble batch commits with `pebble.Sync`. The head pointer is the visibility/commit point: no new entity version is visible unless the record, envelope, manifest, and indexes are committed together.
+6. Only after the store returns successfully does the entity update its in-memory state.
+7. On restart, `RecoverEntity(ctx, config)` follows the commit-CID chain, verifies every block CID, then checks version continuity, predecessor hashes, state hashes, evidence hashes, and configured invariants.
+8. The outbox dispatcher resumes unacknowledged messages. Lease and retry state are also represented by immutable CID blocks, with a mutable pointer to the latest state block.
+
+## Identity and content identifiers
+
+- `RootCID` is the stable conceptual identity of the entity. It is not replaced when the entity evolves.
+- `Version` is the causal sequence number.
+- `ContentCID` identifies the immutable record block for one version.
+- `OutboxCID` identifies the immutable delivery envelope.
+- `CommitCID` identifies the immutable manifest joining the record, outbox and previous commit.
+
+The mutable head pointer is only an index to the latest commit; it is not the entity's identity and does not replace content addressing.
 
 ## Delivery guarantees
 
 - Delivery is **at least once**, not exactly once. A process can crash after remote publication and before acknowledgement.
 - Consumers must deduplicate by `OutboxMessage.ID` or `Evidence.Hash`.
-- `Claim` must atomically lease rows, reclaim expired leases, honor `next_attempt_at`, and return messages in per-`RootCID` sequence order.
-- A store must prevent a later sequence for one RootCID from being claimed while an earlier sequence remains pending or leased. Different RootCIDs may be dispatched concurrently.
-- `Ack` and `Retry` must verify lease ownership and reject expired or stolen leases.
-- A retry must retain the original message ID and payload. It must not create a new transition.
+- `Claim` persists a lease before returning the message. An earlier unacknowledged sequence blocks later messages for the same RootCID.
+- Expired leases can be reclaimed after restart. `Ack` and `Retry` reject expired or foreign leases.
+- Retry changes only the outbox-state block and its pointer; it never creates a new entity transition.
 
-## Storage adapter requirements
+## Storage substrate and limits
 
-The repository defines the contracts, not a database-specific implementation. A production adapter must implement `Persister` and `OutboxStore` over the same durable database/transaction manager. The atomic method must insert the transition record and outbox row in one transaction. Claiming requires row-level locking or an equivalent compare-and-swap lease operation.
+`IPFSStore` uses:
+- `go-cid` and `go-multihash` for CIDv1/raw/SHA-256 identifiers, matching PrismaTec-Core.
+- `go-datastore` and `go-ds-pebble` for durable local storage, matching the IPFS datastore substrate used by AlsetOS.
+- `pebble.Sync` for synchronous WAL writes.
 
-A separate in-memory queue is suitable for unit tests only; it does not provide crash durability, cross-process coordination, or distributed guarantees.
+The Pebble backend is opened by one process at a time. Multiple dispatch workers within that process are serialized by the store; independent nodes use independent local stores and communicate through the replication boundary. Do not share one Pebble path as a network filesystem database.
 
-## Explicit non-goals
+This implementation provides a durable local IPFS-compatible block store and CID verification. It does **not** yet implement Kademlia provider discovery, Bitswap, or a full IPFS/libp2p block-exchange service inside PER. Those network capabilities must be connected through the existing AlsetOS/PrismaTec-Core peer layer; they are not simulated by the local store.
 
-The outbox is not a consensus protocol, leader-election mechanism, conflict-resolution algorithm, or exactly-once transport. It reliably bridges a local atomic commit to retryable remote delivery. Multi-writer ownership and conflicting concurrent histories require a separate governance/consensus design.
+The outbox is not consensus, leader election, conflict resolution, or exactly-once transport. Multi-writer ownership and conflicting concurrent histories require a separate governance protocol.
