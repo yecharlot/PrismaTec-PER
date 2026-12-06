@@ -181,7 +181,6 @@ func (s *IPFSStore) PutBlock(ctx context.Context, content []byte) (string, error
 	return contentCID, nil
 }
 
-
 // PutPrivateBlock stores ciphertext and its RootCID/namespace scope atomically.
 // The public block-exchange handler must refuse blocks carrying this marker.
 func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace string, ciphertext []byte) (string, error) {
