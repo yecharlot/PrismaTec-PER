@@ -57,6 +57,14 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	manifest, err := consumerSync.SyncEntity(ctx, entity.Identity().RootCID)
 	if err != nil { t.Fatal(err) }
 	if manifest.Version != 3 { t.Fatalf("manifest version=%d, want 3", manifest.Version) }
+	if manifest.SignerPeerID != providerHost.ID().String() || len(manifest.Signature) == 0 {
+		t.Fatal("entity manifest is missing its provider identity signature")
+	}
+	tampered := manifest
+	tampered.EvidenceHash = "tampered-evidence"
+	if err := consumerSync.verifyManifest(tampered, providerHost.ID()); err == nil {
+		t.Fatal("tampered entity manifest passed signature verification")
+	}
 
 	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
 	if err != nil { t.Fatal(err) }

@@ -41,7 +41,7 @@ El nuevo `CommitCID` encadena los CID de contenido y outbox; un puntero de cabez
 
 `runtime.EntitySync` añade la sincronización de organismos completos. Publica un localizador determinista derivado de `RootCID`, sirve un manifiesto de cabeza y anuncia los bloques de commits, registros y outbox. Otro nodo descubre custodios, compara secuencias anunciadas, recupera el DAG completo y verifica CID, continuidad causal, versiones, evidencia y mensajes antes de instalar la nueva cabeza en un único batch Pebble. Consulta [`docs/ROOTCID_ENTITY_SYNC.md`](docs/ROOTCID_ENTITY_SYNC.md).
 
-Límites explícitos: el DHT debe estar configurado y arrancado por la aplicación anfitriona; el protocolo no proporciona consenso, elección de líder, resolución de forks ni autenticidad criptográfica del custodio. Los bloques transferidos son públicos en esta fase: no distribuir información confidencial hasta incorporar autorización y cifrado. La prueba actual utiliza dos hosts libp2p y routing de prueba; falta una prueba de integración con una red Kademlia real.
+Límites explícitos: el DHT debe estar configurado y arrancado por la aplicación anfitriona; los manifiestos de entidad se firman con la identidad libp2p del proveedor y se verifican contra el PeerID conectado, pero esto no equivale a una política de autorización de custodia. El protocolo no proporciona consenso, elección de líder ni resolución de forks. Los bloques transferidos son públicos en esta fase: no distribuir información confidencial hasta incorporar autorización y cifrado. La prueba actual utiliza dos hosts libp2p y routing de prueba; falta una prueba de integración con una red Kademlia real.
 
 ## Desarrollo / Development
 
