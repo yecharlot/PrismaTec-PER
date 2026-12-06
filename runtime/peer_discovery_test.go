@@ -6,6 +6,7 @@ import (
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -250,7 +251,7 @@ func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer discovery.Close()
 
-	hosts := make([]*libp2p.BasicHost, 0, 3)
+	hosts := make([]host.Host, 0, 3)
 	for i := 0; i < 3; i++ {
 		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 		if err != nil { t.Fatal(err) }
