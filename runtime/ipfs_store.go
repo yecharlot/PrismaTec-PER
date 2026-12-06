@@ -248,6 +248,28 @@ func (s *IPFSStore) IsPrivateBlock(ctx context.Context, contentCID string) (bool
 	return err == nil, err
 }
 
+// GetPublicBlock atomically checks the privacy marker and reads a public block.
+// PutPrivateBlock uses the same store lock, so a CID cannot become private between
+// the check and the read performed by a public exchange handler.
+func (s *IPFSStore) GetPublicBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	if s == nil || s.db == nil {
+		return nil, ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	private, err := s.IsPrivateBlock(ctx, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	if private {
+		return nil, ErrPrivateBlockRequired
+	}
+	return s.getBlock(ctx, contentCID)
+}
+
 // GetBlock reads and verifies the content against its CID before returning it.
 func (s *IPFSStore) GetBlock(ctx context.Context, contentCID string) ([]byte, error) {
 	return s.getBlock(ctx, contentCID)
