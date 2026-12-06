@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
@@ -193,6 +194,9 @@ func (b *EntityEventBus) consume() {
 		if err := decoder.Decode(&event); err != nil {
 			continue
 		}
+		if err := decoder.Decode(&struct{}{}); err != io.EOF {
+			continue
+		}
 		if err := validateEntityEvent(event, author); err != nil {
 			continue
 		}
@@ -224,7 +228,8 @@ func validateEntityEvent(event EntityEvent, author peer.ID) error {
 	switch event.Kind {
 	case EntityEventHead:
 		if event.RootCID == "" || event.Version == 0 || event.HeadCommitCID == "" ||
-			len(event.EvidenceHash) != 64 {
+			len(event.EvidenceHash) != 64 || event.IssuerPeerID != "" ||
+			event.Serial != "" || len(event.Signature) != 0 {
 			return ErrCorruptRecord
 		}
 		if _, err := decodeRawCID(event.HeadCommitCID); err != nil {
