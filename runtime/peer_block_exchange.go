@@ -21,8 +21,8 @@ import (
 const (
 	blockExchangeProtocol        protocol.ID = "/prismatec-per/block-exchange/1.0.0"
 	privateBlockExchangeProtocol protocol.ID = "/prismatec-per/private-block-exchange/1.0.0"
-	maxExchangeBlockSize             = 32 << 20
-	exchangeTimeout                  = 30 * time.Second
+	maxExchangeBlockSize                     = 32 << 20
+	exchangeTimeout                          = 30 * time.Second
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p
@@ -48,8 +48,12 @@ func NewPeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.
 // global records and instead queries its known LAN/static peers.
 func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string) error {
 	private, err := x.store.IsPrivateBlock(ctx, contentCID)
-	if err != nil { return err }
-	if private { return ErrPrivateBlockRequired }
+	if err != nil {
+		return err
+	}
+	if private {
+		return ErrPrivateBlockRequired
+	}
 	if _, err := x.store.GetBlock(ctx, contentCID); err != nil {
 		return err
 	}
@@ -64,7 +68,11 @@ func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string)
 // and only then stores it locally. A failed or malicious provider cannot
 // cause unverified bytes to enter the durable block store.
 func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
-	if private, err := x.store.IsPrivateBlock(ctx, contentCID); err != nil { return nil, err } else if private { return nil, ErrPrivateBlockRequired }
+	if private, err := x.store.IsPrivateBlock(ctx, contentCID); err != nil {
+		return nil, err
+	} else if private {
+		return nil, ErrPrivateBlockRequired
+	}
 	if content, err := x.store.GetBlock(ctx, contentCID); err == nil {
 		return content, nil
 	} else if !errors.Is(err, datastore.ErrNotFound) {
@@ -311,18 +319,26 @@ func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root R
 			return nil, lookupCtx.Err()
 		case provider, ok := <-providers:
 			if !ok {
-				if lastErr != nil { return nil, lastErr }
+				if lastErr != nil {
+					return nil, lastErr
+				}
 				return nil, datastore.ErrNotFound
 			}
-			if provider.ID == "" || provider.ID == x.host.ID() { continue }
+			if provider.ID == "" || provider.ID == x.host.ID() {
+				continue
+			}
 			content, fetchErr := x.fetchPrivateFromPeer(lookupCtx, provider, request)
 			if fetchErr != nil {
 				lastErr = fetchErr
 				continue
 			}
 			storedCID, putErr := x.store.PutPrivateBlock(lookupCtx, root, namespace, content)
-			if putErr != nil { return nil, putErr }
-			if storedCID != contentCID { return nil, fmt.Errorf("%w: fetched private block CID mismatch", ErrCorruptRecord) }
+			if putErr != nil {
+				return nil, putErr
+			}
+			if storedCID != contentCID {
+				return nil, fmt.Errorf("%w: fetched private block CID mismatch", ErrCorruptRecord)
+			}
 			return content, nil
 		}
 	}
@@ -380,24 +396,46 @@ func (x *PrivatePeerBlockExchange) fetchPrivateFromPeer(ctx context.Context, pro
 		return nil, fmt.Errorf("per: connect to private block provider %s: %w", provider.ID, err)
 	}
 	stream, err := x.host.NewStream(connectCtx, provider.ID, privateBlockExchangeProtocol)
-	if err != nil { return nil, fmt.Errorf("per: open private block exchange stream: %w", err) }
+	if err != nil {
+		return nil, fmt.Errorf("per: open private block exchange stream: %w", err)
+	}
 	defer stream.Close()
 	_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
 	payload, err := json.Marshal(request)
-	if err != nil { return nil, err }
-	if len(payload) == 0 || len(payload) > maxCapabilityTokenSize+2048 { return nil, ErrInvalidCapability }
-	if err := binary.Write(stream, binary.BigEndian, uint32(len(payload))); err != nil { return nil, err }
-	if _, err := stream.Write(payload); err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
+	if len(payload) == 0 || len(payload) > maxCapabilityTokenSize+2048 {
+		return nil, ErrInvalidCapability
+	}
+	if err := binary.Write(stream, binary.BigEndian, uint32(len(payload))); err != nil {
+		return nil, err
+	}
+	if _, err := stream.Write(payload); err != nil {
+		return nil, err
+	}
 	status := []byte{0}
-	if _, err := io.ReadFull(stream, status); err != nil { return nil, err }
-	if status[0] != 0 { return nil, ErrPrivateContentAccessDenied }
+	if _, err := io.ReadFull(stream, status); err != nil {
+		return nil, err
+	}
+	if status[0] != 0 {
+		return nil, ErrPrivateContentAccessDenied
+	}
 	var size uint32
-	if err := binary.Read(stream, binary.BigEndian, &size); err != nil { return nil, err }
-	if size == 0 || size > maxExchangeBlockSize { return nil, fmt.Errorf("%w: invalid private block size %d", ErrCorruptRecord, size) }
+	if err := binary.Read(stream, binary.BigEndian, &size); err != nil {
+		return nil, err
+	}
+	if size == 0 || size > maxExchangeBlockSize {
+		return nil, fmt.Errorf("%w: invalid private block size %d", ErrCorruptRecord, size)
+	}
 	content := make([]byte, size)
-	if _, err := io.ReadFull(stream, content); err != nil { return nil, err }
+	if _, err := io.ReadFull(stream, content); err != nil {
+		return nil, err
+	}
 	actualCID, err := ContentCID(content)
-	if err != nil || actualCID != request.ContentCID { return nil, fmt.Errorf("%w: private peer returned content that does not match %s", ErrCorruptRecord, request.ContentCID) }
+	if err != nil || actualCID != request.ContentCID {
+		return nil, fmt.Errorf("%w: private peer returned content that does not match %s", ErrCorruptRecord, request.ContentCID)
+	}
 	return content, nil
 }
 

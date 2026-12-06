@@ -193,15 +193,15 @@ func capabilitySigningBytes(capability ContentCapability) ([]byte, error) {
 	sort.Strings(operations)
 	return json.Marshal(capabilitySigningPayload{
 		SchemaVersion: capability.SchemaVersion,
-		RootCID: capability.RootCID,
-		Namespace: capability.Namespace,
-		ContentCID: capability.ContentCID,
+		RootCID:       capability.RootCID,
+		Namespace:     capability.Namespace,
+		ContentCID:    capability.ContentCID,
 		SubjectPeerID: capability.SubjectPeerID,
-		IssuerPeerID: capability.IssuerPeerID,
-		Operations: operations,
-		Serial: capability.Serial,
-		NotBefore: capability.NotBefore.UTC(),
-		ExpiresAt: capability.ExpiresAt.UTC(),
+		IssuerPeerID:  capability.IssuerPeerID,
+		Operations:    operations,
+		Serial:        capability.Serial,
+		NotBefore:     capability.NotBefore.UTC(),
+		ExpiresAt:     capability.ExpiresAt.UTC(),
 	})
 }
 
@@ -436,4 +436,3 @@ func (s *IPFSStore) IsCapabilityRevoked(ctx context.Context, issuer, serial stri
 	}
 	return err == nil, err
 }
-

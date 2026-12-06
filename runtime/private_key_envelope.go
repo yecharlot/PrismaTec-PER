@@ -1,12 +1,12 @@
 package per
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/ecdh"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/aes"
-	"crypto/cipher"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -66,8 +66,8 @@ func keyAgreementIdentitySigningBytes(identity KeyAgreementIdentity) ([]byte, er
 		return nil, ErrInvalidConfig
 	}
 	return json.Marshal(keyAgreementIdentityPayload{
-		Domain: "PrismaTec-PER/key-agreement-identity/v1",
-		PeerID: identity.PeerID,
+		Domain:    "PrismaTec-PER/key-agreement-identity/v1",
+		PeerID:    identity.PeerID,
 		PublicKey: identity.PublicKey,
 	})
 }
@@ -94,16 +94,16 @@ func VerifyKeyAgreementIdentity(identity KeyAgreementIdentity, hostPublicKey cry
 // PrivateKeyEnvelope encrypts one content key to a recipient's signed X25519
 // identity. The envelope is additionally signed by the sender's libp2p identity.
 type PrivateKeyEnvelope struct {
-	SchemaVersion     int       `json:"schema_version"`
-	RootCID           RootCID   `json:"root_cid"`
-	Namespace         string    `json:"namespace"`
-	ContentCID        string    `json:"content_cid"`
-	SenderPeerID      string    `json:"sender_peer_id"`
-	RecipientPeerID   string    `json:"recipient_peer_id"`
-	EphemeralPublicKey []byte   `json:"ephemeral_public_key"`
-	Nonce             []byte    `json:"nonce"`
-	Ciphertext        []byte    `json:"ciphertext"`
-	Signature         []byte    `json:"signature"`
+	SchemaVersion      int     `json:"schema_version"`
+	RootCID            RootCID `json:"root_cid"`
+	Namespace          string  `json:"namespace"`
+	ContentCID         string  `json:"content_cid"`
+	SenderPeerID       string  `json:"sender_peer_id"`
+	RecipientPeerID    string  `json:"recipient_peer_id"`
+	EphemeralPublicKey []byte  `json:"ephemeral_public_key"`
+	Nonce              []byte  `json:"nonce"`
+	Ciphertext         []byte  `json:"ciphertext"`
+	Signature          []byte  `json:"signature"`
 }
 
 type privateKeyEnvelopeAAD struct {
@@ -138,7 +138,9 @@ func (e PrivateKeyEnvelope) signingBytes() ([]byte, error) {
 
 func privateKeyEnvelopeSalt(aad privateKeyEnvelopeAAD) ([]byte, error) {
 	encoded, err := json.Marshal(aad)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	sum := sha256.Sum256(encoded)
 	return sum[:], nil
 }
@@ -160,11 +162,17 @@ func SealPrivateBlockKey(sender host.Host, recipient KeyAgreementIdentity, recip
 		return PrivateKeyEnvelope{}, ErrInvalidConfig
 	}
 	recipientPublic, err := ecdh.X25519().NewPublicKey(recipient.PublicKey)
-	if err != nil { return PrivateKeyEnvelope{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateKeyEnvelope{}, ErrPrivateContentAccessDenied
+	}
 	ephemeral, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	shared, err := ephemeral.ECDH(recipientPublic)
-	if err != nil { return PrivateKeyEnvelope{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateKeyEnvelope{}, ErrPrivateContentAccessDenied
+	}
 
 	envelope := PrivateKeyEnvelope{
 		SchemaVersion: privateKeyEnvelopeVersion, RootCID: root, Namespace: namespace,
@@ -172,21 +180,35 @@ func SealPrivateBlockKey(sender host.Host, recipient KeyAgreementIdentity, recip
 		RecipientPeerID: recipient.PeerID, EphemeralPublicKey: ephemeral.PublicKey().Bytes(),
 	}
 	aadBytes, err := json.Marshal(envelope.aad())
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	salt, err := privateKeyEnvelopeSalt(envelope.aad())
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	wrappingKey := hkdfSHA256(shared, salt, []byte("PrismaTec-PER/private-key-envelope/v1"), 32)
 	block, err := aes.NewCipher(wrappingKey)
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	envelope.Nonce = make([]byte, aead.NonceSize())
-	if _, err := io.ReadFull(rand.Reader, envelope.Nonce); err != nil { return PrivateKeyEnvelope{}, err }
+	if _, err := io.ReadFull(rand.Reader, envelope.Nonce); err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	envelope.Ciphertext = aead.Seal(nil, envelope.Nonce, key[:], aadBytes)
 	signingBytes, err := envelope.signingBytes()
-	if err != nil { return PrivateKeyEnvelope{}, err }
+	if err != nil {
+		return PrivateKeyEnvelope{}, err
+	}
 	envelope.Signature, err = senderPrivate.Sign(signingBytes)
-	if err != nil { return PrivateKeyEnvelope{}, fmt.Errorf("per: sign private key envelope: %w", err) }
+	if err != nil {
+		return PrivateKeyEnvelope{}, fmt.Errorf("per: sign private key envelope: %w", err)
+	}
 	return envelope, nil
 }
 
@@ -211,23 +233,39 @@ func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
 	}
 	signingBytes, err := envelope.signingBytes()
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	valid, err := senderHostKey.Verify(signingBytes, envelope.Signature)
-	if err != nil || !valid { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil || !valid {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 
 	ephemeralPublic, err := ecdh.X25519().NewPublicKey(envelope.EphemeralPublicKey)
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	shared, err := recipientPrivate.ECDH(ephemeralPublic)
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	salt, err := privateKeyEnvelopeSalt(envelope.aad())
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	wrappingKey := hkdfSHA256(shared, salt, []byte("PrismaTec-PER/private-key-envelope/v1"), 32)
 	block, err := aes.NewCipher(wrappingKey)
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	aead, err := cipher.NewGCM(block)
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	aadBytes, err := json.Marshal(envelope.aad())
-	if err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	plaintext, err := aead.Open(nil, envelope.Nonce, envelope.Ciphertext, aadBytes)
 	if err != nil || len(plaintext) != privateBlockKeySize {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
@@ -250,15 +288,21 @@ func hkdfSHA256(secret, salt, info []byte, size int) []byte {
 		_, _ = expand.Write([]byte{counter})
 		previous = expand.Sum(nil)
 		remaining := size - len(output)
-		if remaining > len(previous) { remaining = len(previous) }
+		if remaining > len(previous) {
+			remaining = len(previous)
+		}
 		output = append(output, previous[:remaining]...)
 	}
 	return output
 }
 
 func bytesEqual(left, right []byte) bool {
-	if len(left) != len(right) { return false }
+	if len(left) != len(right) {
+		return false
+	}
 	var difference byte
-	for i := range left { difference |= left[i] ^ right[i] }
+	for i := range left {
+		difference |= left[i] ^ right[i]
+	}
 	return difference == 0
 }

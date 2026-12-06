@@ -215,7 +215,9 @@ func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace
 
 // PrivateBlockMetadata returns the immutable scope recorded with a private CID.
 func (s *IPFSStore) PrivateBlockMetadata(ctx context.Context, contentCID string) (PrivateBlockMetadata, error) {
-	if s == nil || s.db == nil { return PrivateBlockMetadata{}, ErrInvalidConfig }
+	if s == nil || s.db == nil {
+		return PrivateBlockMetadata{}, ErrInvalidConfig
+	}
 	if err := ctx.Err(); err != nil {
 		return PrivateBlockMetadata{}, err
 	}
@@ -235,7 +237,9 @@ func (s *IPFSStore) PrivateBlockMetadata(ctx context.Context, contentCID string)
 
 // IsPrivateBlock reports whether a CID is marked private in this store.
 func (s *IPFSStore) IsPrivateBlock(ctx context.Context, contentCID string) (bool, error) {
-	if s == nil || s.db == nil { return false, ErrInvalidConfig }
+	if s == nil || s.db == nil {
+		return false, ErrInvalidConfig
+	}
 	_, err := s.PrivateBlockMetadata(ctx, contentCID)
 	if errors.Is(err, datastore.ErrNotFound) {
 		return false, nil
@@ -521,13 +525,13 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		return err
 	}
 	commit := entityCommit{
-		SchemaVersion: ipfsStoreSchema,
-		RootCID: record.Identity.RootCID,
-		Version: record.Snapshot.Version,
+		SchemaVersion:     ipfsStoreSchema,
+		RootCID:           record.Identity.RootCID,
+		Version:           record.Snapshot.Version,
 		PreviousCommitCID: head,
-		ContentCID: recordCID,
-		OutboxCID: messageCID,
-		CreatedAt: time.Now().UTC(),
+		ContentCID:        recordCID,
+		OutboxCID:         messageCID,
+		CreatedAt:         time.Now().UTC(),
 	}
 	commitBytes, err := json.Marshal(commit)
 	if err != nil {
