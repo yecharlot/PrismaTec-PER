@@ -3,11 +3,13 @@ package per
 import (
 	"context"
 	"errors"
+	"crypto/rand"
 	"testing"
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
+	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 )
 
 func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
@@ -268,5 +270,63 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	if len(records) != 1 || records[0].Evidence.TransitionID != "local-genesis" {
 		t.Fatalf("local history was replaced: records=%v", records)
+	}
+}
+
+
+func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
+	ctx := context.Background()
+	privateKey, publicKey, err := libp2pcrypto.GenerateECDSAKeyPair(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	providerHost, err := libp2p.New(
+		libp2p.Identity(privateKey),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerHost.Close()
+	if err := consumerHost.Peerstore().AddPubKey(providerHost.ID(), publicKey); err != nil {
+		t.Fatal(err)
+	}
+
+	providerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerStore.Close()
+	providerSync, err := NewEntitySync(providerStore, providerHost, testContentRouting{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumerSync, err := NewEntitySync(consumerStore, consumerHost, testContentRouting{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	manifest := EntityManifest{
+		SchemaVersion: ipfsStoreSchema,
+		RootCID: "root:ecdsa-identity",
+		Version: 1,
+		HeadCommitCID: "bafy-head",
+		EvidenceHash: "evidence-hash",
+	}
+	if err := providerSync.signManifest(&manifest); err != nil {
+		t.Fatalf("sign ECDSA libp2p manifest: %v", err)
+	}
+	if err := consumerSync.verifyManifest(manifest, providerHost.ID()); err != nil {
+		t.Fatalf("verify ECDSA libp2p manifest: %v", err)
 	}
 }
