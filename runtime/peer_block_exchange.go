@@ -21,7 +21,7 @@ import (
 const (
 	blockExchangeProtocol        protocol.ID = "/prismatec-per/block-exchange/1.0.0"
 	privateBlockExchangeProtocol protocol.ID = "/prismatec-per/private-block-exchange/1.0.0"
-	maxPrivateBlockRequestSize = 24 << 10
+	maxPrivateBlockRequestSize               = 24 << 10
 	maxExchangeBlockSize                     = 32 << 20
 	exchangeTimeout                          = 30 * time.Second
 )

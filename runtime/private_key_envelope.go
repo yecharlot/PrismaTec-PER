@@ -222,7 +222,9 @@ func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.
 	if err := VerifyKeyAgreementIdentity(recipient, recipientHostKey); err != nil {
 		return PrivateBlockKey{}, err
 	}
-	if _, err := decodeRawCID(contentCID); err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
+	if _, err := decodeRawCID(contentCID); err != nil {
+		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
+	}
 	if !bytesEqual(recipientPrivate.PublicKey().Bytes(), recipient.PublicKey) ||
 		envelope.SchemaVersion != privateKeyEnvelopeVersion ||
 		envelope.RecipientPeerID != recipient.PeerID ||
@@ -312,5 +314,7 @@ func bytesEqual(left, right []byte) bool {
 }
 
 func zeroBytes(value []byte) {
-	for i := range value { value[i] = 0 }
+	for i := range value {
+		value[i] = 0
+	}
 }
