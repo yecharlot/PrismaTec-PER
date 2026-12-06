@@ -37,9 +37,9 @@ jobs:
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             base="origin/${{ github.base_ref }}"
-            files="$(git diff --name-only "$base"...HEAD -- '*.go')"
+            files="$(git diff --diff-filter=A --name-only "$base"...HEAD -- '*.go')"
           else
-            files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
+            files="$(git diff --diff-filter=A --name-only HEAD^ HEAD -- '*.go')"
           fi
           if [[ -n "$files" ]]; then
             unformatted="$(printf '%s\n' "$files" | xargs -r gofmt -l)"
