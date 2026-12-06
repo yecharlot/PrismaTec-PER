@@ -211,12 +211,27 @@ func (b *EntityEventBus) publish(ctx context.Context, event EntityEvent) error {
 	if len(payload) > maxEntityEventSize {
 		return ErrInvalidConfig
 	}
-	return b.topic.Publish(ctx, payload, pubsub.WithReadiness(func(router pubsub.PubSubRouter, topic string) (bool, error) {
-		// The readiness callback runs on the PubSub event loop. Query its
-		// router directly; calling Topic.ListPeers here would re-enter that loop.
-		// This avoids the no-peer fast path but cannot guarantee delivery.
-		return router.EnoughPeers(topic, 1), nil
-	}))
+	if err := b.waitForTopicPeer(ctx); err != nil {
+		return err
+	}
+	return b.topic.Publish(ctx, payload)
+}
+
+func (b *EntityEventBus) waitForTopicPeer(ctx context.Context) error {
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if len(b.topic.ListPeers()) > 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-b.ctx.Done():
+			return b.ctx.Err()
+		case <-ticker.C:
+		}
+	}
 }
 
 func (b *EntityEventBus) consume() {
