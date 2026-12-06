@@ -222,8 +222,8 @@ func (b *EntityEventBus) consume() {
 				// backlog; the consumer can reconcile from entity manifests.
 			}
 		case EntityEventRevocation:
-			// The GossipSub signature proves the message author. Requiring the
-			// issuer field to match that author prevents third-party revocation.
+			// The issuer's embedded signature is verified independently of
+			// the GossipSub author, allowing a peer to relay another issuer's fact.
 			if err := b.store.RevokeCapabilitySigned(b.ctx, CapabilityRevocation{
 				IssuerPeerID: event.IssuerPeerID, Serial: event.Serial,
 				RecordedAt: event.IssuedAt, Signature: event.Signature,
@@ -235,6 +235,9 @@ func (b *EntityEventBus) consume() {
 }
 
 func validateEntityEvent(event EntityEvent, author peer.ID) error {
+	if author == "" {
+		return ErrCorruptRecord
+	}
 	if event.SchemaVersion != 1 || event.IssuedAt.IsZero() ||
 		event.IssuedAt.After(time.Now().Add(5*time.Minute)) {
 		return ErrCorruptRecord
