@@ -34,7 +34,7 @@ type Entity struct {
 	history           []Evidence
 	authenticator     Authenticator
 	persister         Persister
-	replicator        Replicator
+	outbox            OutboxStore
 	invariants        []Invariant
 }
 
@@ -45,7 +45,7 @@ type Entity struct {
 // EN: Validates identity, adapters, and initial state. It copies memory and invariants
 // so the caller does not retain a mutable path into the entity.
 func NewEntity(config Config) (*Entity, error) {
-	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Replicator == nil {
+	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Outbox == nil {
 		return nil, ErrInvalidConfig
 	}
 
@@ -56,7 +56,7 @@ func NewEntity(config Config) (*Entity, error) {
 		state:         state,
 		authenticator: config.Authenticator,
 		persister:     config.Persister,
-		replicator:    config.Replicator,
+		outbox:        config.Outbox,
 		invariants:    append([]Invariant(nil), config.Invariants...),
 	}
 	initial := Snapshot{Version: 0, values: clone(state)}
