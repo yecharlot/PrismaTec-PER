@@ -280,7 +280,8 @@ func TestPrivatePeerBlockExchangeRequiresCapabilityAndKeepsPublicPathClosed(t *t
 
 	providerRouting := testContentRouting{}
 	consumerRouting := testContentRouting{providers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}}}
-	if _, err := NewPeerBlockExchange(providerStore, providerHost, providerRouting); err != nil {
+	publicProvider, err := NewPeerBlockExchange(providerStore, providerHost, providerRouting)
+	if err != nil {
 		t.Fatal(err)
 	}
 	providerExchange, err := NewPrivatePeerBlockExchange(providerStore, providerHost, providerRouting, authorizer)
@@ -307,7 +308,7 @@ func TestPrivatePeerBlockExchangeRequiresCapabilityAndKeepsPublicPathClosed(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := publicConsumer.ProvideBlock(ctx, contentCID); !errors.Is(err, ErrPrivateBlockRequired) {
+	if err := publicProvider.ProvideBlock(ctx, contentCID); !errors.Is(err, ErrPrivateBlockRequired) {
 		t.Fatalf("public provide error=%v, want ErrPrivateBlockRequired", err)
 	}
 
