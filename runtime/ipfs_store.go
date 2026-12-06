@@ -279,7 +279,8 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	}
 	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
 		message.RootCID != commit.RootCID || message.Sequence != commit.Version ||
-		message.Record.Evidence.Hash != record.Evidence.Hash || message.ID == "" {
+		message.Record.Evidence.Hash != record.Evidence.Hash ||
+		message.TransitionID != record.Evidence.TransitionID || message.ID == "" {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
 	return record, message, nil
@@ -320,10 +321,14 @@ func (s *IPFSStore) loadRoots(ctx context.Context) ([]RootCID, error) {
 }
 
 func (s *IPFSStore) loadOutboxState(ctx context.Context, id string) (outboxState, error) {
-	data, err := s.db.Get(ctx, messageStateKey(id))
+	stateCID, err := s.db.Get(ctx, messageStateKey(id))
 	if errors.Is(err, datastore.ErrNotFound) {
 		return outboxState{}, nil
 	}
+	if err != nil {
+		return outboxState{}, err
+	}
+	data, err := s.getBlock(ctx, string(stateCID))
 	if err != nil {
 		return outboxState{}, err
 	}
@@ -369,18 +374,14 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	}
 	var previousVersion uint64
 	if head != "" {
-		payload, err := s.getBlock(ctx, head)
+		commits, err := s.loadCommits(ctx, record.Identity.RootCID)
 		if err != nil {
 			return err
 		}
-		var previous entityCommit
-		if err := json.Unmarshal(payload, &previous); err != nil {
-			return fmt.Errorf("%w: decode previous commit: %v", ErrCorruptRecord, err)
+		if len(commits) == 0 || commits[0].Version == ^uint64(0) {
+			return ErrVersionExhausted
 		}
-		if previous.RootCID != record.Identity.RootCID {
-			return ErrCorruptRecord
-		}
-		previousVersion = previous.Version
+		previousVersion = commits[0].Version
 	}
 	if record.Snapshot.Version != previousVersion+1 ||
 		record.Evidence.FromVersion != previousVersion ||
@@ -480,10 +481,7 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 	if err != nil {
 		return nil, err
 	}
-	batch, err := s.db.Batch(ctx)
-	if err != nil {
-		return nil, err
-	}
+	var batch datastore.Batch
 	now := time.Now().UTC()
 	claimed := make([]OutboxMessage, 0, limit)
 	for _, root := range roots {
@@ -512,6 +510,12 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 				break
 			}
 			state.LeaseOwner, state.LeaseUntil = worker, now.Add(lease)
+			if batch == nil {
+				batch, err = s.db.Batch(ctx)
+				if err != nil {
+					return nil, err
+				}
+			}
 			if err := s.stageOutboxState(ctx, batch, message.ID, state); err != nil {
 				return nil, err
 			}
