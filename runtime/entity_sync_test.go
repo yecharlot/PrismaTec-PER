@@ -68,6 +68,15 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	if err := consumerSync.verifyManifest(tampered, providerHost.ID()); err == nil {
 		t.Fatal("tampered entity manifest passed signature verification")
 	}
+	tamperedSignature := manifest
+	tamperedSignature.Signature = append([]byte(nil), manifest.Signature...)
+	tamperedSignature.Signature[0] ^= 0xff
+	if err := consumerSync.verifyManifest(tamperedSignature, providerHost.ID()); err == nil {
+		t.Fatal("tampered manifest signature was accepted")
+	}
+	if err := consumerSync.verifyManifest(manifest, consumerHost.ID()); err == nil {
+		t.Fatal("manifest signed by another PeerID was accepted")
+	}
 
 	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
 	if err != nil { t.Fatal(err) }
@@ -110,4 +119,170 @@ func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
 		t.Fatal("expected incomplete manifest DAG to be rejected")
 	}
 	_ = syncer
+}
+
+func makeEntitySyncTestRecord(t *testing.T, root RootCID, transitionID string, version uint64, values map[string]string) Record {
+	t.Helper()
+	snapshot := Snapshot{Version: version, values: clone(values)}
+	evidence, err := makeEvidence(root, TransitionRequest{ID: transitionID, ActorID: "owner"}, version-1, snapshot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Record{Identity: Identity{RootCID: root}, Snapshot: snapshot, Evidence: evidence}
+}
+
+func TestValidateOutboxEnvelopeRejectsAlteredEmbeddedRecord(t *testing.T) {
+	root := RootCID("root-envelope-validation")
+	record := makeEntitySyncTestRecord(t, root, "transition-1", 1, map[string]string{"counter": "1"})
+	message := OutboxMessage{
+		ID: outboxMessageID(root, "transition-1"), RootCID: root,
+		TransitionID: "transition-1", Sequence: 1, Record: record,
+	}
+	if err := validateOutboxEnvelope(record, message, root, 1); err != nil {
+		t.Fatalf("valid envelope rejected: %v", err)
+	}
+
+	tampered := message
+	tampered.Record.Snapshot.values = map[string]string{"counter": "999"}
+	if err := validateOutboxEnvelope(record, tampered, root, 1); err == nil {
+		t.Fatal("expected altered embedded snapshot to be rejected")
+	}
+}
+
+func TestRegisterOutboxIndexRejectsDuplicateMessageID(t *testing.T) {
+	index := make(map[string]string)
+	if err := registerOutboxIndex(index, "same-message", "bafy-first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerOutboxIndex(index, "same-message", "bafy-second"); err == nil {
+		t.Fatal("expected duplicate outbox message ID to be rejected")
+	}
+	if got := index["same-message"]; got != "bafy-first" {
+		t.Fatalf("first outbox index was overwritten: %q", got)
+	}
+}
+
+func TestEntityManifestReadsConsistentStoreSnapshot(t *testing.T) {
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	entity, err := NewEntity(ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(ctx, TransitionRequest{
+		ID: "manifest-snapshot-1", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.mu.Lock()
+	started := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		close(started)
+		manifest, manifestErr := store.EntityManifest(ctx, entity.Identity().RootCID)
+		if manifestErr == nil && (manifest.Version != 1 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "") {
+			manifestErr = ErrCorruptRecord
+		}
+		result <- manifestErr
+	}()
+	<-started
+	select {
+	case err := <-result:
+		store.mu.Unlock()
+		t.Fatalf("EntityManifest bypassed the store snapshot lock: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	store.mu.Unlock()
+
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("EntityManifest failed after snapshot lock released: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("EntityManifest did not complete")
+	}
+}
+
+
+func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer consumerStore.Close()
+
+	const root RootCID = "root:fork-protection"
+	localConfig := ipfsConfig(consumerStore)
+	localConfig.Identity.RootCID = root
+	localEntity, err := NewEntity(localConfig)
+	if err != nil { t.Fatal(err) }
+	_, err = localEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "local-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("branch", "local")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	remoteConfig := ipfsConfig(providerStore)
+	remoteConfig.Identity.RootCID = root
+	remoteEntity, err := NewEntity(remoteConfig)
+	if err != nil { t.Fatal(err) }
+	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "remote-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("branch", "remote")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "remote-second", ActorID: "owner", Capability: "write", ExpectedVersion: 1,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "2")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	providerSync, err := NewEntitySync(providerStore, providerHost, testContentRouting{})
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySync(consumerStore, consumerHost, testContentRouting{providers: []peer.AddrInfo{{
+		ID: providerHost.ID(), Addrs: providerHost.Addrs(),
+	}}})
+	if err != nil { t.Fatal(err) }
+	if err := providerSync.ProvideEntity(ctx, root); err != nil { t.Fatal(err) }
+	if _, err := consumerSync.SyncEntity(ctx, root); !errors.Is(err, ErrCorruptRecord) {
+		t.Fatalf("fork synchronization error=%v, want ErrCorruptRecord", err)
+	}
+
+	records, err := consumerStore.LoadRecords(ctx, root)
+	if err != nil { t.Fatal(err) }
+	if len(records) != 1 || records[0].Evidence.TransitionID != "local-genesis" {
+		t.Fatalf("local history was replaced: records=%v", records)
+	}
 }

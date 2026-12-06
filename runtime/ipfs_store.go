@@ -280,14 +280,13 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	if err := verifyRecord(record); err != nil {
 		return Record{}, OutboxMessage{}, err
 	}
-	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
-		message.RootCID != commit.RootCID || message.Sequence != commit.Version ||
-		message.Record.Identity.RootCID != commit.RootCID ||
-		message.Record.Snapshot.Version != commit.Version ||
-		message.Record.Evidence.Hash != record.Evidence.Hash ||
-		message.TransitionID != record.Evidence.TransitionID ||
-		message.ID != outboxMessageID(commit.RootCID, message.TransitionID) {
+	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
+	}
+	// Every read path (recovery, history, and outbox claims) must enforce the
+	// same envelope-to-record integrity rule as remote DAG installation.
+	if err := validateOutboxEnvelope(record, message, commit.RootCID, commit.Version); err != nil {
+		return Record{}, OutboxMessage{}, err
 	}
 	return record, message, nil
 }
