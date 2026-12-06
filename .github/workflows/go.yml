@@ -8,7 +8,7 @@ on:
       - "feature/**"
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: go-verification-${{ github.workflow }}-${{ github.ref }}
@@ -23,6 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
           ref: ${{ github.head_ref || github.ref }}
           fetch-depth: 0
 
@@ -32,23 +33,44 @@ jobs:
           go-version: "1.26.x"
           cache: true
 
-      - name: Verify formatting of changed Go files
+      - name: Normalize changed Go formatting
         shell: bash
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
-            base="origin/${{ github.base_ref }}"
-            files="$(git diff --diff-filter=A --name-only "$base"...HEAD -- '*.go')"
-          else
-            files="$(git diff --diff-filter=A --name-only HEAD^ HEAD -- '*.go')"
-          fi
-          if [[ -n "$files" ]]; then
-            unformatted="$(printf '%s\n' "$files" | xargs -r gofmt -l)"
-            if [[ -n "$unformatted" ]]; then
-              echo "Changed Go files require gofmt:"
-              echo "$unformatted"
-              exit 1
+            if [[ "${{ github.event.pull_request.head.repo.full_name }}" == "${{ github.repository }}" ]]; then
+              git fetch origin "${{ github.base_ref }}"
+              base="origin/${{ github.base_ref }}"
+              files="$(git diff --name-only "$base"...HEAD -- '*.go')"
+              if [[ -n "$files" ]]; then printf '%s\\n' "$files" | xargs -r gofmt -w; fi
+            else
+              git remote add upstream "https://github.com/${{ github.repository }}.git"
+              git fetch upstream "${{ github.base_ref }}"
+              base="upstream/${{ github.base_ref }}"
+              files="$(git diff --name-only "$base"...HEAD -- '*.go')"
+              if [[ -n "$files" ]]; then
+                unformatted="$(printf '%s\\n' "$files" | xargs -r gofmt -l)"
+                if [[ -n "$unformatted" ]]; then echo "$unformatted"; exit 1; fi
+              fi
             fi
+          else
+            files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
+            if [[ -n "$files" ]]; then printf '%s\\n' "$files" | xargs -r gofmt -w; fi
           fi
+
+      - name: Commit Go formatting
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        shell: bash
+        run: |
+          if git diff --quiet -- '*.go'; then exit 0; fi
+          if [[ "${{ github.event_name }}" == "pull_request" && "${{ github.event.pull_request.head.repo.full_name }}" != "${{ github.repository }}" ]]; then
+            echo "Fork PR formatting is checked but not modified."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -u -- '*.go'
+          git commit -m "style: format changed Go sources"
+          git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
 
       - name: Verify module graph is synchronized
         run: |
