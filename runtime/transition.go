@@ -8,7 +8,10 @@ package per
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"time"
 )
 
 // TransitionOperation contains domain execution over an isolated draft.
@@ -46,6 +49,7 @@ type Config struct {
 	Initial       map[string]string
 	Authenticator Authenticator
 	Persister     Persister
+	Outbox        OutboxStore
 	Replicator    Replicator
 	Invariants    []Invariant
 }
@@ -58,10 +62,15 @@ type Config struct {
 // el adaptador necesita idempotencia/reconciliación; este runtime todavía no implementa
 // una outbox distribuida.
 // EN: Executes authentication → authority/capability → version → isolated operation →
-// invariants → causal evidence → persistence → replication → commit. On any failure,
+// invariants → causal evidence → atomic record+outbox persistence → local commit. On any failure,
 // local memory and version remain unchanged. If persistence succeeds and replication
 // then fails, the adapter needs idempotency/reconciliation; this runtime does not yet
 // implement a distributed outbox.
+func outboxMessageID(root RootCID, transitionID string) string {
+	digest := sha256.Sum256([]byte(string(root) + "\\x00" + transitionID))
+	return hex.EncodeToString(digest[:])
+}
+
 func (e *Entity) RequestTransition(ctx context.Context, request TransitionRequest) (Evidence, error) {
 	if request.ID == "" || request.ActorID == "" || request.Capability == "" || request.Operation == nil {
 		return Evidence{}, ErrInvalidProposal
@@ -102,8 +111,14 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err := e.persister.Persist(ctx, record); err != nil {
 		return Evidence{}, fmt.Errorf("per: persist transition: %w", err)
 	}
-	if err := e.replicator.Replicate(ctx, record); err != nil {
-		return Evidence{}, fmt.Errorf("per: replicate transition: %w", err)
+	outboxID := outboxMessageID(e.identity.RootCID, request.ID)
+	message := OutboxMessage{ID: outboxID, RootCID: e.identity.RootCID, TransitionID: request.ID, Sequence: next.Version, Record: record, CreatedAt: time.Now().UTC()}
+	atomicPersister, ok := e.persister.(AtomicOutboxPersister)
+	if !ok {
+		return Evidence{}, ErrAtomicOutboxRequired
+	}
+	if err := atomicPersister.PersistWithOutbox(ctx, record, message); err != nil {
+		return Evidence{}, fmt.Errorf("per: atomically persist transition and outbox: %w", err)
 	}
 
 	e.state, e.version, e.previousEvidence = clone(next.values), next.Version, evidence.Hash
