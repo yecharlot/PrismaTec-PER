@@ -10,9 +10,38 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
+
+
+type testOutbox struct { messages []per.OutboxMessage; owners map[string]string; acked map[string]bool }
+func (store *testOutbox) Claim(ctx context.Context, worker string, limit int, lease time.Duration) ([]per.OutboxMessage, error) {
+	if err := ctx.Err(); err != nil { return nil, err }
+	if store.owners == nil { store.owners = map[string]string{}; store.acked = map[string]bool{} }
+	var claimed []per.OutboxMessage
+	for _, message := range store.messages {
+		if store.acked[message.ID] || store.owners[message.ID] != "" { continue }
+		store.owners[message.ID] = worker
+		claimed = append(claimed, message)
+		if len(claimed) == limit { break }
+	}
+	return claimed, nil
+}
+func (store *testOutbox) Ack(ctx context.Context, id, worker string) error {
+	if err := ctx.Err(); err != nil { return err }
+	if store.owners[id] != worker { return per.ErrOutboxLeaseLost }
+	store.acked[id] = true
+	delete(store.owners, id)
+	return nil
+}
+func (store *testOutbox) Retry(ctx context.Context, id, worker string, _ time.Time, _ string) error {
+	if err := ctx.Err(); err != nil { return err }
+	if store.owners[id] != worker { return per.ErrOutboxLeaseLost }
+	delete(store.owners, id)
+	return nil
+}
 
 type testAuthenticator struct{ err error }
 
@@ -21,11 +50,14 @@ func (auth testAuthenticator) Authenticate(context.Context, string) error { retu
 type testPersister struct {
 	err     error
 	records []per.Record
+	outbox *testOutbox
 }
 
-func (store *testPersister) Persist(_ context.Context, record per.Record) error {
+func (store *testPersister) PersistWithOutbox(_ context.Context, record per.Record, message per.OutboxMessage) error {
+	if store.err != nil { return store.err }
 	store.records = append(store.records, record)
-	return store.err
+	store.outbox.messages = append(store.outbox.messages, message)
+	return nil
 }
 
 type testReplicator struct {
@@ -42,11 +74,13 @@ type fixture struct {
 	entity *InventoryEntity
 	store  *testPersister
 	replica *testReplicator
+	outbox *testOutbox
 }
 
 func newFixture(t *testing.T, initial int64, grants map[string][]string) fixture {
 	t.Helper()
-	store, replica := &testPersister{}, &testReplicator{}
+	outbox := &testOutbox{}
+	store, replica := &testPersister{outbox: outbox}, &testReplicator{}
 	entity, err := New(Config{
 		Identity:      per.Identity{RootCID: "root:inventory:sku-1"},
 		Authority:     per.NewAuthority("owner", grants),
@@ -55,12 +89,12 @@ func newFixture(t *testing.T, initial int64, grants map[string][]string) fixture
 		Initial:       initial,
 		Authenticator: testAuthenticator{},
 		Persister:     store,
-		Replicator:    replica,
+		Outbox:        outbox,
 	})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	return fixture{entity: entity, store: store, replica: replica}
+	return fixture{entity: entity, store: store, replica: replica, outbox: outbox}
 }
 
 func TestInventoryNewRejectsMissingIdentityAndNegativeInitialStock(t *testing.T) {
@@ -71,8 +105,8 @@ func TestInventoryNewRejectsMissingIdentityAndNegativeInitialStock(t *testing.T)
 		ProductID:     "sku",
 		WarehouseID:   "warehouse",
 		Authenticator: testAuthenticator{},
-		Persister:     &testPersister{},
-		Replicator:    &testReplicator{},
+		Persister:     &testPersister{outbox: &testOutbox{}},
+		Outbox:        &testOutbox{},
 	}
 	for _, mutate := range []func(*Config){
 		func(config *Config) { config.ProductID = "" },
