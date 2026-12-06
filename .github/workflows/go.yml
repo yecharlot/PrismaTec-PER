@@ -41,20 +41,20 @@ jobs:
               git fetch origin "${{ github.base_ref }}"
               base="origin/${{ github.base_ref }}"
               files="$(git diff --name-only "$base"...HEAD -- '*.go')"
-              if [[ -n "$files" ]]; then printf '%s\\n' "$files" | xargs -r gofmt -w; fi
+              if [[ -n "$files" ]]; then printf '%s\n' "$files" | xargs -r gofmt -w; fi
             else
               git remote add upstream "https://github.com/${{ github.repository }}.git"
               git fetch upstream "${{ github.base_ref }}"
               base="upstream/${{ github.base_ref }}"
               files="$(git diff --name-only "$base"...HEAD -- '*.go')"
               if [[ -n "$files" ]]; then
-                unformatted="$(printf '%s\\n' "$files" | xargs -r gofmt -l)"
+                unformatted="$(printf '%s\n' "$files" | xargs -r gofmt -l)"
                 if [[ -n "$unformatted" ]]; then echo "$unformatted"; exit 1; fi
               fi
             fi
           else
             files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
-            if [[ -n "$files" ]]; then printf '%s\\n' "$files" | xargs -r gofmt -w; fi
+            if [[ -n "$files" ]]; then printf '%s\n' "$files" | xargs -r gofmt -w; fi
           fi
 
       - name: Commit Go formatting
