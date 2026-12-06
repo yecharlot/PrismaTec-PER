@@ -21,7 +21,26 @@ CID demuestra integridad de bytes, no autoridad ni confianza. La firma de manifi
 
 Las pruebas automatizadas cubren hosts libp2p independientes con direcciones explícitas y sin DHT, además de mDNS cuando el entorno permite multicast. No sustituyen pruebas de despliegue en LAN físicas, redes separadas, NAT reales o Internet público.
 
+## Eventos y reconciliación / Events and reconciliation
+
+`EntityEventBus` usa GossipSub sobre el host libp2p que ya posee la aplicación. `networkID` se transforma en un topic aislado por nombre; no es un secreto, una credencial ni una frontera de autorización. Los eventos de cabeza contienen únicamente `RootCID`, versión, CID de cabeza y hash de evidencia. Son avisos, no órdenes: el consumidor debe verificar y recuperar mediante `EntitySync` con `CustodyAuthorizer`. No se publican snapshots ni bloques privados.
+
+Las revocaciones incluyen emisor, serial, fecha y firma Ed25519 del emisor. El receptor verifica esa firma y persiste el hecho antes de continuar; un peer intermedio puede retransmitirlo sin suplantar al emisor original. El índice de revocaciones firmadas se escribe en el mismo batch que el marcador local. Los marcadores locales heredados sin firma siguen siendo efectivos en ese almacén, pero no se retransmiten porque no existe prueba criptográfica de autoridad del emisor.
+
+GossipSub no es una cola durable ni garantiza entrega a peers desconectados. `EntityEventBus` vuelve a anunciar periódicamente las revocaciones firmadas almacenadas localmente (intervalo de 30 segundos); así, un peer que se reconecta puede converger mientras otro custodio que conserva el hecho permanezca disponible en el mismo `networkID`. Si todos los custodios que conservan una revocación están fuera de línea, no existe garantía de propagación. Los avisos de cabeza tampoco se almacenan como una cola; la fuente autoritativa sigue siendo el manifiesto y la historia recuperables del almacén.
+
+`EntityEventBus` no crea ni cierra el host ni el almacén; el llamador conserva su propiedad y debe cancelar/cerrar el bus durante el apagado. Esta capa no implementa consenso, orden global, gobernanza ni sincronización automática de entidades.
+
 ## EN
+
+`EntityEventBus` uses the application's existing libp2p host and GossipSub. `networkID` is hashed into a topic namespace; it is not a secret, credential, or authorization boundary. Head events carry only `RootCID`, version, head CID, and evidence hash. They are hints, not commands: consumers must verify and recover through `EntitySync` with `CustodyAuthorizer`. Snapshots and private blocks are never published.
+
+Revocations carry the issuer, serial, timestamp, and the issuer's Ed25519 signature. Receivers verify the signature and persist the fact before continuing; an intermediate peer can relay it without impersonating the original issuer. The signed revocation index is written in the same batch as the local denial marker. Legacy unsigned local markers remain effective in that store but are not relayed because they contain no cryptographic proof of issuer authority.
+
+GossipSub is not a durable queue and does not guarantee delivery to disconnected peers. `EntityEventBus` periodically republishes locally stored signed revocations (30-second interval); a reconnecting peer can therefore converge while another custodian retaining the fact remains available in the same `networkID`. If every custodian retaining a revocation is offline, propagation is not guaranteed. Head hints are not stored as a queue either; the authoritative source remains the manifest and history recoverable from the store.
+
+`EntityEventBus` neither creates nor closes the host or store; the caller retains ownership and must cancel/close the bus during shutdown. This layer does not implement consensus, global ordering, governance, or automatic entity synchronization.
+
 
 Replication distributes evidence and memory among custodians or replicas; it does not decide who has authority. `RootCID` identifies conceptual continuity; `NodeID` represents current custody and `PeerID` represents transport identity. These identifiers are not interchangeable.
 
