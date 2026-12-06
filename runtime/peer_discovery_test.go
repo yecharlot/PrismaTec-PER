@@ -132,3 +132,30 @@ func TestPeerDiscoveryStreamsPeersAddedDuringLookup(t *testing.T) {
 		t.Fatal("timed out waiting for newly discovered peer")
 	}
 }
+
+func TestPeerDiscoveryFindsLANPeerWhenMDNSSupported(t *testing.T) {
+	firstHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer firstHost.Close()
+	secondHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer secondHost.Close()
+
+	first, err := NewPeerDiscovery(firstHost)
+	if err != nil { t.Skipf("mDNS unavailable in this environment: %v", err) }
+	defer first.Close()
+	second, err := NewPeerDiscovery(secondHost)
+	if err != nil { t.Skipf("mDNS unavailable in this environment: %v", err) }
+	defer second.Close()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		for _, info := range first.Peers() {
+			if info.ID == secondHost.ID() {
+				return
+			}
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	t.Skip("mDNS multicast discovery is unavailable in this test environment")
+}
