@@ -170,3 +170,55 @@ func containsPeer(peers []peer.ID, target peer.ID) bool {
 	}
 	return false
 }
+
+
+func TestSignedCapabilityRevocationsSurviveStoreReopen(t *testing.T) {
+	ctx := context.Background()
+	h, err := libp2p.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+
+	path := t.TempDir()
+	store, err := OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := SignCapabilityRevocation(h, "durable-signed-serial")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RevokeCapabilitySigned(ctx, signed); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RevokeCapability(ctx, h.ID().String(), "legacy-local-serial"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+
+	revoked, err := reopened.IsCapabilityRevoked(ctx, h.ID().String(), "durable-signed-serial")
+	if err != nil || !revoked {
+		t.Fatalf("signed revocation after reopen: revoked=%v err=%v", revoked, err)
+	}
+	revoked, err = reopened.IsCapabilityRevoked(ctx, h.ID().String(), "legacy-local-serial")
+	if err != nil || !revoked {
+		t.Fatalf("legacy local revocation after reopen: revoked=%v err=%v", revoked, err)
+	}
+	records, err := reopened.ListCapabilityRevocations(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Serial != "durable-signed-serial" ||
+		VerifyCapabilityRevocation(records[0]) != nil {
+		t.Fatalf("unexpected replayable revocation index after reopen: %+v", records)
+	}
+}
