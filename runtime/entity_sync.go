@@ -1,0 +1,474 @@
+package per
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	datastore "github.com/ipfs/go-datastore"
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+)
+
+const (
+	entityManifestProtocol protocol.ID = "/prismatec-per/entity-manifest/1.0.0"
+	maxManifestSize                 = 1 << 20
+)
+
+type EntityManifest struct {
+	SchemaVersion int     `json:"schema_version"`
+	RootCID       RootCID `json:"root_cid"`
+	Version       uint64  `json:"version"`
+	HeadCommitCID string  `json:"head_commit_cid"`
+	EvidenceHash  string  `json:"evidence_hash"`
+}
+
+type EntitySync struct {
+	store   *IPFSStore
+	host    host.Host
+	routing routing.ContentRouting
+}
+
+func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
+	if store == nil || h == nil || contentRouting == nil {
+		return nil, ErrInvalidConfig
+	}
+	syncer := &EntitySync{store: store, host: h, routing: contentRouting}
+	h.SetStreamHandler(entityManifestProtocol, syncer.handleManifestRequest)
+	return syncer, nil
+}
+
+func rootLocatorCID(root RootCID) (string, error) {
+	if root == "" {
+		return "", ErrInvalidConfig
+	}
+	return ContentCID([]byte("prismatec-per/root-locator/v1:" + string(root)))
+}
+
+func (s *IPFSStore) EntityManifest(ctx context.Context, root RootCID) (EntityManifest, error) {
+	head, err := s.loadHead(ctx, root)
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	if head == "" {
+		return EntityManifest{}, datastore.ErrNotFound
+	}
+	commits, err := s.loadCommits(ctx, root)
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	if len(commits) == 0 {
+		return EntityManifest{}, ErrCorruptRecord
+	}
+	_, _, err = s.loadRecordAndMessage(ctx, commits[0])
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	recordBytes, err := s.getBlock(ctx, commits[0].ContentCID)
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	var record Record
+	if err := json.Unmarshal(recordBytes, &record); err != nil {
+		return EntityManifest{}, fmt.Errorf("%w: decode manifest head record: %v", ErrCorruptRecord, err)
+	}
+	return EntityManifest{
+		SchemaVersion: ipfsStoreSchema,
+		RootCID: root,
+		Version: commits[0].Version,
+		HeadCommitCID: head,
+		EvidenceHash: record.Evidence.Hash,
+	}, nil
+}
+
+// ProvideEntity publishes the current head locator and every immutable block
+// reachable from the entity commit chain. RootCID remains stable across versions.
+func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
+	manifest, err := x.store.EntityManifest(ctx, root)
+	if err != nil {
+		return err
+	}
+	manifestBytes, err := json.Marshal(manifest)
+	if err != nil {
+		return err
+	}
+	manifestCID, err := x.store.PutBlock(ctx, manifestBytes)
+	if err != nil {
+		return err
+	}
+	if err := x.announce(ctx, manifestCID); err != nil {
+		return err
+	}
+	locatorBytes := []byte("prismatec-per/root-locator/v1:" + string(root))
+	locatorCID, err := x.store.PutBlock(ctx, locatorBytes)
+	if err != nil {
+		return err
+	}
+	if err := x.announce(ctx, locatorCID); err != nil {
+		return err
+	}
+	commits, err := x.store.loadCommits(ctx, root)
+	if err != nil {
+		return err
+	}
+	for _, commit := range commits {
+		for _, blockCID := range []string{commit.ContentCID, commit.OutboxCID} {
+			if err := x.announce(ctx, blockCID); err != nil {
+				return err
+			}
+		}
+		// Commit blocks are already retained and their CID is the link in the chain.
+		if err := x.announce(ctx, mustCommitCID(ctx, x.store, commit)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func mustCommitCID(ctx context.Context, store *IPFSStore, target entityCommit) string {
+	head, _ := store.loadHead(ctx, target.RootCID)
+	for current := head; current != ""; {
+		payload, err := store.getBlock(ctx, current)
+		if err != nil {
+			return ""
+		}
+		var commit entityCommit
+		if json.Unmarshal(payload, &commit) != nil {
+			return ""
+		}
+		if commit.Version == target.Version {
+			return current
+		}
+		current = commit.PreviousCommitCID
+	}
+	return ""
+}
+
+func (x *EntitySync) announce(ctx context.Context, blockCID string) error {
+	if blockCID == "" {
+		return ErrCorruptRecord
+	}
+	return (&PeerBlockExchange{store: x.store, host: x.host, routing: x.routing}).ProvideBlock(ctx, blockCID)
+}
+
+func (x *EntitySync) handleManifestRequest(stream network.Stream) {
+	defer stream.Close()
+	_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+	var size uint16
+	if err := binary.Read(stream, binary.BigEndian, &size); err != nil || size == 0 || size > 1024 {
+		_ = writeExchangeError(stream)
+		return
+	}
+	rootBytes := make([]byte, size)
+	if _, err := io.ReadFull(stream, rootBytes); err != nil {
+		_ = writeExchangeError(stream)
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), exchangeTimeout)
+	defer cancel()
+	manifest, err := x.store.EntityManifest(ctx, RootCID(rootBytes))
+	if err != nil {
+		_ = writeExchangeError(stream)
+		return
+	}
+	payload, err := json.Marshal(manifest)
+	if err != nil || len(payload) > maxManifestSize {
+		_ = writeExchangeError(stream)
+		return
+	}
+	if _, err := stream.Write([]byte{0}); err != nil {
+		return
+	}
+	if err := binary.Write(stream, binary.BigEndian, uint32(len(payload))); err != nil {
+		return
+	}
+	_, _ = stream.Write(payload)
+}
+
+func (x *EntitySync) requestManifest(ctx context.Context, provider peer.AddrInfo, root RootCID) ([]byte, error) {
+	requestCtx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
+	if err := x.host.Connect(requestCtx, provider); err != nil {
+		return nil, err
+	}
+	stream, err := x.host.NewStream(requestCtx, provider.ID, entityManifestProtocol)
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+	rootBytes := []byte(root)
+	if len(rootBytes) == 0 || len(rootBytes) > 1024 {
+		return nil, ErrInvalidConfig
+	}
+	if err := binary.Write(stream, binary.BigEndian, uint16(len(rootBytes))); err != nil {
+		return nil, err
+	}
+	if _, err := stream.Write(rootBytes); err != nil {
+		return nil, err
+	}
+	status := []byte{1}
+	if _, err := io.ReadFull(stream, status); err != nil {
+		return nil, err
+	}
+	if status[0] != 0 {
+		return nil, datastore.ErrNotFound
+	}
+	var size uint32
+	if err := binary.Read(stream, binary.BigEndian, &size); err != nil {
+		return nil, err
+	}
+	if size == 0 || size > maxManifestSize {
+		return nil, ErrCorruptRecord
+	}
+	payload := make([]byte, size)
+	_, err = io.ReadFull(stream, payload)
+	return payload, err
+}
+
+// SyncEntity discovers a custodian by stable RootCID, fetches the latest manifest
+// and its complete commit/content/outbox DAG, validates the whole chain, then installs
+// it with one local Pebble batch. No partial entity head becomes visible.
+func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManifest, error) {
+	locatorCID, err := rootLocatorCID(root)
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	locator, err := decodeRawCID(locatorCID)
+	if err != nil {
+		return EntityManifest{}, err
+	}
+	providers := x.routing.FindProvidersAsync(ctx, locator, 20)
+	var lastErr error
+	for {
+		select {
+		case <-ctx.Done():
+			return EntityManifest{}, ctx.Err()
+		case provider, ok := <-providers:
+			if !ok {
+				if lastErr != nil {
+					return EntityManifest{}, lastErr
+				}
+				return EntityManifest{}, datastore.ErrNotFound
+			}
+			if provider.ID == "" || provider.ID == x.host.ID() {
+				continue
+			}
+			manifestBytes, fetchErr := x.requestManifest(ctx, provider, root)
+			if fetchErr != nil {
+				lastErr = fetchErr
+				continue
+			}
+			var manifest EntityManifest
+			if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+				lastErr = fmt.Errorf("%w: decode remote entity manifest: %v", ErrCorruptRecord, err)
+				continue
+			}
+			if manifest.SchemaVersion != ipfsStoreSchema || manifest.RootCID != root ||
+				manifest.Version == 0 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "" {
+				lastErr = ErrCorruptRecord
+				continue
+			}
+			blocks, fetchErr := x.fetchEntityDAG(ctx, manifest)
+			if fetchErr != nil {
+				lastErr = fetchErr
+				continue
+			}
+			if err := x.store.installEntityDAG(ctx, manifest, blocks); err != nil {
+				lastErr = err
+				continue
+			}
+			return manifest, nil
+		}
+	}
+}
+
+func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest) (map[string][]byte, error) {
+	blocks := make(map[string][]byte)
+	current := manifest.HeadCommitCID
+	expected := manifest.Version
+	for current != "" {
+		if _, exists := blocks[current]; exists {
+			return nil, fmt.Errorf("%w: commit cycle", ErrCorruptRecord)
+		}
+		payload, err := x.fetchBlock(ctx, current)
+		if err != nil {
+			return nil, err
+		}
+		blocks[current] = payload
+		var commit entityCommit
+		if err := json.Unmarshal(payload, &commit); err != nil {
+			return nil, fmt.Errorf("%w: decode remote commit: %v", ErrCorruptRecord, err)
+		}
+		if commit.SchemaVersion != ipfsStoreSchema || commit.RootCID != manifest.RootCID ||
+			commit.Version != expected || commit.ContentCID == "" || commit.OutboxCID == "" {
+			return nil, ErrCorruptRecord
+		}
+		for _, dependency := range []string{commit.ContentCID, commit.OutboxCID} {
+			content, err := x.fetchBlock(ctx, dependency)
+			if err != nil {
+				return nil, err
+			}
+			blocks[dependency] = content
+		}
+		if expected == 1 {
+			if commit.PreviousCommitCID != "" {
+				return nil, ErrCorruptRecord
+			}
+			current = ""
+		} else {
+			if commit.PreviousCommitCID == "" {
+				return nil, ErrCorruptRecord
+			}
+			current = commit.PreviousCommitCID
+			expected--
+		}
+	}
+	return blocks, nil
+}
+
+func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	return (&PeerBlockExchange{store: x.store, host: x.host, routing: x.routing}).FetchBlock(ctx, contentCID)
+}
+
+func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if manifest.SchemaVersion != ipfsStoreSchema || manifest.RootCID == "" || manifest.Version == 0 {
+		return ErrCorruptRecord
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var expected uint64 = manifest.Version
+	current := manifest.HeadCommitCID
+	var previousEvidence string
+	for current != "" {
+		payload, ok := blocks[current]
+		if !ok {
+			return fmt.Errorf("%w: missing commit block %s", ErrCorruptRecord, current)
+		}
+		actualCID, err := ContentCID(payload)
+		if err != nil || actualCID != current {
+			return fmt.Errorf("%w: commit CID mismatch", ErrCorruptRecord)
+		}
+		var commit entityCommit
+		if err := json.Unmarshal(payload, &commit); err != nil {
+			return ErrCorruptRecord
+		}
+		if commit.SchemaVersion != ipfsStoreSchema || commit.RootCID != manifest.RootCID || commit.Version != expected {
+			return ErrCorruptRecord
+		}
+		recordBytes, recordOK := blocks[commit.ContentCID]
+		messageBytes, messageOK := blocks[commit.OutboxCID]
+		if !recordOK || !messageOK {
+			return fmt.Errorf("%w: incomplete commit dependencies", ErrCorruptRecord)
+		}
+		for blockCID, content := range map[string][]byte{commit.ContentCID: recordBytes, commit.OutboxCID: messageBytes} {
+			actual, err := ContentCID(content)
+			if err != nil || actual != blockCID {
+				return ErrCorruptRecord
+			}
+		}
+		var record Record
+		var message OutboxMessage
+		if json.Unmarshal(recordBytes, &record) != nil || json.Unmarshal(messageBytes, &message) != nil {
+			return ErrCorruptRecord
+		}
+		if err := verifyRecord(record); err != nil {
+			return err
+		}
+		if record.Identity.RootCID != manifest.RootCID || record.Snapshot.Version != expected ||
+			record.Evidence.ToVersion != expected || record.Evidence.FromVersion != expected-1 ||
+			message.RootCID != manifest.RootCID || message.Sequence != expected ||
+			message.TransitionID != record.Evidence.TransitionID ||
+			message.ID != outboxMessageID(manifest.RootCID, message.TransitionID) ||
+			message.Record.Identity.RootCID != manifest.RootCID ||
+			message.Record.Snapshot.Version != expected ||
+			message.Record.Evidence.Hash != record.Evidence.Hash ||
+			record.Evidence.PreviousHash != previousEvidence {
+			return ErrCorruptRecord
+		}
+		previousEvidence = record.Evidence.Hash
+		if expected == 1 {
+			if commit.PreviousCommitCID != "" {
+				return ErrCorruptRecord
+			}
+			current = ""
+		} else {
+			if commit.PreviousCommitCID == "" {
+				return ErrCorruptRecord
+			}
+			current = commit.PreviousCommitCID
+			expected--
+		}
+	}
+	if previousEvidence != manifest.EvidenceHash {
+		return ErrCorruptRecord
+	}
+	localHead, err := s.loadHead(ctx, manifest.RootCID)
+	if err != nil {
+		return err
+	}
+	if localHead != "" {
+		localCommits, err := s.loadCommits(ctx, manifest.RootCID)
+		if err != nil {
+			return err
+		}
+		if len(localCommits) > 0 {
+			if localCommits[0].Version > manifest.Version {
+				return ErrStaleVersion
+			}
+			if localCommits[0].Version == manifest.Version && localHead != manifest.HeadCommitCID {
+				return ErrCorruptRecord
+			}
+		}
+	}
+
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	for contentCID, content := range blocks {
+		if err := batch.Put(ctx, blockKey(contentCID), content); err != nil {
+			return err
+		}
+		if err := batch.Put(ctx, pinKey(contentCID), []byte(contentCID)); err != nil {
+			return err
+		}
+	}
+	if err := batch.Put(ctx, entityHeadKey(manifest.RootCID), []byte(manifest.HeadCommitCID)); err != nil {
+		return err
+	}
+	roots, err := s.loadRoots(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, root := range roots {
+		if root == manifest.RootCID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		roots = append(roots, manifest.RootCID)
+		encoded, err := json.Marshal(roots)
+		if err != nil {
+			return err
+		}
+		if err := batch.Put(ctx, datastore.NewKey("/per/entities/roots"), encoded); err != nil {
+			return err
+		}
+	}
+	return batch.Commit(ctx)
+}
+
+var _ = errors.Is
