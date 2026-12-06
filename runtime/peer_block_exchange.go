@@ -21,6 +21,7 @@ import (
 const (
 	blockExchangeProtocol        protocol.ID = "/prismatec-per/block-exchange/1.0.0"
 	privateBlockExchangeProtocol protocol.ID = "/prismatec-per/private-block-exchange/1.0.0"
+	maxPrivateBlockRequestSize = 24 << 10
 	maxExchangeBlockSize                     = 32 << 20
 	exchangeTimeout                          = 30 * time.Second
 )
@@ -348,7 +349,7 @@ func (x *PrivatePeerBlockExchange) handlePrivateBlockRequest(stream network.Stre
 	defer stream.Close()
 	_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
 	var size uint32
-	if err := binary.Read(stream, binary.BigEndian, &size); err != nil || size == 0 || size > maxCapabilityTokenSize+2048 {
+	if err := binary.Read(stream, binary.BigEndian, &size); err != nil || size == 0 || size > maxPrivateBlockRequestSize {
 		_ = writeExchangeError(stream)
 		return
 	}
@@ -405,7 +406,7 @@ func (x *PrivatePeerBlockExchange) fetchPrivateFromPeer(ctx context.Context, pro
 	if err != nil {
 		return nil, err
 	}
-	if len(payload) == 0 || len(payload) > maxCapabilityTokenSize+2048 {
+	if len(payload) == 0 || len(payload) > maxPrivateBlockRequestSize {
 		return nil, ErrInvalidCapability
 	}
 	if err := binary.Write(stream, binary.BigEndian, uint32(len(payload))); err != nil {
