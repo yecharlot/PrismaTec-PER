@@ -25,7 +25,7 @@ const (
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p
-// ContentRouting implementation (normally backed by Kademlia DHT).
+// ContentRouting implementation (for example PeerDiscovery or a Kademlia DHT).
 // The supplied host and routing service remain owned by the caller.
 type PeerBlockExchange struct {
 	store   *IPFSStore
