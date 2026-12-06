@@ -188,6 +188,7 @@ func SealPrivateBlockKey(sender host.Host, recipient KeyAgreementIdentity, recip
 		return PrivateKeyEnvelope{}, err
 	}
 	wrappingKey := hkdfSHA256(shared, salt, []byte("PrismaTec-PER/private-key-envelope/v1"), 32)
+	defer zeroBytes(wrappingKey)
 	block, err := aes.NewCipher(wrappingKey)
 	if err != nil {
 		return PrivateKeyEnvelope{}, err
@@ -215,12 +216,13 @@ func SealPrivateBlockKey(sender host.Host, recipient KeyAgreementIdentity, recip
 // OpenPrivateBlockKey authenticates the sender and recipient identity bindings,
 // validates the exact content scope, and decrypts the 256-bit content key.
 func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.PrivateKey, recipientHostKey crypto.PubKey, envelope PrivateKeyEnvelope, senderHostKey crypto.PubKey, root RootCID, namespace, contentCID string) (PrivateBlockKey, error) {
-	if recipientPrivate == nil || senderHostKey == nil || senderHostKey.Type() != crypto.Ed25519 {
+	if recipientPrivate == nil || senderHostKey == nil || senderHostKey.Type() != crypto.Ed25519 || root == "" || namespace == "" {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
 	}
 	if err := VerifyKeyAgreementIdentity(recipient, recipientHostKey); err != nil {
 		return PrivateBlockKey{}, err
 	}
+	if _, err := decodeRawCID(contentCID); err != nil { return PrivateBlockKey{}, ErrPrivateContentAccessDenied }
 	if !bytesEqual(recipientPrivate.PublicKey().Bytes(), recipient.PublicKey) ||
 		envelope.SchemaVersion != privateKeyEnvelopeVersion ||
 		envelope.RecipientPeerID != recipient.PeerID ||
@@ -254,6 +256,7 @@ func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
 	}
 	wrappingKey := hkdfSHA256(shared, salt, []byte("PrismaTec-PER/private-key-envelope/v1"), 32)
+	defer zeroBytes(wrappingKey)
 	block, err := aes.NewCipher(wrappingKey)
 	if err != nil {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
@@ -270,6 +273,7 @@ func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.
 	if err != nil || len(plaintext) != privateBlockKeySize {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
 	}
+	defer zeroBytes(plaintext)
 	var key PrivateBlockKey
 	copy(key[:], plaintext)
 	return key, nil
@@ -305,4 +309,8 @@ func bytesEqual(left, right []byte) bool {
 		difference |= left[i] ^ right[i]
 	}
 	return difference == 0
+}
+
+func zeroBytes(value []byte) {
+	for i := range value { value[i] = 0 }
 }
