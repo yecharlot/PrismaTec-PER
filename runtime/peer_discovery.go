@@ -189,6 +189,11 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 	}
 
 	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		close(out)
+		return out
+	}
 	startOffset := d.cursor
 	d.cursor++
 	d.mu.Unlock()
