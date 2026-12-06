@@ -81,6 +81,11 @@ func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore, ne
 	ps, err := pubsub.NewGossipSub(ctx, h,
 		pubsub.WithMessageSigning(true),
 		pubsub.WithStrictSignatureVerification(true),
+		// Flood-publish from each node to its subscribed neighbours. This
+		// avoids losing initial signals in small PER networks that have fewer
+		// peers than GossipSub's default mesh degree; onward propagation still
+		// uses GossipSub's mesh.
+		pubsub.WithFloodPublish(true),
 		pubsub.WithMaxMessageSize(maxEntityEventSize),
 	)
 	if err != nil {
