@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	cid "github.com/ipfs/go-cid"
@@ -29,6 +30,7 @@ type PeerDiscovery struct {
 	closeMu  sync.Once
 	closeErr error
 	updates  chan struct{}
+	cursor   atomic.Uint64
 }
 
 type peerDiscoveryNotifee struct {
@@ -138,13 +140,22 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 		close(out)
 		return out
 	}
+	startOffset := uint64(0)
+	if known := d.Peers(); len(known) > 0 {
+		startOffset = d.cursor.Add(1) - 1
+	}
 	go func() {
 		defer close(out)
 		timer := time.NewTimer(peerDiscoveryWindow)
 		defer timer.Stop()
 		seen := make(map[peer.ID]struct{})
 		for {
-			for _, info := range d.Peers() {
+			peers := d.Peers()
+			if len(peers) > 0 {
+				start := int(startOffset % uint64(len(peers)))
+				peers = append(peers[start:], peers[:start]...)
+			}
+			for _, info := range peers {
 				if _, exists := seen[info.ID]; exists {
 					continue
 				}
