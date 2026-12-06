@@ -367,7 +367,7 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 	if err != nil {
 		return EntityManifest{}, err
 	}
-	providers := x.routing.FindProvidersAsync(ctx, locator, 20)
+	providers := x.routing.FindProvidersAsync(ctx, locator, 256)
 	type candidate struct {
 		provider peer.AddrInfo
 		manifest EntityManifest
