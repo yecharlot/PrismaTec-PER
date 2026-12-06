@@ -8,6 +8,7 @@ package inventory
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -195,5 +196,86 @@ func TestInventoryRejectsArithmeticOverflow(t *testing.T) {
 	}
 	if got := fixture.entity.Read(); got.Quantity != int64(^uint64(0)>>1) || got.Version != 0 {
 		t.Fatalf("overflow rejection changed inventory: %+v", got)
+	}
+}
+
+
+func TestInventorySchemaAndTypedContentFollowGovernedTransitions(t *testing.T) {
+	// ES: El esquema y el estado tipado se confirman mediante RequestTransition.
+	// Cada recepción actualiza el record del manifiesto y la validación del runtime
+	// comprueba el contrato antes de persistir la nueva versión.
+	// EN: The schema and typed state are committed through RequestTransition. Each receipt
+	// updates the manifest record and runtime validation checks the contract before persistence.
+	ctx := context.Background()
+	contentStore, err := per.OpenFileContentStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	persister, replicator := &testPersister{}, &testReplicator{}
+	entity, err := New(Config{
+		Identity: per.Identity{RootCID: "root:inventory:schema", NodeID: "node:warehouse-a", PeerID: "peer:test"},
+		Authority: per.NewAuthority("owner", map[string][]string{
+			"owner": {"inventory.schema.initialize"},
+			"clerk": {WriteCapability},
+		}),
+		ProductID: "sku-schema", WarehouseID: "warehouse-a", Initial: 7,
+		Authenticator: testAuthenticator{}, Persister: persister, Replicator: replicator,
+		ContentStore: contentStore,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.InitializeSchema(ctx, "schema-init", "visitor"); !errors.Is(err, per.ErrUnauthorized) {
+		t.Fatalf("unauthorized schema initialization error = %v", err)
+	}
+	if got := entity.Read(); got.Version != 0 || got.Quantity != 7 {
+		t.Fatalf("unauthorized initialization changed entity: %+v", got)
+	}
+	if _, err := entity.InitializeSchema(ctx, "schema-init-authorized", "owner"); err != nil {
+		t.Fatalf("InitializeSchema() error = %v", err)
+	}
+	if _, err := entity.Receive(ctx, "receive-after-schema", "clerk", 1, 6); err != nil {
+		t.Fatalf("Receive() after schema initialization error = %v", err)
+	}
+	snapshot := entity.runtime.Snapshot()
+	manifestBytes, err := contentStore.Get(ctx, per.ContentCID(snapshot.ContentManifestCID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := per.DecodeContentManifest(manifestBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stateEntry *per.ContentEntry
+	for i := range manifest.Entries {
+		if manifest.Entries[i].Path == schemaStatePath {
+			stateEntry = &manifest.Entries[i]
+			break
+		}
+	}
+	if stateEntry == nil {
+		t.Fatal("typed inventory state is missing from the content manifest")
+	}
+	recordBytes, err := contentStore.Get(ctx, stateEntry.CID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var record struct {
+		Type string `json:"$type"`
+		Fields struct {
+			ProductID string `json:"product_id"`
+			WarehouseID string `json:"warehouse_id"`
+			Quantity int64 `json:"quantity"`
+		} `json:"fields"`
+	}
+	if err := json.Unmarshal(recordBytes, &record); err != nil {
+		t.Fatal(err)
+	}
+	if record.Type != schemaID || record.Fields.ProductID != "sku-schema" ||
+		record.Fields.WarehouseID != "warehouse-a" || record.Fields.Quantity != 13 {
+		t.Fatalf("typed inventory record = %+v, want product sku-schema, warehouse warehouse-a, quantity 13", record)
+	}
+	if manifest.EntityVersion != snapshot.Version || snapshot.Version != 2 {
+		t.Fatalf("manifest/entity versions = %d/%d, want 2/2", manifest.EntityVersion, snapshot.Version)
 	}
 }
