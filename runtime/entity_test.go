@@ -223,7 +223,7 @@ func TestRequestTransitionChecksAuthenticationAuthorityAndVersionBeforeExecution
 		if operationRan {
 			t.Fatal("operation ran after authentication failed")
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 	})
 
 	t.Run("authority or capability failure", func(t *testing.T) {
@@ -233,7 +233,7 @@ func TestRequestTransitionChecksAuthenticationAuthorityAndVersionBeforeExecution
 		if _, err := fixture.entity.RequestTransition(context.Background(), request); !errors.Is(err, ErrUnauthorized) {
 			t.Fatalf("RequestTransition() error = %v, want %v", err, ErrUnauthorized)
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 	})
 
 	t.Run("stale version", func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestRequestTransitionChecksAuthenticationAuthorityAndVersionBeforeExecution
 		if operationRan {
 			t.Fatal("operation ran with a stale expected version")
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 	})
 }
 
@@ -268,7 +268,7 @@ func TestRequestTransitionDiscardsDraftOnOperationOrInvariantFailure(t *testing.
 		if _, err := fixture.entity.RequestTransition(context.Background(), request); err == nil || !containsText(err.Error(), "execute transition") {
 			t.Fatalf("RequestTransition() error = %v, want operation failure", err)
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 	})
 
 	t.Run("invariant rejection", func(t *testing.T) {
@@ -282,7 +282,7 @@ func TestRequestTransitionDiscardsDraftOnOperationOrInvariantFailure(t *testing.
 		if _, err := fixture.entity.RequestTransition(context.Background(), request); err == nil || !containsText(err.Error(), "invariant rejected transition") {
 			t.Fatalf("RequestTransition() error = %v, want invariant rejection", err)
 		}
-		assertUnchanged(t, fixture, "5", 0)
+		assertUnchanged(t, fixture, "quantity", "5", 0)
 	})
 }
 
@@ -299,7 +299,7 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("persist-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "persist transition") {
 			t.Fatalf("RequestTransition() error = %v, want persistence failure", err)
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 		if len(fixture.repl.snapshot()) != 0 {
 			t.Fatal("replication ran after persistence failed")
 		}
@@ -311,7 +311,7 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("replicate-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "replicate transition") {
 			t.Fatalf("RequestTransition() error = %v, want replication failure", err)
 		}
-		assertUnchanged(t, fixture, "before", 0)
+		assertUnchanged(t, fixture, "value", "before", 0)
 		if got := len(fixture.store.snapshot()); got != 1 {
 			t.Fatalf("persisted records = %d, want 1 before replication failure", got)
 		}
@@ -429,25 +429,21 @@ func TestConcurrentProposalsWithSameExpectedVersionCommitAtMostOnce(t *testing.T
 	}
 }
 
-func assertUnchanged(t *testing.T, fixture testFixture, expectedValue string, expectedVersion uint64) {
+func assertUnchanged(t *testing.T, fixture testFixture, expectedKey, expectedValue string, expectedVersion uint64) {
 	t.Helper()
 	snapshot := fixture.entity.Snapshot()
 	if snapshot.Version != expectedVersion {
 		t.Errorf("committed version = %d, want %d", snapshot.Version, expectedVersion)
 	}
-	if expectedValue != "" {
-		if got, _ := snapshot.Value("value"); got != expectedValue {
-			t.Errorf("committed value = %q, want %q", got, expectedValue)
-		}
-		if got, _ := snapshot.Value("quantity"); got != expectedValue {
-			t.Errorf("committed quantity = %q, want %q", got, expectedValue)
+	if expectedKey != "" {
+		if got, exists := snapshot.Value(expectedKey); !exists || got != expectedValue {
+			t.Errorf("committed %s = %q (exists=%t), want %q", expectedKey, got, exists, expectedValue)
 		}
 	}
 	if got := len(fixture.entity.History()); got != 0 {
 		t.Errorf("history length = %d, want 0 after rejected transition", got)
 	}
 }
-
 func containsText(value, fragment string) bool { return fmt.Sprint(value) != "" && len(fragment) > 0 && contains(value, fragment) }
 
 func contains(value, fragment string) bool {
