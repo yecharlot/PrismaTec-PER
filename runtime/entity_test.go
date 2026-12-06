@@ -378,13 +378,23 @@ func TestSuccessfulTransitionsPersistReplicateAndChainCausalEvidence(t *testing.
 	if got := fixture.entity.Identity().RootCID; got != "root:test-entity" {
 		t.Fatalf("RootCID = %q, want root:test-entity", got)
 	}
-	persisted, replicated := fixture.store.snapshot(), fixture.repl.snapshot()
-	if len(persisted) != 2 || len(replicated) != 2 {
-		t.Fatalf("adapter record counts = persisted %d, replicated %d; want 2 each", len(persisted), len(replicated))
+	persisted := fixture.store.snapshot()
+	if len(persisted) != 2 || fixture.outbox.pending() != 2 {
+		t.Fatalf("persisted records = %d, pending outbox = %d; want 2 each", len(persisted), fixture.outbox.pending())
+	}
+	dispatcher, err := NewOutboxDispatcher(fixture.outbox, fixture.repl)
+	if err != nil { t.Fatal(err) }
+	delivered, err := dispatcher.DispatchBatch(context.Background(), "worker-success", 10, time.Minute)
+	if err != nil || delivered != 2 {
+		t.Fatalf("DispatchBatch() = %d, %v; want 2 successful deliveries", delivered, err)
+	}
+	replicated := fixture.repl.snapshot()
+	if len(replicated) != 2 || fixture.outbox.pending() != 0 {
+		t.Fatalf("replicated = %d, pending outbox = %d; want 2 and 0", len(replicated), fixture.outbox.pending())
 	}
 	for index := range persisted {
 		if persisted[index].Evidence.Hash != replicated[index].Evidence.Hash {
-			t.Errorf("record %d differs across persistence and replication", index)
+			t.Errorf("record %d differs across persistence and delivery", index)
 		}
 	}
 	if got := fixture.entity.History(); !reflect.DeepEqual(got, []Evidence{first, second}) {
