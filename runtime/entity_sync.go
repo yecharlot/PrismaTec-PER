@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	"github.com/libp2p/go-libp2p/core/routing"
 )
 
 const (
@@ -113,41 +113,24 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 	if err := x.announce(ctx, locatorCID); err != nil {
 		return err
 	}
-	commits, err := x.store.loadCommits(ctx, root)
-	if err != nil {
-		return err
-	}
-	for _, commit := range commits {
-		for _, blockCID := range []string{commit.ContentCID, commit.OutboxCID} {
+	current := manifest.HeadCommitCID
+	for current != "" {
+		payload, err := x.store.getBlock(ctx, current)
+		if err != nil {
+			return err
+		}
+		var commit entityCommit
+		if err := json.Unmarshal(payload, &commit); err != nil {
+			return ErrCorruptRecord
+		}
+		for _, blockCID := range []string{current, commit.ContentCID, commit.OutboxCID} {
 			if err := x.announce(ctx, blockCID); err != nil {
 				return err
 			}
 		}
-		// Commit blocks are already retained and their CID is the link in the chain.
-		if err := x.announce(ctx, mustCommitCID(ctx, x.store, commit)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func mustCommitCID(ctx context.Context, store *IPFSStore, target entityCommit) string {
-	head, _ := store.loadHead(ctx, target.RootCID)
-	for current := head; current != ""; {
-		payload, err := store.getBlock(ctx, current)
-		if err != nil {
-			return ""
-		}
-		var commit entityCommit
-		if json.Unmarshal(payload, &commit) != nil {
-			return ""
-		}
-		if commit.Version == target.Version {
-			return current
-		}
 		current = commit.PreviousCommitCID
 	}
-	return ""
+	return nil
 }
 
 func (x *EntitySync) announce(ctx context.Context, blockCID string) error {
@@ -349,7 +332,8 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 
 	var expected uint64 = manifest.Version
 	current := manifest.HeadCommitCID
-	var previousEvidence string
+	var chainRecords []Record
+	outboxIndexes := make(map[string]string)
 	for current != "" {
 		payload, ok := blocks[current]
 		if !ok {
@@ -392,11 +376,11 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			message.ID != outboxMessageID(manifest.RootCID, message.TransitionID) ||
 			message.Record.Identity.RootCID != manifest.RootCID ||
 			message.Record.Snapshot.Version != expected ||
-			message.Record.Evidence.Hash != record.Evidence.Hash ||
-			record.Evidence.PreviousHash != previousEvidence {
+			message.Record.Evidence.Hash != record.Evidence.Hash {
 			return ErrCorruptRecord
 		}
-		previousEvidence = record.Evidence.Hash
+		chainRecords = append(chainRecords, record)
+		outboxIndexes[message.ID] = commit.OutboxCID
 		if expected == 1 {
 			if commit.PreviousCommitCID != "" {
 				return ErrCorruptRecord
@@ -409,6 +393,18 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			current = commit.PreviousCommitCID
 			expected--
 		}
+	}
+	if len(chainRecords) != int(manifest.Version) {
+		return ErrCorruptRecord
+	}
+	var previousEvidence string
+	for index := len(chainRecords) - 1; index >= 0; index-- {
+		record := chainRecords[index]
+		if record.Snapshot.Version != uint64(len(chainRecords)-index) ||
+			record.Evidence.PreviousHash != previousEvidence {
+			return ErrCorruptRecord
+		}
+		previousEvidence = record.Evidence.Hash
 	}
 	if previousEvidence != manifest.EvidenceHash {
 		return ErrCorruptRecord
@@ -447,6 +443,11 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	if err := batch.Put(ctx, entityHeadKey(manifest.RootCID), []byte(manifest.HeadCommitCID)); err != nil {
 		return err
 	}
+	for messageID, outboxCID := range outboxIndexes {
+		if err := batch.Put(ctx, messageIDKey(messageID), []byte(outboxCID)); err != nil {
+			return err
+		}
+	}
 	roots, err := s.loadRoots(ctx)
 	if err != nil {
 		return err
@@ -471,4 +472,3 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	return batch.Commit(ctx)
 }
 
-var _ = errors.Is
