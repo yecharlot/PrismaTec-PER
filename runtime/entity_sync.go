@@ -5,22 +5,22 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"sort"
 	"fmt"
 	"io"
+	"sort"
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/routing"
 )
 
 const (
 	entityManifestProtocol protocol.ID = "/prismatec-per/entity-manifest/1.0.0"
-	maxManifestSize                 = 1 << 20
+	maxManifestSize                    = 1 << 20
 )
 
 type EntityManifest struct {
@@ -45,11 +45,11 @@ type entityManifestSigningPayload struct {
 func manifestSigningBytes(manifest EntityManifest) ([]byte, error) {
 	return json.Marshal(entityManifestSigningPayload{
 		SchemaVersion: manifest.SchemaVersion,
-		RootCID: manifest.RootCID,
-		Version: manifest.Version,
+		RootCID:       manifest.RootCID,
+		Version:       manifest.Version,
 		HeadCommitCID: manifest.HeadCommitCID,
-		EvidenceHash: manifest.EvidenceHash,
-		SignerPeerID: manifest.SignerPeerID,
+		EvidenceHash:  manifest.EvidenceHash,
+		SignerPeerID:  manifest.SignerPeerID,
 	})
 }
 
@@ -170,10 +170,10 @@ func (s *IPFSStore) EntityManifest(ctx context.Context, root RootCID) (EntityMan
 	}
 	return EntityManifest{
 		SchemaVersion: ipfsStoreSchema,
-		RootCID: root,
-		Version: commits[0].Version,
+		RootCID:       root,
+		Version:       commits[0].Version,
 		HeadCommitCID: head,
-		EvidenceHash: record.Evidence.Hash,
+		EvidenceHash:  record.Evidence.Hash,
 	}, nil
 }
 
@@ -360,7 +360,7 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 	if err != nil {
 		return EntityManifest{}, err
 	}
-	providers := x.routing.FindProvidersAsync(ctx, locator, 20)
+	providers := x.routing.FindProvidersAsync(ctx, locator, 0)
 	type candidate struct {
 		provider peer.AddrInfo
 		manifest EntityManifest
@@ -655,4 +655,3 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	}
 	return batch.Commit(ctx)
 }
-

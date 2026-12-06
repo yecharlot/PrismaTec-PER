@@ -20,8 +20,8 @@ import (
 
 const (
 	blockExchangeProtocol protocol.ID = "/prismatec-per/block-exchange/1.0.0"
-	maxExchangeBlockSize             = 32 << 20
-	exchangeTimeout                  = 30 * time.Second
+	maxExchangeBlockSize              = 32 << 20
+	exchangeTimeout                   = 30 * time.Second
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p
@@ -69,7 +69,9 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 		return nil, err
 	}
 
-	providers := x.routing.FindProvidersAsync(ctx, decoded, 20)
+	providerCtx, cancelProviders := context.WithCancel(ctx)
+	defer cancelProviders()
+	providers := x.routing.FindProvidersAsync(providerCtx, decoded, 0)
 	var lastErr error
 	for {
 		select {
