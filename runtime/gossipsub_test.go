@@ -161,7 +161,6 @@ func TestGossipSubPersistsAndRelaysRevocationsAndHeadHints(t *testing.T) {
 	}
 }
 
-
 func containsPeer(peers []peer.ID, target peer.ID) bool {
 	for _, candidate := range peers {
 		if candidate == target {
@@ -170,7 +169,6 @@ func containsPeer(peers []peer.ID, target peer.ID) bool {
 	}
 	return false
 }
-
 
 func TestSignedCapabilityRevocationsSurviveStoreReopen(t *testing.T) {
 	ctx := context.Background()
