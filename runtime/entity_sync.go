@@ -233,6 +233,10 @@ func (x *EntitySync) handleManifestRequest(stream network.Stream) {
 		_ = writeExchangeError(stream)
 		return
 	}
+	if err := x.signManifest(&manifest); err != nil {
+		_ = writeExchangeError(stream)
+		return
+	}
 	payload, err := json.Marshal(manifest)
 	if err != nil || len(payload) > maxManifestSize {
 		_ = writeExchangeError(stream)
