@@ -8,7 +8,7 @@ PER keeps the conceptual `RootCID` stable. A deterministic locator CID is derive
 prismatec-per/root-locator/v1:<RootCID>
 ```
 
-The locator is announced through the injected `routing.ContentRouting` service (Kademlia DHT in a network runtime). It is a provider-discovery key, not the entity identity and not the current version.
+The locator is passed to the injected `routing.ContentRouting` service. A deployment may use PER native peer discovery (mDNS on a LAN or configured static peers across networks) or an optional DHT. It is a provider-discovery key, not the entity identity and not the current version.
 
 A custodian serves an `EntityManifest` over `/prismatec-per/entity-manifest/1.0.0`. The manifest binds:
 
@@ -41,20 +41,35 @@ Only after all checks pass does one Pebble batch write the blocks, pins, outbox 
 
 ## Runtime composition
 
-The application still owns the libp2p host and Kademlia DHT:
+The application owns the libp2p host and the selected discovery service. Kademlia is optional.
+
+For automatic discovery on a LAN:
 
 ```go
-exchange, err := per.NewPeerBlockExchange(ipfsStore, libp2pHost, dht)
+discovery, err := per.NewPeerDiscovery(libp2pHost)
 if err != nil { return err }
+defer discovery.Close()
 
-entitySync, err := per.NewEntitySync(ipfsStore, libp2pHost, dht)
+providerSync, err := per.NewEntitySync(ipfsStore, libp2pHost, discovery)
 if err != nil { return err }
-
-if err := entitySync.ProvideEntity(ctx, rootCID); err != nil { return err }
-manifest, err := entitySync.SyncEntity(ctx, rootCID)
 ```
 
-The DHT must already be configured, bootstrapped and connected to the intended network. This library does not own its lifecycle.
+For Internet or managed networks, configure reachable peer multiaddresses instead:
+
+```go
+discovery, err := per.NewStaticPeerDiscovery(libp2pHost,
+    peer.AddrInfo{ID: remotePeerID, Addrs: remotePeerAddrs},
+)
+if err != nil { return err }
+defer discovery.Close()
+
+consumerSync, err := per.NewEntitySyncWithCustodyAuthorizer(
+    ipfsStore, libp2pHost, discovery, custodyPolicy,
+)
+if err != nil { return err }
+```
+
+A DHT implementing `routing.ContentRouting` remains a supported optional adapter. PER does not require a public DHT or a third-party rendezvous service. Discovery does not guarantee reachability: Internet peers still need a routable address, port forwarding, a VPN/private overlay, or a relay address that the operator controls.
 
 ## Guarantees and explicit limits
 
@@ -65,4 +80,4 @@ The DHT must already be configured, bootstrapped and connected to the intended n
 - A malicious provider can advertise a false or stale head; signatures bind the manifest to its transport identity, while applications still need an explicit custody authorization policy to decide whether that identity may represent the RootCID.
 - Equal-version conflicting heads are rejected. There is no automatic fork merge.
 - Public block exchange must not be used for confidential records. Encryption, access control, and capability-based serving must be completed before private data is distributed.
-- The current tests use two independent libp2p hosts and independent Pebble stores, with a deterministic provider-routing test double. A live multi-node Kademlia bootstrap test is still required before claiming production-ready DHT behavior.
+- The native-discovery integration test uses two independent libp2p hosts and Pebble stores with configured peer addresses and no DHT. A separate LAN mDNS integration test runs where multicast is available and skips where the test environment blocks multicast. Internet NAT traversal and relay orchestration are not implemented or claimed by this phase.
