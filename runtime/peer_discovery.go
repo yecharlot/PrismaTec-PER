@@ -37,14 +37,16 @@ func (n peerDiscoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
 	_ = n.discovery.AddPeer(info)
 }
 
-// NewPeerDiscovery starts native mDNS discovery for nodes on the same LAN.
+const perMDNSServiceName = "_prismatec-per._udp"
+
+// NewPeerDiscovery starts native mDNS discovery for PER nodes on the same LAN.
 // The service is owned by the returned PeerDiscovery and is stopped by Close.
 func NewPeerDiscovery(h host.Host) (*PeerDiscovery, error) {
 	if h == nil {
 		return nil, ErrInvalidConfig
 	}
 	d := &PeerDiscovery{host: h, peers: make(map[peer.ID]peer.AddrInfo)}
-	service := mdns.NewMdnsService(h, mdns.ServiceName, peerDiscoveryNotifee{discovery: d})
+	service := mdns.NewMdnsService(h, perMDNSServiceName, peerDiscoveryNotifee{discovery: d})
 	if err := service.Start(); err != nil {
 		return nil, fmt.Errorf("per: start LAN peer discovery: %w", err)
 	}
