@@ -386,19 +386,38 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	}
 	var previousVersion uint64
 	if head != "" {
-		commits, err := s.loadCommits(ctx, record.Identity.RootCID)
+		// Read only the current head commit. Walking the complete history on every
+		// append would make N sequential commits require O(N²) chain reads.
+		headBytes, err := s.getBlock(ctx, head)
 		if err != nil {
 			return err
 		}
-		if len(commits) == 0 || commits[0].Version == ^uint64(0) {
+		var headCommit entityCommit
+		if err := json.Unmarshal(headBytes, &headCommit); err != nil {
+			return fmt.Errorf("%w: decode current head commit: %v", ErrCorruptRecord, err)
+		}
+		if headCommit.SchemaVersion != ipfsStoreSchema || headCommit.RootCID != record.Identity.RootCID ||
+			headCommit.Version == 0 || headCommit.ContentCID == "" || headCommit.OutboxCID == "" {
+			return ErrCorruptRecord
+		}
+		if headCommit.Version == ^uint64(0) {
 			return ErrVersionExhausted
 		}
-		previousVersion = commits[0].Version
-		previousRecord, _, err := s.loadRecordAndMessage(ctx, commits[0])
+		previousVersion = headCommit.Version
+		previousRecordBytes, err := s.getBlock(ctx, headCommit.ContentCID)
 		if err != nil {
 			return err
 		}
-		if record.Evidence.PreviousHash != previousRecord.Evidence.Hash {
+		var previousRecord Record
+		if err := json.Unmarshal(previousRecordBytes, &previousRecord); err != nil {
+			return fmt.Errorf("%w: decode previous head record: %v", ErrCorruptRecord, err)
+		}
+		if err := verifyRecord(previousRecord); err != nil {
+			return err
+		}
+		if previousRecord.Identity.RootCID != record.Identity.RootCID ||
+			previousRecord.Snapshot.Version != previousVersion ||
+			record.Evidence.PreviousHash != previousRecord.Evidence.Hash {
 			return ErrCorruptRecord
 		}
 	} else if record.Evidence.PreviousHash != "" {
@@ -502,10 +521,30 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 	if err != nil {
 		return nil, err
 	}
+	start := 0
+	if cursor, cursorErr := s.db.Get(ctx, datastore.NewKey("/per/outbox/claim-cursor")); cursorErr == nil {
+		for index, root := range roots {
+			if string(root) > string(cursor) {
+				start = index
+				break
+			}
+			if index == len(roots)-1 {
+				start = 0
+			}
+		}
+	} else if !errors.Is(cursorErr, datastore.ErrNotFound) {
+		return nil, cursorErr
+	}
+	orderedRoots := make([]RootCID, 0, len(roots))
+	if len(roots) > 0 {
+		orderedRoots = append(orderedRoots, roots[start:]...)
+		orderedRoots = append(orderedRoots, roots[:start]...)
+	}
 	var batch datastore.Batch
 	now := time.Now().UTC()
 	claimed := make([]OutboxMessage, 0, limit)
-	for _, root := range roots {
+	var lastClaimedRoot RootCID
+	for _, root := range orderedRoots {
 		if len(claimed) >= limit {
 			break
 		}
@@ -542,11 +581,15 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 			}
 			message.Attempts, message.LastError = state.Attempts, state.LastError
 			claimed = append(claimed, message)
+			lastClaimedRoot = root
 			break
 		}
 	}
 	if len(claimed) == 0 {
 		return nil, nil
+	}
+	if err := batch.Put(ctx, datastore.NewKey("/per/outbox/claim-cursor"), []byte(lastClaimedRoot)); err != nil {
+		return nil, err
 	}
 	if err := batch.Commit(ctx); err != nil {
 		return nil, fmt.Errorf("per: persist IPFS outbox leases: %w", err)
