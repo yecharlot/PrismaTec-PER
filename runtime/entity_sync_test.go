@@ -1,0 +1,183 @@
+package per
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/peer"
+)
+
+func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer consumerStore.Close()
+
+	entity, err := NewEntity(ipfsConfig(providerStore))
+	if err != nil { t.Fatal(err) }
+	for i := uint64(0); i < 3; i++ {
+		value := string(rune('1' + i))
+		_, err := entity.RequestTransition(ctx, TransitionRequest{
+			ID: "sync-" + value, ActorID: "owner", Capability: "write", ExpectedVersion: i,
+			Operation: testOperation(func(state *MutableState) error {
+				state.Set("counter", value)
+				return nil
+			}),
+		})
+		if err != nil { t.Fatal(err) }
+	}
+
+	providerRouting := testContentRouting{}
+	consumerRouting := testContentRouting{providers: []peer.AddrInfo{{
+		ID: providerHost.ID(),
+		Addrs: providerHost.Addrs(),
+	}}}
+	providerSync, err := NewEntitySync(providerStore, providerHost, providerRouting)
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySync(consumerStore, consumerHost, consumerRouting)
+	if err != nil { t.Fatal(err) }
+
+	if err := providerSync.ProvideEntity(ctx, entity.Identity().RootCID); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := consumerSync.SyncEntity(ctx, entity.Identity().RootCID)
+	if err != nil { t.Fatal(err) }
+	if manifest.Version != 3 { t.Fatalf("manifest version=%d, want 3", manifest.Version) }
+
+	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
+	if err != nil { t.Fatal(err) }
+	if len(records) != 3 { t.Fatalf("transferred records=%d, want 3", len(records)) }
+	recovered, err := RecoverEntity(ctx, ipfsConfig(consumerStore))
+	if err != nil { t.Fatal(err) }
+	if recovered.Snapshot().Version != 3 { t.Fatalf("recovered version=%d, want 3", recovered.Snapshot().Version) }
+	if got, _ := recovered.Snapshot().Value("counter"); got != "3" {
+		t.Fatalf("recovered counter=%q, want 3", got)
+	}
+	if len(recovered.History()) != 3 { t.Fatalf("recovered history=%d, want 3", len(recovered.History())) }
+}
+
+func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	h, err := libp2p.New()
+	if err != nil { t.Fatal(err) }
+	defer h.Close()
+	syncer, err := NewEntitySync(store, h, testContentRouting{})
+	if err != nil { t.Fatal(err) }
+	manifest := EntityManifest{SchemaVersion: ipfsStoreSchema, RootCID: "other-root", Version: 1, HeadCommitCID: "bafk", EvidenceHash: "hash"}
+	blocks := map[string][]byte{}
+	if err := store.installEntityDAG(context.Background(), manifest, blocks); err == nil {
+		t.Fatal("expected incomplete manifest DAG to be rejected")
+	}
+	_ = syncer
+}
+
+
+func makeEntitySyncTestRecord(t *testing.T, root RootCID, transitionID string, version uint64, values map[string]string) Record {
+	t.Helper()
+	snapshot := Snapshot{Version: version, values: clone(values)}
+	evidence, err := makeEvidence(root, TransitionRequest{ID: transitionID, ActorID: "owner"}, version-1, snapshot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Record{Identity: Identity{RootCID: root}, Snapshot: snapshot, Evidence: evidence}
+}
+
+func TestValidateOutboxEnvelopeRejectsAlteredEmbeddedRecord(t *testing.T) {
+	root := RootCID("root-envelope-validation")
+	record := makeEntitySyncTestRecord(t, root, "transition-1", 1, map[string]string{"counter": "1"})
+	message := OutboxMessage{
+		ID: outboxMessageID(root, "transition-1"), RootCID: root,
+		TransitionID: "transition-1", Sequence: 1, Record: record,
+	}
+	if err := validateOutboxEnvelope(record, message, root, 1); err != nil {
+		t.Fatalf("valid envelope rejected: %v", err)
+	}
+
+	tampered := message
+	tampered.Record.Snapshot.values = map[string]string{"counter": "999"}
+	if err := validateOutboxEnvelope(record, tampered, root, 1); err == nil {
+		t.Fatal("expected altered embedded snapshot to be rejected")
+	}
+}
+
+func TestRegisterOutboxIndexRejectsDuplicateMessageID(t *testing.T) {
+	index := make(map[string]string)
+	if err := registerOutboxIndex(index, "same-message", "bafy-first"); err != nil {
+		t.Fatal(err)
+	}
+	if err := registerOutboxIndex(index, "same-message", "bafy-second"); err == nil {
+		t.Fatal("expected duplicate outbox message ID to be rejected")
+	}
+	if got := index["same-message"]; got != "bafy-first" {
+		t.Fatalf("first outbox index was overwritten: %q", got)
+	}
+}
+
+func TestEntityManifestReadsConsistentStoreSnapshot(t *testing.T) {
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	ctx := context.Background()
+	entity, err := NewEntity(ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(ctx, TransitionRequest{
+		ID: "manifest-snapshot-1", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	store.mu.Lock()
+	started := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		close(started)
+		manifest, manifestErr := store.EntityManifest(ctx, entity.Identity().RootCID)
+		if manifestErr == nil && (manifest.Version != 1 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "") {
+			manifestErr = ErrCorruptRecord
+		}
+		result <- manifestErr
+	}()
+	<-started
+	select {
+	case err := <-result:
+		store.mu.Unlock()
+		t.Fatalf("EntityManifest bypassed the store snapshot lock: %v", err)
+	case <-time.After(50 * time.Millisecond):
+	}
+	store.mu.Unlock()
+
+	select {
+	case err := <-result:
+		if err != nil {
+			t.Fatalf("EntityManifest failed after snapshot lock released: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("EntityManifest did not complete")
+	}
+}

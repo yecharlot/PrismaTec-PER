@@ -6,7 +6,7 @@ import (
 )
 
 // OutboxMessage is the immutable delivery envelope created with a committed transition.
-// Its ID is deterministic for (RootCID, TransitionID), enabling deduplication downstream.
+// Its ID is deterministic for (RootCID, TransitionID), enabling downstream deduplication.
 type OutboxMessage struct {
 	ID           string    `json:"id"`
 	RootCID      RootCID   `json:"root_cid"`
@@ -18,19 +18,17 @@ type OutboxMessage struct {
 	LastError    string    `json:"last_error,omitempty"`
 }
 
-// OutboxStore is the durable queue API used by dispatchers.
-// Claim must atomically lease pending/expired messages to one worker and preserve FIFO order per RootCID.
-// A later sequence must not be leased while an earlier sequence for that RootCID is pending or leased.
-// Ack and Retry must verify that worker still owns the lease.
+// OutboxStore durably leases immutable outbox messages.
+// Claim preserves FIFO per RootCID; Ack and Retry validate lease ownership.
 type OutboxStore interface {
 	Claim(context.Context, string, int, time.Duration) ([]OutboxMessage, error)
 	Ack(context.Context, string, string) error
 	Retry(context.Context, string, string, time.Time, string) error
 }
 
-// AtomicOutboxPersister is the transition commit boundary.
-// Implementations MUST persist Record and enqueue OutboxMessage in ONE database transaction.
-// Returning nil means both are durable; returning an error means neither is committed.
+// AtomicOutboxPersister is the transition commit boundary. Implementations must
+// persist the record, outbox envelope, and new entity head in one atomic storage batch.
+// A successful return means all references are durable; an error must not advance the head.
 type AtomicOutboxPersister interface {
 	PersistWithOutbox(context.Context, Record, OutboxMessage) error
 }
@@ -43,7 +41,6 @@ type OutboxDispatcher struct {
 	clock     func() time.Time
 }
 
-// NewOutboxDispatcher validates the durable queue and destination publisher.
 func NewOutboxDispatcher(store OutboxStore, publisher Replicator) (*OutboxDispatcher, error) {
 	if store == nil || publisher == nil {
 		return nil, ErrInvalidConfig
@@ -51,9 +48,8 @@ func NewOutboxDispatcher(store OutboxStore, publisher Replicator) (*OutboxDispat
 	return &OutboxDispatcher{store: store, publisher: publisher, clock: time.Now}, nil
 }
 
-// DispatchBatch leases and publishes up to limit messages.
-// Failed deliveries are returned to the queue with exponential backoff.
-// A crash after publish but before Ack can redeliver; this is intentional at-least-once behavior.
+// DispatchBatch leases and publishes up to limit messages. A crash after publication
+// but before Ack can redeliver; this is intentional at-least-once behavior.
 func (d *OutboxDispatcher) DispatchBatch(ctx context.Context, workerID string, limit int, lease time.Duration) (int, error) {
 	if workerID == "" || limit <= 0 || lease <= 0 {
 		return 0, ErrInvalidOutboxClaim
@@ -66,12 +62,7 @@ func (d *OutboxDispatcher) DispatchBatch(ctx context.Context, workerID string, l
 	var firstErr error
 	for _, message := range messages {
 		if err := d.publisher.Replicate(ctx, message.Record); err != nil {
-			if message.Attempts < ^uint32(0) {
-				message.Attempts++
-			}
-			attempt := message.Attempts + 1
-			if attempt == 0 { attempt = ^uint32(0) }
-			delay := time.Second << minUint32(attempt-1, 10)
+			delay := time.Second << minUint32(message.Attempts, 10)
 			retryErr := d.store.Retry(ctx, message.ID, workerID, d.clock().Add(delay), err.Error())
 			if retryErr != nil && firstErr == nil {
 				firstErr = retryErr
@@ -92,6 +83,8 @@ func (d *OutboxDispatcher) DispatchBatch(ctx context.Context, workerID string, l
 }
 
 func minUint32(value, maximum uint32) uint32 {
-	if value > maximum { return maximum }
+	if value > maximum {
+		return maximum
+	}
 	return value
 }
