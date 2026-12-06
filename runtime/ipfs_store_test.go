@@ -105,27 +105,37 @@ func TestIPFSOutboxRejectsDuplicateTransitionMessageWithoutAdvancingHead(t *test
 	ctx := context.Background()
 	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "atomic-store"))
 	entity, err := NewEntity(ipfsConfig(store))
-	if err != nil { t.Fatal(err) }
-	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := TransitionRequest{
 		ID: "same-transition", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
-		Operation: testOperation(func(state *MutableState) error { state.Set("counter", "1"); return nil }),
-	}); err != nil { t.Fatal(err) }
-
-	record := Record{
-		Identity: entity.Identity(),
-		Snapshot: Snapshot{Version: 2, values: map[string]string{"counter": "2"}},
-		Evidence: Evidence{RootCID: entity.Identity().RootCID, TransitionID: "different", FromVersion: 1, ToVersion: 2},
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
 	}
-	message := OutboxMessage{
-		ID: outboxMessageID(record.Identity.RootCID, "same-transition"),
-		RootCID: record.Identity.RootCID, TransitionID: "different", Sequence: 2, Record: record,
+	if _, err := entity.RequestTransition(ctx, request); err != nil {
+		t.Fatal(err)
 	}
-	if err := store.PersistWithOutbox(ctx, record, message); !errors.Is(err, ErrOutboxMessageExists) {
+	request.ExpectedVersion = 1
+	request.Operation = testOperation(func(state *MutableState) error {
+		state.Set("counter", "2")
+		return nil
+	})
+	if _, err := entity.RequestTransition(ctx, request); !errors.Is(err, ErrOutboxMessageExists) {
 		t.Fatalf("duplicate message error=%v, want ErrOutboxMessageExists", err)
 	}
+	if got := entity.Snapshot().Version; got != 1 {
+		t.Fatalf("entity advanced after duplicate message: version=%d, want 1", got)
+	}
 	records, err := store.LoadRecords(ctx, entity.Identity().RootCID)
-	if err != nil { t.Fatal(err) }
-	if len(records) != 1 || records[0].Snapshot.Version != 1 { t.Fatalf("records after rejected duplicate=%d, want only version 1", len(records)) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].Snapshot.Version != 1 {
+		t.Fatalf("records after rejected duplicate=%d, want only version 1", len(records))
+	}
 }
 
 func TestIPFSExpiredLeaseCanBeRecoveredAfterRestart(t *testing.T) {
