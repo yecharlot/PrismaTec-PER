@@ -358,10 +358,15 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if record.Identity.RootCID == "" || message.ID == "" ||
+	if err := verifyRecord(record); err != nil {
+		return err
+	}
+	if message.ID == "" || message.TransitionID == "" ||
+		message.ID != outboxMessageID(record.Identity.RootCID, message.TransitionID) ||
 		message.RootCID != record.Identity.RootCID ||
 		message.Sequence != record.Snapshot.Version ||
 		message.TransitionID != record.Evidence.TransitionID ||
+		message.Record.Identity.RootCID != record.Identity.RootCID ||
 		message.Record.Evidence.Hash != record.Evidence.Hash {
 		return ErrCorruptRecord
 	}
@@ -382,6 +387,15 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 			return ErrVersionExhausted
 		}
 		previousVersion = commits[0].Version
+		previousRecord, _, err := s.loadRecordAndMessage(ctx, commits[0])
+		if err != nil {
+			return err
+		}
+		if record.Evidence.PreviousHash != previousRecord.Evidence.Hash {
+			return ErrCorruptRecord
+		}
+	} else if record.Evidence.PreviousHash != "" {
+		return ErrCorruptRecord
 	}
 	if record.Snapshot.Version != previousVersion+1 ||
 		record.Evidence.FromVersion != previousVersion ||
