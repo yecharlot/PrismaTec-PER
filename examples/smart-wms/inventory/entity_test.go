@@ -143,6 +143,10 @@ func TestInventoryReceiveDispatchAndAdjustmentCommitWithEvidence(t *testing.T) {
 	if state.Quantity != 10 || state.Version != 3 || state.ProductID != "sku-1" || state.WarehouseID != "warehouse-a" {
 		t.Fatalf("Read() = %+v, want quantity 10, version 3 and stable identity", state)
 	}
+	dispatcher, err := per.NewOutboxDispatcher(fixture.outbox, fixture.replica)
+	if err != nil { t.Fatal(err) }
+	delivered, err := dispatcher.DispatchBatch(context.Background(), "inventory-worker", 10, time.Minute)
+	if err != nil || delivered != 3 { t.Fatalf("outbox dispatch = %d, %v; want 3", delivered, err) }
 	if len(fixture.store.records) != 3 || len(fixture.replica.records) != 3 {
 		t.Fatalf("adapter records = persisted %d, replicated %d; want 3 each", len(fixture.store.records), len(fixture.replica.records))
 	}
