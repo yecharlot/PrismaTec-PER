@@ -17,8 +17,8 @@ func TestRecordJSONContainsTransitionMemory(t *testing.T) {
 		Authority:     NewAuthority("owner", nil),
 		Initial:       map[string]string{"key": "before"},
 		Authenticator: allowAllAuthenticator{},
-		Persister:     discardPersister{},
-		Replicator:    discardReplicator{},
+		Persister:     discardPersister{outbox: newTestOutbox()},
+		Outbox:        newTestOutbox(),
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -50,9 +50,9 @@ func TestRecordJSONContainsTransitionMemory(t *testing.T) {
 type allowAllAuthenticator struct{}
 
 func (allowAllAuthenticator) Authenticate(context.Context, string) error { return nil }
-type discardPersister struct{}
+type discardPersister struct{ outbox *testOutbox }
 
-func (discardPersister) Persist(context.Context, Record) error { return nil }
+func (p discardPersister) PersistWithOutbox(context.Context, Record, OutboxMessage) error { return nil }
 type discardReplicator struct{}
 
 func (discardReplicator) Replicate(context.Context, Record) error { return nil }
