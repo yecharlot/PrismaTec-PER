@@ -47,14 +47,7 @@ func NewPeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.
 // ProvideBlock announces a locally retained and CID-verified block to the
 // routing layer. With Kademlia DHT this publishes a provider record.
 func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string) error {
-	private, err := x.store.IsPrivateBlock(ctx, contentCID)
-	if err != nil {
-		return err
-	}
-	if private {
-		return ErrPrivateBlockRequired
-	}
-	if _, err := x.store.GetBlock(ctx, contentCID); err != nil {
+	if _, err := x.store.GetPublicBlock(ctx, contentCID); err != nil {
 		return err
 	}
 	decoded, err := decodeRawCID(contentCID)
@@ -68,12 +61,7 @@ func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string)
 // and only then stores it locally. A failed or malicious provider cannot
 // cause unverified bytes to enter the durable block store.
 func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
-	if private, err := x.store.IsPrivateBlock(ctx, contentCID); err != nil {
-		return nil, err
-	} else if private {
-		return nil, ErrPrivateBlockRequired
-	}
-	if content, err := x.store.GetBlock(ctx, contentCID); err == nil {
+	if content, err := x.store.GetPublicBlock(ctx, contentCID); err == nil {
 		return content, nil
 	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return nil, err
@@ -165,12 +153,7 @@ func (x *PeerBlockExchange) handleBlockRequest(stream network.Stream) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), exchangeTimeout)
 	defer cancel()
-	private, privateErr := x.store.IsPrivateBlock(ctx, contentCID)
-	if privateErr != nil || private {
-		_ = writeExchangeError(stream)
-		return
-	}
-	content, err := x.store.GetBlock(ctx, contentCID)
+	content, err := x.store.GetPublicBlock(ctx, contentCID)
 	if err != nil || len(content) > maxExchangeBlockSize {
 		_ = writeExchangeError(stream)
 		return
