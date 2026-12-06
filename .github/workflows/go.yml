@@ -8,7 +8,7 @@ on:
       - "feature/**"
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: go-verification-${{ github.workflow }}-${{ github.ref }}
@@ -32,7 +32,7 @@ jobs:
           go-version: "1.26.x"
           cache: true
 
-      - name: Format changed Go files
+      - name: Verify formatting of changed Go files
         shell: bash
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
@@ -40,43 +40,20 @@ jobs:
             files="$(git diff --name-only "$base"...HEAD -- '*.go')"
           else
             files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
-            for file in runtime/peer_discovery.go runtime/peer_discovery_test.go; do
-              if [[ -f "$file" ]]; then files="$(printf '%s\n%s' "$files" "$file")"; fi
-            done
           fi
           if [[ -n "$files" ]]; then
-            printf '%s\n' "$files" | sort -u | xargs -r gofmt -w
+            unformatted="$(printf '%s\\n' "$files" | xargs -r gofmt -l)"
+            if [[ -n "$unformatted" ]]; then
+              echo "Changed Go files require gofmt:"
+              echo "$unformatted"
+              exit 1
+            fi
           fi
 
-      - name: Normalize module graph for diagnostics
+      - name: Verify module graph is synchronized
         run: |
           go mod tidy
-          git diff -- go.mod go.sum
-
-      - name: Commit normalized module graph
-        if: github.event_name == 'push' || github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          if git diff --quiet -- "*.go" go.mod go.sum; then
-            echo "Go module graph is already synchronized."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -u -- "*.go" go.mod go.sum
-          git commit -m "build: synchronize Go module graph"
-          git push origin "HEAD:${GITHUB_HEAD_REF:-$GITHUB_REF_NAME}"
-
-      - name: Export normalized module graph
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: per-go-module-graph
-          path: |
-            go.mod
-            go.sum
-          if-no-files-found: error
-          retention-days: 7
+          git diff --exit-code -- go.mod go.sum
 
       - name: Vet
         run: go vet ./...
