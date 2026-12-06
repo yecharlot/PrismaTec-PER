@@ -13,7 +13,38 @@ type RecordLoader interface {
 	LoadRecords(context.Context, RootCID) ([]Record, error)
 }
 
+// verifyRecord checks the immutable state and evidence hashes before a record is accepted.
+func verifyRecord(record Record) error {
+	if record.Identity.RootCID == "" || record.Evidence.RootCID != record.Identity.RootCID ||
+		record.Snapshot.Version == 0 || record.Evidence.ToVersion != record.Snapshot.Version ||
+		record.Evidence.FromVersion == ^uint64(0) ||
+		record.Evidence.FromVersion+1 != record.Evidence.ToVersion {
+		return ErrCorruptRecord
+	}
+	stateBytes, err := json.Marshal(record.Snapshot.Data())
+	if err != nil {
+		return err
+	}
+	stateHash := sha256.Sum256(stateBytes)
+	if hex.EncodeToString(stateHash[:]) != record.Evidence.StateHash {
+		return ErrCorruptRecord
+	}
+	evidence := record.Evidence
+	expectedHash := evidence.Hash
+	evidence.Hash = ""
+	canonical, err := json.Marshal(evidence)
+	if err != nil {
+		return err
+	}
+	digest := sha256.Sum256(canonical)
+	if hex.EncodeToString(digest[:]) != expectedHash {
+		return ErrCorruptRecord
+	}
+	return nil
+}
+
 // RecoverEntity reconstructs memory, version and causal history from verified CID blocks.
+// RootCID is stable; NodeID and PeerID are restored from the latest committed record.
 func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	loader, ok := config.Persister.(RecordLoader)
 	if !ok {
@@ -38,38 +69,16 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		version := uint64(index + 1)
 		if record.Identity.RootCID != config.Identity.RootCID ||
 			record.Snapshot.Version != version ||
-			record.Evidence.RootCID != config.Identity.RootCID ||
-			record.Evidence.ToVersion != version ||
 			record.Evidence.FromVersion != version-1 ||
 			record.Evidence.PreviousHash != previous {
 			return nil, ErrCorruptRecord
 		}
-		if index == 0 {
-			identity = record.Identity
-		} else if record.Identity != identity {
-			return nil, ErrCorruptRecord
-		}
-
-		stateBytes, err := json.Marshal(record.Snapshot.Data())
-		if err != nil {
+		if err := verifyRecord(record); err != nil {
 			return nil, err
 		}
-		stateHash := sha256.Sum256(stateBytes)
-		if hex.EncodeToString(stateHash[:]) != record.Evidence.StateHash {
-			return nil, ErrCorruptRecord
-		}
-		evidence := record.Evidence
-		expectedHash := evidence.Hash
-		evidence.Hash = ""
-		canonical, err := json.Marshal(evidence)
-		if err != nil {
-			return nil, err
-		}
-		digest := sha256.Sum256(canonical)
-		if hex.EncodeToString(digest[:]) != expectedHash {
-			return nil, ErrCorruptRecord
-		}
-		previous = expectedHash
+		// Custody and transport identities may legitimately change while RootCID remains stable.
+		identity = record.Identity
+		previous = record.Evidence.Hash
 		for _, invariant := range entity.invariants {
 			if err := invariant(record.Snapshot); err != nil {
 				return nil, fmt.Errorf("%w: recovered version %d violates invariant: %v", ErrCorruptRecord, version, err)
