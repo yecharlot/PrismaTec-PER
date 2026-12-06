@@ -38,7 +38,7 @@ type Config struct {
 	Initial       int64
 	Authenticator per.Authenticator
 	Persister     per.Persister
-	Replicator    per.Replicator
+	Outbox        per.OutboxStore
 }
 
 // InventoryEntity governs the stock evolution of one product/warehouse pair.
@@ -84,7 +84,7 @@ func New(config Config) (*InventoryEntity, error) {
 		Initial:       state,
 		Authenticator: config.Authenticator,
 		Persister:     config.Persister,
-		Replicator:    config.Replicator,
+		Outbox:        config.Outbox,
 		Invariants:    []per.Invariant{requireInventoryIdentity, RequireNonNegativeQuantity},
 	})
 	if err != nil {
