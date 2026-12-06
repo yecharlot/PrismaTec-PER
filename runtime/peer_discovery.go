@@ -76,7 +76,7 @@ func NewStaticPeerDiscovery(h host.Host, peers ...peer.AddrInfo) (*PeerDiscovery
 		return nil, ErrInvalidConfig
 	}
 	d := &PeerDiscovery{
-		host: h, peers: make(map[peer.ID]peer.AddrInfo),
+		host: h, peers: make(map[peer.ID]discoveredPeer),
 		updates: make(chan struct{}),
 	}
 	for _, info := range peers {
@@ -112,7 +112,7 @@ func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 	return nil
 }
 
-// snapshot returns peers and the current generation channel under one read
+// snapshot returns peers and the current generation channel under one write
 // lock, preventing an update from being lost between snapshot and wait.
 func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}) {
 	d.mu.Lock()
