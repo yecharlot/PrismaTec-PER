@@ -326,12 +326,13 @@ func (b *EntityEventBus) Close() error {
 	if b == nil {
 		return nil
 	}
-	var closeErr error
 	b.close.Do(func() {
+		// The PubSub instance is scoped to this bus context. Cancelling it
+		// terminates subscriptions and router goroutines; calling Topic.Close
+		// after cancellation would only return context.Canceled.
 		b.cancel()
 		b.sub.Cancel()
 		<-b.done
-		closeErr = b.topic.Close()
 	})
-	return closeErr
+	return nil
 }
