@@ -41,3 +41,10 @@ Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production 
 ## Documentación / Documentation
 
 Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
+
+
+## Distribución durable / Durable distribution
+
+Las transiciones se guardan junto con un mensaje de outbox mediante `Persister.PersistWithOutbox()`, que debe implementar una única transacción de almacenamiento. `OutboxDispatcher` distribuye después los registros mediante leases, confirmaciones y reintentos con backoff. La entrega es al menos una vez; los consumidores deduplican por ID estable del mensaje o hash de evidencia. El contrato y sus límites están descritos en [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md).
+
+Transitions are stored together with an outbox message through `Persister.PersistWithOutbox()`, which must use one storage transaction. `OutboxDispatcher` then distributes records using leases, acknowledgements, and backoff retries. Delivery is at least once; consumers deduplicate by stable message ID or evidence hash. See [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md) for the contract and its limits.
