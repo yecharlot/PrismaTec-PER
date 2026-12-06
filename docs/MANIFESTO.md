@@ -12,7 +12,7 @@ RootCID es identidad conceptual; NodeID, custodia actual; PeerID, identidad de t
 
 Mind, Gene, Pulse, Memory, Capability e Identity se entienden como capacidades internas de la entidad: decidir, ejecutar, interactuar, continuar, limitar autoridad e identificarse. Smart-WMS será un experimento de validación, no el propósito último del runtime.
 
-El código está subordinado a la teoría: ante una contradicción, se corrige la implementación. Esta referencia inicial define fronteras y flujo, pero no afirma que un adaptador local resuelva consenso distribuido, gobernanza global o almacenamiento durable.
+El código está subordinado a la teoría: ante una contradicción, se corrige la implementación. Esta referencia define fronteras y flujo. El runtime actual ofrece persistencia local durable mediante IPFSStore/Pebble cuando se configura explícitamente; esto no implica consenso distribuido, gobernanza global ni durabilidad automática en cualquier despliegue.
 
 ## EN — PrismaTec PER
 
@@ -26,4 +26,4 @@ RootCID is conceptual identity; NodeID is current custody; PeerID is transport i
 
 Mind, Gene, Pulse, Memory, Capability, and Identity are understood as internal entity capabilities: deciding, executing, interacting, continuing, bounding authority, and identifying. Smart-WMS is a validation experiment, not the runtime's ultimate purpose.
 
-Code is subordinate to theory: when they contradict, implementation must be corrected. This initial reference defines boundaries and flow, but does not claim that a local adapter solves distributed consensus, global governance, or durable storage.
+Code is subordinate to theory: when they contradict, implementation must be corrected. This reference defines boundaries and flow. The current runtime provides durable local persistence through IPFSStore/Pebble when explicitly configured; this does not imply distributed consensus, global governance, or automatic durability in every deployment.

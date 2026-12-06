@@ -2,7 +2,7 @@
 
 ## ES
 
-Replicación distribuye evidencia y memoria entre custodios o réplicas; no decide por sí sola quién tiene autoridad. `RootCID` identifica la continuidad conceptual; `NodeID` representa la custodia actual y `PeerID` la identidad de transporte. Estos identificadores no son intercambiables.
+La replicación distribuye evidencia y memoria entre custodios o réplicas; no decide por sí sola quién tiene autoridad. `RootCID` identifica la continuidad conceptual; `NodeID` representa la custodia actual y `PeerID` la identidad de transporte. Estos identificadores no son intercambiables.
 
 El flujo implementado separa el commit local de la distribución remota:
 
@@ -11,11 +11,15 @@ El flujo implementado separa el commit local de la distribución remota:
 3. Solo después de que la persistencia devuelve éxito, la entidad actualiza su memoria activa.
 4. `OutboxDispatcher` reclama mensajes pendientes mediante leases y distribuye de forma asíncrona. La entrega es al menos una vez; los consumidores deben deduplicar por ID estable del mensaje o hash de evidencia.
 
-La sincronización completa de entidades utiliza `EntitySync`: descubre proveedores mediante la interfaz `routing.ContentRouting`, recupera manifiesto y DAG de commits, registros y outbox, verifica la cadena y solo entonces instala la nueva cabeza mediante un batch local. `PeerBlockExchange` transfiere bloques por un protocolo libp2p propio y verifica su CID antes de almacenarlos.
+La sincronización completa utiliza `EntitySync`: recupera un manifiesto de entidad firmado y el DAG de commits, registros y outbox; verifica firma, identidad del proveedor, CID y continuidad causal; aplica la política `CustodyAuthorizer` cuando se construye con `NewEntitySyncWithCustodyAuthorizer`; y solo entonces instala la nueva cabeza mediante un batch local. El constructor heredado `NewEntitySync` conserva compatibilidad, pero no aplica autorización de custodia.
 
-La aplicación anfitriona conserva la propiedad del host libp2p y de la implementación/configuración de `ContentRouting` (por ejemplo, Kademlia). Las pruebas existentes de sincronización usan routing determinista de prueba; no demuestran todavía bootstrap y descubrimiento en una DHT Kademlia real.
+`PeerBlockExchange` transfiere bloques por un protocolo libp2p propio y verifica su CID antes de almacenarlos. La capa de descubrimiento puede usar `PeerDiscovery`: mDNS propio para nodos PER en la misma LAN o direcciones estáticas configuradas para Internet, VPN y redes administradas. Kademlia sigue siendo un adaptador opcional; PER no depende de una DHT pública ni de una red de terceros.
 
-CID demuestra integridad de bytes, no autenticidad del custodio. En esta fase los manifiestos de entidad no llevan todavía firma de custodia. No se implementan consenso, elección de líder, resolución de forks, orden global ni autoridad concurrente. La meta es continuidad verificable entre almacenes independientes, no una garantía de consenso distribuido.
+Descubrimiento y alcanzabilidad son propiedades distintas. Para conectar nodos a través de Internet se necesita una multiaddress alcanzable, port forwarding, VPN/red privada o relay configurado por los operadores. Esta implementación no afirma resolver automáticamente NAT restrictivo ni coordinar relays.
+
+CID demuestra integridad de bytes, no autoridad ni confianza. La firma de manifiesto autentica al peer que lo emitió; la política de custodia decide si ese peer está autorizado para representar el RootCID. No se implementan consenso, elección de líder, resolución automática de forks, orden global ni autoridad concurrente. La meta es continuidad verificable entre almacenes independientes, no una garantía de consenso distribuido.
+
+Las pruebas automatizadas cubren hosts libp2p independientes con direcciones explícitas y sin DHT, además de mDNS cuando el entorno permite multicast. No sustituyen pruebas de despliegue en LAN físicas, redes separadas, NAT reales o Internet público.
 
 ## EN
 
@@ -28,8 +32,12 @@ The implemented flow separates the local commit from remote distribution:
 3. Only after persistence succeeds does the entity update its active memory.
 4. `OutboxDispatcher` claims pending messages through leases and distributes them asynchronously. Delivery is at least once; consumers must deduplicate by stable message ID or evidence hash.
 
-Complete entity synchronization uses `EntitySync`: it discovers providers through the `routing.ContentRouting` interface, retrieves the manifest and commit/record/outbox DAG, verifies the chain, and only then installs the new head through a local batch. `PeerBlockExchange` transfers blocks over a custom libp2p protocol and verifies each CID before storage.
+Complete synchronization uses `EntitySync`: it retrieves a signed entity manifest and the commit/record/outbox DAG; verifies the signature, provider identity, CIDs, and causal continuity; applies `CustodyAuthorizer` when constructed with `NewEntitySyncWithCustodyAuthorizer`; and only then installs the new head through a local batch. The legacy `NewEntitySync` constructor remains for compatibility but does not enforce custody authorization.
 
-The host application retains ownership of the libp2p host and the implementation/configuration of `ContentRouting` (for example, Kademlia). Existing entity-sync tests use deterministic test routing; they do not yet demonstrate bootstrap and discovery on a real Kademlia DHT.
+`PeerBlockExchange` transfers blocks over a custom libp2p protocol and verifies each CID before storage. Discovery can use PER's own `PeerDiscovery`: mDNS for PER nodes on the same LAN, or explicitly configured static peer addresses for Internet, VPN, and managed networks. Kademlia remains an optional adapter; PER does not depend on a public DHT or a third-party network.
 
-A CID proves byte integrity, not custodian authenticity. At this phase, entity manifests are not yet custody-signed. Consensus, leader election, fork resolution, global ordering, and concurrent authority are not implemented. The goal is verifiable continuity across independent stores, not a distributed-consensus guarantee.
+Discovery and reachability are separate properties. Connecting nodes across the Internet requires a reachable multiaddress, port forwarding, a VPN/private network, or an operator-configured relay. This implementation does not claim automatic traversal of restrictive NATs or relay orchestration.
+
+A CID proves byte integrity, not authority or trust. The manifest signature authenticates the peer that issued it; the custody policy decides whether that peer is authorized to represent the RootCID. Consensus, leader election, automatic fork resolution, global ordering, and concurrent authority are not implemented. The goal is verifiable continuity across independent stores, not a distributed-consensus guarantee.
+
+Automated tests cover independent libp2p hosts with explicit addresses and no DHT, plus mDNS when the environment permits multicast. They do not replace deployment tests across physical LANs, separated networks, real NATs, or the public Internet.
