@@ -38,17 +38,21 @@ func (s *testOutbox) Claim(ctx context.Context, worker string, limit int, lease 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
-	result := make([]OutboxMessage, 0, limit)
+	eligible := make([]*testOutboxEntry, 0, len(s.entries))
 	for _, entry := range s.entries {
 		if entry.acked || now.Before(entry.nextAttempt) || (entry.owner != "" && now.Before(entry.leaseUntil)) { continue }
+		eligible = append(eligible, entry)
+	}
+	sort.Slice(eligible, func(i, j int) bool {
+		if eligible[i].message.RootCID != eligible[j].message.RootCID { return eligible[i].message.RootCID < eligible[j].message.RootCID }
+		return eligible[i].message.Sequence < eligible[j].message.Sequence
+	})
+	result := make([]OutboxMessage, 0, limit)
+	for _, entry := range eligible {
 		entry.owner, entry.leaseUntil = worker, now.Add(lease)
 		result = append(result, entry.message)
 		if len(result) == limit { break }
 	}
-	sort.Slice(result, func(i, j int) bool {
-		if result[i].RootCID != result[j].RootCID { return result[i].RootCID < result[j].RootCID }
-		return result[i].Sequence < result[j].Sequence
-	})
 	return result, nil
 }
 
