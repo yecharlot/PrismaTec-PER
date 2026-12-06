@@ -275,7 +275,6 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 
 
 func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
-	ctx := context.Background()
 	privateKey, publicKey, err := libp2pcrypto.GenerateECDSAKeyPair(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
