@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 type testAuthenticator struct {
@@ -50,9 +51,10 @@ type testPersister struct {
 func (p *testPersister) PersistWithOutbox(_ context.Context, record Record, message OutboxMessage) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	if p.err != nil { return p.err }
 	p.records = append(p.records, record)
-	if p.err == nil && p.outbox != nil { p.outbox.enqueue(message) }
-	return p.err
+	if p.outbox != nil { p.outbox.enqueue(message) }
+	return nil
 }
 
 func (p *testPersister) snapshot() []Record {
@@ -143,7 +145,7 @@ func TestNewEntityRequiresExplicitIdentityAndAdapters(t *testing.T) {
 		{name: "missing root identity", mutate: func(c *Config) { c.Identity.RootCID = "" }},
 		{name: "missing authenticator", mutate: func(c *Config) { c.Authenticator = nil }},
 		{name: "missing persister", mutate: func(c *Config) { c.Persister = nil }},
-		{name: "missing replicator", mutate: func(c *Config) { c.Replicator = nil }},
+		{name: "missing outbox", mutate: func(c *Config) { c.Outbox = nil }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
