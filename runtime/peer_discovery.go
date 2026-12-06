@@ -36,7 +36,7 @@ type peerDiscoveryNotifee struct {
 }
 
 func (n peerDiscoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
-	_ = n.discovery.AddPeer(info)
+	_ = n.discovery.addPeer(info, peerstore.TempAddrTTL)
 }
 
 const (
@@ -79,10 +79,14 @@ func NewStaticPeerDiscovery(h host.Host, peers ...peer.AddrInfo) (*PeerDiscovery
 // retained in the libp2p peerstore so normal host.Connect can establish the
 // authenticated transport connection when a transfer is attempted.
 func (d *PeerDiscovery) AddPeer(info peer.AddrInfo) error {
+	return d.addPeer(info, peerstore.PermanentAddrTTL)
+}
+
+func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 	if d == nil || d.host == nil || info.ID == "" || info.ID == d.host.ID() || len(info.Addrs) == 0 {
 		return ErrInvalidConfig
 	}
-	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, peerstore.PermanentAddrTTL)
+	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, ttl)
 	copyInfo := peer.AddrInfo{ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...)}
 	d.mu.Lock()
 	d.peers[info.ID] = copyInfo
