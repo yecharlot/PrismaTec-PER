@@ -27,7 +27,7 @@ const (
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p
-// ContentRouting implementation (for example PeerDiscovery or a Kademlia DHT).
+// ContentRouting implementation (normally backed by Kademlia DHT).
 // The supplied host and routing service remain owned by the caller.
 type PeerBlockExchange struct {
 	store   *IPFSStore
@@ -45,8 +45,7 @@ func NewPeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.
 }
 
 // ProvideBlock announces a locally retained and CID-verified block to the
-// routing layer. A DHT may publish a provider record; PeerDiscovery keeps no
-// global records and instead queries its known LAN/static peers.
+// routing layer. With Kademlia DHT this publishes a provider record.
 func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string) error {
 	private, err := x.store.IsPrivateBlock(ctx, contentCID)
 	if err != nil {
@@ -84,14 +83,14 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 		return nil, err
 	}
 
-	lookupCtx, cancelLookup := context.WithCancel(ctx)
-	defer cancelLookup()
-	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 20)
+	providerCtx, cancelProviders := context.WithCancel(ctx)
+	defer cancelProviders()
+	providers := x.routing.FindProvidersAsync(providerCtx, decoded, 0)
 	var lastErr error
 	for {
 		select {
-		case <-lookupCtx.Done():
-			return nil, lookupCtx.Err()
+		case <-ctx.Done():
+			return nil, ctx.Err()
 		case provider, ok := <-providers:
 			if !ok {
 				if lastErr != nil {
@@ -102,12 +101,12 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 			if provider.ID == "" || provider.ID == x.host.ID() {
 				continue
 			}
-			content, fetchErr := x.fetchFromPeer(lookupCtx, provider, contentCID)
+			content, fetchErr := x.fetchFromPeer(ctx, provider, contentCID)
 			if fetchErr != nil {
 				lastErr = fetchErr
 				continue
 			}
-			storedCID, putErr := x.store.PutBlock(lookupCtx, content)
+			storedCID, putErr := x.store.PutBlock(ctx, content)
 			if putErr != nil {
 				return nil, putErr
 			}
@@ -301,6 +300,9 @@ func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root R
 		if metadata.RootCID != root || metadata.Namespace != namespace {
 			return nil, ErrPrivateContentAccessDenied
 		}
+		if err := x.authorizer.AuthorizeBlock(ctx, x.host.ID(), root, namespace, contentCID, capability); err != nil {
+			return nil, err
+		}
 		return x.store.GetBlock(ctx, contentCID)
 	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return nil, err
@@ -312,7 +314,7 @@ func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root R
 	request := privateBlockRequest{RootCID: root, Namespace: namespace, ContentCID: contentCID, Capability: append([]byte(nil), capability...)}
 	lookupCtx, cancelLookup := context.WithCancel(ctx)
 	defer cancelLookup()
-	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 20)
+	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 0)
 	var lastErr error
 	for {
 		select {

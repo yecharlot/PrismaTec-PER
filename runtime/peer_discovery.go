@@ -27,14 +27,17 @@ type discoveredPeer struct {
 }
 
 type PeerDiscovery struct {
-	host     host.Host
-	mu       sync.RWMutex
-	peers    map[peer.ID]discoveredPeer
-	mdns     mdns.Service
-	closeMu  sync.Once
-	closeErr error
-	updates  chan struct{}
-	cursor   uint64
+	host        host.Host
+	mu          sync.RWMutex
+	peers       map[peer.ID]discoveredPeer
+	mdns        mdns.Service
+	mdnsEnabled bool
+	closed      bool
+	done        chan struct{}
+	closeMu     sync.Once
+	closeErr    error
+	updates     chan struct{}
+	cursor      uint64
 }
 
 type peerDiscoveryNotifee struct {
@@ -58,7 +61,7 @@ func NewPeerDiscovery(h host.Host) (*PeerDiscovery, error) {
 	}
 	d := &PeerDiscovery{
 		host: h, peers: make(map[peer.ID]discoveredPeer),
-		updates: make(chan struct{}),
+		updates: make(chan struct{}), done: make(chan struct{}), mdnsEnabled: true,
 	}
 	service := mdns.NewMdnsService(h, perMDNSServiceName, peerDiscoveryNotifee{discovery: d})
 	if err := service.Start(); err != nil {
@@ -77,7 +80,7 @@ func NewStaticPeerDiscovery(h host.Host, peers ...peer.AddrInfo) (*PeerDiscovery
 	}
 	d := &PeerDiscovery{
 		host: h, peers: make(map[peer.ID]discoveredPeer),
-		updates: make(chan struct{}),
+		updates: make(chan struct{}), done: make(chan struct{}),
 	}
 	for _, info := range peers {
 		if err := d.AddPeer(info); err != nil {
@@ -98,9 +101,13 @@ func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 	if d == nil || d.host == nil || info.ID == "" || info.ID == d.host.ID() || len(info.Addrs) == 0 {
 		return ErrInvalidConfig
 	}
-	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, ttl)
 	copyInfo := peer.AddrInfo{ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...)}
 	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return fmt.Errorf("per: peer discovery is closed")
+	}
+	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, ttl)
 	expiresAt := time.Time{}
 	if ttl != peerstore.PermanentAddrTTL {
 		expiresAt = time.Now().Add(ttl)
@@ -108,13 +115,12 @@ func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 	d.peers[info.ID] = discoveredPeer{info: copyInfo, expiresAt: expiresAt}
 	close(d.updates)
 	d.updates = make(chan struct{})
-	d.mu.Unlock()
 	return nil
 }
 
 // snapshot returns peers and the current generation channel under one write
 // lock, preventing an update from being lost between snapshot and wait.
-func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}) {
+func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}, <-chan struct{}) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	now := time.Now()
@@ -141,7 +147,7 @@ func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}) {
 			ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...),
 		})
 	}
-	return peers, d.updates
+	return peers, d.updates, d.done
 }
 
 // Peers returns a stable snapshot of currently known peer addresses.
@@ -149,7 +155,7 @@ func (d *PeerDiscovery) Peers() []peer.AddrInfo {
 	if d == nil {
 		return nil
 	}
-	peers, _ := d.snapshot()
+	peers, _, _ := d.snapshot()
 	return peers
 }
 
@@ -170,30 +176,44 @@ func (d *PeerDiscovery) Provide(ctx context.Context, key cid.Cid, _ bool) error 
 // the discovery timer: a slow block/manifest probe must not lose later peers.
 // Callers that stop reading early must cancel ctx to release the sender.
 func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
-	bufferSize := count
-	if bufferSize <= 0 || bufferSize > 256 {
-		bufferSize = 256
+	// A zero (or negative) count means all currently discoverable peers.
+	// Keep the channel bounded; consumers that stop early cancel their context.
+	limit := count
+	if limit < 0 {
+		limit = 0
 	}
-	out := make(chan peer.AddrInfo, bufferSize)
+	out := make(chan peer.AddrInfo, 64)
 	if d == nil || !key.Defined() {
 		close(out)
 		return out
 	}
 
 	d.mu.Lock()
+	if d.closed {
+		d.mu.Unlock()
+		close(out)
+		return out
+	}
 	startOffset := d.cursor
 	d.cursor++
 	d.mu.Unlock()
 
 	go func() {
 		defer close(out)
+		waitForLANPeers := d.mdnsEnabled
 		timer := time.NewTimer(peerDiscoveryWindow)
+		timerC := timer.C
 		defer timer.Stop()
 		seen := make(map[peer.ID]struct{})
 		candidates := make([]peer.AddrInfo, 0)
 
 		for {
-			peers, updates := d.snapshot()
+			peers, updates, done := d.snapshot()
+			if len(peers) == 0 {
+				// An initially empty static table may still receive peers via
+				// AddPeer while a lookup is active; keep the discovery window open.
+				waitForLANPeers = true
+			}
 			if len(peers) > 0 {
 				start := int(startOffset % uint64(len(peers)))
 				peers = append(peers[start:], peers[:start]...)
@@ -204,18 +224,20 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 				}
 				seen[info.ID] = struct{}{}
 				candidates = append(candidates, info)
-				if count > 0 && len(candidates) >= count {
+				if limit > 0 && len(candidates) >= limit {
 					break
 				}
 			}
-			if count > 0 && len(candidates) >= count {
+			if (limit > 0 && len(candidates) >= limit) || !waitForLANPeers {
 				break
 			}
 
 			select {
 			case <-ctx.Done():
 				return
-			case <-timer.C:
+			case <-done:
+				return
+			case <-timerC:
 				goto deliver
 			case <-updates:
 				// Generation channels broadcast each update to every lookup.
@@ -243,6 +265,10 @@ func (d *PeerDiscovery) Close() error {
 		return nil
 	}
 	d.closeMu.Do(func() {
+		d.mu.Lock()
+		d.closed = true
+		close(d.done)
+		d.mu.Unlock()
 		if d.mdns != nil {
 			d.closeErr = d.mdns.Close()
 		}

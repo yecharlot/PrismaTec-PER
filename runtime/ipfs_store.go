@@ -181,13 +181,14 @@ func (s *IPFSStore) PutBlock(ctx context.Context, content []byte) (string, error
 	return contentCID, nil
 }
 
+
 // PutPrivateBlock stores ciphertext and its RootCID/namespace scope atomically.
 // The public block-exchange handler must refuse blocks carrying this marker.
 func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace string, ciphertext []byte) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	if s == nil || s.db == nil || root == "" || namespace == "" || len(ciphertext) == 0 {
+	if s == nil || s.db == nil || root == "" || namespace == "" || len(ciphertext) == 0 || len(ciphertext) > maxExchangeBlockSize {
 		return "", ErrInvalidConfig
 	}
 	metadata, err := json.Marshal(PrivateBlockMetadata{RootCID: root, Namespace: namespace})
@@ -349,14 +350,13 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	if err := verifyRecord(record); err != nil {
 		return Record{}, OutboxMessage{}, err
 	}
-	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
-		message.RootCID != commit.RootCID || message.Sequence != commit.Version ||
-		message.Record.Identity.RootCID != commit.RootCID ||
-		message.Record.Snapshot.Version != commit.Version ||
-		message.Record.Evidence.Hash != record.Evidence.Hash ||
-		message.TransitionID != record.Evidence.TransitionID ||
-		message.ID != outboxMessageID(commit.RootCID, message.TransitionID) {
+	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
+	}
+	// Every read path (recovery, history, and outbox claims) must enforce the
+	// same envelope-to-record integrity rule as remote DAG installation.
+	if err := validateOutboxEnvelope(record, message, commit.RootCID, commit.Version); err != nil {
+		return Record{}, OutboxMessage{}, err
 	}
 	return record, message, nil
 }
@@ -525,13 +525,13 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		return err
 	}
 	commit := entityCommit{
-		SchemaVersion:     ipfsStoreSchema,
-		RootCID:           record.Identity.RootCID,
-		Version:           record.Snapshot.Version,
+		SchemaVersion: ipfsStoreSchema,
+		RootCID: record.Identity.RootCID,
+		Version: record.Snapshot.Version,
 		PreviousCommitCID: head,
-		ContentCID:        recordCID,
-		OutboxCID:         messageCID,
-		CreatedAt:         time.Now().UTC(),
+		ContentCID: recordCID,
+		OutboxCID: messageCID,
+		CreatedAt: time.Now().UTC(),
 	}
 	commitBytes, err := json.Marshal(commit)
 	if err != nil {
