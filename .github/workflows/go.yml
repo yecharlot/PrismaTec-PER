@@ -46,10 +46,7 @@ jobs:
               fi
             fi
           else
-            files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
-            if [[ -n "$files" ]]; then
-              printf '%s\\n' "$files" | xargs -r gofmt -w
-            fi
+            gofmt -w runtime/peer_discovery.go runtime/peer_discovery_test.go
           fi
 
       - name: Normalize module graph for diagnostics
