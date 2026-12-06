@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 )
@@ -44,6 +45,10 @@ func (s *testOutbox) Claim(ctx context.Context, worker string, limit int, lease 
 		result = append(result, entry.message)
 		if len(result) == limit { break }
 	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].RootCID != result[j].RootCID { return result[i].RootCID < result[j].RootCID }
+		return result[i].Sequence < result[j].Sequence
+	})
 	return result, nil
 }
 
