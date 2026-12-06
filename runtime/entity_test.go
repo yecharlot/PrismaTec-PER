@@ -302,7 +302,7 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 	t.Run("persistence failure", func(t *testing.T) {
 		fixture := newTestFixture(t, map[string]string{"value": "before"})
 		fixture.store.err = errors.New("disk unavailable")
-		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("persist-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "persist transition") {
+		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("persist-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "atomically persist") {
 			t.Fatalf("RequestTransition() error = %v, want persistence failure", err)
 		}
 		assertUnchanged(t, fixture, "value", "before", 0)
