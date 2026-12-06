@@ -11,6 +11,7 @@ import (
 
 	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
@@ -28,6 +29,68 @@ type EntityManifest struct {
 	Version       uint64  `json:"version"`
 	HeadCommitCID string  `json:"head_commit_cid"`
 	EvidenceHash  string  `json:"evidence_hash"`
+	SignerPeerID  string  `json:"signer_peer_id"`
+	Signature     []byte  `json:"signature"`
+}
+
+type entityManifestSigningPayload struct {
+	SchemaVersion int     `json:"schema_version"`
+	RootCID       RootCID `json:"root_cid"`
+	Version       uint64  `json:"version"`
+	HeadCommitCID string  `json:"head_commit_cid"`
+	EvidenceHash  string  `json:"evidence_hash"`
+	SignerPeerID  string  `json:"signer_peer_id"`
+}
+
+func manifestSigningBytes(manifest EntityManifest) ([]byte, error) {
+	return json.Marshal(entityManifestSigningPayload{
+		SchemaVersion: manifest.SchemaVersion,
+		RootCID: manifest.RootCID,
+		Version: manifest.Version,
+		HeadCommitCID: manifest.HeadCommitCID,
+		EvidenceHash: manifest.EvidenceHash,
+		SignerPeerID: manifest.SignerPeerID,
+	})
+}
+
+func (x *EntitySync) signManifest(manifest *EntityManifest) error {
+	if manifest == nil {
+		return ErrInvalidConfig
+	}
+	privateKey := x.host.Peerstore().PrivKey(x.host.ID())
+	if privateKey == nil {
+		return fmt.Errorf("per: host identity private key unavailable")
+	}
+	manifest.SignerPeerID = x.host.ID().String()
+	payload, err := manifestSigningBytes(*manifest)
+	if err != nil {
+		return err
+	}
+	signature, err := privateKey.Sign(payload)
+	if err != nil {
+		return fmt.Errorf("per: sign entity manifest: %w", err)
+	}
+	manifest.Signature = signature
+	return nil
+}
+
+func (x *EntitySync) verifyManifest(manifest EntityManifest, provider peer.ID) error {
+	if provider == "" || manifest.SignerPeerID != provider.String() || len(manifest.Signature) == 0 {
+		return ErrCorruptRecord
+	}
+	publicKey := x.host.Peerstore().PubKey(provider)
+	if publicKey == nil {
+		return fmt.Errorf("%w: provider public key unavailable", ErrCorruptRecord)
+	}
+	payload, err := manifestSigningBytes(manifest)
+	if err != nil {
+		return err
+	}
+	valid, err := publicKey.Verify(payload, manifest.Signature)
+	if err != nil || !valid {
+		return fmt.Errorf("%w: entity manifest signature verification failed", ErrCorruptRecord)
+	}
+	return nil
 }
 
 type EntitySync struct {
@@ -98,6 +161,9 @@ func (s *IPFSStore) EntityManifest(ctx context.Context, root RootCID) (EntityMan
 func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 	manifest, err := x.store.EntityManifest(ctx, root)
 	if err != nil {
+		return err
+	}
+	if err := x.signManifest(&manifest); err != nil {
 		return err
 	}
 	manifestBytes, err := json.Marshal(manifest)
@@ -262,6 +328,10 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 		if manifest.SchemaVersion != ipfsStoreSchema || manifest.RootCID != root ||
 			manifest.Version == 0 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "" {
 			lastErr = ErrCorruptRecord
+			continue
+		}
+		if err := x.verifyManifest(manifest, provider.ID); err != nil {
+			lastErr = err
 			continue
 		}
 		candidates = append(candidates, candidate{provider: provider, manifest: manifest})
