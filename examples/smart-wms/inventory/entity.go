@@ -147,12 +147,16 @@ func (entity *InventoryEntity) change(ctx context.Context, transitionID, actorID
 	if expectedVersion < 0 {
 		return per.Evidence{}, fmt.Errorf("inventory: expected version cannot be negative")
 	}
+	operation, err := entity.contentTransition(ctx, uint64(expectedVersion), delta)
+	if err != nil {
+		return per.Evidence{}, err
+	}
 	return entity.runtime.RequestTransition(ctx, per.TransitionRequest{
 		ID:              transitionID,
 		ActorID:         actorID,
 		Capability:      WriteCapability,
 		ExpectedVersion: uint64(expectedVersion),
-		Operation:       quantityChange{delta: delta},
+		Operation:       operation,
 	})
 }
 
