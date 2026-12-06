@@ -262,7 +262,6 @@ func (d *PeerDiscovery) Close() error {
 		d.mu.Lock()
 		d.closed = true
 		close(d.done)
-		close(d.updates)
 		d.mu.Unlock()
 		if d.mdns != nil {
 			d.closeErr = d.mdns.Close()
