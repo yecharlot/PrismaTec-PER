@@ -19,7 +19,6 @@ import (
 	"reflect"
 	"sync"
 	"testing"
-	"time"
 )
 
 type testAuthenticator struct {
