@@ -285,7 +285,8 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 		message.Record.Identity.RootCID != commit.RootCID ||
 		message.Record.Snapshot.Version != commit.Version ||
 		message.Record.Evidence.Hash != record.Evidence.Hash ||
-		message.TransitionID != record.Evidence.TransitionID || message.ID == "" {
+		message.TransitionID != record.Evidence.TransitionID ||
+		message.ID != outboxMessageID(commit.RootCID, message.TransitionID) {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
 	return record, message, nil
