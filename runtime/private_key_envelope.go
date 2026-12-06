@@ -173,6 +173,7 @@ func SealPrivateBlockKey(sender host.Host, recipient KeyAgreementIdentity, recip
 	if err != nil {
 		return PrivateKeyEnvelope{}, ErrPrivateContentAccessDenied
 	}
+	defer zeroBytes(shared)
 
 	envelope := PrivateKeyEnvelope{
 		SchemaVersion: privateKeyEnvelopeVersion, RootCID: root, Namespace: namespace,
@@ -253,6 +254,7 @@ func OpenPrivateBlockKey(recipient KeyAgreementIdentity, recipientPrivate *ecdh.
 	if err != nil {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
 	}
+	defer zeroBytes(shared)
 	salt, err := privateKeyEnvelopeSalt(envelope.aad())
 	if err != nil {
 		return PrivateBlockKey{}, ErrPrivateContentAccessDenied
@@ -285,14 +287,18 @@ func hkdfSHA256(secret, salt, info []byte, size int) []byte {
 	extract := hmac.New(sha256.New, salt)
 	_, _ = extract.Write(secret)
 	prk := extract.Sum(nil)
+	defer zeroBytes(prk)
 	output := make([]byte, 0, size)
 	var previous []byte
+	defer func() { zeroBytes(previous) }()
 	for counter := byte(1); len(output) < size; counter++ {
 		expand := hmac.New(sha256.New, prk)
 		_, _ = expand.Write(previous)
 		_, _ = expand.Write(info)
 		_, _ = expand.Write([]byte{counter})
-		previous = expand.Sum(nil)
+		next := expand.Sum(nil)
+		zeroBytes(previous)
+		previous = next
 		remaining := size - len(output)
 		if remaining > len(previous) {
 			remaining = len(previous)
