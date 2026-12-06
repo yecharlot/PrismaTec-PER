@@ -1,17 +1,16 @@
-// ES: Los adaptadores expresan las fronteras durables y de distribución del runtime.
-// EN: Adapters express the runtime's durable and distribution boundaries.
+// ES: Los adaptadores expresan las fronteras de persistencia y distribución.
+// EN: Adapters express persistence and distribution boundaries.
 package per
 
 import "context"
 
-// Persister commits the entity record and its outbox message atomically.
-// A production implementation must write both in one database transaction.
+// Persister stores a transition and its outbox envelope at one durable commit point.
 type Persister interface {
 	PersistWithOutbox(context.Context, Record, OutboxMessage) error
 }
 
-// Replicator publishes a committed record to a remote replication boundary.
-// This interface does not imply consensus or exactly-once delivery.
+// Replicator publishes a committed record to a remote peer boundary.
+// It does not imply consensus or exactly-once delivery.
 type Replicator interface {
 	Replicate(context.Context, Record) error
 }
