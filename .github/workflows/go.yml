@@ -41,11 +41,11 @@ jobs:
           else
             files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
             for file in runtime/peer_discovery.go runtime/peer_discovery_test.go; do
-              if [[ -f "$file" ]]; then files="$(printf '%s\\n%s' "$files" "$file")"; fi
+              if [[ -f "$file" ]]; then files="$(printf '%s\n%s' "$files" "$file")"; fi
             done
           fi
           if [[ -n "$files" ]]; then
-            printf '%s\\n' "$files" | sort -u | xargs -r gofmt -w
+            printf '%s\n' "$files" | sort -u | xargs -r gofmt -w
           fi
 
       - name: Normalize module graph for diagnostics
