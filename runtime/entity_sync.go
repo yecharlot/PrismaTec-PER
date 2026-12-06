@@ -498,6 +498,24 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	localHead, err := s.loadHead(ctx, manifest.RootCID)
+	if err != nil {
+		return err
+	}
+	localHeadFound := localHead == ""
+	if localHead != "" {
+		localCommits, err := s.loadCommits(ctx, manifest.RootCID)
+		if err != nil {
+			return err
+		}
+		if len(localCommits) == 0 {
+			return ErrCorruptRecord
+		}
+		if localCommits[0].Version > manifest.Version {
+			return ErrStaleVersion
+		}
+	}
+
 	var expected uint64 = manifest.Version
 	current := manifest.HeadCommitCID
 	var chainRecords []Record
@@ -517,6 +535,11 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		}
 		if commit.SchemaVersion != ipfsStoreSchema || commit.RootCID != manifest.RootCID || commit.Version != expected {
 			return ErrCorruptRecord
+		}
+		// A newer remote head may extend local history, but it may not replace
+		// an unrelated local branch for the same RootCID.
+		if current == localHead {
+			localHeadFound = true
 		}
 		recordBytes, recordOK := blocks[commit.ContentCID]
 		messageBytes, messageOK := blocks[commit.OutboxCID]
@@ -561,7 +584,7 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			expected--
 		}
 	}
-	if len(chainRecords) != int(manifest.Version) {
+	if len(chainRecords) != int(manifest.Version) || !localHeadFound {
 		return ErrCorruptRecord
 	}
 	var previousEvidence string
@@ -576,25 +599,6 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	if previousEvidence != manifest.EvidenceHash {
 		return ErrCorruptRecord
 	}
-	localHead, err := s.loadHead(ctx, manifest.RootCID)
-	if err != nil {
-		return err
-	}
-	if localHead != "" {
-		localCommits, err := s.loadCommits(ctx, manifest.RootCID)
-		if err != nil {
-			return err
-		}
-		if len(localCommits) > 0 {
-			if localCommits[0].Version > manifest.Version {
-				return ErrStaleVersion
-			}
-			if localCommits[0].Version == manifest.Version && localHead != manifest.HeadCommitCID {
-				return ErrCorruptRecord
-			}
-		}
-	}
-
 	batch, err := s.db.Batch(ctx)
 	if err != nil {
 		return err

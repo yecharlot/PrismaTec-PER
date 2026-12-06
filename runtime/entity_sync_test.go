@@ -65,6 +65,15 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	if err := consumerSync.verifyManifest(tampered, providerHost.ID()); err == nil {
 		t.Fatal("tampered entity manifest passed signature verification")
 	}
+	tamperedSignature := manifest
+	tamperedSignature.Signature = append([]byte(nil), manifest.Signature...)
+	tamperedSignature.Signature[0] ^= 0xff
+	if err := consumerSync.verifyManifest(tamperedSignature, providerHost.ID()); err == nil {
+		t.Fatal("tampered manifest signature was accepted")
+	}
+	if err := consumerSync.verifyManifest(manifest, consumerHost.ID()); err == nil {
+		t.Fatal("manifest signed by another PeerID was accepted")
+	}
 
 	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
 	if err != nil { t.Fatal(err) }
@@ -186,5 +195,77 @@ func TestEntityManifestReadsConsistentStoreSnapshot(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("EntityManifest did not complete")
+	}
+}
+
+
+func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer consumerStore.Close()
+
+	const root RootCID = "root:fork-protection"
+	localConfig := ipfsConfig(consumerStore)
+	localConfig.Identity.RootCID = root
+	localEntity, err := NewEntity(localConfig)
+	if err != nil { t.Fatal(err) }
+	_, err = localEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "local-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("branch", "local")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	remoteConfig := ipfsConfig(providerStore)
+	remoteConfig.Identity.RootCID = root
+	remoteEntity, err := NewEntity(remoteConfig)
+	if err != nil { t.Fatal(err) }
+	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "remote-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("branch", "remote")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
+		ID: "remote-second", ActorID: "owner", Capability: "write", ExpectedVersion: 1,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "2")
+			return nil
+		}),
+	})
+	if err != nil { t.Fatal(err) }
+
+	providerSync, err := NewEntitySync(providerStore, providerHost, testContentRouting{})
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySync(consumerStore, consumerHost, testContentRouting{providers: []peer.AddrInfo{{
+		ID: providerHost.ID(), Addrs: providerHost.Addrs(),
+	}}})
+	if err != nil { t.Fatal(err) }
+	if err := providerSync.ProvideEntity(ctx, root); err != nil { t.Fatal(err) }
+	if _, err := consumerSync.SyncEntity(ctx, root); !errors.Is(err, ErrCorruptRecord) {
+		t.Fatalf("fork synchronization error=%v, want ErrCorruptRecord", err)
+	}
+
+	records, err := consumerStore.LoadRecords(ctx, root)
+	if err != nil { t.Fatal(err) }
+	if len(records) != 1 || records[0].Evidence.TransitionID != "local-genesis" {
+		t.Fatalf("local history was replaced: records=%v", records)
 	}
 }
