@@ -29,6 +29,7 @@ The mutable head pointer is only an index to the latest commit; it is not the en
 
 - Delivery is **at least once**, not exactly once. A process can crash after remote publication and before acknowledgement.
 - Consumers must deduplicate by `OutboxMessage.ID` or `Evidence.Hash`.
+- When `EntityEventReplicator` decorates the publisher, a successful downstream replication followed by a failed GossipSub publish causes the dispatcher to retry the outbox message. The downstream `Replicator` must therefore be idempotent; immutable CID publication is naturally repeatable. Head hints may be duplicated and are not durable delivery records.
 - `Claim` persists a lease before returning the message. An earlier unacknowledged sequence blocks later messages for the same RootCID.
 - Expired leases can be reclaimed after restart. `Ack` and `Retry` reject expired or foreign leases.
 - Retry changes only the outbox-state block and its pointer; it never creates a new entity transition.
@@ -48,6 +49,10 @@ PER does not embed or operate a Kademlia DHT. The application supplies a libp2p 
 
 `EntitySync` publishes a RootCID locator and a manifest, then transfers the commit, record and outbox DAG. The receiving node verifies content CIDs and causal continuity before installing the entity head atomically. The current entity-sync integration test uses deterministic test routing between independent libp2p hosts and Pebble stores. A live multi-host Kademlia bootstrap/provider-discovery integration test remains outstanding.
 
-At this phase, CID validation establishes content integrity but not publisher authenticity. Custody signatures and private-content authorization/encryption are separate layers and must be applied before treating remote content as trusted or distributing confidential records. The public block exchange must not be used for confidential payloads.
+`EntitySync` signs its entity manifest with the serving libp2p host identity and verifies that the signer PeerID matches the connected provider. This authenticates the transport identity that issued the manifest; it does not authorize that peer to custody a RootCID. Applications handling untrusted peers must construct `EntitySync` with `NewEntitySyncWithCustodyAuthorizer` and an explicit `CustodyAuthorizer`. The compatibility constructor `NewEntitySync` does not enforce that policy.
+
+Private content uses encrypted blocks and `ContentCapability` checks scoped to the requester PeerID, RootCID, namespace, exact CID, operation, validity interval, and issuer signature. The private block exchange enforces authorization before serving ciphertext. Key envelopes are implemented, but their authenticated transport and delivery remain application responsibilities. Do not send plaintext secrets or key material through the public block exchange.
+
+`EntityEventBus` can publish signed head hints and signed capability revocations over PER-specific GossipSub topics. Revocations are stored durably and periodically replayed from the local store; GossipSub itself is not a durable queue and does not guarantee delivery to offline peers. Head hints are advisory; authoritative state is recovered through `EntitySync` and custody authorization. The event relay may cause the outbox publisher to be invoked again after a hint-publication failure, so downstream replication must be idempotent.
 
 The outbox is not consensus, leader election, conflict resolution, or exactly-once transport. Multi-writer ownership and conflicting concurrent histories require a separate governance protocol.
