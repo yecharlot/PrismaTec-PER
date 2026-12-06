@@ -50,6 +50,8 @@ Las revocaciones incluyen emisor, serial, fecha y firma Ed25519 del emisor. El r
 
 GossipSub no es una cola durable ni garantiza entrega a peers desconectados. `EntityEventBus` vuelve a anunciar periódicamente las revocaciones firmadas almacenadas localmente (intervalo de 30 segundos); así, un peer que se reconecta puede converger mientras otro custodio que conserva el hecho permanezca disponible en el mismo `networkID`. Si todos los custodios que conservan una revocación están fuera de línea, no existe garantía de propagación. Los avisos de cabeza tampoco se almacenan como una cola; la fuente autoritativa sigue siendo el manifiesto y la historia recuperables del almacén.
 
+`EntityEventReplicator` conecta el bus con el ciclo durable de transiciones: envuelve un `Replicator` existente y, solo después de que este termina correctamente, obtiene la cabeza persistida y publica el aviso GossipSub. Puede pasarse como publisher a `NewOutboxDispatcher`. Si falla la publicación, el error vuelve al dispatcher y activa el reintento de la outbox; por ello la replicación subyacente debe ser idempotente y los consumidores deben tolerar avisos repetidos.
+
 `EntityEventBus` no crea ni cierra el host ni el almacén; el llamador conserva su propiedad y debe cancelar/cerrar el bus durante el apagado. Esta capa no implementa consenso, orden global, gobernanza ni sincronización automática de entidades.
 
 ## Events and reconciliation
@@ -59,5 +61,7 @@ GossipSub no es una cola durable ni garantiza entrega a peers desconectados. `En
 Revocations carry the issuer, serial, timestamp, and the issuer's Ed25519 signature. Receivers verify the signature and persist the fact before continuing; an intermediate peer can relay it without impersonating the original issuer. The signed revocation index is written in the same batch as the local denial marker. Legacy unsigned local markers remain effective in that store but are not relayed because they contain no cryptographic proof of issuer authority.
 
 GossipSub is not a durable queue and does not guarantee delivery to disconnected peers. `EntityEventBus` periodically republishes locally stored signed revocations (30-second interval); a reconnecting peer can therefore converge while another custodian retaining the fact remains available in the same `networkID`. If every custodian retaining a revocation is offline, propagation is not guaranteed. Head hints are not stored as a queue either; the authoritative source remains the manifest and history recoverable from the store.
+
+`EntityEventReplicator` connects the bus to the durable transition lifecycle: it wraps an existing `Replicator` and publishes a GossipSub hint only after that replicator succeeds, using the persisted entity head. It can be passed as the publisher to `NewOutboxDispatcher`. If event publication fails, the error returns to the dispatcher and triggers an outbox retry; therefore the underlying replication must be idempotent and consumers must tolerate repeated hints.
 
 `EntityEventBus` neither creates nor closes the host or store; the caller retains ownership and must cancel/close the bus during shutdown. This layer does not implement consensus, global ordering, governance, or automatic entity synchronization.
