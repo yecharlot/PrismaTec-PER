@@ -26,4 +26,9 @@ var (
 	// ES: Una propuesta incompleta no alcanza las barreras de autenticación ni ejecución.
 	// EN: An incomplete proposal does not reach authentication or execution gates.
 	ErrInvalidProposal = errors.New("per: transition proposal is incomplete")
+
+	// ErrVersionExhausted means the entity cannot advance without wrapping its version.
+	// ES: La versión nunca vuelve a cero por desbordamiento.
+	// EN: The version never wraps back to zero.
+	ErrVersionExhausted = errors.New("per: entity version exhausted")
 )
