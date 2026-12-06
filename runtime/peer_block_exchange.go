@@ -69,7 +69,9 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 		return nil, err
 	}
 
-	providers := x.routing.FindProvidersAsync(ctx, decoded, 256)
+	providerCtx, cancelProviders := context.WithCancel(ctx)
+	defer cancelProviders()
+	providers := x.routing.FindProvidersAsync(providerCtx, decoded, 0)
 	var lastErr error
 	for {
 		select {
