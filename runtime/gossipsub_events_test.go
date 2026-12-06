@@ -183,9 +183,13 @@ func TestEntityEventBusPublishesSignedManifestHead(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	headCID, err := ContentCID([]byte("manifest-head"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	manifest := EntityManifest{
 		SchemaVersion: 1, RootCID: RootCID("root-test-entity"),
-		Version: 2, HeadCommitCID: "bafkreigh2akiscaildc4f3g5g4w7w4z5r6q7q5f6m4s5g3d2c1b0a9z8y7",
+		Version: 2, HeadCommitCID: headCID,
 		EvidenceHash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
 		SignerPeerID: publisherHost.ID().String(),
 	}
