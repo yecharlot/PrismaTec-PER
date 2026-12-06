@@ -14,6 +14,7 @@ import (
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
+	"github.com/ipfs/go-datastore/query"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -405,22 +406,170 @@ func (a *SignedCapabilityAuthorizer) AuthorizeBlock(ctx context.Context, request
 
 var _ CapabilityRevocationStore = (*IPFSStore)(nil)
 
+// CapabilityRevocation is a durable revocation fact that can be replayed to
+// peers after reconnecting. It contains no capability token or encryption key.
+type CapabilityRevocation struct {
+	IssuerPeerID string    `json:"issuer_peer_id"`
+	Serial       string    `json:"serial"`
+	RecordedAt   time.Time `json:"recorded_at"`
+	Signature    []byte    `json:"signature,omitempty"`
+}
+
+type capabilityRevocationSigningPayload struct {
+	IssuerPeerID string    `json:"issuer_peer_id"`
+	Serial       string    `json:"serial"`
+	RecordedAt   time.Time `json:"recorded_at"`
+}
+
+// SignCapabilityRevocation creates an issuer-authenticated revocation fact.
+// The signature survives relaying, so a peer can replay another issuer's
+// revocation without impersonating that issuer at the GossipSub layer.
+func SignCapabilityRevocation(h host.Host, serial string) (CapabilityRevocation, error) {
+	if h == nil || serial == "" || len(serial) > 256 {
+		return CapabilityRevocation{}, ErrInvalidCapability
+	}
+	privateKey := h.Peerstore().PrivKey(h.ID())
+	if privateKey == nil || privateKey.Type() != crypto.Ed25519 {
+		return CapabilityRevocation{}, ErrInvalidConfig
+	}
+	revocation := CapabilityRevocation{
+		IssuerPeerID: h.ID().String(), Serial: serial, RecordedAt: time.Now().UTC(),
+	}
+	payload, err := capabilityRevocationSigningBytes(revocation)
+	if err != nil {
+		return CapabilityRevocation{}, err
+	}
+	revocation.Signature, err = privateKey.Sign(payload)
+	if err != nil {
+		return CapabilityRevocation{}, err
+	}
+	return revocation, nil
+}
+
+func capabilityRevocationSigningBytes(revocation CapabilityRevocation) ([]byte, error) {
+	return json.Marshal(capabilityRevocationSigningPayload{
+		IssuerPeerID: revocation.IssuerPeerID,
+		Serial:       revocation.Serial,
+		RecordedAt:   revocation.RecordedAt.UTC(),
+	})
+}
+
+// VerifyCapabilityRevocation verifies the self-certifying Ed25519 PeerID
+// against the issuer's signature. A transport relay cannot forge the fact.
+func VerifyCapabilityRevocation(revocation CapabilityRevocation) error {
+	if revocation.IssuerPeerID == "" || revocation.Serial == "" ||
+		len(revocation.Serial) > 256 || revocation.RecordedAt.IsZero() || len(revocation.Signature) == 0 {
+		return ErrInvalidCapability
+	}
+	issuer, err := peer.Decode(revocation.IssuerPeerID)
+	if err != nil {
+		return ErrInvalidCapability
+	}
+	publicKey, err := issuer.ExtractPublicKey()
+	if err != nil || publicKey == nil || publicKey.Type() != crypto.Ed25519 {
+		return ErrInvalidCapability
+	}
+	payload, err := capabilityRevocationSigningBytes(revocation)
+	if err != nil {
+		return err
+	}
+	valid, err := publicKey.Verify(payload, revocation.Signature)
+	if err != nil || !valid {
+		return ErrPrivateContentAccessDenied
+	}
+	return nil
+}
+
 func capabilityRevocationKey(issuer, serial string) datastore.Key {
 	return datastore.NewKey("/per/capabilities/revoked/" + idKey(issuer+"\x00"+serial))
 }
 
-// RevokeCapability persists a local revocation marker. Operators must propagate
-// revocations to every serving custodian; expiry bounds exposure if a node is offline.
+func capabilityRevocationEventKey(issuer, serial string) datastore.Key {
+	return datastore.NewKey("/per/capabilities/revocation-events/" + idKey(issuer+"\x00"+serial))
+}
+
+// RevokeCapability persists a legacy local denial marker. It is intentionally
+// not exported into the signed replay index because no issuer proof is present.
 func (s *IPFSStore) RevokeCapability(ctx context.Context, issuer, serial string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s == nil || s.db == nil || issuer == "" || serial == "" {
+	if s == nil || s.db == nil || issuer == "" || serial == "" ||
+		len(issuer) > 256 || len(serial) > 256 {
 		return ErrInvalidCapability
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.db.Put(ctx, capabilityRevocationKey(issuer, serial), []byte("revoked"))
+}
+
+// RevokeCapabilitySigned verifies the issuer's signature before persisting a
+// replayable revocation. Repeated delivery is idempotent by issuer and serial.
+func (s *IPFSStore) RevokeCapabilitySigned(ctx context.Context, revocation CapabilityRevocation) error {
+	if err := VerifyCapabilityRevocation(revocation); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s == nil || s.db == nil {
+		return ErrInvalidConfig
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	encoded, err := json.Marshal(revocation)
+	if err != nil {
+		return err
+	}
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	if err := batch.Put(ctx, capabilityRevocationKey(revocation.IssuerPeerID, revocation.Serial), []byte("revoked")); err != nil {
+		return err
+	}
+	if err := batch.Put(ctx, capabilityRevocationEventKey(revocation.IssuerPeerID, revocation.Serial), encoded); err != nil {
+		return err
+	}
+	return batch.Commit(ctx)
+}
+
+// ListCapabilityRevocations returns only signed, independently verifiable
+// facts. Legacy unsigned local markers remain enforced but are not gossiped.
+func (s *IPFSStore) ListCapabilityRevocations(ctx context.Context) ([]CapabilityRevocation, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if s == nil || s.db == nil {
+		return nil, ErrInvalidConfig
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	results, err := s.db.Query(ctx, query.Query{Prefix: "/per/capabilities/revocation-events"})
+	if err != nil {
+		return nil, err
+	}
+	defer results.Close()
+	entries, err := results.Rest()
+	if err != nil {
+		return nil, err
+	}
+	revocations := make([]CapabilityRevocation, 0, len(entries))
+	for _, entry := range entries {
+		var revocation CapabilityRevocation
+		if err := json.Unmarshal(entry.Value, &revocation); err != nil ||
+			VerifyCapabilityRevocation(revocation) != nil {
+			return nil, ErrCorruptRecord
+		}
+		revocations = append(revocations, revocation)
+	}
+	sort.Slice(revocations, func(i, j int) bool {
+		if revocations[i].IssuerPeerID == revocations[j].IssuerPeerID {
+			return revocations[i].Serial < revocations[j].Serial
+		}
+		return revocations[i].IssuerPeerID < revocations[j].IssuerPeerID
+	})
+	return revocations, nil
 }
 
 func (s *IPFSStore) IsCapabilityRevoked(ctx context.Context, issuer, serial string) (bool, error) {
