@@ -161,3 +161,12 @@ func TestGossipSubPersistsAndRelaysRevocationsAndHeadHints(t *testing.T) {
 	}
 }
 
+
+func containsPeer(peers []peer.ID, target peer.ID) bool {
+	for _, candidate := range peers {
+		if candidate == target {
+			return true
+		}
+	}
+	return false
+}
