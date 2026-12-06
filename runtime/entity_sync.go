@@ -111,14 +111,6 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 	if err := x.announce(ctx, manifestCID); err != nil {
 		return err
 	}
-	locatorBytes := []byte("prismatec-per/root-locator/v1:" + string(root))
-	locatorCID, err := x.store.PutBlock(ctx, locatorBytes)
-	if err != nil {
-		return err
-	}
-	if err := x.announce(ctx, locatorCID); err != nil {
-		return err
-	}
 	current := manifest.HeadCommitCID
 	for current != "" {
 		payload, err := x.store.getBlock(ctx, current)
@@ -135,6 +127,16 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 			}
 		}
 		current = commit.PreviousCommitCID
+	}
+	// Publish the stable discovery key last so a newly discovering peer is
+	// more likely to see a complete, already-announced DAG.
+	locatorBytes := []byte("prismatec-per/root-locator/v1:" + string(root))
+	locatorCID, err := x.store.PutBlock(ctx, locatorBytes)
+	if err != nil {
+		return err
+	}
+	if err := x.announce(ctx, locatorCID); err != nil {
+		return err
 	}
 	return nil
 }
@@ -283,7 +285,7 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 		}
 	}
 	for _, candidate := range candidates {
-		blocks, fetchErr := x.fetchEntityDAG(ctx, candidate.manifest)
+		blocks, fetchErr := x.fetchEntityDAG(ctx, candidate.manifest, candidate.provider)
 		if fetchErr != nil {
 			lastErr = fetchErr
 			continue
@@ -300,7 +302,7 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 	return EntityManifest{}, datastore.ErrNotFound
 }
 
-func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest) (map[string][]byte, error) {
+func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest, provider peer.AddrInfo) (map[string][]byte, error) {
 	blocks := make(map[string][]byte)
 	current := manifest.HeadCommitCID
 	expected := manifest.Version
@@ -308,7 +310,7 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 		if _, exists := blocks[current]; exists {
 			return nil, fmt.Errorf("%w: commit cycle", ErrCorruptRecord)
 		}
-		payload, err := x.fetchBlock(ctx, current)
+		payload, err := x.fetchBlockFromProvider(ctx, provider, current)
 		if err != nil {
 			return nil, err
 		}
@@ -322,7 +324,7 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 			return nil, ErrCorruptRecord
 		}
 		for _, dependency := range []string{commit.ContentCID, commit.OutboxCID} {
-			content, err := x.fetchBlock(ctx, dependency)
+			content, err := x.fetchBlockFromProvider(ctx, provider, dependency)
 			if err != nil {
 				return nil, err
 			}
@@ -342,6 +344,22 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 		}
 	}
 	return blocks, nil
+}
+
+func (x *EntitySync) fetchBlockFromProvider(ctx context.Context, provider peer.AddrInfo, contentCID string) ([]byte, error) {
+	content, err := x.exchange.fetchFromPeer(ctx, provider, contentCID)
+	if err == nil {
+		storedCID, putErr := x.store.PutBlock(ctx, content)
+		if putErr != nil {
+			return nil, putErr
+		}
+		if storedCID != contentCID {
+			return nil, ErrCorruptRecord
+		}
+		return content, nil
+	}
+	// A provider may have an incomplete local replica. Try other DHT providers.
+	return x.fetchBlock(ctx, contentCID)
 }
 
 func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
