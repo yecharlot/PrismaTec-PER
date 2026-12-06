@@ -1,21 +1,17 @@
-// ES: Los puertos de persistencia y replicación nombran dependencias externas del
-// runtime. Mantenerlos separados hace explícitas las fronteras de infraestructura.
-// EN: Persistence and replication ports name the runtime's external dependencies.
-// Keeping them separate makes infrastructure boundaries explicit.
+// ES: Los adaptadores expresan las fronteras durables y de distribución del runtime.
+// EN: Adapters express the runtime's durable and distribution boundaries.
 package per
 
 import "context"
 
-// Persister stores a transition record before the entity commits it locally.
-// ES: Una implementación de producción debe ofrecer durabilidad e idempotencia.
-// EN: A production implementation must provide durability and idempotency.
+// Persister commits the entity record and its outbox message atomically.
+// A production implementation must write both in one database transaction.
 type Persister interface {
-	Persist(context.Context, Record) error
+	PersistWithOutbox(context.Context, Record, OutboxMessage) error
 }
 
-// Replicator propagates a transition record to the configured replication boundary.
-// ES: La interfaz no implica consenso; la política de consistencia es responsabilidad del adaptador.
-// EN: This interface does not imply consensus; consistency policy belongs to the adapter.
+// Replicator publishes a committed record to a remote replication boundary.
+// This interface does not imply consensus or exactly-once delivery.
 type Replicator interface {
 	Replicate(context.Context, Record) error
 }
