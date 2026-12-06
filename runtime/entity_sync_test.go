@@ -51,7 +51,9 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	}}}
 	providerSync, err := NewEntitySync(providerStore, providerHost, providerRouting)
 	if err != nil { t.Fatal(err) }
-	consumerSync, err := NewEntitySync(consumerStore, consumerHost, consumerRouting)
+	custodyPolicy, err := NewPeerIDAllowlist(providerHost.ID())
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySyncWithCustodyAuthorizer(consumerStore, consumerHost, consumerRouting, custodyPolicy)
 	if err != nil { t.Fatal(err) }
 
 	if err := providerSync.ProvideEntity(ctx, entity.Identity().RootCID); err != nil {
@@ -88,6 +90,20 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 		t.Fatalf("recovered counter=%q, want 3", got)
 	}
 	if len(recovered.History()) != 3 { t.Fatalf("recovered history=%d, want 3", len(recovered.History())) }
+
+	deniedHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer deniedHost.Close()
+	deniedStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer deniedStore.Close()
+	untrustedPolicy, err := NewPeerIDAllowlist(deniedHost.ID())
+	if err != nil { t.Fatal(err) }
+	deniedSync, err := NewEntitySyncWithCustodyAuthorizer(deniedStore, deniedHost, consumerRouting, untrustedPolicy)
+	if err != nil { t.Fatal(err) }
+	if _, err := deniedSync.SyncEntity(ctx, entity.Identity().RootCID); !errors.Is(err, ErrCustodyUnauthorized) {
+		t.Fatalf("unauthorized custodian error=%v, want ErrCustodyUnauthorized", err)
+	}
 }
 
 func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
