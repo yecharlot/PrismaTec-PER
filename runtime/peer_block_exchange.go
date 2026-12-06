@@ -20,8 +20,8 @@ import (
 
 const (
 	blockExchangeProtocol protocol.ID = "/prismatec-per/block-exchange/1.0.0"
-	maxExchangeBlockSize             = 32 << 20
-	exchangeTimeout                  = 30 * time.Second
+	maxExchangeBlockSize              = 32 << 20
+	exchangeTimeout                   = 30 * time.Second
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p

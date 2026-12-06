@@ -171,7 +171,9 @@ func (d *PeerDiscovery) Provide(ctx context.Context, key cid.Cid, _ bool) error 
 // Callers that stop reading early must cancel ctx to release the sender.
 func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
 	bufferSize := count
-	if bufferSize <= 0 || bufferSize > 256 { bufferSize = 256 }
+	if bufferSize <= 0 || bufferSize > 256 {
+		bufferSize = 256
+	}
 	out := make(chan peer.AddrInfo, bufferSize)
 	if d == nil || !key.Defined() {
 		close(out)

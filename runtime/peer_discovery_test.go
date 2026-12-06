@@ -379,13 +379,19 @@ func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
 
 func TestPeerDiscoveryExpiresTransientPeers(t *testing.T) {
 	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer localHost.Close()
 	remoteHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer remoteHost.Close()
 	discovery, err := NewStaticPeerDiscovery(localHost)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer discovery.Close()
 
 	if err := discovery.addPeer(peer.AddrInfo{ID: remoteHost.ID(), Addrs: remoteHost.Addrs()}, 20*time.Millisecond); err != nil {
