@@ -50,7 +50,7 @@ type Config struct {
 	Authenticator Authenticator
 	Persister     Persister
 	Outbox        OutboxStore
-	Replicator    Replicator
+	Outbox        OutboxStore
 	Invariants    []Invariant
 }
 
