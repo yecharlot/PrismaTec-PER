@@ -301,12 +301,14 @@ func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root R
 		return nil, err
 	}
 	request := privateBlockRequest{RootCID: root, Namespace: namespace, ContentCID: contentCID, Capability: append([]byte(nil), capability...)}
-	providers := x.routing.FindProvidersAsync(ctx, decoded, 20)
+	lookupCtx, cancelLookup := context.WithCancel(ctx)
+	defer cancelLookup()
+	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 20)
 	var lastErr error
 	for {
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-lookupCtx.Done():
+			return nil, lookupCtx.Err()
 		case provider, ok := <-providers:
 			if !ok {
 				if lastErr != nil { return nil, lastErr }
