@@ -168,14 +168,12 @@ func TestPeerDiscoveryRotatesCandidateWindow(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	defer discovery.Close()
 
-	remotes := make([]*peer.AddrInfo, 0, 3)
 	hosts := make([]interface{ Close() error }, 0, 3)
 	for i := 0; i < 3; i++ {
 		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 		if err != nil { t.Fatal(err) }
 		hosts = append(hosts, h)
 		info := peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}
-		remotes = append(remotes, &info)
 		if err := discovery.AddPeer(info); err != nil { t.Fatal(err) }
 	}
 	defer func() {
