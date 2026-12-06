@@ -18,7 +18,7 @@ A custodian serves an `EntityManifest` over `/prismatec-per/entity-manifest/1.0.
 - latest commit CID
 - latest causal evidence hash
 
-The manifest is a signed? No. In this phase it is CID-verified when represented as a block, but it is not cryptographically signed by a custody authority. Provider discovery is not consensus.
+The manifest is signed by the serving libp2p host identity. The receiver checks that the signer PeerID matches the connected provider and verifies the signature with the public key learned through the authenticated libp2p connection. This proves control of the transport identity, not authorization to custody a RootCID; custody authorization remains a separate trust-policy requirement. Provider discovery is not consensus.
 
 ## Publication
 
@@ -59,7 +59,8 @@ The DHT must already be configured, bootstrapped and connected to the intended n
 ## Guarantees and explicit limits
 
 - RootCID remains distinct from NodeID and PeerID. Recovery uses the latest record's custody identity.
-- CID verification establishes byte integrity, not publisher authenticity.
+- CID verification establishes byte integrity; the signed manifest binds the advertised RootCID, version, head CID, evidence hash, and signer PeerID to the connected provider identity.
+- A valid PeerID signature proves control of that transport identity, not that the peer is an authorized custodian. Applications must still define a custody trust policy before accepting untrusted providers.
 - This protocol does not implement leader election, consensus, merge/conflict resolution, revocation, or exactly-once delivery.
 - A malicious provider can advertise a false or stale head; CID and causal validation reject malformed content, but authenticity of custody claims needs a signature/authorization layer.
 - Equal-version conflicting heads are rejected. There is no automatic fork merge.
