@@ -21,11 +21,11 @@ import (
 // the block protocol decides whether that peer actually has the requested CID.
 // It does not implement a DHT or claim global provider-record publication.
 type PeerDiscovery struct {
-	host    host.Host
-	mu      sync.RWMutex
-	peers   map[peer.ID]peer.AddrInfo
-	mdns    mdns.Service
-	closeMu sync.Once
+	host     host.Host
+	mu       sync.RWMutex
+	peers    map[peer.ID]peer.AddrInfo
+	mdns     mdns.Service
+	closeMu  sync.Once
 	closeErr error
 }
 
