@@ -126,6 +126,9 @@ func blockKey(contentCID string) datastore.Key {
 func pinKey(contentCID string) datastore.Key {
 	return datastore.NewKey("/ipfs/pins/" + contentCID)
 }
+func privateBlockKey(contentCID string) datastore.Key {
+	return datastore.NewKey("/ipfs/private/" + contentCID)
+}
 
 func (s *IPFSStore) putBlock(ctx context.Context, batch datastore.Batch, content []byte) (string, error) {
 	contentCID, err := ContentCID(content)
@@ -176,6 +179,68 @@ func (s *IPFSStore) PutBlock(ctx context.Context, content []byte) (string, error
 		return "", fmt.Errorf("per: commit IPFS block: %w", err)
 	}
 	return contentCID, nil
+}
+
+// PutPrivateBlock stores ciphertext and its RootCID/namespace scope atomically.
+// The public block-exchange handler must refuse blocks carrying this marker.
+func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace string, ciphertext []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	if s == nil || s.db == nil || root == "" || namespace == "" || len(ciphertext) == 0 {
+		return "", ErrInvalidConfig
+	}
+	metadata, err := json.Marshal(PrivateBlockMetadata{RootCID: root, Namespace: namespace})
+	if err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return "", err
+	}
+	contentCID, err := s.putBlock(ctx, batch, ciphertext)
+	if err != nil {
+		return "", err
+	}
+	if err := batch.Put(ctx, privateBlockKey(contentCID), metadata); err != nil {
+		return "", fmt.Errorf("per: stage private block metadata: %w", err)
+	}
+	if err := batch.Commit(ctx); err != nil {
+		return "", fmt.Errorf("per: commit private block: %w", err)
+	}
+	return contentCID, nil
+}
+
+// PrivateBlockMetadata returns the immutable scope recorded with a private CID.
+func (s *IPFSStore) PrivateBlockMetadata(ctx context.Context, contentCID string) (PrivateBlockMetadata, error) {
+	if s == nil || s.db == nil { return PrivateBlockMetadata{}, ErrInvalidConfig }
+	if err := ctx.Err(); err != nil {
+		return PrivateBlockMetadata{}, err
+	}
+	if _, err := s.getBlock(ctx, contentCID); err != nil {
+		return PrivateBlockMetadata{}, err
+	}
+	data, err := s.db.Get(ctx, privateBlockKey(contentCID))
+	if err != nil {
+		return PrivateBlockMetadata{}, err
+	}
+	var metadata PrivateBlockMetadata
+	if err := json.Unmarshal(data, &metadata); err != nil || metadata.RootCID == "" || metadata.Namespace == "" {
+		return PrivateBlockMetadata{}, fmt.Errorf("%w: invalid private block metadata", ErrCorruptRecord)
+	}
+	return metadata, nil
+}
+
+// IsPrivateBlock reports whether a CID is marked private in this store.
+func (s *IPFSStore) IsPrivateBlock(ctx context.Context, contentCID string) (bool, error) {
+	if s == nil || s.db == nil { return false, ErrInvalidConfig }
+	_, err := s.PrivateBlockMetadata(ctx, contentCID)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // GetBlock reads and verifies the content against its CID before returning it.
