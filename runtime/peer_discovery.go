@@ -21,10 +21,15 @@ import (
 // PER's block/entity exchange: every known peer is a candidate provider, and
 // the block protocol decides whether that peer actually has the requested CID.
 // It does not implement a DHT or claim global provider-record publication.
+type discoveredPeer struct {
+	info      peer.AddrInfo
+	expiresAt time.Time
+}
+
 type PeerDiscovery struct {
 	host     host.Host
 	mu       sync.RWMutex
-	peers    map[peer.ID]peer.AddrInfo
+	peers    map[peer.ID]discoveredPeer
 	mdns     mdns.Service
 	closeMu  sync.Once
 	closeErr error
@@ -52,7 +57,7 @@ func NewPeerDiscovery(h host.Host) (*PeerDiscovery, error) {
 		return nil, ErrInvalidConfig
 	}
 	d := &PeerDiscovery{
-		host: h, peers: make(map[peer.ID]peer.AddrInfo),
+		host: h, peers: make(map[peer.ID]discoveredPeer),
 		updates: make(chan struct{}),
 	}
 	service := mdns.NewMdnsService(h, perMDNSServiceName, peerDiscoveryNotifee{discovery: d})
@@ -96,7 +101,11 @@ func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 	d.host.Peerstore().AddAddrs(info.ID, info.Addrs, ttl)
 	copyInfo := peer.AddrInfo{ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...)}
 	d.mu.Lock()
-	d.peers[info.ID] = copyInfo
+	expiresAt := time.Time{}
+	if ttl != peerstore.PermanentAddrTTL {
+		expiresAt = time.Now().Add(ttl)
+	}
+	d.peers[info.ID] = discoveredPeer{info: copyInfo, expiresAt: expiresAt}
 	close(d.updates)
 	d.updates = make(chan struct{})
 	d.mu.Unlock()
@@ -106,8 +115,20 @@ func (d *PeerDiscovery) addPeer(info peer.AddrInfo, ttl time.Duration) error {
 // snapshot returns peers and the current generation channel under one read
 // lock, preventing an update from being lost between snapshot and wait.
 func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}) {
-	d.mu.RLock()
-	defer d.mu.RUnlock()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	now := time.Now()
+	expired := false
+	for id, entry := range d.peers {
+		if !entry.expiresAt.IsZero() && !now.Before(entry.expiresAt) {
+			delete(d.peers, id)
+			expired = true
+		}
+	}
+	if expired {
+		close(d.updates)
+		d.updates = make(chan struct{})
+	}
 	ids := make([]peer.ID, 0, len(d.peers))
 	for id := range d.peers {
 		ids = append(ids, id)
@@ -115,7 +136,7 @@ func (d *PeerDiscovery) snapshot() ([]peer.AddrInfo, <-chan struct{}) {
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	peers := make([]peer.AddrInfo, 0, len(ids))
 	for _, id := range ids {
-		info := d.peers[id]
+		info := d.peers[id].info
 		peers = append(peers, peer.AddrInfo{
 			ID: info.ID, Addrs: append([]multiaddr.Multiaddr(nil), info.Addrs...),
 		})
