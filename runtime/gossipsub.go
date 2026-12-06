@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	entityEventsTopicPrefix  = "/prismatec-per/entity-events/1.0.0"
+	entityEventsTopicPrefix = "/prismatec-per/entity-events/1.0.0"
 	maxEntityEventSize      = 16 << 10
 	revocationReplayPeriod  = 30 * time.Second
 	revocationReplaySpacing = 10 * time.Millisecond
