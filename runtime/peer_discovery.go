@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"time"
 
 	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -27,6 +28,7 @@ type PeerDiscovery struct {
 	mdns     mdns.Service
 	closeMu  sync.Once
 	closeErr error
+	updates  chan struct{}
 }
 
 type peerDiscoveryNotifee struct {
@@ -37,7 +39,10 @@ func (n peerDiscoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
 	_ = n.discovery.AddPeer(info)
 }
 
-const perMDNSServiceName = "_prismatec-per._udp"
+const (
+	perMDNSServiceName = "_prismatec-per._udp"
+	peerDiscoveryWindow = 2 * time.Second
+)
 
 // NewPeerDiscovery starts native mDNS discovery for PER nodes on the same LAN.
 // The service is owned by the returned PeerDiscovery and is stopped by Close.
@@ -45,7 +50,7 @@ func NewPeerDiscovery(h host.Host) (*PeerDiscovery, error) {
 	if h == nil {
 		return nil, ErrInvalidConfig
 	}
-	d := &PeerDiscovery{host: h, peers: make(map[peer.ID]peer.AddrInfo)}
+	d := &PeerDiscovery{host: h, peers: make(map[peer.ID]peer.AddrInfo), updates: make(chan struct{}, 1)}
 	service := mdns.NewMdnsService(h, perMDNSServiceName, peerDiscoveryNotifee{discovery: d})
 	if err := service.Start(); err != nil {
 		return nil, fmt.Errorf("per: start LAN peer discovery: %w", err)
@@ -61,7 +66,7 @@ func NewStaticPeerDiscovery(h host.Host, peers ...peer.AddrInfo) (*PeerDiscovery
 	if h == nil {
 		return nil, ErrInvalidConfig
 	}
-	d := &PeerDiscovery{host: h, peers: make(map[peer.ID]peer.AddrInfo)}
+	d := &PeerDiscovery{host: h, peers: make(map[peer.ID]peer.AddrInfo), updates: make(chan struct{}, 1)}
 	for _, info := range peers {
 		if err := d.AddPeer(info); err != nil {
 			return nil, err
@@ -82,6 +87,10 @@ func (d *PeerDiscovery) AddPeer(info peer.AddrInfo) error {
 	d.mu.Lock()
 	d.peers[info.ID] = copyInfo
 	d.mu.Unlock()
+	select {
+	case d.updates <- struct{}{}:
+	default:
+	}
 	return nil
 }
 
@@ -125,17 +134,35 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 		close(out)
 		return out
 	}
-	peers := d.Peers()
-	if count > 0 && len(peers) > count {
-		peers = peers[:count]
-	}
 	go func() {
 		defer close(out)
-		for _, info := range peers {
+		timer := time.NewTimer(peerDiscoveryWindow)
+		defer timer.Stop()
+		seen := make(map[peer.ID]struct{})
+		for {
+			for _, info := range d.Peers() {
+				if _, exists := seen[info.ID]; exists {
+					continue
+				}
+				if count > 0 && len(seen) >= count {
+					return
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case out <- info:
+					seen[info.ID] = struct{}{}
+				}
+			}
+			if count > 0 && len(seen) >= count {
+				return
+			}
 			select {
 			case <-ctx.Done():
 				return
-			case out <- info:
+			case <-timer.C:
+				return
+			case <-d.updates:
 			}
 		}
 	}()
