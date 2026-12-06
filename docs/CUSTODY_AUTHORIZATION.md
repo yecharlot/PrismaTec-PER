@@ -1,0 +1,33 @@
+# Custody authorization
+
+## Identity is not authority
+
+Entity synchronization verifies the Ed25519 signature on each provider manifest and checks that the signer PeerID is the connected provider. This authenticates control of a transport identity. It does not grant that peer authority over a RootCID.
+
+PER therefore exposes a separate `CustodyAuthorizer` policy:
+
+```go
+policy, err := per.NewPeerIDAllowlist(trustedCustodianPeerID)
+if err != nil { return err }
+
+syncer, err := per.NewEntitySyncWithCustodyAuthorizer(store, host, dht, policy)
+if err != nil { return err }
+
+manifest, err := syncer.SyncEntity(ctx, rootCID)
+```
+
+The policy is evaluated only after manifest signature and structural validation, and before the provider is accepted as a recovery candidate. An unauthorized provider is rejected with `ErrCustodyUnauthorized`; it is not allowed to supply the entity DAG through that candidate.
+
+## Built-in policy
+
+`PeerIDAllowlist` is an immutable allowlist keyed by libp2p PeerID. Construct a new policy when membership changes. It rejects empty configurations, empty identities, canceled contexts, and peers not explicitly listed.
+
+Applications can implement `CustodyAuthorizer` or use `CustodyAuthorizerFunc` to integrate a governance registry, signed delegation chain, organizational policy, or other authority source without coupling the runtime to a particular identity provider.
+
+## Compatibility and security boundary
+
+The original `NewEntitySync` constructor remains available for compatibility. It does not configure custody authorization; in that mode, validly signed providers are accepted based on transport identity and integrity checks alone. Applications recovering entities from untrusted networks should use `NewEntitySyncWithCustodyAuthorizer`.
+
+The allowlist is a local trust policy, not distributed consensus. It does not provide quorum custody, delegation, expiry, revocation propagation, key rotation, or fork resolution. Those require explicit governance and protocol semantics and must not be inferred from a PeerID signature.
+
+Block exchange remains public in this phase. Do not publish confidential entity records until block-level authorization and encryption are implemented.
