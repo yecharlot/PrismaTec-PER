@@ -159,3 +159,52 @@ func TestPeerDiscoveryFindsLANPeerWhenMDNSSupported(t *testing.T) {
 	}
 	t.Skip("mDNS multicast discovery is unavailable in this test environment")
 }
+
+func TestPeerDiscoveryRotatesCandidateWindow(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+
+	remotes := make([]*peer.AddrInfo, 0, 3)
+	hosts := make([]interface{ Close() error }, 0, 3)
+	for i := 0; i < 3; i++ {
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil { t.Fatal(err) }
+		hosts = append(hosts, h)
+		info := peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}
+		remotes = append(remotes, &info)
+		if err := discovery.AddPeer(info); err != nil { t.Fatal(err) }
+	}
+	defer func() {
+		for _, h := range hosts { _ = h.Close() }
+	}()
+
+	keyString, err := ContentCID([]byte("candidate-rotation-test"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+
+	collect := func() map[peer.ID]struct{} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		defer cancel()
+		found := make(map[peer.ID]struct{})
+		for info := range discovery.FindProvidersAsync(ctx, key, 2) {
+			found[info.ID] = struct{}{}
+		}
+		return found
+	}
+	first := collect()
+	second := collect()
+	union := make(map[peer.ID]struct{})
+	for id := range first { union[id] = struct{}{} }
+	for id := range second { union[id] = struct{}{} }
+	if len(first) != 2 || len(second) != 2 {
+		t.Fatalf("candidate windows sizes = %d and %d, want 2 and 2", len(first), len(second))
+	}
+	if len(union) != 3 {
+		t.Fatalf("candidate windows reached %d distinct peers, want all 3", len(union))
+	}
+}
