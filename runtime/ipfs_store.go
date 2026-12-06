@@ -277,8 +277,13 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	if err := json.Unmarshal(messageBytes, &message); err != nil {
 		return Record{}, OutboxMessage{}, fmt.Errorf("%w: decode outbox block: %v", ErrCorruptRecord, err)
 	}
+	if err := verifyRecord(record); err != nil {
+		return Record{}, OutboxMessage{}, err
+	}
 	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
 		message.RootCID != commit.RootCID || message.Sequence != commit.Version ||
+		message.Record.Identity.RootCID != commit.RootCID ||
+		message.Record.Snapshot.Version != commit.Version ||
 		message.Record.Evidence.Hash != record.Evidence.Hash ||
 		message.TransitionID != record.Evidence.TransitionID || message.ID == "" {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
@@ -367,6 +372,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		message.Sequence != record.Snapshot.Version ||
 		message.TransitionID != record.Evidence.TransitionID ||
 		message.Record.Identity.RootCID != record.Identity.RootCID ||
+		message.Record.Snapshot.Version != record.Snapshot.Version ||
 		message.Record.Evidence.Hash != record.Evidence.Hash {
 		return ErrCorruptRecord
 	}
