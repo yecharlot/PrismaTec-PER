@@ -18,7 +18,13 @@ The stream protocol is versioned as `/prismatec-per/block-exchange/1.0.0`. It us
 The application owns the libp2p host and selected discovery service. For a LAN, create `per.NewPeerDiscovery(host)`; for Internet or managed networks, create `per.NewStaticPeerDiscovery(host, peer.AddrInfo{...})`. Either can be passed as the `routing.ContentRouting` adapter. A Kademlia DHT remains optional.
 
 ```go
-exchange, err := per.NewPeerBlockExchange(ipfsStore, libp2pHost, dht)
+discovery, err := per.NewPeerDiscovery(libp2pHost) // LAN
+if err != nil {
+    return err
+}
+defer discovery.Close()
+
+exchange, err := per.NewPeerBlockExchange(ipfsStore, libp2pHost, discovery)
 if err != nil {
     return err
 }
