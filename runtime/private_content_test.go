@@ -324,6 +324,21 @@ func TestPrivatePeerBlockExchangeRequiresCapabilityAndKeepsPublicPathClosed(t *t
 	if bytes.Contains(ciphertext, plaintext) {
 		t.Fatal("private transfer exposed plaintext")
 	}
+
+	// A cached private block must still enforce the capability and its revocation.
+	cached, err := consumerExchange.FetchPrivateBlock(ctx, root, namespace, contentCID, token)
+	if err != nil || !bytes.Equal(cached, ciphertext) {
+		t.Fatalf("authorized local cache read failed: err=%v", err)
+	}
+	if _, err := consumerExchange.FetchPrivateBlock(ctx, root, namespace, contentCID, []byte("invalid capability")); !errors.Is(err, ErrPrivateContentAccessDenied) {
+		t.Fatalf("unauthorized local cache read error=%v, want access denied", err)
+	}
+	if err := providerStore.RevokeCapability(ctx, providerHost.ID().String(), serial); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := consumerExchange.FetchPrivateBlock(ctx, root, namespace, contentCID, token); !errors.Is(err, ErrPrivateContentAccessDenied) {
+		t.Fatalf("revoked local cache read error=%v, want access denied", err)
+	}
 	actual, err := consumerPrivate.Get(ctx, root, namespace, contentCID, key)
 	if err != nil {
 		t.Fatal(err)
