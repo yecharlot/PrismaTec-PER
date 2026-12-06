@@ -1,0 +1,624 @@
+package per
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"sync"
+	"time"
+
+	"github.com/cockroachdb/pebble/v2"
+	cid "github.com/ipfs/go-cid"
+	datastore "github.com/ipfs/go-datastore"
+	pebbleds "github.com/ipfs/go-ds-pebble"
+	mh "github.com/multiformats/go-multihash"
+)
+
+const ipfsStoreSchema = 1
+
+// IPFSStore persists immutable CIDv1 blocks and content-addressed entity commits.
+// It follows PrismaTec-Core's CIDv1/raw/SHA-256 block format and AlsetOS's
+// persistent IPFS datastore substrate. Pebble is the local datastore backend;
+// no SQL schema or relational persistence is involved. One process owns a store
+// path; other nodes keep independent stores and exchange content through peers.
+type IPFSStore struct {
+	db *pebbleds.Datastore
+	mu sync.Mutex
+}
+
+type entityCommit struct {
+	SchemaVersion     int       `json:"schema_version"`
+	RootCID           RootCID   `json:"root_cid"`
+	Version           uint64    `json:"version"`
+	PreviousCommitCID string    `json:"previous_commit_cid,omitempty"`
+	ContentCID        string    `json:"content_cid"`
+	OutboxCID         string    `json:"outbox_cid"`
+	CreatedAt         time.Time `json:"created_at"`
+}
+
+type outboxState struct {
+	Attempts      uint32    `json:"attempts,omitempty"`
+	LastError     string    `json:"last_error,omitempty"`
+	NextAttemptAt time.Time `json:"next_attempt_at,omitempty"`
+	LeaseOwner    string    `json:"lease_owner,omitempty"`
+	LeaseUntil    time.Time `json:"lease_until,omitempty"`
+	AckedAt       time.Time `json:"acked_at,omitempty"`
+}
+
+// OpenIPFSStore opens the durable CID block datastore. pebble.Sync ensures
+// successful writes are flushed through the WAL before the operation returns.
+func OpenIPFSStore(path string) (*IPFSStore, error) {
+	if path == "" {
+		return nil, ErrInvalidConfig
+	}
+	db, err := pebbleds.NewDatastore(path, pebbleds.WithPebbleWriteOptions(pebble.Sync))
+	if err != nil {
+		return nil, fmt.Errorf("per: open IPFS datastore: %w", err)
+	}
+	store := &IPFSStore{db: db}
+	if err := store.initialize(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return store, nil
+}
+
+// Close releases the datastore. Only one process may own a Pebble path at a time.
+func (s *IPFSStore) Close() error {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+// ContentCID computes the IPFS CIDv1 raw/SHA-256 form used by PrismaTec-Core.
+func ContentCID(content []byte) (string, error) {
+	hash, err := mh.Sum(content, mh.SHA2_256, -1)
+	if err != nil {
+		return "", fmt.Errorf("per: calculate content multihash: %w", err)
+	}
+	return cid.NewCidV1(cid.Raw, hash).String(), nil
+}
+
+func (s *IPFSStore) initialize(ctx context.Context) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	key := datastore.NewKey("/per/schema")
+	current, err := s.db.Get(ctx, key)
+	if err == nil {
+		if string(current) != fmt.Sprint(ipfsStoreSchema) {
+			return fmt.Errorf("per: unsupported IPFS store schema %q", current)
+		}
+		return nil
+	}
+	if !errors.Is(err, datastore.ErrNotFound) {
+		return err
+	}
+	return s.db.Put(ctx, key, []byte(fmt.Sprint(ipfsStoreSchema)))
+}
+
+func rootKey(root RootCID) string {
+	sum := sha256.Sum256([]byte(root))
+	return hex.EncodeToString(sum[:])
+}
+
+func idKey(id string) string {
+	sum := sha256.Sum256([]byte(id))
+	return hex.EncodeToString(sum[:])
+}
+
+func entityHeadKey(root RootCID) datastore.Key {
+	return datastore.NewKey("/per/entities/" + rootKey(root) + "/head")
+}
+func messageStateKey(id string) datastore.Key {
+	return datastore.NewKey("/per/outbox/state/" + idKey(id))
+}
+func messageIDKey(id string) datastore.Key {
+	return datastore.NewKey("/per/outbox/id/" + idKey(id))
+}
+func blockKey(contentCID string) datastore.Key {
+	return datastore.NewKey("/ipfs/blocks/" + contentCID)
+}
+func pinKey(contentCID string) datastore.Key {
+	return datastore.NewKey("/ipfs/pins/" + contentCID)
+}
+
+func (s *IPFSStore) putBlock(ctx context.Context, batch datastore.Batch, content []byte) (string, error) {
+	contentCID, err := ContentCID(content)
+	if err != nil {
+		return "", err
+	}
+	if err := batch.Put(ctx, blockKey(contentCID), content); err != nil {
+		return "", fmt.Errorf("per: stage IPFS block %s: %w", contentCID, err)
+	}
+	if err := batch.Put(ctx, pinKey(contentCID), []byte(contentCID)); err != nil {
+		return "", fmt.Errorf("per: stage IPFS pin %s: %w", contentCID, err)
+	}
+	return contentCID, nil
+}
+
+func (s *IPFSStore) getBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	decoded, err := cid.Decode(contentCID)
+	if err != nil || decoded.Version() != 1 || decoded.Type() != cid.Raw {
+		return nil, fmt.Errorf("%w: invalid raw CIDv1 %q", ErrCorruptRecord, contentCID)
+	}
+	content, err := s.db.Get(ctx, blockKey(contentCID))
+	if err != nil {
+		return nil, fmt.Errorf("per: read IPFS block %s: %w", contentCID, err)
+	}
+	actual, err := ContentCID(content)
+	if err != nil || actual != contentCID {
+		return nil, fmt.Errorf("%w: block %s failed CID verification", ErrCorruptRecord, contentCID)
+	}
+	return content, nil
+}
+
+// PutBlock stores and pins arbitrary immutable content, returning its CIDv1.
+func (s *IPFSStore) PutBlock(ctx context.Context, content []byte) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return "", err
+	}
+	contentCID, err := s.putBlock(ctx, batch, content)
+	if err != nil {
+		return "", err
+	}
+	if err := batch.Commit(ctx); err != nil {
+		return "", fmt.Errorf("per: commit IPFS block: %w", err)
+	}
+	return contentCID, nil
+}
+
+// GetBlock reads and verifies the content against its CID before returning it.
+func (s *IPFSStore) GetBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	return s.getBlock(ctx, contentCID)
+}
+
+// HasBlock reports whether a valid content block exists.
+func (s *IPFSStore) HasBlock(ctx context.Context, contentCID string) (bool, error) {
+	_, err := s.getBlock(ctx, contentCID)
+	if errors.Is(err, datastore.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Pin marks an existing block as retained in the local IPFS store.
+func (s *IPFSStore) Pin(ctx context.Context, contentCID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.getBlock(ctx, contentCID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Put(ctx, pinKey(contentCID), []byte(contentCID))
+}
+
+func (s *IPFSStore) loadHead(ctx context.Context, root RootCID) (string, error) {
+	head, err := s.db.Get(ctx, entityHeadKey(root))
+	if errors.Is(err, datastore.ErrNotFound) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	return string(head), nil
+}
+
+func (s *IPFSStore) loadCommits(ctx context.Context, root RootCID) ([]entityCommit, error) {
+	head, err := s.loadHead(ctx, root)
+	if err != nil || head == "" {
+		return nil, err
+	}
+	var commits []entityCommit
+	seen := make(map[string]struct{})
+	var expected uint64
+	for current := head; current != ""; {
+		if _, ok := seen[current]; ok {
+			return nil, fmt.Errorf("%w: commit cycle at %s", ErrCorruptRecord, current)
+		}
+		seen[current] = struct{}{}
+		payload, err := s.getBlock(ctx, current)
+		if err != nil {
+			return nil, err
+		}
+		var commit entityCommit
+		if err := json.Unmarshal(payload, &commit); err != nil {
+			return nil, fmt.Errorf("%w: decode entity commit: %v", ErrCorruptRecord, err)
+		}
+		if commit.SchemaVersion != ipfsStoreSchema || commit.RootCID != root ||
+			commit.Version == 0 || commit.ContentCID == "" || commit.OutboxCID == "" {
+			return nil, ErrCorruptRecord
+		}
+		if expected != 0 && commit.Version != expected-1 {
+			return nil, fmt.Errorf("%w: commit version gap", ErrCorruptRecord)
+		}
+		commits = append(commits, commit)
+		expected = commit.Version
+		current = commit.PreviousCommitCID
+	}
+	if len(commits) > 0 && commits[len(commits)-1].Version != 1 {
+		return nil, fmt.Errorf("%w: incomplete commit chain", ErrCorruptRecord)
+	}
+	return commits, nil
+}
+
+func reverseCommits(commits []entityCommit) {
+	for left, right := 0, len(commits)-1; left < right; left, right = left+1, right-1 {
+		commits[left], commits[right] = commits[right], commits[left]
+	}
+}
+
+func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommit) (Record, OutboxMessage, error) {
+	recordBytes, err := s.getBlock(ctx, commit.ContentCID)
+	if err != nil {
+		return Record{}, OutboxMessage{}, err
+	}
+	var record Record
+	if err := json.Unmarshal(recordBytes, &record); err != nil {
+		return Record{}, OutboxMessage{}, fmt.Errorf("%w: decode record block: %v", ErrCorruptRecord, err)
+	}
+	messageBytes, err := s.getBlock(ctx, commit.OutboxCID)
+	if err != nil {
+		return Record{}, OutboxMessage{}, err
+	}
+	var message OutboxMessage
+	if err := json.Unmarshal(messageBytes, &message); err != nil {
+		return Record{}, OutboxMessage{}, fmt.Errorf("%w: decode outbox block: %v", ErrCorruptRecord, err)
+	}
+	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
+		message.RootCID != commit.RootCID || message.Sequence != commit.Version ||
+		message.Record.Evidence.Hash != record.Evidence.Hash || message.ID == "" {
+		return Record{}, OutboxMessage{}, ErrCorruptRecord
+	}
+	return record, message, nil
+}
+
+// LoadRecords reconstructs the immutable history by following commit CIDs.
+func (s *IPFSStore) LoadRecords(ctx context.Context, root RootCID) ([]Record, error) {
+	commits, err := s.loadCommits(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	reverseCommits(commits)
+	records := make([]Record, 0, len(commits))
+	for _, commit := range commits {
+		record, _, err := s.loadRecordAndMessage(ctx, commit)
+		if err != nil {
+			return nil, err
+		}
+		records = append(records, record)
+	}
+	return records, nil
+}
+
+func (s *IPFSStore) loadRoots(ctx context.Context) ([]RootCID, error) {
+	data, err := s.db.Get(ctx, datastore.NewKey("/per/entities/roots"))
+	if errors.Is(err, datastore.ErrNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var roots []RootCID
+	if err := json.Unmarshal(data, &roots); err != nil {
+		return nil, fmt.Errorf("%w: decode RootCID index: %v", ErrCorruptRecord, err)
+	}
+	sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
+	return roots, nil
+}
+
+func (s *IPFSStore) loadOutboxState(ctx context.Context, id string) (outboxState, error) {
+	data, err := s.db.Get(ctx, messageStateKey(id))
+	if errors.Is(err, datastore.ErrNotFound) {
+		return outboxState{}, nil
+	}
+	if err != nil {
+		return outboxState{}, err
+	}
+	var state outboxState
+	if err := json.Unmarshal(data, &state); err != nil {
+		return outboxState{}, fmt.Errorf("%w: decode outbox state: %v", ErrCorruptRecord, err)
+	}
+	return state, nil
+}
+
+func (s *IPFSStore) stageOutboxState(ctx context.Context, batch datastore.Batch, id string, state outboxState) error {
+	data, err := json.Marshal(state)
+	if err != nil {
+		return err
+	}
+	stateCID, err := s.putBlock(ctx, batch, data)
+	if err != nil {
+		return err
+	}
+	return batch.Put(ctx, messageStateKey(id), []byte(stateCID))
+}
+
+// PersistWithOutbox stores record, outbox envelope and commit manifest as immutable
+// CID blocks, then moves the entity head in one Pebble atomic write batch. The head
+// pointer is the commit point; unreferenced blocks from a failed batch are not visible.
+func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, message OutboxMessage) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if record.Identity.RootCID == "" || message.ID == "" ||
+		message.RootCID != record.Identity.RootCID ||
+		message.Sequence != record.Snapshot.Version ||
+		message.TransitionID != record.Evidence.TransitionID ||
+		message.Record.Evidence.Hash != record.Evidence.Hash {
+		return ErrCorruptRecord
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	head, err := s.loadHead(ctx, record.Identity.RootCID)
+	if err != nil {
+		return err
+	}
+	var previousVersion uint64
+	if head != "" {
+		payload, err := s.getBlock(ctx, head)
+		if err != nil {
+			return err
+		}
+		var previous entityCommit
+		if err := json.Unmarshal(payload, &previous); err != nil {
+			return fmt.Errorf("%w: decode previous commit: %v", ErrCorruptRecord, err)
+		}
+		if previous.RootCID != record.Identity.RootCID {
+			return ErrCorruptRecord
+		}
+		previousVersion = previous.Version
+	}
+	if record.Snapshot.Version != previousVersion+1 ||
+		record.Evidence.FromVersion != previousVersion ||
+		record.Evidence.ToVersion != record.Snapshot.Version {
+		return ErrStaleVersion
+	}
+	if _, err := s.db.Get(ctx, messageIDKey(message.ID)); err == nil {
+		return ErrOutboxMessageExists
+	} else if !errors.Is(err, datastore.ErrNotFound) {
+		return err
+	}
+
+	message.Record = record
+	recordBytes, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	messageBytes, err := json.Marshal(message)
+	if err != nil {
+		return err
+	}
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	recordCID, err := s.putBlock(ctx, batch, recordBytes)
+	if err != nil {
+		return err
+	}
+	messageCID, err := s.putBlock(ctx, batch, messageBytes)
+	if err != nil {
+		return err
+	}
+	commit := entityCommit{
+		SchemaVersion: ipfsStoreSchema,
+		RootCID: record.Identity.RootCID,
+		Version: record.Snapshot.Version,
+		PreviousCommitCID: head,
+		ContentCID: recordCID,
+		OutboxCID: messageCID,
+		CreatedAt: time.Now().UTC(),
+	}
+	commitBytes, err := json.Marshal(commit)
+	if err != nil {
+		return err
+	}
+	commitCID, err := s.putBlock(ctx, batch, commitBytes)
+	if err != nil {
+		return err
+	}
+	if err := batch.Put(ctx, entityHeadKey(record.Identity.RootCID), []byte(commitCID)); err != nil {
+		return err
+	}
+	if err := batch.Put(ctx, messageIDKey(message.ID), []byte(messageCID)); err != nil {
+		return err
+	}
+	roots, err := s.loadRoots(ctx)
+	if err != nil {
+		return err
+	}
+	found := false
+	for _, root := range roots {
+		if root == record.Identity.RootCID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		roots = append(roots, record.Identity.RootCID)
+		sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
+		encodedRoots, err := json.Marshal(roots)
+		if err != nil {
+			return err
+		}
+		if err := batch.Put(ctx, datastore.NewKey("/per/entities/roots"), encodedRoots); err != nil {
+			return err
+		}
+	}
+	if err := batch.Commit(ctx); err != nil {
+		return fmt.Errorf("per: commit IPFS entity head: %w", err)
+	}
+	return nil
+}
+
+// Claim persists a lease before returning its message. It preserves FIFO per RootCID;
+// independent entities can advance concurrently within one dispatcher batch.
+func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease time.Duration) ([]OutboxMessage, error) {
+	if worker == "" || limit <= 0 || lease <= 0 {
+		return nil, ErrInvalidOutboxClaim
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roots, err := s.loadRoots(ctx)
+	if err != nil {
+		return nil, err
+	}
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now().UTC()
+	claimed := make([]OutboxMessage, 0, limit)
+	for _, root := range roots {
+		if len(claimed) >= limit {
+			break
+		}
+		commits, err := s.loadCommits(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		reverseCommits(commits)
+		for _, commit := range commits {
+			_, message, err := s.loadRecordAndMessage(ctx, commit)
+			if err != nil {
+				return nil, err
+			}
+			state, err := s.loadOutboxState(ctx, message.ID)
+			if err != nil {
+				return nil, err
+			}
+			if !state.AckedAt.IsZero() {
+				continue
+			}
+			if (!state.LeaseUntil.IsZero() && now.Before(state.LeaseUntil)) ||
+				(!state.NextAttemptAt.IsZero() && now.Before(state.NextAttemptAt)) {
+				break
+			}
+			state.LeaseOwner, state.LeaseUntil = worker, now.Add(lease)
+			if err := s.stageOutboxState(ctx, batch, message.ID, state); err != nil {
+				return nil, err
+			}
+			message.Attempts, message.LastError = state.Attempts, state.LastError
+			claimed = append(claimed, message)
+			break
+		}
+	}
+	if len(claimed) == 0 {
+		return nil, nil
+	}
+	if err := batch.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("per: persist IPFS outbox leases: %w", err)
+	}
+	return claimed, nil
+}
+
+func (s *IPFSStore) Ack(ctx context.Context, id, worker string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state, err := s.loadOutboxState(ctx, id)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if !state.AckedAt.IsZero() || state.LeaseOwner != worker ||
+		state.LeaseUntil.IsZero() || !now.Before(state.LeaseUntil) {
+		return ErrOutboxLeaseLost
+	}
+	state.AckedAt = now
+	state.LeaseOwner, state.LeaseUntil = "", time.Time{}
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
+		return err
+	}
+	return batch.Commit(ctx)
+}
+
+func (s *IPFSStore) Retry(ctx context.Context, id, worker string, next time.Time, message string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state, err := s.loadOutboxState(ctx, id)
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	if !state.AckedAt.IsZero() || state.LeaseOwner != worker ||
+		state.LeaseUntil.IsZero() || !now.Before(state.LeaseUntil) {
+		return ErrOutboxLeaseLost
+	}
+	if state.Attempts < ^uint32(0) {
+		state.Attempts++
+	}
+	state.LastError = message
+	state.NextAttemptAt = next.UTC()
+	state.LeaseOwner, state.LeaseUntil = "", time.Time{}
+	batch, err := s.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
+		return err
+	}
+	return batch.Commit(ctx)
+}
+
+// PendingCount reports all messages not yet acknowledged across known RootCIDs.
+func (s *IPFSStore) PendingCount(ctx context.Context) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	roots, err := s.loadRoots(ctx)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, root := range roots {
+		commits, err := s.loadCommits(ctx, root)
+		if err != nil {
+			return 0, err
+		}
+		for _, commit := range commits {
+			_, message, err := s.loadRecordAndMessage(ctx, commit)
+			if err != nil {
+				return 0, err
+			}
+			state, err := s.loadOutboxState(ctx, message.ID)
+			if err != nil {
+				return 0, err
+			}
+			if state.AckedAt.IsZero() {
+				count++
+			}
+		}
+	}
+	return count, nil
+}
+
+var _ Persister = (*IPFSStore)(nil)
+var _ AtomicOutboxPersister = (*IPFSStore)(nil)
+var _ OutboxStore = (*IPFSStore)(nil)
+var _ RecordLoader = (*IPFSStore)(nil)
