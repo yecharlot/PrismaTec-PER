@@ -25,7 +25,7 @@ const (
 )
 
 // PeerBlockExchange connects PER's verified local CID store to a libp2p
-// ContentRouting implementation (normally backed by Kademlia DHT).
+// ContentRouting implementation (for example PeerDiscovery or a Kademlia DHT).
 // The supplied host and routing service remain owned by the caller.
 type PeerBlockExchange struct {
 	store   *IPFSStore
@@ -43,7 +43,8 @@ func NewPeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.
 }
 
 // ProvideBlock announces a locally retained and CID-verified block to the
-// routing layer. With Kademlia DHT this publishes a provider record.
+// routing layer. A DHT may publish a provider record; PeerDiscovery keeps no
+// global records and instead queries its known LAN/static peers.
 func (x *PeerBlockExchange) ProvideBlock(ctx context.Context, contentCID string) error {
 	if _, err := x.store.GetBlock(ctx, contentCID); err != nil {
 		return err
