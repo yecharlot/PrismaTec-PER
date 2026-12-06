@@ -48,6 +48,9 @@ func NewEntity(config Config) (*Entity, error) {
 	if config.Identity.RootCID == "" || config.Authenticator == nil || config.Persister == nil || config.Outbox == nil {
 		return nil, ErrInvalidConfig
 	}
+	if _, ok := config.Persister.(AtomicOutboxPersister); !ok {
+		return nil, ErrInvalidConfig
+	}
 
 	state := clone(config.Initial)
 	entity := &Entity{
