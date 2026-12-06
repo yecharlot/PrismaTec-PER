@@ -61,7 +61,7 @@ func NewPeerDiscovery(h host.Host) (*PeerDiscovery, error) {
 	}
 	d := &PeerDiscovery{
 		host: h, peers: make(map[peer.ID]discoveredPeer),
-		updates: make(chan struct{}), done: make(chan struct{}), done: make(chan struct{}), mdnsEnabled: true,
+		updates: make(chan struct{}), done: make(chan struct{}), mdnsEnabled: true,
 	}
 	service := mdns.NewMdnsService(h, perMDNSServiceName, peerDiscoveryNotifee{discovery: d})
 	if err := service.Start(); err != nil {
@@ -80,7 +80,7 @@ func NewStaticPeerDiscovery(h host.Host, peers ...peer.AddrInfo) (*PeerDiscovery
 	}
 	d := &PeerDiscovery{
 		host: h, peers: make(map[peer.ID]discoveredPeer),
-		updates: make(chan struct{}),
+		updates: make(chan struct{}), done: make(chan struct{}),
 	}
 	for _, info := range peers {
 		if err := d.AddPeer(info); err != nil {
