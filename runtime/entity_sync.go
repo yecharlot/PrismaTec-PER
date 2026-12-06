@@ -64,6 +64,9 @@ func (x *EntitySync) signManifest(manifest *EntityManifest) error {
 	if privateKey.Type() != crypto.Ed25519 {
 		return fmt.Errorf("per: entity manifest signing requires an Ed25519 libp2p identity")
 	}
+	if privateKey.Type() != crypto.Ed25519 {
+		return fmt.Errorf("per: entity manifest signing requires an Ed25519 libp2p identity")
+	}
 	manifest.SignerPeerID = x.host.ID().String()
 	payload, err := manifestSigningBytes(*manifest)
 	if err != nil {
