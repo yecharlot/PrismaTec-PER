@@ -50,22 +50,18 @@ type Config struct {
 	Authenticator Authenticator
 	Persister     Persister
 	Outbox        OutboxStore
-	Outbox        OutboxStore
 	Invariants    []Invariant
 }
 
 // RequestTransition is the sole commit path and the Transition Engine entry point.
 //
 // ES: Ejecuta autenticación → autoridad/capacidad → versión → operación aislada →
-// invariantes → evidencia causal → persistencia → replicación → commit. Ante cualquier
-// fallo, memoria y versión locales no cambian. Si persiste y luego falla la réplica,
-// el adaptador necesita idempotencia/reconciliación; este runtime todavía no implementa
-// una outbox distribuida.
+// invariantes → evidencia causal → persistencia atómica de registro + outbox → commit local.
+// La distribución ocurre después mediante leases y reintentos; la entrega es al menos una vez.
 // EN: Executes authentication → authority/capability → version → isolated operation →
 // invariants → causal evidence → atomic record+outbox persistence → local commit. On any failure,
-// local memory and version remain unchanged. If persistence succeeds and replication
-// then fails, the adapter needs idempotency/reconciliation; this runtime does not yet
-// implement a distributed outbox.
+// local memory and version remain unchanged. Delivery runs asynchronously through leased
+// outbox messages with retries and at-least-once semantics.
 func outboxMessageID(root RootCID, transitionID string) string {
 	digest := sha256.Sum256([]byte(string(root) + "\\x00" + transitionID))
 	return hex.EncodeToString(digest[:])
