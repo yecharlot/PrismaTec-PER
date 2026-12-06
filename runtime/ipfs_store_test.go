@@ -216,3 +216,48 @@ func TestIPFSRecoveryRestoresLatestCustodianIdentity(t *testing.T) {
 	}
 }
 
+
+func TestIPFSRetryStateSurvivesRestartWithStableMessageID(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "retry-store")
+	store := openIPFSStoreAt(t, path)
+	entity, err := NewEntity(ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "retry-transition", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.Claim(ctx, "worker-a", 1, time.Minute)
+	if err != nil || len(first) != 1 {
+		t.Fatalf("initial claim=%v err=%v", first, err)
+	}
+	if err := store.Retry(ctx, first[0].ID, "worker-a", time.Now().Add(-time.Second), "peer unavailable"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	retried, err := reopened.Claim(ctx, "worker-b", 1, time.Minute)
+	if err != nil || len(retried) != 1 {
+		t.Fatalf("retry claim=%v err=%v", retried, err)
+	}
+	if retried[0].ID != first[0].ID || retried[0].Attempts != 1 || retried[0].LastError != "peer unavailable" {
+		t.Fatalf("retry metadata not recovered: id=%q attempts=%d error=%q", retried[0].ID, retried[0].Attempts, retried[0].LastError)
+	}
+	if err := reopened.Ack(ctx, retried[0].ID, "worker-b"); err != nil {
+		t.Fatal(err)
+	}
+}
