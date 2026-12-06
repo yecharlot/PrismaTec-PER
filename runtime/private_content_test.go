@@ -49,6 +49,9 @@ func TestPrivateBlockStoreEncryptsAndBindsScope(t *testing.T) {
 	if bytes.Contains(ciphertext, plaintext) {
 		t.Fatal("plaintext appeared in the content-addressed block")
 	}
+	if _, err := store.GetPublicBlock(ctx, firstCID); !errors.Is(err, ErrPrivateBlockRequired) {
+		t.Fatalf("public block read error=%v, want ErrPrivateBlockRequired", err)
+	}
 	metadata, err := store.PrivateBlockMetadata(ctx, firstCID)
 	if err != nil {
 		t.Fatal(err)
