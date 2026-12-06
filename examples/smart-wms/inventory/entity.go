@@ -39,6 +39,7 @@ type Config struct {
 	Authenticator per.Authenticator
 	Persister     per.Persister
 	Replicator    per.Replicator
+	ContentStore  per.ContentBlockStore
 }
 
 // InventoryEntity governs the stock evolution of one product/warehouse pair.
@@ -50,7 +51,8 @@ type Config struct {
 // dispatch, and adjustment. Product and warehouse belong to persistent memory; quantity
 // can never become negative.
 type InventoryEntity struct {
-	runtime *per.Entity
+	runtime      *per.Entity
+	contentStore per.ContentBlockStore
 }
 
 // Snapshot is the domain-readable state of an InventoryEntity.
@@ -85,12 +87,13 @@ func New(config Config) (*InventoryEntity, error) {
 		Authenticator: config.Authenticator,
 		Persister:     config.Persister,
 		Replicator:    config.Replicator,
+		ContentStore:  config.ContentStore,
 		Invariants:    []per.Invariant{requireInventoryIdentity, RequireNonNegativeQuantity},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("inventory: create persistent entity: %w", err)
 	}
-	return &InventoryEntity{runtime: runtime}, nil
+	return &InventoryEntity{runtime: runtime, contentStore: config.ContentStore}, nil
 }
 
 // Read returns the current committed stock and its version without exposing mutable state.
