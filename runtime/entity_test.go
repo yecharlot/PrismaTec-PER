@@ -19,6 +19,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 )
 
 type testAuthenticator struct {
@@ -44,12 +45,14 @@ type testPersister struct {
 	mu      sync.Mutex
 	err     error
 	records []Record
+	outbox  *testOutbox
 }
 
-func (p *testPersister) Persist(_ context.Context, record Record) error {
+func (p *testPersister) PersistWithOutbox(_ context.Context, record Record, message OutboxMessage) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.records = append(p.records, record)
+	if p.err == nil && p.outbox != nil { p.outbox.enqueue(message) }
 	return p.err
 }
 
@@ -87,12 +90,14 @@ type testFixture struct {
 	auth   *testAuthenticator
 	store  *testPersister
 	repl   *testReplicator
+	outbox *testOutbox
 }
 
 func newTestFixture(t *testing.T, initial map[string]string, invariants ...Invariant) testFixture {
 	t.Helper()
 	auth := &testAuthenticator{}
-	store := &testPersister{}
+	outbox := newTestOutbox()
+	store := &testPersister{outbox: outbox}
 	repl := &testReplicator{}
 	entity, err := NewEntity(Config{
 		Identity:      Identity{RootCID: "root:test-entity", NodeID: "node:test", PeerID: "peer:test"},
@@ -100,13 +105,13 @@ func newTestFixture(t *testing.T, initial map[string]string, invariants ...Invar
 		Initial:       initial,
 		Authenticator: auth,
 		Persister:     store,
-		Replicator:    repl,
+		Outbox:        outbox,
 		Invariants:    invariants,
 	})
 	if err != nil {
 		t.Fatalf("NewEntity() error = %v", err)
 	}
-	return testFixture{entity: entity, auth: auth, store: store, repl: repl}
+	return testFixture{entity: entity, auth: auth, store: store, repl: repl, outbox: outbox}
 }
 
 func validRequest(id string, expected uint64, operation TransitionOperation) TransitionRequest {
@@ -129,8 +134,8 @@ func TestNewEntityRequiresExplicitIdentityAndAdapters(t *testing.T) {
 		Identity:      Identity{RootCID: "root:test"},
 		Authority:     NewAuthority("owner", nil),
 		Authenticator: &testAuthenticator{},
-		Persister:     &testPersister{},
-		Replicator:    &testReplicator{},
+		Persister:     &testPersister{outbox: newTestOutbox()},
+		Outbox:        newTestOutbox(),
 	}
 	cases := []struct {
 		name   string
@@ -167,8 +172,8 @@ func TestNewEntityCopiesInitialMemoryAndChecksInitialInvariants(t *testing.T) {
 	_, err := NewEntity(Config{
 		Identity:      Identity{RootCID: "root:invalid"},
 		Authenticator: &testAuthenticator{},
-		Persister:     &testPersister{},
-		Replicator:    &testReplicator{},
+		Persister:     &testPersister{outbox: newTestOutbox()},
+		Outbox:        newTestOutbox(),
 		Initial:       map[string]string{"quantity": "-1"},
 		Invariants: []Invariant{func(snapshot Snapshot) error {
 			if quantity, _ := snapshot.Value("quantity"); quantity == "-1" {
