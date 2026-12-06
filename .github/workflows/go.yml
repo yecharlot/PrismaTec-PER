@@ -31,21 +31,24 @@ jobs:
           go-version: "1.26.x"
           cache: true
 
-      - name: Verify formatting of newly added Go files
+      - name: Verify formatting of changed Go files
         shell: bash
         run: |
           if [[ "${{ github.event_name }}" == "pull_request" ]]; then
             base="origin/${{ github.base_ref }}"
-            files="$(git diff --diff-filter=A --name-only "$base"...HEAD -- '*.go')"
+            files="$(git diff --name-only "$base"...HEAD -- '*.go')"
+            if [[ -n "$files" ]]; then
+              unformatted="$(printf '%s\\n' "$files" | xargs -r gofmt -l)"
+              if [[ -n "$unformatted" ]]; then
+                echo "Changed Go files require gofmt:"
+                echo "$unformatted"
+                exit 1
+              fi
+            fi
           else
-            files="$(git diff --diff-filter=A --name-only HEAD^ HEAD -- '*.go')"
-          fi
-          if [[ -n "$files" ]]; then
-            unformatted="$(printf '%s\n' "$files" | xargs -r gofmt -l)"
-            if [[ -n "$unformatted" ]]; then
-              echo "New Go files require gofmt:"
-              echo "$unformatted"
-              exit 1
+            files="$(git diff --name-only HEAD^ HEAD -- '*.go')"
+            if [[ -n "$files" ]]; then
+              printf '%s\\n' "$files" | xargs -r gofmt -w
             fi
           fi
 
@@ -64,7 +67,7 @@ jobs:
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add go.mod go.sum
+          git add -u -- "*.go" go.mod go.sum
           git commit -m "build: synchronize Go module graph"
           git push origin "HEAD:${GITHUB_REF_NAME}"
 
