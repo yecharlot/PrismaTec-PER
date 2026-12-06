@@ -211,7 +211,12 @@ func (b *EntityEventBus) publish(ctx context.Context, event EntityEvent) error {
 	if len(payload) > maxEntityEventSize {
 		return ErrInvalidConfig
 	}
-	return b.topic.Publish(ctx, payload)
+	return b.topic.Publish(ctx, payload, pubsub.WithReadiness(func(_ pubsub.PubSubRouter, topic string) (bool, error) {
+		// Do not acknowledge an outbox-triggered hint while no PER peer is
+		// subscribed to this network topic. GossipSub still cannot guarantee
+		// delivery after publication; this only avoids the no-peer fast path.
+		return len(b.topic.ListPeers()) > 0, nil
+	}))
 }
 
 func (b *EntityEventBus) consume() {
