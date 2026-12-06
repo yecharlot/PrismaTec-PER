@@ -95,6 +95,16 @@ func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
 	_ = syncer
 }
 
+func makeEntitySyncTestRecord(t *testing.T, root RootCID, transitionID string, version uint64, values map[string]string) Record {
+	t.Helper()
+	snapshot := Snapshot{Version: version, values: clone(values)}
+	evidence, err := makeEvidence(root, TransitionRequest{ID: transitionID, ActorID: "owner"}, version-1, snapshot, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Record{Identity: Identity{RootCID: root}, Snapshot: snapshot, Evidence: evidence}
+}
+
 func TestValidateOutboxEnvelopeRejectsAlteredEmbeddedRecord(t *testing.T) {
 	root := RootCID("root-envelope-validation")
 	record := makeEntitySyncTestRecord(t, root, "transition-1", 1, map[string]string{"counter": "1"})
