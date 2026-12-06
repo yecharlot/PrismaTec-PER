@@ -449,8 +449,8 @@ func SignCapabilityRevocation(h host.Host, serial string) (CapabilityRevocation,
 func capabilityRevocationSigningBytes(revocation CapabilityRevocation) ([]byte, error) {
 	return json.Marshal(capabilityRevocationSigningPayload{
 		IssuerPeerID: revocation.IssuerPeerID,
-		Serial: revocation.Serial,
-		RecordedAt: revocation.RecordedAt.UTC(),
+		Serial:       revocation.Serial,
+		RecordedAt:   revocation.RecordedAt.UTC(),
 	})
 }
 
