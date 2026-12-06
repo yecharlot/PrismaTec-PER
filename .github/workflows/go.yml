@@ -49,6 +49,11 @@ jobs:
             fi
           fi
 
+      - name: Normalize module graph for diagnostics
+        run: |
+          go mod tidy
+          git diff -- go.mod go.sum
+
       - name: Vet
         run: go vet ./...
 
