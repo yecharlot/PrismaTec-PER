@@ -31,16 +31,21 @@ type EntityManifest struct {
 }
 
 type EntitySync struct {
-	store   *IPFSStore
-	host    host.Host
-	routing routing.ContentRouting
+	store    *IPFSStore
+	host     host.Host
+	routing  routing.ContentRouting
+	exchange *PeerBlockExchange
 }
 
 func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
 	if store == nil || h == nil || contentRouting == nil {
 		return nil, ErrInvalidConfig
 	}
-	syncer := &EntitySync{store: store, host: h, routing: contentRouting}
+	exchange, err := NewPeerBlockExchange(store, h, contentRouting)
+	if err != nil {
+		return nil, err
+	}
+	syncer := &EntitySync{store: store, host: h, routing: contentRouting, exchange: exchange}
 	h.SetStreamHandler(entityManifestProtocol, syncer.handleManifestRequest)
 	return syncer, nil
 }
@@ -138,7 +143,7 @@ func (x *EntitySync) announce(ctx context.Context, blockCID string) error {
 	if blockCID == "" {
 		return ErrCorruptRecord
 	}
-	return (&PeerBlockExchange{store: x.store, host: x.host, routing: x.routing}).ProvideBlock(ctx, blockCID)
+	return x.exchange.ProvideBlock(ctx, blockCID)
 }
 
 func (x *EntitySync) handleManifestRequest(stream network.Stream) {
@@ -340,7 +345,7 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 }
 
 func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
-	return (&PeerBlockExchange{store: x.store, host: x.host, routing: x.routing}).FetchBlock(ctx, contentCID)
+	return x.exchange.FetchBlock(ctx, contentCID)
 }
 
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
