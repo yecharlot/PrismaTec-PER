@@ -311,16 +311,15 @@ func TestRequestTransitionRequiresPersistenceAndReplicationBeforeCommit(t *testi
 		}
 	})
 
-	t.Run("replication failure", func(t *testing.T) {
+	t.Run("replication failure is retried from outbox", func(t *testing.T) {
 		fixture := newTestFixture(t, map[string]string{"value": "before"})
+		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("replicate-fail", 0, setValue("value", "after"))); err != nil { t.Fatalf("RequestTransition() error = %v", err) }
 		fixture.repl.err = errors.New("replica unavailable")
-		if _, err := fixture.entity.RequestTransition(context.Background(), validRequest("replicate-fail", 0, setValue("value", "after"))); err == nil || !containsText(err.Error(), "replicate transition") {
-			t.Fatalf("RequestTransition() error = %v, want replication failure", err)
-		}
-		assertUnchanged(t, fixture, "value", "before", 0)
-		if got := len(fixture.store.snapshot()); got != 1 {
-			t.Fatalf("persisted records = %d, want 1 before replication failure", got)
-		}
+		dispatcher, err := NewOutboxDispatcher(fixture.outbox, fixture.repl)
+		if err != nil { t.Fatal(err) }
+		if delivered, err := dispatcher.DispatchBatch(context.Background(), "worker-a", 10, time.Minute); err == nil || delivered != 0 { t.Fatalf("DispatchBatch() = %d, %v; want 0 and delivery error", delivered, err) }
+		if got := fixture.entity.Snapshot().Version; got != 1 { t.Fatalf("committed version = %d, want 1", got) }
+		if got := fixture.outbox.pending(); got != 1 { t.Fatalf("pending outbox messages = %d, want 1", got) }
 	})
 }
 
