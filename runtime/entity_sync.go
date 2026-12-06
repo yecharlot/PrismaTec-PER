@@ -104,9 +104,23 @@ type EntitySync struct {
 	host     host.Host
 	routing  routing.ContentRouting
 	exchange *PeerBlockExchange
+	authorizer CustodyAuthorizer
 }
 
 func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
+	return newEntitySync(store, h, contentRouting, nil)
+}
+
+// NewEntitySyncWithCustodyAuthorizer requires an explicit policy before a
+// discovered provider can be used to recover an entity.
+func NewEntitySyncWithCustodyAuthorizer(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
+	if authorizer == nil {
+		return nil, ErrInvalidConfig
+	}
+	return newEntitySync(store, h, contentRouting, authorizer)
+}
+
+func newEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
 	if store == nil || h == nil || contentRouting == nil {
 		return nil, ErrInvalidConfig
 	}
@@ -114,7 +128,7 @@ func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.Content
 	if err != nil {
 		return nil, err
 	}
-	syncer := &EntitySync{store: store, host: h, routing: contentRouting, exchange: exchange}
+	syncer := &EntitySync{store: store, host: h, routing: contentRouting, exchange: exchange, authorizer: authorizer}
 	h.SetStreamHandler(entityManifestProtocol, syncer.handleManifestRequest)
 	return syncer, nil
 }
@@ -343,6 +357,12 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 		if err := x.verifyManifest(manifest, provider.ID); err != nil {
 			lastErr = err
 			continue
+		}
+		if x.authorizer != nil {
+			if err := x.authorizer.AuthorizeCustody(ctx, root, provider.ID); err != nil {
+				lastErr = err
+				continue
+			}
 		}
 		candidates = append(candidates, candidate{provider: provider, manifest: manifest})
 	}
