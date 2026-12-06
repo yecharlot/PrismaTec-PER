@@ -401,7 +401,7 @@ func TestPeerDiscoveryReturnsMoreThanTwentyCandidates(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	found := make(map[peer.ID]struct{})
-	for info := range discovery.FindProvidersAsync(ctx, key, 256) { found[info.ID] = struct{}{} }
+	for info := range discovery.FindProvidersAsync(ctx, key, 0) { found[info.ID] = struct{}{} }
 	if len(found) != 25 { t.Fatalf("discovered %d peers, want 25", len(found)) }
 }
 
