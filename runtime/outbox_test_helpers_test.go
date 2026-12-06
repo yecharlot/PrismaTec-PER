@@ -2,7 +2,6 @@ package per
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 )
@@ -81,4 +80,3 @@ func (s *testOutbox) pending() int {
 type failingReplicator struct { err error }
 func (r failingReplicator) Replicate(context.Context, Record) error { return r.err }
 
-var _ = errors.Is
