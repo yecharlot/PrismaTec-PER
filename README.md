@@ -37,7 +37,9 @@ Una entidad reúne identidad, memoria, historia, autoridad, capacidades e invari
 
 El nuevo `CommitCID` encadena los CID de contenido y outbox; un puntero de cabeza identifica el commit vigente. La transición, el mensaje outbox y el nuevo puntero se escriben en un único batch atómico de Pebble. La recuperación verifica los CID y reconstruye memoria e historia. Consulta [`docs/IPFS_CONTENT_STORAGE.md`](docs/IPFS_CONTENT_STORAGE.md).
 
-`IPFSStore` es el bloque local direccionado por contenido y persistente; no debe confundirse con una red IPFS completa. El anuncio Kademlia y el intercambio de bloques entre pares siguen siendo una integración de red separada. La distribución actual del runtime conserva el puerto `Replicator`.
+`IPFSStore` es el bloque local direccionado por contenido y persistente. `runtime.PeerBlockExchange` conecta este almacén con libp2p: anuncia CID mediante `routing.ContentRouting` (Kademlia DHT), descubre proveedores y transfiere bloques por un protocolo de stream propio. El receptor verifica el CID antes de persistir. La aplicación conserva la propiedad del host y del DHT. Consulta [`docs/LIBP2P_BLOCK_EXCHANGE.md`](docs/LIBP2P_BLOCK_EXCHANGE.md).
+
+Límite actual: el adaptador `Replicator` publica el bloque del registro recibido, no el DAG completo de commits ni el manifiesto de cabeza RootCID. Tampoco crea ni arranca el DHT por sí mismo; reutiliza el servicio Kademlia que le inyecta el runtime anfitrión. La sincronización de historia completa queda para la fase de manifiesto RootCID y transferencia DAG.
 
 ## Desarrollo / Development
 
