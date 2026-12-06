@@ -34,4 +34,5 @@ var (
 
 	ErrAtomicOutboxRequired = errors.New("per: persister must atomically persist record and outbox message")
 	ErrInvalidOutboxClaim = errors.New("per: invalid outbox worker, limit, or lease")
+	ErrOutboxLeaseLost = errors.New("per: outbox lease lost or expired")
 )
