@@ -292,16 +292,10 @@ func TestPrivatePeerBlockExchangeRequiresCapabilityAndKeepsPublicPathClosed(t *t
 	if err := providerExchange.ProvidePrivateBlock(ctx, contentCID); err != nil {
 		t.Fatal(err)
 	}
-	if err := providerExchange.store.IsPrivateBlock(ctx, contentCID); err != nil {
-		t.Fatal(err)
+	if private, err := providerStore.IsPrivateBlock(ctx, contentCID); err != nil || !private {
+		t.Fatalf("provider block private=%v err=%v, want true", private, err)
 	}
-	if err := providerExchange.store.IsPrivateBlock(ctx, contentCID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := providerExchange.store.GetBlock(ctx, contentCID); err != nil {
-		t.Fatal(err)
-	}
-	if err := providerExchange.store.IsPrivateBlock(ctx, contentCID); err != nil {
+	if _, err := providerStore.GetBlock(ctx, contentCID); err != nil {
 		t.Fatal(err)
 	}
 
