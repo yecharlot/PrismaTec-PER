@@ -176,13 +176,13 @@ func (d *PeerDiscovery) Provide(ctx context.Context, key cid.Cid, _ bool) error 
 // the discovery timer: a slow block/manifest probe must not lose later peers.
 // Callers that stop reading early must cancel ctx to release the sender.
 func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
+	// A zero (or negative) count means all currently discoverable peers.
+	// Keep the channel bounded; consumers that stop early cancel their context.
 	limit := count
-	if limit <= 0 || limit > 256 {
-		limit = 256
+	if limit < 0 {
+		limit = 0
 	}
-	// The channel can hold every candidate we may emit. This lets callers
-	// return after the first successful provider without stranding a sender.
-	out := make(chan peer.AddrInfo, limit)
+	out := make(chan peer.AddrInfo, 64)
 	if d == nil || !key.Defined() {
 		close(out)
 		return out
@@ -218,11 +218,11 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 				}
 				seen[info.ID] = struct{}{}
 				candidates = append(candidates, info)
-				if len(candidates) >= limit {
+				if limit > 0 && len(candidates) >= limit {
 					break
 				}
 			}
-			if len(candidates) >= limit || !waitForLANPeers {
+			if (limit > 0 && len(candidates) >= limit) || !waitForLANPeers {
 				break
 			}
 
