@@ -46,7 +46,7 @@ jobs:
               fi
             fi
           else
-            gofmt -w runtime/peer_discovery.go runtime/peer_discovery_test.go
+            for file in runtime/peer_discovery.go runtime/peer_discovery_test.go; do\n              if [[ -f "$file" ]]; then gofmt -w "$file"; fi\n            done
           fi
 
       - name: Normalize module graph for diagnostics
