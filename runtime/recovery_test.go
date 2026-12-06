@@ -54,6 +54,17 @@ func TestSQLiteAtomicCommitSurvivesRestartAndRecoversEntity(t *testing.T) {
 	if got := len(recovered.History()); got != 2 { t.Fatalf("recovered history=%d, want 2",got) }
 	pending, err := durable.PendingCount(ctx)
 	if err != nil || pending != 2 { t.Fatalf("pending=%d err=%v, want 2",pending,err) }
+
+	publisher := &testReplicator{}
+	dispatcher, err := NewOutboxDispatcher(durable, publisher)
+	if err != nil { t.Fatal(err) }
+	for expected := 1; expected <= 2; expected++ {
+		delivered, err := dispatcher.DispatchBatch(ctx, "recovery-worker", 10, time.Minute)
+		if err != nil || delivered != 1 { t.Fatalf("recovered dispatch %d: delivered=%d err=%v",expected,delivered,err) }
+	}
+	if got := len(publisher.snapshot()); got != 2 { t.Fatalf("published after restart=%d, want 2",got) }
+	pending, err = durable.PendingCount(ctx)
+	if err != nil || pending != 0 { t.Fatalf("pending after recovery dispatch=%d err=%v, want 0",pending,err) }
 }
 
 func TestSQLiteOutboxClaimAckAndFIFO(t *testing.T) {
@@ -87,4 +98,22 @@ func TestSQLiteRejectsExpiredOrForeignLease(t *testing.T) {
 	time.Sleep(time.Millisecond)
 	if err:=store.Ack(ctx,"lease-1","worker-a"); !errors.Is(err,ErrOutboxLeaseLost) { t.Fatalf("expired Ack=%v",err) }
 	if err:=store.Ack(ctx,"lease-1","worker-b"); !errors.Is(err,ErrOutboxLeaseLost) { t.Fatalf("foreign Ack=%v",err) }
+}
+
+func TestSQLiteAtomicInsertRollsBackRecordWhenOutboxInsertFails(t *testing.T) {
+	ctx := context.Background()
+	db, store := openSQLiteAt(t, filepath.Join(t.TempDir(), "atomic.db"))
+	defer db.Close()
+	first := Record{Identity:Identity{RootCID:"root:atomic"},Snapshot:Snapshot{Version:1},Evidence:Evidence{Hash:"hash-1"}}
+	firstMessage := OutboxMessage{ID:"duplicate-message",RootCID:"root:atomic",Sequence:1,Record:first}
+	if err := store.PersistWithOutbox(ctx,first,firstMessage); err != nil { t.Fatal(err) }
+
+	second := Record{Identity:Identity{RootCID:"root:atomic"},Snapshot:Snapshot{Version:2},Evidence:Evidence{Hash:"hash-2"}}
+	secondMessage := OutboxMessage{ID:"duplicate-message",RootCID:"root:atomic",Sequence:2,Record:second}
+	if err := store.PersistWithOutbox(ctx,second,secondMessage); err == nil { t.Fatal("duplicate outbox ID unexpectedly committed") }
+	records, err := store.LoadRecords(ctx,"root:atomic")
+	if err != nil { t.Fatal(err) }
+	if len(records) != 1 || records[0].Snapshot.Version != 1 {
+		t.Fatalf("records after failed atomic commit=%v, want only version 1",records)
+	}
 }
