@@ -201,18 +201,19 @@ func (d *PeerDiscovery) FindProvidersAsync(ctx context.Context, key cid.Cid, cou
 	go func() {
 		defer close(out)
 		waitForLANPeers := d.mdnsEnabled
-		var timer *time.Timer
-		var timerC <-chan time.Time
-		if waitForLANPeers {
-			timer = time.NewTimer(peerDiscoveryWindow)
-			timerC = timer.C
-			defer timer.Stop()
-		}
+		timer := time.NewTimer(peerDiscoveryWindow)
+		timerC := timer.C
+		defer timer.Stop()
 		seen := make(map[peer.ID]struct{})
 		candidates := make([]peer.AddrInfo, 0)
 
 		for {
 			peers, updates, done := d.snapshot()
+			if len(peers) == 0 {
+				// An initially empty static table may still receive peers via
+				// AddPeer while a lookup is active; keep the discovery window open.
+				waitForLANPeers = true
+			}
 			if len(peers) > 0 {
 				start := int(startOffset % uint64(len(peers)))
 				peers = append(peers[start:], peers[:start]...)
