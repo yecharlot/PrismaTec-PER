@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
-	"sort"
 	"fmt"
 	"io"
+	"sort"
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
@@ -100,10 +100,10 @@ func (x *EntitySync) verifyManifest(manifest EntityManifest, provider peer.ID) e
 }
 
 type EntitySync struct {
-	store    *IPFSStore
-	host     host.Host
-	routing  routing.ContentRouting
-	exchange *PeerBlockExchange
+	store      *IPFSStore
+	host       host.Host
+	routing    routing.ContentRouting
+	exchange   *PeerBlockExchange
 	authorizer CustodyAuthorizer
 }
 
