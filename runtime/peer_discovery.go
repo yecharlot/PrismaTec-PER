@@ -40,7 +40,7 @@ func (n peerDiscoveryNotifee) HandlePeerFound(info peer.AddrInfo) {
 }
 
 const (
-	perMDNSServiceName = "_prismatec-per._udp"
+	perMDNSServiceName  = "_prismatec-per._udp"
 	peerDiscoveryWindow = 2 * time.Second
 )
 
