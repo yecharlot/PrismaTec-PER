@@ -31,4 +31,7 @@ var (
 	// ES: La versión nunca vuelve a cero por desbordamiento.
 	// EN: The version never wraps back to zero.
 	ErrVersionExhausted = errors.New("per: entity version exhausted")
+
+	ErrAtomicOutboxRequired = errors.New("per: persister must atomically persist record and outbox message")
+	ErrInvalidOutboxClaim = errors.New("per: invalid outbox worker, limit, or lease")
 )
