@@ -18,15 +18,15 @@ import (
 )
 
 const (
-	entityEventsTopicPrefix = "/prismatec-per/entity-events/1.0.0"
-	maxEntityEventSize      = 16 << 10
-	revocationReplayPeriod  = 30 * time.Second
-	revocationReplaySpacing = 10 * time.Millisecond
-	entityEventBuffer       = 128
-	perGossipSubV13 protocol.ID = "/prismatec-per/meshsub/1.3.0"
-	perGossipSubV12 protocol.ID = "/prismatec-per/meshsub/1.2.0"
-	perGossipSubV11 protocol.ID = "/prismatec-per/meshsub/1.1.0"
-	perGossipSubV10 protocol.ID = "/prismatec-per/meshsub/1.0.0"
+	entityEventsTopicPrefix             = "/prismatec-per/entity-events/1.0.0"
+	maxEntityEventSize                  = 16 << 10
+	revocationReplayPeriod              = 30 * time.Second
+	revocationReplaySpacing             = 10 * time.Millisecond
+	entityEventBuffer                   = 128
+	perGossipSubV13         protocol.ID = "/prismatec-per/meshsub/1.3.0"
+	perGossipSubV12         protocol.ID = "/prismatec-per/meshsub/1.2.0"
+	perGossipSubV11         protocol.ID = "/prismatec-per/meshsub/1.1.0"
+	perGossipSubV10         protocol.ID = "/prismatec-per/meshsub/1.0.0"
 )
 
 // EntityEventKind identifies a small signalling event. Payloads and encryption
