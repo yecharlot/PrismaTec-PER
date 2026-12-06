@@ -95,3 +95,40 @@ func TestPeerDiscoveryRejectsInvalidAndSelfPeers(t *testing.T) {
 		t.Fatalf("known peers=%d, want 0", got)
 	}
 }
+
+func TestPeerDiscoveryStreamsPeersAddedDuringLookup(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	remoteHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer remoteHost.Close()
+
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+	keyString, err := ContentCID([]byte("discovery-window-test"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+
+	providers := discovery.FindProvidersAsync(ctx, key, 10)
+	time.Sleep(25 * time.Millisecond)
+	if err := discovery.AddPeer(peer.AddrInfo{ID: remoteHost.ID(), Addrs: remoteHost.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case provider, ok := <-providers:
+		if !ok {
+			t.Fatal("provider stream closed before the newly discovered peer arrived")
+		}
+		if provider.ID != remoteHost.ID() {
+			t.Fatalf("provider=%s, want %s", provider.ID, remoteHost.ID())
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for newly discovered peer")
+	}
+}
