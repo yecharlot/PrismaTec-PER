@@ -163,3 +163,56 @@ func TestIPFSExpiredLeaseCanBeRecoveredAfterRestart(t *testing.T) {
 		t.Fatalf("old worker Ack=%v, want lease lost", err)
 	}
 }
+
+func TestIPFSRecoveryRestoresLatestCustodianIdentity(t *testing.T) {
+	ctx := context.Background()
+	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "custody-store"))
+	entity, err := NewEntity(ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "before-custody", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot := Snapshot{Version: 2, values: map[string]string{"counter": "2"}}
+	request := TransitionRequest{ID: "custody-change", ActorID: "owner"}
+	evidence, err := makeEvidence(entity.Identity().RootCID, request, 1, snapshot, first.Hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity := Identity{RootCID: entity.Identity().RootCID, NodeID: "node:b", PeerID: "peer:b"}
+	record := Record{Identity: identity, Snapshot: snapshot, Evidence: evidence}
+	message := OutboxMessage{
+		ID: outboxMessageID(identity.RootCID, request.ID),
+		RootCID: identity.RootCID,
+		TransitionID: request.ID,
+		Sequence: 2,
+		Record: record,
+	}
+	if err := store.PersistWithOutbox(ctx, record, message); err != nil {
+		t.Fatal(err)
+	}
+
+	recovered, err := RecoverEntity(ctx, ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := recovered.Identity().NodeID; got != "node:b" {
+		t.Fatalf("recovered NodeID=%q, want latest custodian node:b", got)
+	}
+	if got := recovered.Identity().PeerID; got != "peer:b" {
+		t.Fatalf("recovered PeerID=%q, want latest peer:b", got)
+	}
+	if got := recovered.Snapshot().Version; got != 2 {
+		t.Fatalf("recovered version=%d, want 2", got)
+	}
+}
+
