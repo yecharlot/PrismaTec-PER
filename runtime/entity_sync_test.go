@@ -48,7 +48,9 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	}}}
 	providerSync, err := NewEntitySync(providerStore, providerHost, providerRouting)
 	if err != nil { t.Fatal(err) }
-	consumerSync, err := NewEntitySync(consumerStore, consumerHost, consumerRouting)
+	custodyPolicy, err := NewPeerIDAllowlist(providerHost.ID())
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySyncWithCustodyAuthorizer(consumerStore, consumerHost, consumerRouting, custodyPolicy)
 	if err != nil { t.Fatal(err) }
 
 	if err := providerSync.ProvideEntity(ctx, entity.Identity().RootCID); err != nil {
