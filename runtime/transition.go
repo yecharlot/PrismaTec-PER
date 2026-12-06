@@ -63,7 +63,7 @@ type Config struct {
 // local memory and version remain unchanged. Delivery runs asynchronously through leased
 // outbox messages with retries and at-least-once semantics.
 func outboxMessageID(root RootCID, transitionID string) string {
-	digest := sha256.Sum256([]byte(string(root) + "\\x00" + transitionID))
+	digest := sha256.Sum256(append(append([]byte(string(root)), 0), []byte(transitionID)...))
 	return hex.EncodeToString(digest[:])
 }
 
