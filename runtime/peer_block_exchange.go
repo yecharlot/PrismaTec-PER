@@ -147,7 +147,9 @@ func (x *PeerBlockExchange) handleBlockRequest(stream network.Stream) {
 		_ = writeExchangeError(stream)
 		return
 	}
-	content, err := x.store.GetBlock(stream.Conn().RemotePeerContext(), contentCID)
+	ctx, cancel := context.WithTimeout(context.Background(), exchangeTimeout)
+	defer cancel()
+	content, err := x.store.GetBlock(ctx, contentCID)
 	if err != nil || len(content) > maxExchangeBlockSize {
 		_ = writeExchangeError(stream)
 		return
