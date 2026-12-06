@@ -326,7 +326,7 @@ func VerifyContentCapability(ctx context.Context, capability ContentCapability, 
 		return err
 	}
 	if issuerKey == nil || issuerKey.Type() != crypto.Ed25519 || requester == "" ||
-		root == "" || namespace == "" || contentCID == "" || operation == "" {
+		root == "" || namespace == "" || contentCID == "" || operation == "" || revocations == nil {
 		return ErrInvalidCapability
 	}
 	if err := validateCapability(capability); err != nil {
@@ -378,7 +378,7 @@ type SignedCapabilityAuthorizer struct {
 }
 
 func NewSignedCapabilityAuthorizer(keys CapabilityKeyResolver, revocations CapabilityRevocationStore) (*SignedCapabilityAuthorizer, error) {
-	if keys == nil {
+	if keys == nil || revocations == nil {
 		return nil, ErrInvalidConfig
 	}
 	return &SignedCapabilityAuthorizer{keys: keys, revocations: revocations}, nil
