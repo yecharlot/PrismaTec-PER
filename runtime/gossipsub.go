@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,7 +17,7 @@ import (
 )
 
 const (
-	entityEventsTopic       = "/prismatec-per/entity-events/1.0.0"
+	entityEventsTopicPrefix  = "/prismatec-per/entity-events/1.0.0"
 	maxEntityEventSize      = 16 << 10
 	revocationReplayPeriod  = 30 * time.Second
 	revocationReplaySpacing = 10 * time.Millisecond
@@ -64,14 +65,18 @@ type EntityEventBus struct {
 	close  sync.Once
 }
 
-// NewEntityEventBus joins the PER event topic using the caller's existing host.
+// NewEntityEventBus joins a network-scoped PER event topic using the caller's
+// existing host. networkID separates independent PER networks at the topic
+// layer; it is not an authentication secret or an access-control mechanism.
 // Incoming revocations are persisted before the consumer advances to the next
-// message. A periodic replay makes durable revocations converge after peers
-// reconnect, provided at least one node retaining the fact is online.
-func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore) (*EntityEventBus, error) {
-	if parent == nil || h == nil || store == nil {
+// message. Periodic replay converges after reconnects while a node retaining
+// the signed fact remains online.
+func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore, networkID string) (*EntityEventBus, error) {
+	if parent == nil || h == nil || store == nil || networkID == "" || len(networkID) > 256 {
 		return nil, ErrInvalidConfig
 	}
+	networkDigest := sha256.Sum256([]byte(networkID))
+	topicName := fmt.Sprintf("%s/%x", entityEventsTopicPrefix, networkDigest[:])
 	ctx, cancel := context.WithCancel(parent)
 	ps, err := pubsub.NewGossipSub(ctx, h,
 		pubsub.WithMessageSigning(true),
@@ -82,7 +87,7 @@ func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore) (*
 		cancel()
 		return nil, fmt.Errorf("per: create GossipSub event router: %w", err)
 	}
-	topic, err := ps.Join(entityEventsTopic)
+	topic, err := ps.Join(topicName)
 	if err != nil {
 		cancel()
 		return nil, fmt.Errorf("per: join entity event topic: %w", err)
@@ -206,6 +211,10 @@ func (b *EntityEventBus) consume() {
 			case b.heads <- event:
 			case <-b.ctx.Done():
 				return
+			default:
+				// Head announcements are advisory. A slow consumer must not
+				// block durable revocation processing behind an unbounded hint
+				// backlog; the consumer can reconcile from entity manifests.
 			}
 		case EntityEventRevocation:
 			// The GossipSub signature proves the message author. Requiring the
