@@ -39,7 +39,9 @@ El nuevo `CommitCID` encadena los CID de contenido y outbox; un puntero de cabez
 
 `IPFSStore` es el bloque local direccionado por contenido y persistente. `runtime.PeerBlockExchange` conecta este almacén con libp2p: anuncia CID mediante `routing.ContentRouting` (Kademlia DHT), descubre proveedores y transfiere bloques por un protocolo de stream propio. El receptor verifica el CID antes de persistir. La aplicación conserva la propiedad del host y del DHT. Consulta [`docs/LIBP2P_BLOCK_EXCHANGE.md`](docs/LIBP2P_BLOCK_EXCHANGE.md).
 
-Límite actual: el adaptador `Replicator` publica el bloque del registro recibido, no el DAG completo de commits ni el manifiesto de cabeza RootCID. Tampoco crea ni arranca el DHT por sí mismo; reutiliza el servicio Kademlia que le inyecta el runtime anfitrión. La sincronización de historia completa queda para la fase de manifiesto RootCID y transferencia DAG.
+`runtime.EntitySync` añade la sincronización de organismos completos. Publica un localizador determinista derivado de `RootCID`, sirve un manifiesto de cabeza y anuncia los bloques de commits, registros y outbox. Otro nodo descubre custodios, compara secuencias anunciadas, recupera el DAG completo y verifica CID, continuidad causal, versiones, evidencia y mensajes antes de instalar la nueva cabeza en un único batch Pebble. Consulta [`docs/ROOTCID_ENTITY_SYNC.md`](docs/ROOTCID_ENTITY_SYNC.md).
+
+Límites explícitos: el DHT debe estar configurado y arrancado por la aplicación anfitriona; el protocolo no proporciona consenso, elección de líder, resolución de forks ni autenticidad criptográfica del custodio. Los bloques transferidos son públicos en esta fase: no distribuir información confidencial hasta incorporar autorización y cifrado. La prueba actual utiliza dos hosts libp2p y routing de prueba; falta una prueba de integración con una red Kademlia real.
 
 ## Desarrollo / Development
 
