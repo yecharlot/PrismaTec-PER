@@ -546,13 +546,13 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		return err
 	}
 	commit := entityCommit{
-		SchemaVersion: ipfsStoreSchema,
-		RootCID: record.Identity.RootCID,
-		Version: record.Snapshot.Version,
+		SchemaVersion:     ipfsStoreSchema,
+		RootCID:           record.Identity.RootCID,
+		Version:           record.Snapshot.Version,
 		PreviousCommitCID: head,
-		ContentCID: recordCID,
-		OutboxCID: messageCID,
-		CreatedAt: time.Now().UTC(),
+		ContentCID:        recordCID,
+		OutboxCID:         messageCID,
+		CreatedAt:         time.Now().UTC(),
 	}
 	commitBytes, err := json.Marshal(commit)
 	if err != nil {
