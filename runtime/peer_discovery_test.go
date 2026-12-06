@@ -206,3 +206,74 @@ func TestPeerDiscoveryRotatesCandidateWindow(t *testing.T) {
 		t.Fatalf("candidate windows reached %d distinct peers, want all 3", len(union))
 	}
 }
+
+func TestPeerDiscoveryBroadcastsUpdatesToConcurrentLookups(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	remoteHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer remoteHost.Close()
+
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+	keyString, err := ContentCID([]byte("concurrent-discovery-test"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	first := discovery.FindProvidersAsync(ctx, key, 10)
+	second := discovery.FindProvidersAsync(ctx, key, 10)
+	time.Sleep(25 * time.Millisecond)
+	if err := discovery.AddPeer(peer.AddrInfo{ID: remoteHost.ID(), Addrs: remoteHost.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+	for name, stream := range map[string]<-chan peer.AddrInfo{"first": first, "second": second} {
+		select {
+		case info, ok := <-stream:
+			if !ok { t.Fatalf("%s lookup closed without the discovered peer", name) }
+			if info.ID != remoteHost.ID() { t.Fatalf("%s lookup returned %s, want %s", name, info.ID, remoteHost.ID()) }
+		case <-ctx.Done():
+			t.Fatalf("%s lookup did not wake for peer update", name)
+		}
+	}
+}
+
+func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+
+	hosts := make([]*libp2p.BasicHost, 0, 3)
+	for i := 0; i < 3; i++ {
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil { t.Fatal(err) }
+		hosts = append(hosts, h)
+		if err := discovery.AddPeer(peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer func() { for _, h := range hosts { _ = h.Close() } }()
+
+	keyString, err := ContentCID([]byte("slow-provider-consumer-test"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
+	defer cancel()
+	providers := discovery.FindProvidersAsync(ctx, key, 0)
+	first, ok := <-providers
+	if !ok { t.Fatal("provider stream closed before first candidate") }
+	time.Sleep(peerDiscoveryWindow + 100*time.Millisecond)
+	received := map[peer.ID]struct{}{first.ID: {}}
+	for info := range providers { received[info.ID] = struct{}{} }
+	if len(received) != 3 {
+		t.Fatalf("received %d candidates after slow consumption, want 3", len(received))
+	}
+}
