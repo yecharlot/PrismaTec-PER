@@ -27,17 +27,17 @@ type discoveredPeer struct {
 }
 
 type PeerDiscovery struct {
-	host     host.Host
-	mu       sync.RWMutex
-	peers    map[peer.ID]discoveredPeer
+	host        host.Host
+	mu          sync.RWMutex
+	peers       map[peer.ID]discoveredPeer
 	mdns        mdns.Service
 	mdnsEnabled bool
 	closed      bool
 	done        chan struct{}
 	closeMu     sync.Once
-	closeErr error
-	updates  chan struct{}
-	cursor   uint64
+	closeErr    error
+	updates     chan struct{}
+	cursor      uint64
 }
 
 type peerDiscoveryNotifee struct {
