@@ -377,7 +377,6 @@ func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
 	}
 }
 
-
 func TestPeerDiscoveryReturnsMoreThanTwentyCandidates(t *testing.T) {
 	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
