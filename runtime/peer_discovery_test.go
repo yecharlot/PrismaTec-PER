@@ -377,6 +377,61 @@ func TestPeerDiscoveryDeliveryOutlivesDiscoveryWindow(t *testing.T) {
 	}
 }
 
+
+func TestPeerDiscoveryReturnsMoreThanTwentyCandidates(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	discovery, err := NewStaticPeerDiscovery(localHost)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+
+	hosts := make([]host.Host, 0, 25)
+	defer func() { for _, h := range hosts { _ = h.Close() } }()
+	for i := 0; i < 25; i++ {
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil { t.Fatal(err) }
+		hosts = append(hosts, h)
+		if err := discovery.AddPeer(peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}); err != nil { t.Fatal(err) }
+	}
+	keyString, err := ContentCID([]byte("more-than-twenty-peers"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	found := make(map[peer.ID]struct{})
+	for info := range discovery.FindProvidersAsync(ctx, key, 256) { found[info.ID] = struct{}{} }
+	if len(found) != 25 { t.Fatalf("discovered %d peers, want 25", len(found)) }
+}
+
+func TestPeerDiscoveryCloseStopsPendingLookupAndRejectsNewPeers(t *testing.T) {
+	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer localHost.Close()
+	remoteHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer remoteHost.Close()
+	discovery, err := NewPeerDiscovery(localHost)
+	if err != nil { t.Skipf("mDNS unavailable in this environment: %v", err) }
+	keyString, err := ContentCID([]byte("close-pending-lookup"))
+	if err != nil { t.Fatal(err) }
+	key, err := decodeRawCID(keyString)
+	if err != nil { t.Fatal(err) }
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	defer cancel()
+	stream := discovery.FindProvidersAsync(ctx, key, 10)
+	if err := discovery.Close(); err != nil { t.Fatal(err) }
+	select {
+	case _, ok := <-stream:
+		if ok { t.Fatal("lookup emitted a peer after discovery closed") }
+	case <-ctx.Done(): t.Fatal("pending lookup was not stopped by Close")
+	}
+	if err := discovery.AddPeer(peer.AddrInfo{ID: remoteHost.ID(), Addrs: remoteHost.Addrs()}); err == nil {
+		t.Fatal("AddPeer succeeded after Close")
+	}
+}
+
 func TestPeerDiscoveryExpiresTransientPeers(t *testing.T) {
 	localHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
