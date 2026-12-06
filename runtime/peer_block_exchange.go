@@ -75,12 +75,14 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 		return nil, err
 	}
 
-	providers := x.routing.FindProvidersAsync(ctx, decoded, 20)
+	lookupCtx, cancelLookup := context.WithCancel(ctx)
+	defer cancelLookup()
+	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 20)
 	var lastErr error
 	for {
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-lookupCtx.Done():
+			return nil, lookupCtx.Err()
 		case provider, ok := <-providers:
 			if !ok {
 				if lastErr != nil {
@@ -91,12 +93,12 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 			if provider.ID == "" || provider.ID == x.host.ID() {
 				continue
 			}
-			content, fetchErr := x.fetchFromPeer(ctx, provider, contentCID)
+			content, fetchErr := x.fetchFromPeer(lookupCtx, provider, contentCID)
 			if fetchErr != nil {
 				lastErr = fetchErr
 				continue
 			}
-			storedCID, putErr := x.store.PutBlock(ctx, content)
+			storedCID, putErr := x.store.PutBlock(lookupCtx, content)
 			if putErr != nil {
 				return nil, putErr
 			}
@@ -311,12 +313,12 @@ func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root R
 				return nil, datastore.ErrNotFound
 			}
 			if provider.ID == "" || provider.ID == x.host.ID() { continue }
-			content, fetchErr := x.fetchPrivateFromPeer(ctx, provider, request)
+			content, fetchErr := x.fetchPrivateFromPeer(lookupCtx, provider, request)
 			if fetchErr != nil {
 				lastErr = fetchErr
 				continue
 			}
-			storedCID, putErr := x.store.PutPrivateBlock(ctx, root, namespace, content)
+			storedCID, putErr := x.store.PutPrivateBlock(lookupCtx, root, namespace, content)
 			if putErr != nil { return nil, putErr }
 			if storedCID != contentCID { return nil, fmt.Errorf("%w: fetched private block CID mismatch", ErrCorruptRecord) }
 			return content, nil
