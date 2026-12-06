@@ -1,0 +1,97 @@
+package per
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/peer"
+)
+
+func TestPeerDiscoveryTransfersEntityWithoutDHT(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer consumerStore.Close()
+
+	entity, err := NewEntity(ipfsConfig(providerStore))
+	if err != nil { t.Fatal(err) }
+	for i := uint64(0); i < 2; i++ {
+		value := string(rune('1' + i))
+		_, err := entity.RequestTransition(ctx, TransitionRequest{
+			ID: "native-discovery-" + value, ActorID: "owner", Capability: "write", ExpectedVersion: i,
+			Operation: testOperation(func(state *MutableState) error {
+				state.Set("counter", value)
+				return nil
+			}),
+		})
+		if err != nil { t.Fatal(err) }
+	}
+
+	providerDiscovery, err := NewStaticPeerDiscovery(providerHost)
+	if err != nil { t.Fatal(err) }
+	defer providerDiscovery.Close()
+	consumerDiscovery, err := NewStaticPeerDiscovery(consumerHost, peer.AddrInfo{
+		ID: providerHost.ID(),
+		Addrs: providerHost.Addrs(),
+	})
+	if err != nil { t.Fatal(err) }
+	defer consumerDiscovery.Close()
+
+	providerSync, err := NewEntitySync(providerStore, providerHost, providerDiscovery)
+	if err != nil { t.Fatal(err) }
+	policy, err := NewPeerIDAllowlist(providerHost.ID())
+	if err != nil { t.Fatal(err) }
+	consumerSync, err := NewEntitySyncWithCustodyAuthorizer(consumerStore, consumerHost, consumerDiscovery, policy)
+	if err != nil { t.Fatal(err) }
+
+	if err := providerSync.ProvideEntity(ctx, entity.Identity().RootCID); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := consumerSync.SyncEntity(ctx, entity.Identity().RootCID)
+	if err != nil { t.Fatal(err) }
+	if manifest.Version != 2 {
+		t.Fatalf("recovered version=%d, want 2", manifest.Version)
+	}
+	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
+	if err != nil { t.Fatal(err) }
+	if len(records) != 2 {
+		t.Fatalf("recovered records=%d, want 2", len(records))
+	}
+	if got, _ := records[len(records)-1].Snapshot.Value("counter"); got != "2" {
+		t.Fatalf("recovered counter=%q, want 2", got)
+	}
+}
+
+func TestPeerDiscoveryRejectsInvalidAndSelfPeers(t *testing.T) {
+	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer h.Close()
+
+	discovery, err := NewStaticPeerDiscovery(h)
+	if err != nil { t.Fatal(err) }
+	defer discovery.Close()
+
+	if err := discovery.AddPeer(peer.AddrInfo{}); err == nil {
+		t.Fatal("expected empty peer to be rejected")
+	}
+	if err := discovery.AddPeer(peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}); err == nil {
+		t.Fatal("expected self peer to be rejected")
+	}
+	if got := len(discovery.Peers()); got != 0 {
+		t.Fatalf("known peers=%d, want 0", got)
+	}
+}
