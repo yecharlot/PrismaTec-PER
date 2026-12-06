@@ -4,7 +4,7 @@ PER does not require a public Kademlia network or a third-party discovery servic
 
 ## Discovery modes
 
-- **LAN:** `NewPeerDiscovery(host)` starts libp2p mDNS using the standard `_p2p._udp` service. Discovered peers are recorded with their multiaddresses.
+- **LAN:** `NewPeerDiscovery(host)` starts libp2p mDNS using the PER-specific `_prismatec-per._udp` service. Discovered peers are recorded with their multiaddresses.
 - **Internet / managed networks:** `NewStaticPeerDiscovery(host, peers...)` accepts explicitly configured peer IDs and multiaddresses. This supports public addresses, VPN/private overlays, port-forwarded nodes, and operator-managed relay addresses.
 - **Transfer:** both modes implement PER's existing content-routing port. The adapter treats every known peer as a candidate; the existing authenticated libp2p stream protocol checks whether the peer has the requested block. Received bytes remain CID-verified before durable storage.
 
