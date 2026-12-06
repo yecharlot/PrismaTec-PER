@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"sort"
 	"fmt"
 	"io"
 	"time"
@@ -228,48 +229,70 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 		return EntityManifest{}, err
 	}
 	providers := x.routing.FindProvidersAsync(ctx, locator, 20)
+	type candidate struct {
+		provider peer.AddrInfo
+		manifest EntityManifest
+	}
+	var candidates []candidate
 	var lastErr error
-	for {
-		select {
-		case <-ctx.Done():
-			return EntityManifest{}, ctx.Err()
-		case provider, ok := <-providers:
-			if !ok {
-				if lastErr != nil {
-					return EntityManifest{}, lastErr
-				}
-				return EntityManifest{}, datastore.ErrNotFound
-			}
-			if provider.ID == "" || provider.ID == x.host.ID() {
-				continue
-			}
-			manifestBytes, fetchErr := x.requestManifest(ctx, provider, root)
-			if fetchErr != nil {
-				lastErr = fetchErr
-				continue
-			}
-			var manifest EntityManifest
-			if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
-				lastErr = fmt.Errorf("%w: decode remote entity manifest: %v", ErrCorruptRecord, err)
-				continue
-			}
-			if manifest.SchemaVersion != ipfsStoreSchema || manifest.RootCID != root ||
-				manifest.Version == 0 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "" {
-				lastErr = ErrCorruptRecord
-				continue
-			}
-			blocks, fetchErr := x.fetchEntityDAG(ctx, manifest)
-			if fetchErr != nil {
-				lastErr = fetchErr
-				continue
-			}
-			if err := x.store.installEntityDAG(ctx, manifest, blocks); err != nil {
-				lastErr = err
-				continue
-			}
-			return manifest, nil
+	for provider := range providers {
+		if err := ctx.Err(); err != nil {
+			return EntityManifest{}, err
+		}
+		if provider.ID == "" || provider.ID == x.host.ID() {
+			continue
+		}
+		manifestBytes, fetchErr := x.requestManifest(ctx, provider, root)
+		if fetchErr != nil {
+			lastErr = fetchErr
+			continue
+		}
+		var manifest EntityManifest
+		if err := json.Unmarshal(manifestBytes, &manifest); err != nil {
+			lastErr = fmt.Errorf("%w: decode remote entity manifest: %v", ErrCorruptRecord, err)
+			continue
+		}
+		if manifest.SchemaVersion != ipfsStoreSchema || manifest.RootCID != root ||
+			manifest.Version == 0 || manifest.HeadCommitCID == "" || manifest.EvidenceHash == "" {
+			lastErr = ErrCorruptRecord
+			continue
+		}
+		candidates = append(candidates, candidate{provider: provider, manifest: manifest})
+	}
+	if len(candidates) == 0 {
+		if lastErr != nil {
+			return EntityManifest{}, lastErr
+		}
+		return EntityManifest{}, datastore.ErrNotFound
+	}
+	// Prefer the highest advertised sequence. Two different heads at the same
+	// sequence are equivocation, not a tie to resolve arbitrarily.
+	sort.Slice(candidates, func(i, j int) bool {
+		return candidates[i].manifest.Version > candidates[j].manifest.Version
+	})
+	for i := 1; i < len(candidates); i++ {
+		if candidates[i].manifest.Version == candidates[0].manifest.Version &&
+			(candidates[i].manifest.HeadCommitCID != candidates[0].manifest.HeadCommitCID ||
+				candidates[i].manifest.EvidenceHash != candidates[0].manifest.EvidenceHash) {
+			return EntityManifest{}, ErrCorruptRecord
 		}
 	}
+	for _, candidate := range candidates {
+		blocks, fetchErr := x.fetchEntityDAG(ctx, candidate.manifest)
+		if fetchErr != nil {
+			lastErr = fetchErr
+			continue
+		}
+		if err := x.store.installEntityDAG(ctx, candidate.manifest, blocks); err != nil {
+			lastErr = err
+			continue
+		}
+		return candidate.manifest, nil
+	}
+	if lastErr != nil {
+		return EntityManifest{}, lastErr
+	}
+	return EntityManifest{}, datastore.ErrNotFound
 }
 
 func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest) (map[string][]byte, error) {
