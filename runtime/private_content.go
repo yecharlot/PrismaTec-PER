@@ -488,12 +488,19 @@ func capabilityRevocationEventKey(issuer, serial string) datastore.Key {
 	return datastore.NewKey("/per/capabilities/revocation-events/" + idKey(issuer+"\x00"+serial))
 }
 
-// RevokeCapability persists a local legacy marker. New distributed revocations
-// should use RevokeCapabilitySigned so relays can prove issuer authority.
+// RevokeCapability persists a legacy local denial marker. It is intentionally
+// not exported into the signed replay index because no issuer proof is present.
 func (s *IPFSStore) RevokeCapability(ctx context.Context, issuer, serial string) error {
-	return s.storeCapabilityRevocation(ctx, CapabilityRevocation{
-		IssuerPeerID: issuer, Serial: serial, RecordedAt: time.Now().UTC(),
-	})
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s == nil || s.db == nil || issuer == "" || serial == "" ||
+		len(issuer) > 256 || len(serial) > 256 {
+		return ErrInvalidCapability
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.db.Put(ctx, capabilityRevocationKey(issuer, serial), []byte("revoked"))
 }
 
 // RevokeCapabilitySigned verifies the issuer's signature before persisting a
@@ -502,20 +509,15 @@ func (s *IPFSStore) RevokeCapabilitySigned(ctx context.Context, revocation Capab
 	if err := VerifyCapabilityRevocation(revocation); err != nil {
 		return err
 	}
-	return s.storeCapabilityRevocation(ctx, revocation)
-}
-
-func (s *IPFSStore) storeCapabilityRevocation(ctx context.Context, record CapabilityRevocation) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s == nil || s.db == nil || record.IssuerPeerID == "" || record.Serial == "" ||
-		len(record.IssuerPeerID) > 256 || len(record.Serial) > 256 {
-		return ErrInvalidCapability
+	if s == nil || s.db == nil {
+		return ErrInvalidConfig
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	encoded, err := json.Marshal(record)
+	encoded, err := json.Marshal(revocation)
 	if err != nil {
 		return err
 	}
@@ -523,17 +525,17 @@ func (s *IPFSStore) storeCapabilityRevocation(ctx context.Context, record Capabi
 	if err != nil {
 		return err
 	}
-	if err := batch.Put(ctx, capabilityRevocationKey(record.IssuerPeerID, record.Serial), []byte("revoked")); err != nil {
+	if err := batch.Put(ctx, capabilityRevocationKey(revocation.IssuerPeerID, revocation.Serial), []byte("revoked")); err != nil {
 		return err
 	}
-	if err := batch.Put(ctx, capabilityRevocationEventKey(record.IssuerPeerID, record.Serial), encoded); err != nil {
+	if err := batch.Put(ctx, capabilityRevocationEventKey(revocation.IssuerPeerID, revocation.Serial), encoded); err != nil {
 		return err
 	}
 	return batch.Commit(ctx)
 }
 
-// ListCapabilityRevocations returns a stable snapshot of locally known
-// revocations. Gossip transports these facts; this store remains authoritative.
+// ListCapabilityRevocations returns only signed, independently verifiable
+// facts. Legacy unsigned local markers remain enforced but are not gossiped.
 func (s *IPFSStore) ListCapabilityRevocations(ctx context.Context) ([]CapabilityRevocation, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -556,7 +558,7 @@ func (s *IPFSStore) ListCapabilityRevocations(ctx context.Context) ([]Capability
 	for _, entry := range entries {
 		var revocation CapabilityRevocation
 		if err := json.Unmarshal(entry.Value, &revocation); err != nil ||
-			revocation.IssuerPeerID == "" || revocation.Serial == "" {
+			VerifyCapabilityRevocation(revocation) != nil {
 			return nil, ErrCorruptRecord
 		}
 		revocations = append(revocations, revocation)
