@@ -10,6 +10,7 @@ import (
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
+	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/network"
@@ -80,6 +81,9 @@ func (x *EntitySync) verifyManifest(manifest EntityManifest, provider peer.ID) e
 	publicKey := x.host.Peerstore().PubKey(provider)
 	if publicKey == nil {
 		return fmt.Errorf("%w: provider public key unavailable", ErrCorruptRecord)
+	}
+	if publicKey.Type() != crypto.Ed25519 {
+		return fmt.Errorf("%w: provider identity is not Ed25519", ErrCorruptRecord)
 	}
 	payload, err := manifestSigningBytes(manifest)
 	if err != nil {
