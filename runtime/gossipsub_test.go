@@ -64,17 +64,17 @@ func TestGossipSubPersistsAndRelaysRevocationsAndHeadHints(t *testing.T) {
 	}
 	defer storeC.Close()
 
-	busA, err := NewEntityEventBus(ctx, a.Host, storeA)
+	busA, err := NewEntityEventBus(ctx, a, storeA)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer busA.Close()
-	busB, err := NewEntityEventBus(ctx, b.Host, storeB)
+	busB, err := NewEntityEventBus(ctx, b, storeB)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer busB.Close()
-	busC, err := NewEntityEventBus(ctx, c.Host, storeC)
+	busC, err := NewEntityEventBus(ctx, c, storeC)
 	if err != nil {
 		t.Fatal(err)
 	}
