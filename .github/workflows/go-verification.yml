@@ -20,6 +20,8 @@ jobs:
         with:
           go-version: '1.26.x'
           cache: true
+      - name: Normalize module metadata (temporary diagnostic)
+        run: go mod tidy && git diff -- go.mod go.sum
       - name: Run unit tests
         run: go test ./...
       - name: Run race detector
