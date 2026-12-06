@@ -6,9 +6,9 @@
 
 ## Principio / Principle
 
-Toda mutación pasa por `RequestTransition()`. La entidad autentica al actor, verifica autoridad y capacidad, evalúa invariantes, ejecuta sobre un borrador aislado, produce evidencia causal, solicita persistencia y replicación, y solo entonces confirma el nuevo estado en memoria. No se exponen escrituras directas al estado confirmado.
+Toda mutación pasa por `RequestTransition()`. La entidad autentica al actor, verifica autoridad y capacidad, evalúa invariantes, ejecuta sobre un borrador aislado, produce evidencia causal, solicita persistencia atómica y solo entonces confirma el nuevo estado en memoria. No se exponen escrituras directas al estado confirmado.
 
-Every mutation passes through `RequestTransition()`. The entity authenticates the actor, checks authority and capability, evaluates invariants, executes against an isolated draft, produces causal evidence, requests persistence and replication, and only then commits the new in-memory state. Confirmed state has no direct-write API.
+Every mutation passes through `RequestTransition()`. The entity authenticates the actor, checks authority and capability, evaluates invariants, executes against an isolated draft, produces causal evidence, requests atomic persistence, and only then commits the new in-memory state. Confirmed state has no direct-write API.
 
 ## Arquitectura: claridad antes que ceremonia / Architecture: clarity before ceremony
 
@@ -20,31 +20,31 @@ Consulta [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) para el mapa y las conve
 
 ## Modelo / Model
 
-- `RootCID`: identidad conceptual persistente.
+- `RootCID`: identidad conceptual persistente y estable.
 - `NodeID`: custodio actual.
 - `PeerID`: identidad de transporte.
-- Una entidad reúne identidad, memoria, historia, autoridad, capacidades e invariantes.
-- Mind decide; Gene ejecuta; Pulse interactúa; Memory conserva continuidad; Capability delimita autoridad. Son capacidades internas, no servicios soberanos separados.
+- `Version`: posición causal de la evolución de una entidad.
+- `ContentCID`: CIDv1 del bloque que contiene un registro o contenido concreto.
+- `CommitCID`: CIDv1 del manifiesto de commit que enlaza el contenido, la outbox y el commit anterior.
 
-- `RootCID`: persistent conceptual identity.
-- `NodeID`: current custodian.
-- `PeerID`: transport identity.
-- An entity unites identity, memory, history, authority, capabilities, and invariants.
-- Mind decides; Gene executes; Pulse interacts; Memory preserves continuity; Capability bounds authority. These are internal capabilities, not separate sovereign services.
+RootCID, version and content CIDs are distinct: a new version creates new content blocks without changing the entity's conceptual identity.
+
+Una entidad reúne identidad, memoria, historia, autoridad, capacidades e invariantes. Mind decide; Gene ejecuta; Pulse interactúa; Memory conserva continuidad; Capability delimita autoridad. Son capacidades internas, no servicios soberanos separados.
+
+## Persistencia de contenido / Content persistence
+
+`runtime.IPFSStore` guarda registros, mensajes outbox y manifiestos como bloques inmutables CIDv1/raw/SHA-256, siguiendo el formato de `PrismaTec-Core/storage/cid`. Usa el datastore Pebble de IPFS, con escritura sincronizada, en línea con el sustrato persistente empleado por AlsetOS. No utiliza SQLite ni tablas relacionales.
+
+El nuevo `CommitCID` encadena los CID de contenido y outbox; un puntero de cabeza identifica el commit vigente. La transición, el mensaje outbox y el nuevo puntero se escriben en un único batch atómico de Pebble. La recuperación verifica los CID y reconstruye memoria e historia. Consulta [`docs/IPFS_CONTENT_STORAGE.md`](docs/IPFS_CONTENT_STORAGE.md).
+
+`IPFSStore` es el bloque local direccionado por contenido y persistente; no debe confundirse con una red IPFS completa. El anuncio Kademlia y el intercambio de bloques entre pares siguen siendo una integración de red separada. La distribución actual del runtime conserva el puerto `Replicator`.
 
 ## Desarrollo / Development
 
-Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente; las implementaciones locales de ejemplo no sustituyen almacenamiento durable ni consenso.
+Requiere Go 1.26 o posterior para mantener la misma línea de dependencias del datastore persistente de AlsetOS. Ejecuta `go test ./...`, `go test -race ./...` y `go vet ./...`.
 
-Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly; local example implementations are not substitutes for durable storage or consensus.
+Requires Go 1.26 or later to align with AlsetOS's persistent datastore dependency line. Run `go test ./...`, `go test -race ./...`, and `go vet ./...`.
 
 ## Documentación / Documentation
 
 Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
-
-
-## Distribución durable / Durable distribution
-
-Las transiciones se guardan junto con un mensaje de outbox mediante `Persister.PersistWithOutbox()`, que debe implementar una única transacción de almacenamiento. `OutboxDispatcher` distribuye después los registros mediante leases, confirmaciones y reintentos con backoff. La entrega es al menos una vez; los consumidores deduplican por ID estable del mensaje o hash de evidencia. El contrato y sus límites están descritos en [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md).
-
-Transitions are stored together with an outbox message through `Persister.PersistWithOutbox()`, which must use one storage transaction. `OutboxDispatcher` then distributes records using leases, acknowledgements, and backoff retries. Delivery is at least once; consumers deduplicate by stable message ID or evidence hash. See [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md) for the contract and its limits.
