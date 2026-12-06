@@ -261,3 +261,31 @@ func TestIPFSRetryStateSurvivesRestartWithStableMessageID(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestIPFSOutboxClaimCursorPreventsRootStarvation(t *testing.T) {
+	ctx := context.Background()
+	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "fair-claim-store"))
+	for _, root := range []RootCID{"root:a", "root:b"} {
+		config := ipfsConfig(store)
+		config.Identity.RootCID = root
+		entity, err := NewEntity(config)
+		if err != nil { t.Fatal(err) }
+		_, err = entity.RequestTransition(ctx, TransitionRequest{
+			ID: "transition-" + string(root), ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+			Operation: testOperation(func(state *MutableState) error {
+				state.Set("root", string(root))
+				return nil
+			}),
+		})
+		if err != nil { t.Fatal(err) }
+	}
+	first, err := store.Claim(ctx, "worker-a", 1, time.Minute)
+	if err != nil || len(first) != 1 || first[0].RootCID != "root:a" {
+		t.Fatalf("first claim=%v err=%v, want root:a", first, err)
+	}
+	second, err := store.Claim(ctx, "worker-b", 1, time.Minute)
+	if err != nil || len(second) != 1 || second[0].RootCID != "root:b" {
+		t.Fatalf("second claim=%v err=%v, want root:b despite root:a remaining leased", second, err)
+	}
+}
+
