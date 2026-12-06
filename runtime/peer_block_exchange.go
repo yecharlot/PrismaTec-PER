@@ -293,6 +293,9 @@ func (x *PrivatePeerBlockExchange) ProvidePrivateBlock(ctx context.Context, cont
 // FetchPrivateBlock fetches ciphertext using a signed capability and persists
 // its private scope marker atomically. The returned bytes remain ciphertext.
 func (x *PrivatePeerBlockExchange) FetchPrivateBlock(ctx context.Context, root RootCID, namespace, contentCID string, capability []byte) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if root == "" || namespace == "" || len(capability) == 0 || len(capability) > maxCapabilityTokenSize {
 		return nil, ErrInvalidCapability
 	}
