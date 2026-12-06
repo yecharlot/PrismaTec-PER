@@ -104,9 +104,6 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
 	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence}
-	if err := e.persister.Persist(ctx, record); err != nil {
-		return Evidence{}, fmt.Errorf("per: persist transition: %w", err)
-	}
 	outboxID := outboxMessageID(e.identity.RootCID, request.ID)
 	message := OutboxMessage{ID: outboxID, RootCID: e.identity.RootCID, TransitionID: request.ID, Sequence: next.Version, Record: record, CreatedAt: time.Now().UTC()}
 	atomicPersister, ok := e.persister.(AtomicOutboxPersister)
