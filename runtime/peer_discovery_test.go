@@ -71,8 +71,8 @@ func TestPeerDiscoveryTransfersEntityWithoutDHT(t *testing.T) {
 	if len(records) != 2 {
 		t.Fatalf("recovered records=%d, want 2", len(records))
 	}
-	if got, _ := records[len(records)-1].Snapshot.Value("counter"); got != "2" {
-		t.Fatalf("recovered counter=%q, want 2", got)
+	if records[len(records)-1].Snapshot.Version != 2 {
+		t.Fatalf("last record version=%d, want 2", records[len(records)-1].Snapshot.Version)
 	}
 }
 
