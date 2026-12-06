@@ -289,3 +289,58 @@ func TestIPFSOutboxClaimCursorPreventsRootStarvation(t *testing.T) {
 	}
 }
 
+
+
+func TestLoadRecordAndMessageRejectsTamperedEnvelopeRecord(t *testing.T) {
+	ctx := context.Background()
+	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "tampered-envelope-store"))
+	defer store.Close()
+
+	config := ipfsConfig(store)
+	config.Identity.RootCID = "root:tampered-envelope"
+	entity, err := NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(ctx, TransitionRequest{
+		ID: "transition-tampered-envelope", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	commits, err := store.loadCommits(ctx, entity.Identity().RootCID)
+	if err != nil || len(commits) != 1 {
+		t.Fatalf("load commits=%v err=%v", commits, err)
+	}
+	_, message, err := store.loadRecordAndMessage(ctx, commits[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	message.Record.Snapshot.values = map[string]string{"counter": "999"}
+	payload, err := json.Marshal(message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	batch, err := store.db.Batch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tamperedCID, err := store.putBlock(ctx, batch, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := batch.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	tamperedCommit := commits[0]
+	tamperedCommit.OutboxCID = tamperedCID
+	if _, _, err := store.loadRecordAndMessage(ctx, tamperedCommit); !errors.Is(err, ErrCorruptRecord) {
+		t.Fatalf("loadRecordAndMessage error=%v, want ErrCorruptRecord", err)
+	}
+}
