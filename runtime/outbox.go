@@ -19,7 +19,8 @@ type OutboxMessage struct {
 }
 
 // OutboxStore is the durable queue API used by dispatchers.
-// Claim must atomically lease pending/expired messages to one worker.
+// Claim must atomically lease pending/expired messages to one worker and preserve FIFO order per RootCID.
+// A later sequence must not be leased while an earlier sequence for that RootCID is pending or leased.
 // Ack and Retry must verify that worker still owns the lease.
 type OutboxStore interface {
 	Claim(context.Context, string, int, time.Duration) ([]OutboxMessage, error)
@@ -68,7 +69,9 @@ func (d *OutboxDispatcher) DispatchBatch(ctx context.Context, workerID string, l
 			if message.Attempts < ^uint32(0) {
 				message.Attempts++
 			}
-			delay := time.Second << minUint32(message.Attempts, 10)
+			attempt := message.Attempts + 1
+			if attempt == 0 { attempt = ^uint32(0) }
+			delay := time.Second << minUint32(attempt-1, 10)
 			retryErr := d.store.Retry(ctx, message.ID, workerID, d.clock().Add(delay), err.Error())
 			if retryErr != nil && firstErr == nil {
 				firstErr = retryErr
