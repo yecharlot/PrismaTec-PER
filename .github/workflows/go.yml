@@ -54,6 +54,17 @@ jobs:
           go mod tidy
           git diff -- go.mod go.sum
 
+      - name: Export normalized module graph
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: per-go-module-graph
+          path: |
+            go.mod
+            go.sum
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Vet
         run: go vet ./...
 
