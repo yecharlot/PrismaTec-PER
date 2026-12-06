@@ -14,6 +14,7 @@ import (
 	pubsub "github.com/libp2p/go-libp2p-pubsub"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 )
 
 const (
@@ -22,11 +23,31 @@ const (
 	revocationReplayPeriod  = 30 * time.Second
 	revocationReplaySpacing = 10 * time.Millisecond
 	entityEventBuffer       = 128
+	perGossipSubV13 protocol.ID = "/prismatec-per/meshsub/1.3.0"
+	perGossipSubV12 protocol.ID = "/prismatec-per/meshsub/1.2.0"
+	perGossipSubV11 protocol.ID = "/prismatec-per/meshsub/1.1.0"
+	perGossipSubV10 protocol.ID = "/prismatec-per/meshsub/1.0.0"
 )
 
 // EntityEventKind identifies a small signalling event. Payloads and encryption
 // keys are deliberately excluded; consumers retrieve and validate content
 // through the existing authenticated entity and private-block protocols.
+func perGossipSubFeature(feature pubsub.GossipSubFeature, proto protocol.ID) bool {
+	switch feature {
+	case pubsub.GossipSubFeatureMesh:
+		return proto == perGossipSubV13 || proto == perGossipSubV12 ||
+			proto == perGossipSubV11 || proto == perGossipSubV10
+	case pubsub.GossipSubFeaturePX:
+		return proto == perGossipSubV13 || proto == perGossipSubV12 || proto == perGossipSubV11
+	case pubsub.GossipSubFeatureIdontwant:
+		return proto == perGossipSubV13 || proto == perGossipSubV12
+	case pubsub.GossipSubFeatureExtensions:
+		return proto == perGossipSubV13
+	default:
+		return false
+	}
+}
+
 type EntityEventKind string
 
 const (
@@ -86,6 +107,12 @@ func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore, ne
 		// peers than GossipSub's default mesh degree; onward propagation still
 		// uses GossipSub's mesh.
 		pubsub.WithFloodPublish(true),
+		// A custom protocol prefix prevents accidental negotiation with the
+		// public default GossipSub network. Every PER node uses this protocol set.
+		pubsub.WithGossipSubProtocols(
+			[]protocol.ID{perGossipSubV13, perGossipSubV12, perGossipSubV11, perGossipSubV10},
+			perGossipSubFeature,
+		),
 		pubsub.WithMaxMessageSize(maxEntityEventSize),
 	)
 	if err != nil {
