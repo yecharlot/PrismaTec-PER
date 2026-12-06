@@ -212,12 +212,11 @@ func TestInventoryDoesNotCommitWhenExternalBoundaryFails(t *testing.T) {
 	t.Run("replication", func(t *testing.T) {
 		fixture := newFixture(t, 4, map[string][]string{"clerk": {WriteCapability}})
 		fixture.replica.err = errors.New("replica unavailable")
-		if _, err := fixture.entity.Receive(context.Background(), "replicate-fail", "clerk", 0, 1); err == nil {
-			t.Fatal("Receive() succeeded despite replication failure")
-		}
-		if got := fixture.entity.Read(); got.Quantity != 4 || got.Version != 0 {
-			t.Fatalf("replication failure changed inventory: %+v", got)
-		}
+		if _, err := fixture.entity.Receive(context.Background(), "replicate-fail", "clerk", 0, 1); err != nil { t.Fatalf("Receive() error = %v", err) }
+		dispatcher, err := per.NewOutboxDispatcher(fixture.outbox, fixture.replica)
+		if err != nil { t.Fatal(err) }
+		if delivered, err := dispatcher.DispatchBatch(context.Background(), "inventory-worker", 10, time.Minute); err == nil || delivered != 0 { t.Fatalf("DispatchBatch() = %d, %v; want failed delivery", delivered, err) }
+		if got := fixture.entity.Read(); got.Quantity != 5 || got.Version != 1 { t.Fatalf("local commit lost after remote failure: %+v", got) }
 	})
 }
 
