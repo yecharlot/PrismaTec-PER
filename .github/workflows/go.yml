@@ -49,7 +49,7 @@ jobs:
             files="$(git diff --diff-filter=ACMRT --name-only HEAD^ HEAD -- '*.go')"
           fi
           if [[ -n "$files" ]]; then
-            unformatted="$(printf '%s\\n' "$files" | xargs -r gofmt -l)"
+            unformatted="$(printf '%s\n' "$files" | xargs -r gofmt -l)"
             if [[ -n "$unformatted" ]]; then
               echo "Changed Go files require gofmt:"
               echo "$unformatted"
