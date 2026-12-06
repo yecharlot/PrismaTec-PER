@@ -415,7 +415,7 @@ func (s *IPFSStore) RevokeCapability(ctx context.Context, issuer, serial string)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s == nil || issuer == "" || serial == "" {
+	if s == nil || s.db == nil || issuer == "" || serial == "" {
 		return ErrInvalidCapability
 	}
 	s.mu.Lock()
@@ -427,7 +427,7 @@ func (s *IPFSStore) IsCapabilityRevoked(ctx context.Context, issuer, serial stri
 	if err := ctx.Err(); err != nil {
 		return false, err
 	}
-	if s == nil || issuer == "" || serial == "" {
+	if s == nil || s.db == nil || issuer == "" || serial == "" {
 		return false, ErrInvalidCapability
 	}
 	_, err := s.db.Get(ctx, capabilityRevocationKey(issuer, serial))
