@@ -42,7 +42,7 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 			record.Snapshot.Version != expectedVersion ||
 			record.Evidence.RootCID != config.Identity.RootCID ||
 			record.Evidence.ToVersion != expectedVersion ||
-			record.Evidence.FromVersion+1 != expectedVersion ||
+			record.Evidence.FromVersion != expectedVersion-1 ||
 			record.Evidence.PreviousHash != previous {
 			return nil, ErrCorruptRecord
 		}
