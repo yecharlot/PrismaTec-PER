@@ -10,7 +10,7 @@ PER commits each transition as immutable content-addressed blocks. The record bl
 2. It builds an `OutboxMessage` with a stable ID derived from `RootCID` and `TransitionRequest.ID`.
 3. `IPFSStore.PersistWithOutbox()` serializes the record and envelope, computes CIDv1/raw/SHA-256 identifiers, and stages both blocks plus a new commit manifest.
 4. The manifest references the previous commit CID, the record `ContentCID`, and the outbox message CID. The batch also moves the entity head pointer and updates the message-ID index.
-5. The Pebble batch commits with `pebble.Sync`. The head pointer is the visibility/commit point: no new entity version is visible unless the record, envelope, manifest, and indexes are committed together.
+5. The Pebble batch commits with synchronous durability. The head pointer is the visibility/commit point: no new entity version is visible unless the record, envelope, manifest, and indexes are committed together.
 6. Only after the store returns successfully does the entity update its in-memory state.
 7. On restart, `RecoverEntity(ctx, config)` follows the commit-CID chain, verifies every block CID, then checks version continuity, predecessor hashes, state hashes, evidence hashes, and configured invariants.
 8. The outbox dispatcher resumes unacknowledged messages. Lease and retry state are also represented by immutable CID blocks, with a mutable pointer to the latest state block.
@@ -38,10 +38,16 @@ The mutable head pointer is only an index to the latest commit; it is not the en
 `IPFSStore` uses:
 - `go-cid` and `go-multihash` for CIDv1/raw/SHA-256 identifiers, matching PrismaTec-Core.
 - `go-datastore` and `go-ds-pebble` for durable local storage, matching the IPFS datastore substrate used by AlsetOS.
-- `pebble.Sync` for synchronous WAL writes.
+- Pebble synchronous batches for the durable local commit boundary.
 
-The Pebble backend is opened by one process at a time. Multiple dispatch workers within that process are serialized by the store; independent nodes use independent local stores and communicate through the replication boundary. Do not share one Pebble path as a network filesystem database.
+The Pebble backend is opened by one process at a time. Multiple dispatch workers within that process are serialized by the store; independent nodes use independent local stores. Do not share one Pebble path as a network-filesystem database.
 
-This implementation provides a durable local IPFS-compatible block store and CID verification. It does **not** yet implement Kademlia provider discovery, Bitswap, or a full IPFS/libp2p block-exchange service inside PER. Those network capabilities must be connected through the existing AlsetOS/PrismaTec-Core peer layer; they are not simulated by the local store.
+## Network boundary
+
+PER does not embed or operate a Kademlia DHT. The application supplies a libp2p host and a `routing.ContentRouting` implementation. `PeerBlockExchange` uses that routing boundary for provider discovery and transfers blocks over PER's own libp2p stream protocol; it is not Bitswap.
+
+`EntitySync` publishes a RootCID locator and a manifest, then transfers the commit, record and outbox DAG. The receiving node verifies content CIDs and causal continuity before installing the entity head atomically. The current entity-sync integration test uses deterministic test routing between independent libp2p hosts and Pebble stores. A live multi-host Kademlia bootstrap/provider-discovery integration test remains outstanding.
+
+At this phase, CID validation establishes content integrity but not publisher authenticity. Custody signatures and private-content authorization/encryption are separate layers and must be applied before treating remote content as trusted or distributing confidential records. The public block exchange must not be used for confidential payloads.
 
 The outbox is not consensus, leader election, conflict resolution, or exactly-once transport. Multi-writer ownership and conflicting concurrent histories require a separate governance protocol.

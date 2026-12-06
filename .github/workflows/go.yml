@@ -23,8 +23,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
-          ref: ${{ github.head_ref || github.ref }}
+          # On pull_request events github.sha is the synthetic merge commit.
+          # Keep the base repository so fork PRs are tested against the merged result.
           fetch-depth: 0
 
       - name: Set up Go

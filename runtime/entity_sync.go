@@ -1,19 +1,20 @@
 package per
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"sort"
 	"fmt"
 	"io"
-	"sort"
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
-	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/protocol"
 	"github.com/libp2p/go-libp2p/core/routing"
 )
@@ -141,6 +142,13 @@ func rootLocatorCID(root RootCID) (string, error) {
 }
 
 func (s *IPFSStore) EntityManifest(ctx context.Context, root RootCID) (EntityManifest, error) {
+	if err := ctx.Err(); err != nil {
+		return EntityManifest{}, err
+	}
+	// Keep the head pointer, commit chain and head record on one local snapshot.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	head, err := s.loadHead(ctx, root)
 	if err != nil {
 		return EntityManifest{}, err
@@ -174,6 +182,40 @@ func (s *IPFSStore) EntityManifest(ctx context.Context, root RootCID) (EntityMan
 		HeadCommitCID: head,
 		EvidenceHash: record.Evidence.Hash,
 	}, nil
+}
+
+func validateOutboxEnvelope(record Record, message OutboxMessage, root RootCID, version uint64) error {
+	if message.RootCID != root || message.Sequence != version ||
+		message.TransitionID != record.Evidence.TransitionID ||
+		message.ID != outboxMessageID(root, message.TransitionID) {
+		return ErrCorruptRecord
+	}
+	if err := verifyRecord(message.Record); err != nil {
+		return ErrCorruptRecord
+	}
+	recordBytes, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	envelopeRecordBytes, err := json.Marshal(message.Record)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(recordBytes, envelopeRecordBytes) {
+		return ErrCorruptRecord
+	}
+	return nil
+}
+
+func registerOutboxIndex(index map[string]string, messageID, outboxCID string) error {
+	if messageID == "" || outboxCID == "" {
+		return ErrCorruptRecord
+	}
+	if _, exists := index[messageID]; exists {
+		return ErrCorruptRecord
+	}
+	index[messageID] = outboxCID
+	return nil
 }
 
 // ProvideEntity publishes the current head locator and every immutable block
@@ -476,6 +518,24 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	localHead, err := s.loadHead(ctx, manifest.RootCID)
+	if err != nil {
+		return err
+	}
+	localHeadFound := localHead == ""
+	if localHead != "" {
+		localCommits, err := s.loadCommits(ctx, manifest.RootCID)
+		if err != nil {
+			return err
+		}
+		if len(localCommits) == 0 {
+			return ErrCorruptRecord
+		}
+		if localCommits[0].Version > manifest.Version {
+			return ErrStaleVersion
+		}
+	}
+
 	var expected uint64 = manifest.Version
 	current := manifest.HeadCommitCID
 	var chainRecords []Record
@@ -495,6 +555,11 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		}
 		if commit.SchemaVersion != ipfsStoreSchema || commit.RootCID != manifest.RootCID || commit.Version != expected {
 			return ErrCorruptRecord
+		}
+		// A newer remote head may extend local history, but it may not replace
+		// an unrelated local branch for the same RootCID.
+		if current == localHead {
+			localHeadFound = true
 		}
 		recordBytes, recordOK := blocks[commit.ContentCID]
 		messageBytes, messageOK := blocks[commit.OutboxCID]
@@ -516,17 +581,16 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			return err
 		}
 		if record.Identity.RootCID != manifest.RootCID || record.Snapshot.Version != expected ||
-			record.Evidence.ToVersion != expected || record.Evidence.FromVersion != expected-1 ||
-			message.RootCID != manifest.RootCID || message.Sequence != expected ||
-			message.TransitionID != record.Evidence.TransitionID ||
-			message.ID != outboxMessageID(manifest.RootCID, message.TransitionID) ||
-			message.Record.Identity.RootCID != manifest.RootCID ||
-			message.Record.Snapshot.Version != expected ||
-			message.Record.Evidence.Hash != record.Evidence.Hash {
+			record.Evidence.ToVersion != expected || record.Evidence.FromVersion != expected-1 {
 			return ErrCorruptRecord
 		}
+		if err := validateOutboxEnvelope(record, message, manifest.RootCID, expected); err != nil {
+			return err
+		}
+		if err := registerOutboxIndex(outboxIndexes, message.ID, commit.OutboxCID); err != nil {
+			return err
+		}
 		chainRecords = append(chainRecords, record)
-		outboxIndexes[message.ID] = commit.OutboxCID
 		if expected == 1 {
 			if commit.PreviousCommitCID != "" {
 				return ErrCorruptRecord
@@ -540,7 +604,7 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			expected--
 		}
 	}
-	if len(chainRecords) != int(manifest.Version) {
+	if len(chainRecords) != int(manifest.Version) || !localHeadFound {
 		return ErrCorruptRecord
 	}
 	var previousEvidence string
@@ -555,25 +619,6 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	if previousEvidence != manifest.EvidenceHash {
 		return ErrCorruptRecord
 	}
-	localHead, err := s.loadHead(ctx, manifest.RootCID)
-	if err != nil {
-		return err
-	}
-	if localHead != "" {
-		localCommits, err := s.loadCommits(ctx, manifest.RootCID)
-		if err != nil {
-			return err
-		}
-		if len(localCommits) > 0 {
-			if localCommits[0].Version > manifest.Version {
-				return ErrStaleVersion
-			}
-			if localCommits[0].Version == manifest.Version && localHead != manifest.HeadCommitCID {
-				return ErrCorruptRecord
-			}
-		}
-	}
-
 	batch, err := s.db.Batch(ctx)
 	if err != nil {
 		return err
