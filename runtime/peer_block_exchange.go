@@ -70,12 +70,14 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 		return nil, err
 	}
 
-	providers := x.routing.FindProvidersAsync(ctx, decoded, 20)
+	lookupCtx, cancelLookup := context.WithCancel(ctx)
+	defer cancelLookup()
+	providers := x.routing.FindProvidersAsync(lookupCtx, decoded, 20)
 	var lastErr error
 	for {
 		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
+		case <-lookupCtx.Done():
+			return nil, lookupCtx.Err()
 		case provider, ok := <-providers:
 			if !ok {
 				if lastErr != nil {
@@ -86,12 +88,12 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 			if provider.ID == "" || provider.ID == x.host.ID() {
 				continue
 			}
-			content, fetchErr := x.fetchFromPeer(ctx, provider, contentCID)
+			content, fetchErr := x.fetchFromPeer(lookupCtx, provider, contentCID)
 			if fetchErr != nil {
 				lastErr = fetchErr
 				continue
 			}
-			storedCID, putErr := x.store.PutBlock(ctx, content)
+			storedCID, putErr := x.store.PutBlock(lookupCtx, content)
 			if putErr != nil {
 				return nil, putErr
 			}
