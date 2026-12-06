@@ -6,9 +6,9 @@
 
 ## Principio / Principle
 
-Toda mutación pasa por `RequestTransition()`. La entidad autentica al actor, verifica autoridad y capacidad, evalúa invariantes, ejecuta sobre un borrador aislado, produce evidencia causal, solicita persistencia y replicación, y solo entonces confirma el nuevo estado en memoria. No se exponen escrituras directas al estado confirmado.
+Toda mutación pasa por `RequestTransition()`. La entidad autentica al actor, verifica autoridad y capacidad, evalúa invariantes, ejecuta sobre un borrador aislado, produce evidencia causal, solicita persistencia atómica y solo entonces confirma el nuevo estado en memoria. No se exponen escrituras directas al estado confirmado.
 
-Every mutation passes through `RequestTransition()`. The entity authenticates the actor, checks authority and capability, evaluates invariants, executes against an isolated draft, produces causal evidence, requests persistence and replication, and only then commits the new in-memory state. Confirmed state has no direct-write API.
+Every mutation passes through `RequestTransition()`. The entity authenticates the actor, checks authority and capability, evaluates invariants, executes against an isolated draft, produces causal evidence, requests atomic persistence, and only then commits the new in-memory state. Confirmed state has no direct-write API.
 
 ## Arquitectura: claridad antes que ceremonia / Architecture: clarity before ceremony
 
@@ -34,17 +34,10 @@ Consulta [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) para el mapa y las conve
 
 ## Desarrollo / Development
 
-Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación, persistencia y replicación de producción deben implementarse explícitamente; las implementaciones locales de ejemplo no sustituyen almacenamiento durable ni consenso.
+Requiere Go 1.22 o posterior. Ejecuta `go test ./...` para validar paquetes. Los adaptadores de autenticación y replicación de producción deben implementarse explícitamente; la persistencia SQLite incluida proporciona almacenamiento local durable, pero no consenso ni alta disponibilidad multi-host.
 
-Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication, persistence, and replication adapters must be implemented explicitly; local example implementations are not substitutes for durable storage or consensus.
+Requires Go 1.22 or later. Run `go test ./...` to validate packages. Production authentication and replication adapters must be implemented explicitly; the included SQLite persistence provides local durable storage, not consensus or multi-host high availability.
 
-## Documentación / Documentation
+## Distribución durable y recuperación / Durable distribution and recovery
 
-Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
-
-
-## Distribución durable / Durable distribution
-
-Las transiciones se guardan junto con un mensaje de outbox mediante `Persister.PersistWithOutbox()`, que debe implementar una única transacción de almacenamiento. `OutboxDispatcher` distribuye después los registros mediante leases, confirmaciones y reintentos con backoff. La entrega es al menos una vez; los consumidores deduplican por ID estable del mensaje o hash de evidencia. El contrato y sus límites están descritos en [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md).
-
-Transitions are stored together with an outbox message through `Persister.PersistWithOutbox()`, which must use one storage transaction. `OutboxDispatcher` then distributes records using leases, acknowledgements, and backoff retries. Delivery is at least once; consumers deduplicate by stable message ID or evidence hash. See [docs/DISTRIBUTED_OUTBOX.md](docs/DISTRIBUTED_OUTBOX.md) for the contract and its limits.
+`runtime.SQLiteStore` implementa persistencia atómica de registro + outbox, leases, reintentos, carga de historial y recuperación de entidades. Usa la misma instancia para `Config.Persister` y `Config.Outbox`. Tras reiniciar, `RecoverEntity(ctx, config)` reconstruye memoria e historia y el dispatcher retoma mensajes no confirmados. La entrega sigue siendo al menos una vez; los consumidores deben deduplicar. Consulta [`docs/DISTRIBUTED_OUTBOX.md`](docs/DISTRIBUTED_OUTBOX.md) para configuración y límites.
