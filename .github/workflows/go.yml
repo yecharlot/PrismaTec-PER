@@ -61,7 +61,7 @@ jobs:
         if: github.event_name == 'push'
         shell: bash
         run: |
-          if git diff --quiet -- go.mod go.sum; then
+          if git diff --quiet -- "*.go" go.mod go.sum; then
             echo "Go module graph is already synchronized."
             exit 0
           fi
