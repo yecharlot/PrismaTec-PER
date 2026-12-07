@@ -15,7 +15,7 @@ import (
 // custody policy and recovery path across three independent node stores.
 // It deliberately uses explicit provider addresses: it tests transport and
 // custody recovery, not multicast discovery or Internet/NAT reachability.
-func TestThreeNodeCustodyRecoveryAfterProviderRestart(t *testing.T) {
+func TestThreeNodeCustodyRecoveryAfterProviderStoreRestart(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -115,8 +115,8 @@ func TestThreeNodeCustodyRecoveryAfterProviderRestart(t *testing.T) {
 		}
 	}
 
-	// Simulate provider process/storage restart while preserving its libp2p
-	// identity. The durable store must reconstruct and serve the same entity.
+	// Simulate a provider datastore restart while its libp2p host and transport
+	// identity remain available. The reopened store must serve the same entity.
 	if err := providerStore.Close(); err != nil {
 		t.Fatal(err)
 	}
