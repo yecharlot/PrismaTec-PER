@@ -92,7 +92,7 @@ func TestCompileLISPAIAOSPreservesOriginalFlowAndOrgeDeclarations(t *testing.T) 
 
 func TestCompileLISPAIAOSRejectsUnknownAndMalformedForms(t *testing.T) {
 	tests := []struct {
-		name string
+		name   string
 		source string
 	}{
 		{"missing-flow", "(orge worker (kind service))"},
