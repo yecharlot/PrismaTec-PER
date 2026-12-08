@@ -46,9 +46,9 @@ func newCognitionFixture(t *testing.T, store *IPFSStore) (*Entity, []CoreBelief,
 	beliefs := []CoreBelief{belief}
 	evaluation, err := EvaluateMind(ctx, entity.Snapshot(), beliefs, []MindRule{{
 		Rule: ZyrionRule{
-			ID: "accept-shipment",
+			ID:         "accept-shipment",
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-			ThenValue: "accepted",
+			ThenValue:  "accepted",
 		},
 		TargetPath: "decision",
 	}}, MindOptions{})
