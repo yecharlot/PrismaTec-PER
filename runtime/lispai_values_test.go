@@ -25,7 +25,7 @@ func TestLispAIValuesHaveCanonicalRepresentations(t *testing.T) {
 }
 
 func TestLispAISymbolRejectsReaderDelimiters(t *testing.T) {
-	for _, name := range []string{"", "two words", "(call)", "quoted\"name", "a;b"} {
+	for _, name := range []string{"", "two words", "(call)", "quoted\"name", "a;b", "nil", "42", "-42"} {
 		if _, err := NewLispSymbol(name); err == nil {
 			t.Errorf("NewLispSymbol(%q) unexpectedly succeeded", name)
 		}
