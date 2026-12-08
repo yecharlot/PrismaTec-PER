@@ -82,8 +82,8 @@ type LispEvaluation struct {
 
 // LispEvalOptions bounds evaluation and provides a read-only committed memory view.
 type LispEvalOptions struct {
-	MaxSteps       int
-	MaxDepth       int
+	MaxSteps         int
+	MaxDepth         int
 	MaxStringBytes   int
 	MaxProposalBytes int
 	Memory           map[string]string
@@ -479,7 +479,9 @@ func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
 				return 0, err
 			}
 			total, err = add(total, size)
-			if err != nil { return 0, err }
+			if err != nil {
+				return 0, err
+			}
 		}
 		return total, nil
 	default:
