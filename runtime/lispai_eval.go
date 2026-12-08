@@ -134,12 +134,12 @@ type lispEvalResult struct {
 }
 
 type lispEvalState struct {
-	ctx            context.Context
-	env            *LispEnvironment
-	memory         map[string]string
-	steps          int
-	maxSteps       int
-	maxDepth       int
+	ctx              context.Context
+	env              *LispEnvironment
+	memory           map[string]string
+	steps            int
+	maxSteps         int
+	maxDepth         int
 	maxStringBytes   int
 	maxProposalBytes int
 	proposalBytes    int
