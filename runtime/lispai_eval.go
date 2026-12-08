@@ -84,13 +84,14 @@ type LispEvaluation struct {
 type LispEvalOptions struct {
 	MaxSteps       int
 	MaxDepth       int
-	MaxStringBytes int
-	Memory         map[string]string
+	MaxStringBytes   int
+	MaxProposalBytes int
+	Memory           map[string]string
 }
 
 // DefaultLispEvalOptions returns conservative evaluation budgets.
 func DefaultLispEvalOptions() LispEvalOptions {
-	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128, MaxStringBytes: 1 << 20}
+	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128, MaxStringBytes: 1 << 20, MaxProposalBytes: 4 << 20}
 }
 
 // EvaluateLisp evaluates one parsed form in an explicit lexical environment.
@@ -115,8 +116,11 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 	if options.MaxStringBytes <= 0 {
 		options.MaxStringBytes = defaults.MaxStringBytes
 	}
+	if options.MaxProposalBytes <= 0 {
+		options.MaxProposalBytes = defaults.MaxProposalBytes
+	}
 	memory := clone(options.Memory)
-	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes}
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes}
 	result, err := state.eval(form, 0)
 	if err != nil {
 		return LispEvaluation{}, err
@@ -136,7 +140,9 @@ type lispEvalState struct {
 	steps          int
 	maxSteps       int
 	maxDepth       int
-	maxStringBytes int
+	maxStringBytes   int
+	maxProposalBytes int
+	proposalBytes    int
 }
 
 func (s *lispEvalState) tick(depth int) error {
@@ -233,10 +239,22 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, err
 		}
+		// Preflight a conservative canonical-size bound before allocating the
+		// serialized value, then charge the actual retained proposal bytes.
+		remaining := s.maxProposalBytes - s.proposalBytes - len(key) - 1
+		encodedBound, err := lispCanonicalSizeBound(value.value, remaining)
+		if err != nil || encodedBound > remaining {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
 		encoded, err := FormatLispValue(value.value)
 		if err != nil {
 			return lispEvalResult{}, err
 		}
+		proposalBytes := len(key) + 1 + len(encoded)
+		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		s.proposalBytes += proposalBytes
 		proposals := append([]LispProposal(nil), value.proposals...)
 		proposals = append(proposals, LispProposal{Kind: LispProposalRemember, Key: key, Value: encoded})
 		return lispEvalResult{value: value.value, proposals: proposals}, nil
@@ -248,6 +266,11 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, err
 		}
+		proposalBytes := len(key)
+		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		s.proposalBytes += proposalBytes
 		return lispEvalResult{value: LispNil{}, proposals: []LispProposal{{Kind: LispProposalDelete, Key: key}}}, nil
 	case "leer", "get-state":
 		if len(args) != 1 {
@@ -323,6 +346,11 @@ func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, err
 		}
 		branch.proposals = append(condition.proposals, branch.proposals...)
 		return branch, nil
+	}
+	// Zyrion Indeterminate (2) is not False: do not execute either
+	// branch when the condition lacks enough evidence.
+	if symbol, ok := condition.value.(LispSymbol); ok && symbol.Name() == "incierto" {
+		return lispEvalResult{value: symbol, proposals: condition.proposals}, nil
 	}
 	if len(args) == 3 {
 		branch, err := s.eval(args[2], depth+1)
@@ -410,6 +438,49 @@ func (s *lispEvalState) evalString(args []LispValue, depth int) (lispEvalResult,
 		proposals = append(proposals, value.proposals...)
 	}
 	return lispEvalResult{value: NewLispString(builder.String()), proposals: proposals}, nil
+}
+
+// lispCanonicalSizeBound returns a conservative upper bound without building
+// the canonical string. It stops as soon as the remaining budget is exceeded.
+func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
+	if limit < 0 {
+		return 0, fmt.Errorf("proposal size limit exceeded")
+	}
+	add := func(total, part int) (int, error) {
+		if part < 0 || part > limit-total {
+			return 0, fmt.Errorf("proposal size limit exceeded")
+		}
+		return total + part, nil
+	}
+	switch v := value.(type) {
+	case LispSymbol:
+		return add(0, len(v.Name()))
+	case LispString:
+		if len(v.Value()) > (limit-2)/2 {
+			return 0, fmt.Errorf("proposal size limit exceeded")
+		}
+		return 2 + 2*len(v.Value()), nil
+	case LispInteger:
+		return add(0, len(strconv.FormatInt(v.Value(), 10)))
+	case LispNil:
+		return add(0, 3)
+	case LispList:
+		total := 2
+		for i, element := range v.Elements() {
+			if i > 0 {
+				var err error
+				total, err = add(total, 1)
+				if err != nil { return 0, err }
+			}
+			size, err := lispCanonicalSizeBound(element, limit-total)
+			if err != nil { return 0, err }
+			total, err = add(total, size)
+			if err != nil { return 0, err }
+		}
+		return total, nil
+	default:
+		return 0, fmt.Errorf("unsupported LispAI value %T", value)
+	}
 }
 
 // LispStateKeys returns stable keys for state inspection adapters.
