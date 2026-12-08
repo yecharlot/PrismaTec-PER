@@ -1,0 +1,132 @@
+package per
+
+import (
+	"context"
+	"testing"
+	"time"
+)
+
+func mindTestBelief(t *testing.T, root RootCID, value CoreEpistemicValue, payload string) CoreBelief {
+	t.Helper()
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	evidenceCID, err := ContentCID([]byte(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	belief, err := NewCoreBelief(root, "shipment-1", "located_at", "warehouse-1", value,
+		[]CoreEvidenceRef{{CID: evidenceCID, SourceKind: "test", SourceID: "mind-test", ObservedAt: now}}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return belief
+}
+
+func mindTestRule(id, path, value string) MindRule {
+	return MindRule{
+		Rule: ZyrionRule{
+			ID:         id,
+			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
+			ThenValue:  value,
+		},
+		TargetPath: path,
+	}
+}
+
+func TestEvaluateMindProducesProposalWithoutExecutingIt(t *testing.T) {
+	belief := mindTestBelief(t, "root-mind", CoreEpistemicAffirmed, "sensor confirms ready")
+	snapshot := Snapshot{Version: 7, values: map[string]string{"status": "ready"}}
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{mindTestRule("mark-ready", "decision", "accepted")}, MindOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != ZyrionTrue || result.Disposition != MindProposedActions {
+		t.Fatalf("Mind result = value %v disposition %v", result.Value, result.Disposition)
+	}
+	if len(result.Actions) != 1 {
+		t.Fatalf("Mind produced %d actions, want 1", len(result.Actions))
+	}
+	action := result.Actions[0]
+	if action.RootCID != "root-mind" || action.ExpectedVersion != 7 ||
+		action.RuleID != "mark-ready" || action.TargetPath != "decision" || action.Value != "accepted" {
+		t.Fatalf("unexpected action request: %+v", action)
+	}
+	if len(action.EvidenceCIDs) != 1 || action.EvidenceCIDs[0] != result.EvidenceCIDs[0] {
+		t.Fatalf("action lost evidence references: %+v", action)
+	}
+	if got, _ := snapshot.Value("decision"); got != "" {
+		t.Fatalf("Mind mutated snapshot: decision = %q", got)
+	}
+}
+
+func TestEvaluateMindIndeterminateActivatesFractalAndKeepsSink(t *testing.T) {
+	belief := mindTestBelief(t, "root-uncertain", CoreEpistemicUnknown, "incomplete observation")
+	snapshot := Snapshot{Version: 3, values: map[string]string{"status": "ready"}}
+	calls := 0
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{mindTestRule("must-not-run", "decision", "accepted")},
+		MindOptions{MaxFractalDepth: 2, MaxFractalSteps: 2, ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			calls++
+			if request.Level != calls || request.Previous != ZyrionIndeterminate {
+				t.Fatalf("unexpected fractal request: %+v", request)
+			}
+			return ZyrionIndeterminate, "still-insufficient", nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || result.Value != ZyrionIndeterminate || result.Disposition != MindNeedsEvaluation {
+		t.Fatalf("indeterminate sink not preserved: calls=%d result=%+v", calls, result)
+	}
+	if len(result.Actions) != 0 || len(result.RuleResults) != 0 {
+		t.Fatalf("Mind emitted actions without resolution: %+v", result)
+	}
+}
+
+func TestEvaluateMindResolvedUnknownStillRequiresTrueRule(t *testing.T) {
+	belief := mindTestBelief(t, "root-resolved", CoreEpistemicUnknown, "secondary evidence")
+	snapshot := Snapshot{Version: 4, values: map[string]string{"status": "not-ready"}}
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{mindTestRule("blocked-by-rule", "decision", "accepted")},
+		MindOptions{MaxFractalDepth: 1, MaxFractalSteps: 1, ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			if request.Level != 1 {
+				t.Fatalf("level = %d, want 1", request.Level)
+			}
+			return ZyrionTrue, "independent evidence resolves belief", nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != ZyrionTrue || len(result.RuleResults) != 1 || result.RuleResults[0].Value != ZyrionFalse {
+		t.Fatalf("unexpected rule evaluation: %+v", result)
+	}
+	if len(result.Actions) != 0 || result.Disposition != MindStopped {
+		t.Fatalf("Mind bypassed a false domain rule: %+v", result)
+	}
+}
+
+func TestEvaluateMindRejectsMixedRootCIDAndDuplicateRules(t *testing.T) {
+	first := mindTestBelief(t, "root-a", CoreEpistemicAffirmed, "first")
+	second := mindTestBelief(t, "root-b", CoreEpistemicAffirmed, "second")
+	if _, err := EvaluateMind(context.Background(), Snapshot{}, []CoreBelief{first, second}, nil, MindOptions{}); err == nil {
+		t.Fatal("Mind combined beliefs from different organisms")
+	}
+	snapshot := Snapshot{Version: 1, values: map[string]string{"status": "ready"}}
+	rule := mindTestRule("duplicate", "target", "value")
+	if _, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{first}, []MindRule{rule, rule}, MindOptions{}); err == nil {
+		t.Fatal("Mind accepted duplicate rule identifiers")
+	}
+}
+
+func TestEvaluateMindFalseBeliefStopsBeforeRules(t *testing.T) {
+	belief := mindTestBelief(t, "root-false", CoreEpistemicNegated, "contradictory observation")
+	snapshot := Snapshot{Version: 1, values: map[string]string{"status": "ready"}}
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{mindTestRule("must-not-run", "decision", "accepted")}, MindOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != ZyrionFalse || result.Disposition != MindStopped || len(result.RuleResults) != 0 || len(result.Actions) != 0 {
+		t.Fatalf("false belief did not stop Mind: %+v", result)
+	}
+}
