@@ -46,6 +46,7 @@ type PulseHub struct {
 	seq      uint64
 	seen     map[string]struct{}
 	events   chan Pulse
+	closed   bool
 }
 
 // NewPulseHub creates a hub with a bounded log and event stream (default 256).
@@ -86,11 +87,11 @@ func (h *PulseHub) SubscribeTarget(target string, handler PulseHandler) {
 func (h *PulseHub) Emit(pulse Pulse) error {
 	if h == nil || pulse.Target == "" || len(pulse.Target) > 512 ||
 		pulse.Type == "" || len(pulse.Type) > 128 || len(pulse.Source) > 256 ||
-		len(pulse.Data)+len(pulse.Meta) > maxPulseFields {
+		len(pulse.ID) > 128 || len(pulse.Data)+len(pulse.Meta) > maxPulseFields {
 		return ErrInvalidConfig
 	}
-	pulse.Data = clonePulseFields(pulse.Data)
-	pulse.Meta = clonePulseFields(pulse.Meta)
+	// Preflight caller-owned maps before copying them so an oversized pulse
+	// cannot force an unbounded allocation inside the hub.
 	totalBytes := len(pulse.Target) + len(pulse.Type) + len(pulse.Source) + len(pulse.ID)
 	for key, value := range pulse.Data {
 		if key == "" {
@@ -107,6 +108,8 @@ func (h *PulseHub) Emit(pulse Pulse) error {
 	if totalBytes > maxPulseBytes {
 		return fmt.Errorf("%w: pulse payload exceeds %d bytes", ErrInvalidConfig, maxPulseBytes)
 	}
+	pulse.Data = clonePulseFields(pulse.Data)
+	pulse.Meta = clonePulseFields(pulse.Meta)
 	if pulse.Timestamp.IsZero() {
 		pulse.Timestamp = time.Now().UTC()
 	} else {
@@ -114,6 +117,10 @@ func (h *PulseHub) Emit(pulse Pulse) error {
 	}
 
 	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return ErrInvalidConfig
+	}
 	if pulse.ID != "" {
 		if _, exists := h.seen[pulse.ID]; exists {
 			h.mu.Unlock()
@@ -262,4 +269,19 @@ func (b *EntityEventBus) PulseHub() *PulseHub {
 		return nil
 	}
 	return b.pulses
+}
+
+
+// Close closes the advisory event stream. The owning EntityEventBus calls this
+// after its network consumer and replay workers have stopped.
+func (h *PulseHub) Close() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if !h.closed {
+		h.closed = true
+		close(h.events)
+	}
 }
