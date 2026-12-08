@@ -131,6 +131,7 @@ func (belief CoreBelief) CanonicalBytes() ([]byte, error) {
 		return nil, err
 	}
 	normalized := belief.Clone()
+	normalized.ObservedAt = normalized.ObservedAt.UTC()
 	for index := range normalized.Evidence {
 		normalized.Evidence[index].ObservedAt = normalized.Evidence[index].ObservedAt.UTC()
 	}
