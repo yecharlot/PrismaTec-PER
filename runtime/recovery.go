@@ -71,6 +71,7 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	}
 
 	history := make([]Evidence, 0, len(records))
+	cognitiveHistory := make([]CognitiveRecord, 0)
 	var previous string
 	var identity Identity
 	for index, record := range records {
@@ -93,6 +94,9 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 			}
 		}
 		history = append(history, record.Evidence)
+		if record.Cognition != nil {
+			cognitiveHistory = append(cognitiveHistory, *cloneCognitiveRecord(record.Cognition))
+		}
 	}
 
 	last := records[len(records)-1]
@@ -101,5 +105,6 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	entity.version = last.Snapshot.Version
 	entity.previousEvidence = last.Evidence.Hash
 	entity.history = history
+	entity.cognitiveHistory = cognitiveHistory
 	return entity, nil
 }
