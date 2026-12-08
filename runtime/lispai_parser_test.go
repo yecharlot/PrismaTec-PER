@@ -74,3 +74,40 @@ func TestLispAIParserRejectsInvalidUTF8(t *testing.T) {
 		t.Fatal("invalid UTF-8 accepted")
 	}
 }
+
+
+func TestLispAIQuoteReaderShorthandCanonicalizesToExplicitForm(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		want   string
+	}{
+		{"'alpha", "(quote alpha)"},
+		{"'(alpha beta)", "(quote (alpha beta))"},
+		{"'(+ 1 (beta))", "(quote (+ 1 (beta)))"},
+	} {
+		value, err := ParseLispValue(test.source, LispParseOptions{})
+		if err != nil {
+			t.Fatalf("ParseLispValue(%q): %v", test.source, err)
+		}
+		formatted, err := FormatLispValue(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if formatted != test.want {
+			t.Fatalf("canonical quote=%q, want %q", formatted, test.want)
+		}
+		again, err := ParseLispValue(formatted, LispParseOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(value, again) {
+			t.Fatalf("quote round-trip changed value: %#v != %#v", value, again)
+		}
+	}
+}
+
+func TestLispAIQuoteReaderRejectsMissingForm(t *testing.T) {
+	if _, err := ParseLispValue("'", LispParseOptions{}); err == nil {
+		t.Fatal("quote reader accepted a missing form")
+	}
+}
