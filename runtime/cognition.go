@@ -1,6 +1,7 @@
 package per
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -30,6 +31,8 @@ type CognitiveRecord struct {
 	ObservedVersion uint64                   `json:"observed_version"`
 	CreatedAt       time.Time                `json:"created_at"`
 	Beliefs         []CoreBelief             `json:"beliefs"`
+	BeliefCIDs      []string                 `json:"belief_cids"`
+	InferenceCID    string                   `json:"inference_cid"`
 	Inference       CognitiveInferenceRecord `json:"inference"`
 	AcceptedProposal MindActionRequest        `json:"accepted_proposal"`
 }
@@ -57,6 +60,18 @@ func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs 
 	for i := range beliefs {
 		record.Beliefs[i] = beliefs[i].Clone()
 	}
+	sort.Slice(record.Beliefs, func(i, j int) bool {
+		left, leftErr := record.Beliefs[i].ContentCID()
+		right, rightErr := record.Beliefs[j].ContentCID()
+		return leftErr == nil && rightErr == nil && left < right
+	})
+	for _, belief := range record.Beliefs {
+		contentCID, err := belief.ContentCID()
+		if err != nil {
+			return CognitiveRecord{}, err
+		}
+		record.BeliefCIDs = append(record.BeliefCIDs, contentCID)
+	}
 	record.Inference.Fractal.Steps = append([]ZyrionResolutionStep(nil), evaluation.Fractal.Steps...)
 	for i := range record.Inference.RuleResults {
 		if evaluation.RuleResults[i].Proposal != nil {
@@ -65,6 +80,14 @@ func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs 
 		}
 	}
 	sort.Strings(record.Inference.EvidenceCIDs)
+	inferenceBytes, err := json.Marshal(record.Inference)
+	if err != nil {
+		return CognitiveRecord{}, err
+	}
+	record.InferenceCID, err = ContentCID(inferenceBytes)
+	if err != nil {
+		return CognitiveRecord{}, err
+	}
 	if err := record.Validate(); err != nil {
 		return CognitiveRecord{}, err
 	}
@@ -131,6 +154,24 @@ func (record CognitiveRecord) Validate() error {
 		(record.Inference.Fractal.Value != ZyrionTrue || len(record.Inference.Fractal.Steps) == 0) {
 		return fmt.Errorf("%w: indeterminate belief lacks a resolving fractal trace", ErrCorruptRecord)
 	}
+	if len(record.BeliefCIDs) != len(record.Beliefs) {
+		return fmt.Errorf("%w: cognitive belief CID index mismatch", ErrCorruptRecord)
+	}
+	for i, belief := range record.Beliefs {
+		contentCID, err := belief.ContentCID()
+		if err != nil || contentCID != record.BeliefCIDs[i] ||
+			(i > 0 && record.BeliefCIDs[i-1] >= record.BeliefCIDs[i]) {
+			return fmt.Errorf("%w: cognitive belief CID mismatch or ordering", ErrCorruptRecord)
+		}
+	}
+	inferenceBytes, err := json.Marshal(record.Inference)
+	if err != nil {
+		return fmt.Errorf("%w: encode cognitive inference", ErrCorruptRecord)
+	}
+	inferenceCID, err := ContentCID(inferenceBytes)
+	if err != nil || inferenceCID != record.InferenceCID {
+		return fmt.Errorf("%w: cognitive inference CID mismatch", ErrCorruptRecord)
+	}
 	expectedEvidence := make([]string, 0, len(evidence))
 	for cid := range evidence {
 		expectedEvidence = append(expectedEvidence, cid)
@@ -190,6 +231,7 @@ func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
 	}
 	cloned := *record
 	cloned.Beliefs = make([]CoreBelief, len(record.Beliefs))
+	cloned.BeliefCIDs = append([]string(nil), record.BeliefCIDs...)
 	for i := range record.Beliefs {
 		cloned.Beliefs[i] = record.Beliefs[i].Clone()
 	}
