@@ -36,9 +36,9 @@ func TestZyrionEvaluateOriginalATS001Inputs(t *testing.T) {
 func TestZyrionConditionComparators(t *testing.T) {
 	snapshot := Snapshot{values: map[string]string{"stock": "12", "state": "ready", "active": "true"}}
 	tests := []struct {
-		name string
+		name      string
 		condition ZyrionCondition
-		want ZyrionValue
+		want      ZyrionValue
 	}{
 		{"eq", ZyrionCondition{"stock", "eq", int64(12)}, ZyrionTrue},
 		{"ne", ZyrionCondition{"stock", "ne", int64(10)}, ZyrionTrue},
@@ -64,17 +64,17 @@ func TestZyrionConditionComparators(t *testing.T) {
 			}
 		})
 	}
-	if _, err := (ZyrionCondition{Path:"stock", Operator:"approx", Expected:12}).Evaluate(snapshot); err == nil {
+	if _, err := (ZyrionCondition{Path: "stock", Operator: "approx", Expected: 12}).Evaluate(snapshot); err == nil {
 		t.Fatal("unknown comparator was accepted")
 	}
 }
 
 func TestZyrionRuleAllConditionsAndIndeterminateProposal(t *testing.T) {
 	snapshot := Snapshot{values: map[string]string{"stock": "4"}}
-	rule := ZyrionRule{ID:"restock", Conditions:[]ZyrionCondition{
-		{Path:"stock", Operator:"lt", Expected:5},
-		{Path:"warehouse", Operator:"exists"},
-	}, ThenValue:"order"}
+	rule := ZyrionRule{ID: "restock", Conditions: []ZyrionCondition{
+		{Path: "stock", Operator: "lt", Expected: 5},
+		{Path: "warehouse", Operator: "exists"},
+	}, ThenValue: "order"}
 	indeterminate := "review"
 	rule.ThenOnIndeterminate = &indeterminate
 	got, err := EvaluateZyrionRule(rule, "action", snapshot)
@@ -84,7 +84,7 @@ func TestZyrionRuleAllConditionsAndIndeterminateProposal(t *testing.T) {
 	if got.Value != ZyrionIndeterminate {
 		t.Fatalf("value=%d, want indeterminate", got.Value)
 	}
-	want := &ZyrionRuleProposal{RuleID:"restock", Path:"action", Value:"review"}
+	want := &ZyrionRuleProposal{RuleID: "restock", Path: "action", Value: "review"}
 	if !reflect.DeepEqual(got.Proposal, want) {
 		t.Fatalf("proposal=%#v, want %#v", got.Proposal, want)
 	}
@@ -106,7 +106,7 @@ func TestZyrionMindDecisionMatchesOriginalBoundary(t *testing.T) {
 	if got := ZyrionMindDecide(ZyrionIndeterminate, true, ZyrionEscalateIndeterminate); got != ZyrionMindEvaluate {
 		t.Fatalf("evaluate strategy=%d, want evaluate", got)
 	}
-	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion":"si"}, false); got != ZyrionMindStop {
+	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion": "si"}, false); got != ZyrionMindStop {
 		t.Fatalf("memory must not grant Gene capability, got %d", got)
 	}
 	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion":"si"}, true); got != ZyrionMindExecuteGene {
