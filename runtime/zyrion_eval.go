@@ -194,7 +194,7 @@ type ZyrionIndeterminatePolicy uint8
 
 const (
 	ZyrionStopOnIndeterminate ZyrionIndeterminatePolicy = iota
-	ZyrionEvaluateIndeterminate
+	ZyrionEscalateIndeterminate
 )
 
 // ZyrionMindAction is a recommendation; it does not grant a capability.
