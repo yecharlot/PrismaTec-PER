@@ -146,16 +146,20 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 			return MindEvaluation{}, fmt.Errorf("per: Mind rule %q: %w", item.Rule.ID, err)
 		}
 		if ruleResult.Value == ZyrionIndeterminate {
-			fractal, resolveErr := ResolveZyrionFractal(
-				ctx,
-				ruleResult.Value,
-				options.MaxFractalDepth,
-				options.MaxFractalSteps,
-				result.EvidenceCIDs,
-				options.ResolveLevel,
-			)
-			if resolveErr != nil {
-				return MindEvaluation{}, fmt.Errorf("per: Mind rule %q fractal resolution: %w", item.Rule.ID, resolveErr)
+			fractal := ZyrionResolutionResult{Value: ZyrionIndeterminate}
+			if options.ResolveLevel != nil {
+				var resolveErr error
+				fractal, resolveErr = ResolveZyrionFractal(
+					ctx,
+					ruleResult.Value,
+					options.MaxFractalDepth,
+					options.MaxFractalSteps,
+					result.EvidenceCIDs,
+					options.ResolveLevel,
+				)
+				if resolveErr != nil {
+					return MindEvaluation{}, fmt.Errorf("per: Mind rule %q fractal resolution: %w", item.Rule.ID, resolveErr)
+				}
 			}
 			ruleResult.Resolution = fractal
 			ruleResult.Value = fractal.Value
