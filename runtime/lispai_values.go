@@ -26,6 +26,9 @@ func NewLispSymbol(name string) (LispSymbol, error) {
 	if name == "" {
 		return LispSymbol{}, fmt.Errorf("per: LispAI symbol cannot be empty")
 	}
+	if name == "nil" || isLispIntegerToken(name) {
+		return LispSymbol{}, fmt.Errorf("per: LispAI symbol %q is reserved by the reader", name)
+	}
 	for _, r := range name {
 		if unicode.IsSpace(r) || strings.ContainsRune("()\"';", r) {
 			return LispSymbol{}, fmt.Errorf("per: invalid character in LispAI symbol %q", name)
