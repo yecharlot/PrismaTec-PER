@@ -9,46 +9,64 @@ import (
 func validAOSManifestFixture() AOSManifest {
 	return AOSManifest{
 		SchemaVersion: AOSManifestSchemaVersion,
-		RootCID: "root:organism-1",
-		Platform: "AlsetOS",
-		Name: "warehouse-flow",
-		Version: "1.0.0",
-		Source: "lispai-aos",
-		SurfaceOID: "alset:org:dashboard:1",
+		RootCID:       "root:organism-1",
+		Platform:      "AlsetOS",
+		Name:          "warehouse-flow",
+		Version:       "1.0.0",
+		Source:        "lispai-aos",
+		SurfaceOID:    "alset:org:dashboard:1",
 		Organisms: []AOSOrganismDecl{
 			{
-				OID: "alset:org:worker:1", Name: "worker", Version: "1.0.0", Kind: "WORKER",
+				OID:          "alset:org:worker:1",
+				Name:         "worker",
+				Version:      "1.0.0",
+				Kind:         "WORKER",
 				Capabilities: []string{"inventory.read", "inventory.write"},
-				Goals: []string{"keep inventory consistent"},
-				Contracts: []AOSContractRef{{Name: "inventory.v1", Version: "1.0", Role: "requires"}},
+				Goals:        []string{"keep inventory consistent"},
+				Contracts:    []AOSContractRef{{Name: "inventory.v1", Version: "1.0", Role: "requires"}},
 				InitialState: map[string]json.RawMessage{"nullable": json.RawMessage("null"), "status": json.RawMessage(`"ready"`)},
 				Rules: []AOSRule{{
-					ID: "stock-positive",
-					When: []AOSCondition{{Path: "stock", Op: "gt", Value: json.RawMessage("0")}},
-					ThenPath: "status", ThenValue: json.RawMessage(`"available"`),
+					ID:                  "stock-positive",
+					When:                []AOSCondition{{Path: "stock", Op: "gt", Value: json.RawMessage("0")}},
+					ThenPath:            "status",
+					ThenValue:           json.RawMessage(`"available"`),
 					ThenOnIndeterminate: json.RawMessage(`"review"`),
 				}},
 			},
 			{
-				OID: "alset:org:inventory:1", Name: "inventory", Version: "1.0.0", Kind: "SERVICE",
+				OID:       "alset:org:inventory:1",
+				Name:      "inventory",
+				Version:   "1.0.0",
+				Kind:      "SERVICE",
 				Contracts: []AOSContractRef{{Name: "inventory.v1", Version: "1.0", Role: "provides"}},
 			},
 			{
-				OID: "alset:org:dashboard:1", Name: "dashboard", Version: "1.0.0", Kind: "UI",
+				OID:     "alset:org:dashboard:1",
+				Name:    "dashboard",
+				Version: "1.0.0",
+				Kind:    "UI",
 			},
 		},
 		Surfaces: map[string]AOSUINode{
 			"alset:org:dashboard:1": {
-				Type: "column", Kids: []AOSUINode{{Type: "button", Text: "Refresh", Emit: "inventory.refresh", Props: map[string]string{"radius": "8px"}}},
+				Type: "column",
+				Kids: []AOSUINode{{
+					Type: "button", Text: "Refresh", Emit: "inventory.refresh",
+					Props: map[string]string{"radius": "8px"},
+				}},
 			},
 		},
 		Assemble: []string{"alset:org:worker:1", "alset:org:inventory:1"},
 		Binds: []AOSContractBind{{
-			Consumer: "alset:org:worker:1", Provider: "alset:org:inventory:1",
-			Contract: "inventory.v1", Version: "1.0",
+			Consumer: "alset:org:worker:1",
+			Provider: "alset:org:inventory:1",
+			Contract: "inventory.v1",
+			Version:  "1.0",
 		}},
 		Tests: []AOSTestCase{{Name: "initial-status", Path: "status", Op: "eq", Want: json.RawMessage(`"ready"`)}},
-		Deploy: &AOSDeployTarget{Name: "web", Devices: []string{"mobile", "desktop"}, OutDir: "./dist"},
+		Deploy: &AOSDeployTarget{
+			Name: "web", Devices: []string{"mobile", "desktop"}, OutDir: "./dist",
+		},
 		Meta: map[string]string{"source": "lispai-aos"},
 	}
 }
@@ -66,8 +84,8 @@ func TestAOSManifestCanonicalCIDIsStableAndVersionedUnderRootCID(t *testing.T) {
 
 	reordered := validAOSManifestFixture()
 	reordered.Organisms[0], reordered.Organisms[2] = reordered.Organisms[2], reordered.Organisms[0]
-	reordered.Organisms[1].Capabilities = []string{"inventory.write", "inventory.read"}
-	reordered.Organisms[1].Goals = []string{"keep inventory consistent"}
+	reordered.Organisms[2].Capabilities = []string{"inventory.write", "inventory.read"}
+	reordered.Organisms[2].Goals = []string{"keep inventory consistent"}
 	secondBytes, err := reordered.CanonicalBytes()
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +150,7 @@ func TestAOSManifestDeclarationsDoNotBecomeRuntimeAuthority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if json.Valid(encoded) == false {
+	if !json.Valid(encoded) {
 		t.Fatal("canonical manifest is not valid JSON")
 	}
 	if manifest.Organisms[0].Capabilities[0] != "inventory.read" {
