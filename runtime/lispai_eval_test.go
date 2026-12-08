@@ -1,0 +1,146 @@
+package per
+
+import (
+	"context"
+	"reflect"
+	"testing"
+)
+
+func mustLispForm(t *testing.T, source string) LispValue {
+	t.Helper()
+	value, err := ParseLispValue(source, LispParseOptions{})
+	if err != nil {
+		t.Fatalf("ParseLispValue(%q): %v", source, err)
+	}
+	return value
+}
+
+func TestLispEvaluatorOriginalCoreForms(t *testing.T) {
+	tests := []struct {
+		name string
+		src  string
+		want string
+	}{
+		{"igual true", "(igual 7 7)", "si"},
+		{"igual false", "(igual 7 8)", "no"},
+		{"arithmetic", "(+ 2 3 4)", "9"},
+		{"string", "(str \"PER\" \"-\" 2)", "\"PER-2\""},
+		{"conditional true", "(si (igual 2 2) (+ 1 2))", "3"},
+		{"conditional false", "(si (igual 2 3) (+ 1 2))", "no"},
+		{"sequence", "(secuencia (def x 4) (set! x (+ x 3)) x)", "7"},
+		{"progn alias", "(progn (def x 1) (set! x 5) x)", "5"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			env := NewLispEnvironment(nil)
+			got, err := EvaluateLisp(context.Background(), mustLispForm(t, test.src), env, LispEvalOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			formatted, err := FormatLispValue(got.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if formatted != test.want {
+				t.Fatalf("value=%s, want %s", formatted, test.want)
+			}
+			if len(got.Proposals) != 0 {
+				t.Fatalf("unexpected proposals: %#v", got.Proposals)
+			}
+		})
+	}
+}
+
+func TestLispEvaluatorLexicalEnvironment(t *testing.T) {
+	parent := NewLispEnvironment(nil)
+	if err := parent.Define("outer", NewLispInteger(10)); err != nil {
+		t.Fatal(err)
+	}
+	child := NewLispEnvironment(parent)
+	if err := child.Define("inner", NewLispInteger(2)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EvaluateLisp(context.Background(), mustLispForm(t, "(set! outer (+ outer inner))"), child, LispEvalOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := parent.Lookup("outer")
+	if !ok || got.(LispInteger).Value() != 12 {
+		t.Fatalf("outer binding=%#v, want 12", got)
+	}
+	if _, ok := parent.Lookup("inner"); ok {
+		t.Fatal("child binding leaked into parent")
+	}
+}
+
+func TestLispEvaluatorMemoryFormsOnlyProduceProposals(t *testing.T) {
+	memory := map[string]string{"stock": "10"}
+	form := mustLispForm(t, "(secuencia (recordar stock (+ 10 5)) (borrar obsolete) (leer stock))")
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{Memory: memory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Proposals) != 2 {
+		t.Fatalf("proposals=%#v, want remember and delete", got.Proposals)
+	}
+	want := []LispProposal{
+		{Kind: LispProposalRemember, Key: "stock", Value: "15"},
+		{Kind: LispProposalDelete, Key: "obsolete"},
+	}
+	if !reflect.DeepEqual(got.Proposals, want) {
+		t.Fatalf("proposals=%#v, want %#v", got.Proposals, want)
+	}
+	if memory["stock"] != "10" {
+		t.Fatalf("evaluation mutated caller memory: %#v", memory)
+	}
+	if got.Value.(LispString).Value() != "10" {
+		t.Fatalf("leer result=%#v, want committed snapshot value 10", got.Value)
+	}
+}
+
+func TestLispEvaluatorDoesNotEvaluateUnselectedBranch(t *testing.T) {
+	form := mustLispForm(t, "(si (igual 1 1) 9 (recordar forbidden 1))")
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Proposals) != 0 {
+		t.Fatalf("unselected branch produced proposals: %#v", got.Proposals)
+	}
+	if got.Value.(LispInteger).Value() != 9 {
+		t.Fatalf("value=%#v, want 9", got.Value)
+	}
+}
+
+func TestLispEvaluatorBudgetsAndCancellation(t *testing.T) {
+	form := mustLispForm(t, "(+ 1 2 3)")
+	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxSteps: 2}); err == nil {
+		t.Fatal("step budget was not enforced")
+	}
+	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxDepth: 1}); err == nil {
+		t.Fatal("depth budget was not enforced")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := EvaluateLisp(ctx, form, NewLispEnvironment(nil), LispEvalOptions{}); err == nil {
+		t.Fatal("cancellation was not enforced")
+	}
+}
+
+func TestLispEvaluatorRejectsUnknownAndUnboundForms(t *testing.T) {
+	for _, source := range []string{"missing", "(unknown 1)", "(set! missing 2)", "(+ 1 \"two\")"} {
+		if _, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{}); err == nil {
+			t.Errorf("EvaluateLisp(%q) unexpectedly succeeded", source)
+		}
+	}
+}
+
+func TestLispEvaluatorConditionUnknownDoesNotAuthorizeBranch(t *testing.T) {
+	form := mustLispForm(t, "(si incierto (recordar x 1))")
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Proposals) != 0 {
+		t.Fatalf("indeterminate condition produced proposal: %#v", got.Proposals)
+	}
+}
