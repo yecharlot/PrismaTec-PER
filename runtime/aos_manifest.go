@@ -146,12 +146,15 @@ func (manifest AOSManifest) Validate() error {
 		}
 		for _, rule := range organism.Rules {
 			if !validAOSText(rule.ID, 256) || !validAOSText(rule.ThenPath, 512) ||
-				!validJSONValue(rule.ThenValue) || (len(rule.ThenOnIndeterminate) > 0 && !validJSONValue(rule.ThenOnIndeterminate)) {
+				len(rule.When) == 0 || !validJSONValue(rule.ThenValue) ||
+				(len(rule.ThenOnIndeterminate) > 0 && !validJSONValue(rule.ThenOnIndeterminate)) {
 				return fmt.Errorf("%w: invalid AOS rule", ErrInvalidConfig)
 			}
 			for _, condition := range rule.When {
+				valueRequired := condition.Op != "exists" && condition.Op != "missing"
 				if !validAOSText(condition.Path, 512) || !validAOSOperator(condition.Op) ||
-					(len(condition.Value) > 0 && !validJSONValue(condition.Value)) {
+					(valueRequired && !validJSONValue(condition.Value)) ||
+					(!valueRequired && len(condition.Value) > 0) {
 					return fmt.Errorf("%w: invalid AOS rule condition", ErrInvalidConfig)
 				}
 			}
