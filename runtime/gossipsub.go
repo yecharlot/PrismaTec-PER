@@ -394,6 +394,9 @@ func (b *EntityEventBus) Close() error {
 		b.cancel()
 		b.sub.Cancel()
 		<-b.done
+		if b.pulses != nil {
+			b.pulses.Close()
+		}
 	})
 	return nil
 }
