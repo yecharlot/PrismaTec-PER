@@ -112,7 +112,7 @@ func TestLispEvaluatorDoesNotEvaluateUnselectedBranch(t *testing.T) {
 }
 
 func TestLispEvaluatorBudgetsAndCancellation(t *testing.T) {
-	form := mustLispForm(t, "(+ 1 2 3)")
+	form := mustLispForm(t, "(+ (+ 1 2) 3)")
 	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxSteps: 2}); err == nil {
 		t.Fatal("step budget was not enforced")
 	}
