@@ -2,14 +2,14 @@ package per
 
 import (
 	"context"
-	"errors"
 	"crypto/rand"
+	"errors"
 	"testing"
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
-	"github.com/libp2p/go-libp2p/core/peer"
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
@@ -17,47 +17,67 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	defer cancel()
 
 	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer providerHost.Close()
 	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer consumerHost.Close()
 
 	providerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer providerStore.Close()
 	consumerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer consumerStore.Close()
 
 	entity, err := NewEntity(ipfsConfig(providerStore))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	observedAt := time.Now().UTC()
 	evidencePayload := []byte("sync integration observation")
 	evidenceCID, err := providerStore.PutBlock(ctx, evidencePayload)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	belief, err := NewCoreBelief(entity.Identity().RootCID, "shipment-sync", "status", "ready",
 		CoreEpistemicAffirmed,
 		[]CoreEvidenceRef{{CID: evidenceCID, SourceKind: "integration", SourceID: "sync-test", ObservedAt: observedAt}},
 		observedAt)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	beliefs := []CoreBelief{belief}
 	evaluation, err := EvaluateMind(ctx, entity.Snapshot(), beliefs, []MindRule{{
 		Rule: ZyrionRule{
-			ID: "sync-cognitive-proposal",
+			ID:         "sync-cognitive-proposal",
 			Conditions: []ZyrionCondition{{Path: "counter", Operator: "eq", Expected: "0"}},
-			ThenValue: "accepted",
+			ThenValue:  "accepted",
 		},
 		TargetPath: "decision",
 	}}, MindOptions{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	cognitive, err := NewCognitiveRecord("sync-cognitive-1", evaluation, beliefs, evaluation.Actions[0], observedAt)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = entity.RequestTransition(ctx, TransitionRequest{
 		ID: cognitive.TransitionID, ActorID: "owner", Capability: "write", ExpectedVersion: 0,
 		Operation: cognitionTestOperation{proposal: cognitive.AcceptedProposal}, Cognition: &cognitive,
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := uint64(1); i < 3; i++ {
 		value := string(rune('1' + i))
 		_, err := entity.RequestTransition(ctx, TransitionRequest{
@@ -67,27 +87,39 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 				return nil
 			}),
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	providerRouting := testContentRouting{}
 	consumerRouting := testContentRouting{providers: []peer.AddrInfo{{
-		ID: providerHost.ID(),
+		ID:    providerHost.ID(),
 		Addrs: providerHost.Addrs(),
 	}}}
 	providerSync, err := NewEntitySync(providerStore, providerHost, providerRouting)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	custodyPolicy, err := NewPeerIDAllowlist(providerHost.ID())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	consumerSync, err := NewEntitySyncWithCustodyAuthorizer(consumerStore, consumerHost, consumerRouting, custodyPolicy)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if err := providerSync.ProvideEntity(ctx, entity.Identity().RootCID); err != nil {
 		t.Fatal(err)
 	}
 	manifest, err := consumerSync.SyncEntity(ctx, entity.Identity().RootCID)
-	if err != nil { t.Fatal(err) }
-	if manifest.Version != 3 { t.Fatalf("manifest version=%d, want 3", manifest.Version) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Version != 3 {
+		t.Fatalf("manifest version=%d, want 3", manifest.Version)
+	}
 	if manifest.SignerPeerID != providerHost.ID().String() || len(manifest.Signature) == 0 {
 		t.Fatal("entity manifest is missing its provider identity signature")
 	}
@@ -107,30 +139,48 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	}
 
 	records, err := consumerStore.LoadRecords(ctx, entity.Identity().RootCID)
-	if err != nil { t.Fatal(err) }
-	if len(records) != 3 { t.Fatalf("transferred records=%d, want 3", len(records)) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 3 {
+		t.Fatalf("transferred records=%d, want 3", len(records))
+	}
 	recovered, err := RecoverEntity(ctx, ipfsConfig(consumerStore))
-	if err != nil { t.Fatal(err) }
-	if recovered.Snapshot().Version != 3 { t.Fatalf("recovered version=%d, want 3", recovered.Snapshot().Version) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered.Snapshot().Version != 3 {
+		t.Fatalf("recovered version=%d, want 3", recovered.Snapshot().Version)
+	}
 	if got, _ := recovered.Snapshot().Value("counter"); got != "3" {
 		t.Fatalf("recovered counter=%q, want 3", got)
 	}
-	if len(recovered.History()) != 3 { t.Fatalf("recovered history=%d, want 3", len(recovered.History())) }
+	if len(recovered.History()) != 3 {
+		t.Fatalf("recovered history=%d, want 3", len(recovered.History()))
+	}
 	cognitiveHistory := recovered.CognitiveHistory()
 	if len(cognitiveHistory) != 1 || cognitiveHistory[0].TransitionID != "sync-cognitive-1" {
 		t.Fatalf("cognitive DAG was not replicated and recovered: %+v", cognitiveHistory)
 	}
 
 	deniedHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer deniedHost.Close()
 	deniedStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer deniedStore.Close()
 	untrustedPolicy, err := NewPeerIDAllowlist(deniedHost.ID())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	deniedSync, err := NewEntitySyncWithCustodyAuthorizer(deniedStore, deniedHost, consumerRouting, untrustedPolicy)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := deniedSync.SyncEntity(ctx, entity.Identity().RootCID); !errors.Is(err, ErrCustodyUnauthorized) {
 		t.Fatalf("unauthorized custodian error=%v, want ErrCustodyUnauthorized", err)
 	}
@@ -138,13 +188,19 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 
 func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
 	store, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	h, err := libp2p.New()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer h.Close()
 	syncer, err := NewEntitySync(store, h, testContentRouting{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	manifest := EntityManifest{SchemaVersion: ipfsStoreSchema, RootCID: "other-root", Version: 1, HeadCommitCID: "bafk", EvidenceHash: "hash"}
 	blocks := map[string][]byte{}
 	if err := store.installEntityDAG(context.Background(), manifest, blocks); err == nil {
@@ -247,30 +303,39 @@ func TestEntityManifestReadsConsistentStoreSnapshot(t *testing.T) {
 	}
 }
 
-
 func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 
 	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer providerHost.Close()
 	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer consumerHost.Close()
 
 	providerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer providerStore.Close()
 	consumerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer consumerStore.Close()
 
 	const root RootCID = "root:fork-protection"
 	localConfig := ipfsConfig(consumerStore)
 	localConfig.Identity.RootCID = root
 	localEntity, err := NewEntity(localConfig)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = localEntity.RequestTransition(ctx, TransitionRequest{
 		ID: "local-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
 		Operation: testOperation(func(state *MutableState) error {
@@ -278,12 +343,16 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 			return nil
 		}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	remoteConfig := ipfsConfig(providerStore)
 	remoteConfig.Identity.RootCID = root
 	remoteEntity, err := NewEntity(remoteConfig)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
 		ID: "remote-genesis", ActorID: "owner", Capability: "write", ExpectedVersion: 0,
 		Operation: testOperation(func(state *MutableState) error {
@@ -291,7 +360,9 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 			return nil
 		}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, err = remoteEntity.RequestTransition(ctx, TransitionRequest{
 		ID: "remote-second", ActorID: "owner", Capability: "write", ExpectedVersion: 1,
 		Operation: testOperation(func(state *MutableState) error {
@@ -299,26 +370,35 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 			return nil
 		}),
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	providerSync, err := NewEntitySync(providerStore, providerHost, testContentRouting{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	consumerSync, err := NewEntitySync(consumerStore, consumerHost, testContentRouting{providers: []peer.AddrInfo{{
 		ID: providerHost.ID(), Addrs: providerHost.Addrs(),
 	}}})
-	if err != nil { t.Fatal(err) }
-	if err := providerSync.ProvideEntity(ctx, root); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := providerSync.ProvideEntity(ctx, root); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := consumerSync.SyncEntity(ctx, root); !errors.Is(err, ErrCorruptRecord) {
 		t.Fatalf("fork synchronization error=%v, want ErrCorruptRecord", err)
 	}
 
 	records, err := consumerStore.LoadRecords(ctx, root)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(records) != 1 || records[0].Evidence.TransitionID != "local-genesis" {
 		t.Fatalf("local history was replaced: records=%v", records)
 	}
 }
-
 
 func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
 	privateKey, publicKey, err := libp2pcrypto.GenerateECDSAKeyPair(rand.Reader)
@@ -363,10 +443,10 @@ func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
 
 	manifest := EntityManifest{
 		SchemaVersion: ipfsStoreSchema,
-		RootCID: "root:ecdsa-identity",
-		Version: 1,
+		RootCID:       "root:ecdsa-identity",
+		Version:       1,
 		HeadCommitCID: "bafy-head",
-		EvidenceHash: "evidence-hash",
+		EvidenceHash:  "evidence-hash",
 	}
 	if err := providerSync.signManifest(&manifest); err != nil {
 		t.Fatalf("sign ECDSA libp2p manifest: %v", err)
