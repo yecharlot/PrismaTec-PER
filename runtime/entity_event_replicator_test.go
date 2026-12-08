@@ -100,8 +100,9 @@ func TestOutboxDispatcherPublishesHeadHintAfterReplication(t *testing.T) {
 
 	select {
 	case event := <-receiverBus.Pulses():
-		if event.Kind != PulseEntityCommitted || event.RootCID != entity.Identity().RootCID || event.Version != 1 ||
-			event.EvidenceHash != evidence.Hash {
+		if event.Target != string(entity.Identity().RootCID) || event.Type != "entity.head.committed" ||
+			event.Data["version"] != "1" || event.Data["evidence_hash"] != evidence.Hash ||
+			event.Data["commit_cid"] == "" || event.Sequence == 0 || event.ID == "" {
 			t.Fatalf("unexpected outbox-triggered head event: %+v", event)
 		}
 	case <-ctx.Done():
