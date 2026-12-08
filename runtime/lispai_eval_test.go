@@ -460,3 +460,21 @@ func TestLispAISymbolicTransformationsRespectEvaluationAndBudgets(t *testing.T) 
 		}
 	}
 }
+
+
+func TestLispAISymbolicDataOutputBudget(t *testing.T) {
+	for _, source := range []string{
+		"'(alpha beta gamma)",
+		"(append '(alpha beta) '(gamma delta))",
+		"(subst 'replacement 'a '(a a a))",
+	} {
+		if _, err := EvaluateLisp(
+			context.Background(),
+			mustLispForm(t, source),
+			NewLispEnvironment(nil),
+			LispEvalOptions{MaxStringBytes: 8},
+		); err == nil {
+			t.Errorf("symbolic output budget accepted oversized form %q", source)
+		}
+	}
+}
