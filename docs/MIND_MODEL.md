@@ -42,9 +42,9 @@ A resolved True is not permission to act. Policy, actor authentication, capabili
 ## Current limitations — not yet claimed as complete
 
 - Observations are supplied to Mind by its caller; an autonomous Gene/probe observation scheduler is not yet wired.
-- Beliefs are validated and consumed but are not yet first-class objects in the entity commit DAG. Their evidence CIDs are carried into proposals; atomic persistence of belief/inference records with RootCID history remains a separate implementation stage.
-- There is no versioned native inference ruleset registry, inference closure, conflict/retraction engine, or reproducible `InferenceRecord` store yet.
-- Mind does not itself record execution results. Accepted Gene execution is recorded by the normal PER transition/evidence history; a dedicated typed cognitive result record and causal link back to the originating Mind proposal remain pending.
+- Beliefs and inference outputs can now be persisted as a `CognitiveRecord` inside the immutable entity commit DAG. `Entity.CognitiveHistory()` exposes defensive copies, and `RecoverEntity` restores that history after restart.
+- There is no versioned native inference ruleset registry, inference closure, or conflict/retraction engine yet. The current inference record is a reproducible record of the supplied rule evaluation, not a full proof engine.
+- The accepted Gene transition is causally linked to its exact Mind proposal and persisted with it. A richer typed execution-result model, including external side effects and compensation semantics, remains pending.
 - The fractal level evaluator is injected by the caller. PER provides bounded coordination and traceability, not an invented source of new evidence.
 
 ## Acceptance tests
