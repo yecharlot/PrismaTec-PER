@@ -376,6 +376,9 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 			return Record{}, OutboxMessage{}, err
 		}
 	}
+		if err := s.VerifyCognitiveRecordBlocks(ctx, *record.Cognition); err != nil {
+			return Record{}, OutboxMessage{}, err
+		}
 	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
@@ -546,6 +549,32 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	batch, err := s.db.Batch(ctx)
 	if err != nil {
 		return err
+	}
+	if record.Cognition != nil {
+		for index, belief := range record.Cognition.Beliefs {
+			payload, err := belief.CanonicalBytes()
+			if err != nil {
+				return err
+			}
+			contentCID, err := s.putBlock(ctx, batch, payload)
+			if err != nil {
+				return err
+			}
+			if contentCID != record.Cognition.BeliefCIDs[index] {
+				return ErrCorruptRecord
+			}
+		}
+		inferenceBytes, err := json.Marshal(record.Cognition.Inference)
+		if err != nil {
+			return err
+		}
+		inferenceCID, err := s.putBlock(ctx, batch, inferenceBytes)
+		if err != nil {
+			return err
+		}
+		if inferenceCID != record.Cognition.InferenceCID {
+			return ErrCorruptRecord
+		}
 	}
 	recordCID, err := s.putBlock(ctx, batch, recordBytes)
 	if err != nil {
