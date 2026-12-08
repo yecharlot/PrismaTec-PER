@@ -7,6 +7,7 @@
 package per
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"sync"
 	"time"
@@ -243,4 +244,22 @@ func pulseFromEntityHead(event EntityEvent, source string) Pulse {
 		Meta: map[string]string{"schema_version": fmt.Sprintf("%d", event.SchemaVersion)},
 		Source: source, Timestamp: event.IssuedAt,
 	}
+}
+
+
+// Pulses exposes the local bounded stream of identity-directed lifecycle signals.
+// The stream is advisory; Recent and EntitySync remain the reconciliation sources.
+func (b *EntityEventBus) Pulses() <-chan Pulse {
+	if b == nil || b.pulses == nil {
+		return nil
+	}
+	return b.pulses.Events()
+}
+
+// PulseHub exposes local target subscriptions and bounded history.
+func (b *EntityEventBus) PulseHub() *PulseHub {
+	if b == nil {
+		return nil
+	}
+	return b.pulses
 }
