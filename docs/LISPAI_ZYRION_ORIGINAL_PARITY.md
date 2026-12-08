@@ -152,7 +152,7 @@ The original declarative rules engine supports `eq`, `ne`, `gt`, `gte`, `lt`, `l
 - Persisted modules include a language/semantics version and cannot be silently interpreted under incompatible rules.
 - The original repositories remain the behavioral reference; divergences require an explicit compatibility note and tests.
 
-## Current PER implementation status (PR #22)
+## Current PER implementation status (PR #23 and Core belief increment)
 
 The first parity increment now includes:
 
@@ -162,7 +162,16 @@ The first parity increment now includes:
 - Documented pure/state forms `def`, `set!`, `progn`, `+`, and `str`.
 - Zyrion's original ATS-001 input mapping, typed condition comparators, all-conditions-AND rules, separate indeterminate rule proposals, Mind's stop/evaluate policy, and an explicit bounded fractal coordinator.
 - An explicit, typed PrismaTec-Core epistemic adapter: Core `0=Negated`, `1=Unknown`, `2=Affirmed` maps to PER `0=False`, `2=Indeterminate`, `1=True`; invalid values are rejected. Core Safety (`OK`, `Escalate`, `Block`) is a separate type and is never collapsed into belief.
+- Typed `CoreBelief` and `CoreEvidenceRef` primitives with RootCID scope, explicit Core profile, subject–relation–object structure, evidence CID and declared provenance, canonical serialization, and explicit Zyrion adaptation.
+- Local evidence-block integrity verification through `IPFSStore.VerifyCoreBeliefEvidence`; this verifies CID bytes, not source authenticity or authorization.
 
 Still pending from the compatibility inventory: quote and symbolic transformation/macros; complete reactive state forms (`set-state`, `incf-state`, `toggle-state`, `when-state`, `states`); AOS declarations/compiler and versioned modules; Gene/agent/RootCID/Mind-note/Pulse tokens; UI tree and Studio surface adapters; REST/auth adapters; Zyrion list filtering and deeper Mind integration; persistent language-version compatibility.
 
 The current evaluator is an incremental core, not yet full original-runtime parity. Every remaining form must receive an explicit PER semantic mapping and compatibility tests before being marked complete.
+
+
+## Core belief and evidence implementation status
+
+The current `feature/core-belief-evidence-primitives` increment adds the typed model documented in [CORE_BELIEF_MODEL.md](CORE_BELIEF_MODEL.md). Belief payloads can be canonically serialized and addressed by CID; evidence references can be checked against locally available IPFS blocks.
+
+This is not yet a first-class persistent belief graph: belief blocks are not yet atomically linked into the entity commit DAG, and no `InferenceRecord`, ruleset registry, invalidation/recalculation, or Mind lifecycle is claimed. Those require subsequent increments through the existing entity persistence and `RequestTransition()` boundaries.
