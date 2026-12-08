@@ -161,6 +161,7 @@ The first parity increment now includes:
 - Original core forms `recordar`, `borrar`, `leer`, `igual`, `si`, and `secuencia`. The state-changing forms return ordered typed proposals; they do not mutate committed entity memory.
 - Documented pure/state forms `def`, `set!`, `progn`, `+`, and `str`.
 - Zyrion's original ATS-001 input mapping, typed condition comparators, all-conditions-AND rules, separate indeterminate rule proposals, Mind's stop/evaluate policy, and an explicit bounded fractal coordinator.
+- An explicit, typed PrismaTec-Core epistemic adapter: Core `0=Negated`, `1=Unknown`, `2=Affirmed` maps to PER `0=False`, `2=Indeterminate`, `1=True`; invalid values are rejected. Core Safety (`OK`, `Escalate`, `Block`) is a separate type and is never collapsed into belief.
 
 Still pending from the compatibility inventory: quote and symbolic transformation/macros; complete reactive state forms (`set-state`, `incf-state`, `toggle-state`, `when-state`, `states`); AOS declarations/compiler and versioned modules; Gene/agent/RootCID/Mind-note/Pulse tokens; UI tree and Studio surface adapters; REST/auth adapters; Zyrion list filtering and deeper Mind integration; persistent language-version compatibility.
 
