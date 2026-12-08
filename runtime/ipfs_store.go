@@ -463,7 +463,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		return err
 	}
 	if record.Cognition != nil {
-		if err := s.VerifyCoreBeliefEvidence(ctx, record.Cognition.Beliefs); err != nil {
+		if err := s.VerifyCoreBeliefsEvidence(ctx, record.Cognition.Beliefs); err != nil {
 			return err
 		}
 	}
