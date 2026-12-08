@@ -164,14 +164,14 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T)
 
 func TestLispEvaluatorCumulativeProposalByteBudget(t *testing.T) {
 	form := mustLispForm(t, "(secuencia (recordar first \"12345678\") (recordar second \"12345678\"))")
-	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 39})
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 49})
 	if err != nil {
 		t.Fatalf("proposal set below budget was rejected: %v", err)
 	}
 	if len(got.Proposals) != 2 {
 		t.Fatalf("proposals=%d, want 2", len(got.Proposals))
 	}
-	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 23}); err == nil {
+	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 32}); err == nil {
 		t.Fatal("cumulative proposal bytes exceeded the configured budget without an error")
 	}
 }
