@@ -461,7 +461,6 @@ func TestLispAISymbolicTransformationsRespectEvaluationAndBudgets(t *testing.T) 
 	}
 }
 
-
 func TestLispAISymbolicDataOutputBudget(t *testing.T) {
 	for _, source := range []string{
 		"'(alpha beta gamma)",
