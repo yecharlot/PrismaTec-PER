@@ -22,8 +22,8 @@ import (
 type CoreBeliefProfile string
 
 const (
-	CoreBeliefSchemaVersion uint8 = 1
-	CoreBeliefPrismaTecV1 CoreBeliefProfile = "prismatec-core/epistemic/v1"
+	CoreBeliefSchemaVersion uint8             = 1
+	CoreBeliefPrismaTecV1   CoreBeliefProfile = "prismatec-core/epistemic/v1"
 )
 
 // CoreEvidenceRef points to immutable evidence content and records its declared origin.
@@ -38,29 +38,29 @@ type CoreEvidenceRef struct {
 // CoreBelief is an immutable epistemic assertion scoped to one persistent organism.
 // Core's 0/1/2 profile is preserved here and is never interpreted as PER Zyrion directly.
 type CoreBelief struct {
-	SchemaVersion uint8             `json:"schema_version"`
-	RootCID       RootCID           `json:"root_cid"`
-	Profile       CoreBeliefProfile `json:"profile"`
-	Subject       string            `json:"subject"`
-	Relation      string            `json:"relation"`
-	Object        string            `json:"object"`
+	SchemaVersion uint8              `json:"schema_version"`
+	RootCID       RootCID            `json:"root_cid"`
+	Profile       CoreBeliefProfile  `json:"profile"`
+	Subject       string             `json:"subject"`
+	Relation      string             `json:"relation"`
+	Object        string             `json:"object"`
 	Value         CoreEpistemicValue `json:"value"`
-	Evidence      []CoreEvidenceRef `json:"evidence"`
-	ObservedAt    time.Time         `json:"observed_at"`
+	Evidence      []CoreEvidenceRef  `json:"evidence"`
+	ObservedAt    time.Time          `json:"observed_at"`
 }
 
 // NewCoreBelief validates and normalizes a belief, including a defensive evidence copy.
 func NewCoreBelief(root RootCID, subject, relation, object string, value CoreEpistemicValue, evidence []CoreEvidenceRef, observedAt time.Time) (CoreBelief, error) {
 	belief := CoreBelief{
 		SchemaVersion: CoreBeliefSchemaVersion,
-		RootCID: root,
-		Profile: CoreBeliefPrismaTecV1,
-		Subject: strings.TrimSpace(subject),
-		Relation: strings.TrimSpace(relation),
-		Object: strings.TrimSpace(object),
-		Value: value,
-		Evidence: append([]CoreEvidenceRef(nil), evidence...),
-		ObservedAt: observedAt.UTC(),
+		RootCID:       root,
+		Profile:       CoreBeliefPrismaTecV1,
+		Subject:       strings.TrimSpace(subject),
+		Relation:      strings.TrimSpace(relation),
+		Object:        strings.TrimSpace(object),
+		Value:         value,
+		Evidence:      append([]CoreEvidenceRef(nil), evidence...),
+		ObservedAt:    observedAt.UTC(),
 	}
 	for index := range belief.Evidence {
 		belief.Evidence[index].SourceKind = strings.TrimSpace(belief.Evidence[index].SourceKind)
@@ -69,9 +69,15 @@ func NewCoreBelief(root RootCID, subject, relation, object string, value CoreEpi
 	}
 	sort.Slice(belief.Evidence, func(i, j int) bool {
 		left, right := belief.Evidence[i], belief.Evidence[j]
-		if left.CID != right.CID { return left.CID < right.CID }
-		if left.SourceKind != right.SourceKind { return left.SourceKind < right.SourceKind }
-		if left.SourceID != right.SourceID { return left.SourceID < right.SourceID }
+		if left.CID != right.CID {
+			return left.CID < right.CID
+		}
+		if left.SourceKind != right.SourceKind {
+			return left.SourceKind < right.SourceKind
+		}
+		if left.SourceID != right.SourceID {
+			return left.SourceID < right.SourceID
+		}
 		return left.ObservedAt.Before(right.ObservedAt)
 	})
 	if err := belief.Validate(); err != nil {
@@ -149,7 +155,9 @@ func (belief CoreBelief) CanonicalBytes() ([]byte, error) {
 // It does not persist or pin the block; callers must include it in an accepted commit.
 func (belief CoreBelief) ContentCID() (string, error) {
 	payload, err := belief.CanonicalBytes()
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	return ContentCID(payload)
 }
 
@@ -159,9 +167,13 @@ func (store *IPFSStore) VerifyCoreBeliefEvidence(ctx context.Context, belief Cor
 	if store == nil || ctx == nil {
 		return ErrInvalidConfig
 	}
-	if err := belief.Validate(); err != nil { return err }
+	if err := belief.Validate(); err != nil {
+		return err
+	}
 	for _, reference := range belief.Evidence {
-		if err := ctx.Err(); err != nil { return err }
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		payload, err := store.GetBlock(ctx, reference.CID)
 		if err != nil {
 			return fmt.Errorf("per: verify belief evidence %s: %w", reference.CID, err)
