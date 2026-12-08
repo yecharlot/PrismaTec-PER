@@ -103,17 +103,33 @@ func equalMindAction(left, right MindActionRequest) bool {
 func (record CognitiveRecord) Validate() error {
 	if record.SchemaVersion != CognitiveRecordSchemaVersion || record.RootCID == "" ||
 		record.TransitionID == "" || record.CreatedAt.IsZero() || len(record.Beliefs) == 0 ||
-		!record.Inference.BeliefValue.Valid() || record.Inference.Value != ZyrionTrue {
+		!record.Inference.BeliefValue.Valid() || record.Inference.BeliefValue == ZyrionFalse || record.Inference.Value != ZyrionTrue {
 		return fmt.Errorf("%w: invalid cognitive record", ErrCorruptRecord)
 	}
 	evidence := make(map[string]struct{})
+	combinedBelief := ZyrionTrue
 	for _, belief := range record.Beliefs {
 		if err := belief.Validate(); err != nil || belief.RootCID != record.RootCID {
 			return fmt.Errorf("%w: cognitive record contains invalid or foreign belief", ErrCorruptRecord)
 		}
+		value, err := belief.ToZyrion()
+		if err != nil {
+			return fmt.Errorf("%w: invalid Core belief adaptation", ErrCorruptRecord)
+		}
+		combinedBelief, err = ZyrionAnd(combinedBelief, value)
+		if err != nil {
+			return fmt.Errorf("%w: invalid combined belief value", ErrCorruptRecord)
+		}
 		for _, reference := range belief.Evidence {
 			evidence[reference.CID] = struct{}{}
 		}
+	}
+	if combinedBelief != record.Inference.BeliefValue {
+		return fmt.Errorf("%w: cognitive belief gate does not match source beliefs", ErrCorruptRecord)
+	}
+	if combinedBelief == ZyrionIndeterminate &&
+		(record.Inference.Fractal.Value != ZyrionTrue || len(record.Inference.Fractal.Steps) == 0) {
+		return fmt.Errorf("%w: indeterminate belief lacks a resolving fractal trace", ErrCorruptRecord)
 	}
 	expectedEvidence := make([]string, 0, len(evidence))
 	for cid := range evidence {
@@ -146,6 +162,19 @@ func (record CognitiveRecord) Validate() error {
 	if !foundAccepted || record.AcceptedProposal.RootCID != record.RootCID ||
 		record.AcceptedProposal.ExpectedVersion != record.ObservedVersion {
 		return fmt.Errorf("%w: accepted proposal is not part of Mind evaluation", ErrCorruptRecord)
+	}
+	foundTrueRule := false
+	for _, result := range record.Inference.RuleResults {
+		if result.Value == ZyrionTrue && result.Proposal != nil &&
+			result.Proposal.RuleID == record.AcceptedProposal.RuleID &&
+			result.Proposal.Path == record.AcceptedProposal.TargetPath &&
+			result.Proposal.Value == record.AcceptedProposal.Value {
+			foundTrueRule = true
+			break
+		}
+	}
+	if !foundTrueRule {
+		return fmt.Errorf("%w: accepted proposal has no true Zyrion rule result", ErrCorruptRecord)
 	}
 	for _, step := range record.Inference.Fractal.Steps {
 		if !step.Value.Valid() || step.Level < 1 {
