@@ -15,7 +15,9 @@ import (
 	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
+	multiaddr "github.com/multiformats/go-multiaddr"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
@@ -72,6 +74,37 @@ func loadOrCreateKey(path string) (libcrypto.PrivKey, error) {
 	return privateKey, nil
 }
 
+func newDiscovery(h host.Host, mode string, providerID peer.ID, providerAddress string) (*per.PeerDiscovery, error) {
+	switch mode {
+	case "mdns":
+		if providerAddress != "" {
+			return nil, fmt.Errorf("--provider-addr is only valid with --discovery static")
+		}
+		return per.NewPeerDiscovery(h)
+	case "static":
+		if providerAddress == "" {
+			if providerID != "" {
+				return nil, fmt.Errorf("--provider-addr is required with --discovery static")
+			}
+			return per.NewStaticPeerDiscovery(h)
+		}
+		address, err := multiaddr.NewMultiaddr(providerAddress)
+		if err != nil {
+			return nil, fmt.Errorf("invalid --provider-addr: %w", err)
+		}
+		info, err := peer.AddrInfoFromP2pAddr(address)
+		if err != nil {
+			return nil, fmt.Errorf("provider address must end with /p2p/<peer-id>: %w", err)
+		}
+		if providerID == "" || info.ID != providerID {
+			return nil, fmt.Errorf("--provider-addr PeerID does not match --provider")
+		}
+		return per.NewStaticPeerDiscovery(h, *info)
+	default:
+		return nil, fmt.Errorf("unsupported discovery mode %q; use mdns or static", mode)
+	}
+}
+
 func runServe(args []string) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	storePath := flags.String("store", "./per-provider-data", "provider's persistent store directory")
@@ -79,6 +112,7 @@ func runServe(args []string) error {
 	rootValue := flags.String("root", "", "stable entity RootCID label")
 	nodeID := flags.String("node", "provider-node", "provider NodeID")
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4001", "libp2p listen multiaddress")
+	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -103,7 +137,7 @@ func runServe(args []string) error {
 	}
 	defer host.Close()
 
-	discovery, err := per.NewPeerDiscovery(host)
+	discovery, err := newDiscovery(host, *discoveryMode, "", "")
 	if err != nil {
 		return err
 	}
@@ -192,6 +226,8 @@ func runSync(args []string) error {
 	providerValue := flags.String("provider", "", "authorized provider PeerID printed by serve")
 	nodeID := flags.String("node", "consumer-node", "consumer NodeID")
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4002", "libp2p listen multiaddress")
+	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
+	providerAddress := flags.String("provider-addr", "", "complete reachable provider multiaddress ending in /p2p/<PeerID> (static mode)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -221,7 +257,7 @@ func runSync(args []string) error {
 	}
 	defer host.Close()
 
-	discovery, err := per.NewPeerDiscovery(host)
+	discovery, err := newDiscovery(host, *discoveryMode, providerID, *providerAddress)
 	if err != nil {
 		return err
 	}
