@@ -371,6 +371,11 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	if err := verifyRecord(record); err != nil {
 		return Record{}, OutboxMessage{}, err
 	}
+	if record.Cognition != nil {
+		if err := s.VerifyCoreBeliefEvidence(ctx, record.Cognition.Beliefs); err != nil {
+			return Record{}, OutboxMessage{}, err
+		}
+	}
 	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
@@ -456,6 +461,11 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	}
 	if err := verifyRecord(record); err != nil {
 		return err
+	}
+	if record.Cognition != nil {
+		if err := s.VerifyCoreBeliefEvidence(ctx, record.Cognition.Beliefs); err != nil {
+			return err
+		}
 	}
 	if message.ID == "" || message.TransitionID == "" ||
 		message.ID != outboxMessageID(record.Identity.RootCID, message.TransitionID) ||
