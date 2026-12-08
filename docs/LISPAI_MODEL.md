@@ -49,6 +49,7 @@ El objetivo es conservar la semántica de cada origen sin forzar una equivalenci
 
 ## Límites de seguridad
 
+- `EvaluateLisp` recibe una vista de memoria comprometida que el llamador debe mantener inmutable durante la evaluación. El intérprete la consulta de forma perezosa y no clona entradas que la expresión no lee; los bytes de valores decodificados se contabilizan contra el presupuesto de lectura.
 - Sin `eval` irrestricto ni ejecución de comandos del host.
 - Sin acceso implícito a archivos, red, procesos o variables de entorno.
 - Límites configurables de profundidad, pasos, tamaño de forma y memoria.
