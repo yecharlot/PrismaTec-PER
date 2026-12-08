@@ -858,9 +858,46 @@ func (s *lispEvalState) valuesEqual(left, right LispValue, depth int) (bool, err
 // This prevents repeated references in append/subst from producing unbounded
 // serialization output even when the in-memory structure itself is shared.
 func (s *lispEvalState) checkSymbolicDataBudget(value LispValue) error {
-	size, err := lispCanonicalSizeBound(value, s.maxStringBytes)
-	if err != nil || size > s.maxStringBytes {
-		return fmt.Errorf("per: LispAI symbolic data byte budget exceeded (%d)", s.maxStringBytes)
+	type node struct {
+		value LispValue
+		depth int
+	}
+	stack := []node{{value: value}}
+	total := 0
+	add := func(size int) bool {
+		if size < 0 || size > s.maxStringBytes-total {
+			return false
+		}
+		total += size
+		return true
+	}
+	for len(stack) > 0 {
+		current := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if err := s.tick(current.depth); err != nil {
+			return err
+		}
+		switch item := current.value.(type) {
+		case LispList:
+			elements := item.Elements()
+			overhead := 2
+			if len(elements) > 1 {
+				overhead += len(elements) - 1
+			}
+			if !add(overhead) {
+				return fmt.Errorf("per: LispAI symbolic data byte budget exceeded (%d)", s.maxStringBytes)
+			}
+			for index := len(elements) - 1; index >= 0; index-- {
+				stack = append(stack, node{value: elements[index], depth: current.depth + 1})
+			}
+		case LispSymbol, LispString, LispInteger, LispNil:
+			size, err := lispCanonicalSizeBound(item, s.maxStringBytes-total)
+			if err != nil || !add(size) {
+				return fmt.Errorf("per: LispAI symbolic data byte budget exceeded (%d)", s.maxStringBytes)
+			}
+		default:
+			return fmt.Errorf("per: unsupported LispAI symbolic value %T", current.value)
+		}
 	}
 	return nil
 }
