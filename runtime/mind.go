@@ -105,13 +105,17 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 	result.Value = result.BeliefValue
 
 	if result.Value == ZyrionIndeterminate && options.ResolveLevel != nil {
+		beliefResolver := func(resolveCtx context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			request.Scope = "belief"
+			return options.ResolveLevel(resolveCtx, request)
+		}
 		fractal, err := ResolveZyrionFractal(
 			ctx,
 			result.Value,
 			options.MaxFractalDepth,
 			options.MaxFractalSteps,
 			result.EvidenceCIDs,
-			options.ResolveLevel,
+			beliefResolver,
 		)
 		if err != nil {
 			return MindEvaluation{}, fmt.Errorf("per: Mind fractal resolution: %w", err)
@@ -149,13 +153,19 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 			fractal := ZyrionResolutionResult{Value: ZyrionIndeterminate}
 			if options.ResolveLevel != nil {
 				var resolveErr error
+				ruleResolver := func(resolveCtx context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+					request.Scope = "rule"
+					request.RuleID = item.Rule.ID
+					request.TargetPath = item.TargetPath
+					return options.ResolveLevel(resolveCtx, request)
+				}
 				fractal, resolveErr = ResolveZyrionFractal(
 					ctx,
 					ruleResult.Value,
 					options.MaxFractalDepth,
 					options.MaxFractalSteps,
 					result.EvidenceCIDs,
-					options.ResolveLevel,
+					ruleResolver,
 				)
 				if resolveErr != nil {
 					return MindEvaluation{}, fmt.Errorf("per: Mind rule %q fractal resolution: %w", item.Rule.ID, resolveErr)
