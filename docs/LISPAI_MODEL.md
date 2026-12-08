@@ -26,8 +26,30 @@ Mind coordina la decisión nativa; Gene ejecuta una operación autorizada; Pulse
 
 El intérprete no concede capacidades por nombrarlas. Una forma como `(write ...)` no puede realizar una escritura por existir en el lenguaje: necesita una capacidad explícita, un actor autenticado y una transición aceptada por `RequestTransition()`.
 
+## Continuidad con PrismaTec-Core, PrismaTec y Alset
+
+LispAI no sustituye las demás capacidades cognitivas y de interacción del ecosistema. En PER se integra con ellas mediante contratos explícitos:
+
+1. **LispAI — representación y metaprogramación:** expresa conocimiento, reglas, programas como datos, declaraciones de organismos, transformaciones y solicitudes de efecto.
+2. **PrismaTec reasoning — hechos e inferencia:** conserva hechos sujeto–relación–objeto, confianza ternaria, reglas de deducción, premisas, conclusiones y procedencia. Las inferencias deben poder explicarse, versionarse, invalidarse y recalcularse cuando cambie la evidencia.
+3. **Mind — ciclo cognitivo:** recibe observaciones; actualiza creencias con evidencia; evalúa reglas versionadas; propone una acción o se abstiene; registra el resultado. Mind no autoriza ni ejecuta.
+4. **Zyrion — evaluación ternaria:** evalúa evidencia, condiciones y reglas. La semántica de cada origen se identifica mediante un perfil versionado; no se mezclan valores numéricos de perfiles incompatibles.
+5. **Core / Transition Engine — identidad y autoridad:** conserva RootCID, estado, memoria, capacidades, policy, custodia y procedencia. Solo una transición autorizada puede confirmar mutaciones.
+6. **Gene — ejecución de capacidad:** ejecuta una solicitud únicamente cuando el runtime la autentica, autoriza y acepta.
+7. **Pulse / AIP — interacción dirigida:** comunica cambios y estímulos a identidades concretas; no reemplaza la persistencia ni la autoridad de la entidad.
+8. **Alset surface runtime — proyección reactiva:** conserva identidad de nodos de interfaz, estado reactivo y actualizaciones localizadas. Los PIN/keys de UI son identidades de superficie vinculables, pero distintas del RootCID de la entidad.
+
+### Perfiles Zyrion no intercambiables
+
+- Perfil AlsetOS adoptado por el Zyrion actual de PER: `0=False`, `1=True`, `2=Indeterminate`.
+- Perfil epistemológico de PrismaTec-Core: `0=Negated`, `1=Unknown`, `2=Affirmed`, con `Safety` como dominio ortogonal.
+- Adaptación explícita requerida: `Negated→False`, `Unknown→Indeterminate`, `Affirmed→True`. Nunca interpretar Core `1=Unknown` como PER `1=True`; nunca convertir Core `SafetyBlock` en una creencia epistemológica.
+
+El objetivo es conservar la semántica de cada origen sin forzar una equivalencia falsa. Los hechos e inferencias de PrismaTec deben seguir siendo conocimiento explicable, no permisos. Un resultado verdadero o una conclusión `puede_ejecutar` nunca reemplaza la evaluación de policy.
+
 ## Límites de seguridad
 
+- `EvaluateLisp` recibe una vista de memoria comprometida que el llamador debe mantener inmutable durante la evaluación. El intérprete la consulta de forma perezosa y no clona entradas que la expresión no lee; los bytes de valores decodificados se contabilizan contra el presupuesto de lectura.
 - Sin `eval` irrestricto ni ejecución de comandos del host.
 - Sin acceso implícito a archivos, red, procesos o variables de entorno.
 - Límites configurables de profundidad, pasos, tamaño de forma y memoria.

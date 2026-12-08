@@ -1,0 +1,552 @@
+// ES: Evaluador LispAI puro. Las formas con efectos solo producen propuestas
+// tipadas; nunca escriben en la entidad ni acceden a servicios del host.
+// EN: Pure LispAI evaluator. Effectful forms only produce typed proposals; they
+// never write to an entity or access host services.
+package per
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// LispEnvironment is a lexical scope. Child scopes resolve through their parents.
+type LispEnvironment struct {
+	parent *LispEnvironment
+	values map[string]LispValue
+}
+
+// NewLispEnvironment creates an empty lexical scope optionally enclosed by parent.
+func NewLispEnvironment(parent *LispEnvironment) *LispEnvironment {
+	return &LispEnvironment{parent: parent, values: make(map[string]LispValue)}
+}
+
+// Define binds a value in the current lexical scope.
+func (e *LispEnvironment) Define(name string, value LispValue) error {
+	if e == nil || value == nil {
+		return fmt.Errorf("per: invalid LispAI environment binding")
+	}
+	if _, err := NewLispSymbol(name); err != nil {
+		return err
+	}
+	e.values[name] = value
+	return nil
+}
+
+// Lookup resolves a symbol in the current scope and then its lexical parents.
+func (e *LispEnvironment) Lookup(name string) (LispValue, bool) {
+	for scope := e; scope != nil; scope = scope.parent {
+		if value, ok := scope.values[name]; ok {
+			return value, true
+		}
+	}
+	return nil, false
+}
+
+// Set updates the nearest existing lexical binding; it never creates a new one.
+func (e *LispEnvironment) Set(name string, value LispValue) error {
+	if e == nil || value == nil {
+		return fmt.Errorf("per: invalid LispAI environment assignment")
+	}
+	for scope := e; scope != nil; scope = scope.parent {
+		if _, ok := scope.values[name]; ok {
+			scope.values[name] = value
+			return nil
+		}
+	}
+	return fmt.Errorf("per: unbound LispAI symbol %q", name)
+}
+
+// LispProposalKind identifies a proposed entity-memory operation.
+type LispProposalKind uint8
+
+const (
+	LispProposalRemember LispProposalKind = iota + 1
+	LispProposalDelete
+)
+
+// LispProposal is data for a later PER adapter; it is not an authorization token.
+type LispProposal struct {
+	Kind  LispProposalKind
+	Key   string
+	Value string
+}
+
+// LispEvaluation contains the computed value and ordered, uncommitted proposals.
+type LispEvaluation struct {
+	Value     LispValue
+	Proposals []LispProposal
+}
+
+// LispEvalOptions bounds evaluation and provides a read-only committed memory view.
+// Memory must remain immutable for the duration of EvaluateLisp; the evaluator
+// reads it lazily and never clones the entire caller-owned map.
+type LispEvalOptions struct {
+	MaxSteps         int
+	MaxDepth         int
+	MaxStringBytes   int
+	MaxProposalBytes int
+	Memory           map[string]string
+}
+
+// DefaultLispEvalOptions returns conservative evaluation budgets.
+func DefaultLispEvalOptions() LispEvalOptions {
+	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128, MaxStringBytes: 1 << 20, MaxProposalBytes: 4 << 20}
+}
+
+// EvaluateLisp evaluates one parsed form in an explicit lexical environment.
+// Memory is a caller-provided immutable snapshot read lazily; proposals are
+// returned but never committed.
+func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, options LispEvalOptions) (LispEvaluation, error) {
+	if ctx == nil {
+		return LispEvaluation{}, fmt.Errorf("per: LispAI context is required")
+	}
+	if form == nil {
+		return LispEvaluation{}, fmt.Errorf("per: LispAI form is nil")
+	}
+	if env == nil {
+		env = NewLispEnvironment(nil)
+	}
+	defaults := DefaultLispEvalOptions()
+	if options.MaxSteps <= 0 {
+		options.MaxSteps = defaults.MaxSteps
+	}
+	if options.MaxDepth <= 0 {
+		options.MaxDepth = defaults.MaxDepth
+	}
+	if options.MaxStringBytes <= 0 {
+		options.MaxStringBytes = defaults.MaxStringBytes
+	}
+	if options.MaxProposalBytes <= 0 {
+		options.MaxProposalBytes = defaults.MaxProposalBytes
+	}
+	memory := options.Memory
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes, decodedMemory: make(map[string]LispValue)}
+	result, err := state.eval(form, 0)
+	if err != nil {
+		return LispEvaluation{}, err
+	}
+	return LispEvaluation{Value: result.value, Proposals: append([]LispProposal(nil), result.proposals...)}, nil
+}
+
+type lispEvalResult struct {
+	value     LispValue
+	proposals []LispProposal
+}
+
+type lispEvalState struct {
+	ctx              context.Context
+	env              *LispEnvironment
+	memory           map[string]string
+	steps            int
+	maxSteps         int
+	maxDepth         int
+	maxStringBytes   int
+	maxProposalBytes int
+	proposalBytes    int
+	readBytes        int
+	decodedMemory    map[string]LispValue
+}
+
+func (s *lispEvalState) tick(depth int) error {
+	if err := s.ctx.Err(); err != nil {
+		return fmt.Errorf("per: LispAI evaluation canceled: %w", err)
+	}
+	s.steps++
+	if s.steps > s.maxSteps {
+		return fmt.Errorf("per: LispAI evaluation step budget exceeded (%d)", s.maxSteps)
+	}
+	if depth > s.maxDepth {
+		return fmt.Errorf("per: LispAI evaluation depth exceeds %d", s.maxDepth)
+	}
+	return nil
+}
+
+func (s *lispEvalState) eval(form LispValue, depth int) (lispEvalResult, error) {
+	if err := s.tick(depth); err != nil {
+		return lispEvalResult{}, err
+	}
+	switch value := form.(type) {
+	case LispString, LispInteger, LispNil:
+		return lispEvalResult{value: value}, nil
+	case LispSymbol:
+		if bound, ok := s.env.Lookup(value.Name()); ok {
+			return lispEvalResult{value: bound}, nil
+		}
+		if value.Name() == "si" || value.Name() == "no" || value.Name() == "incierto" {
+			return lispEvalResult{value: value}, nil
+		}
+		return lispEvalResult{}, fmt.Errorf("per: unbound LispAI symbol %q", value.Name())
+	case LispList:
+		parts := value.Elements()
+		if len(parts) == 0 {
+			return lispEvalResult{value: LispNil{}}, nil
+		}
+		op, ok := parts[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI operator must be a symbol")
+		}
+		return s.evalForm(op.Name(), parts[1:], depth)
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: unsupported LispAI value %T", form)
+	}
+}
+
+func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lispEvalResult, error) {
+	switch name {
+	case "si":
+		return s.evalIf(args, depth)
+	case "secuencia", "progn":
+		return s.evalSequence(args, depth)
+	case "def":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: def requires a symbol and value")
+		}
+		symbol, ok := args[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: def name must be a symbol")
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		if err := s.env.Define(symbol.Name(), value.value); err != nil {
+			return lispEvalResult{}, err
+		}
+		return value, nil
+	case "set!":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: set! requires a symbol and value")
+		}
+		symbol, ok := args[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: set! name must be a symbol")
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		if err := s.env.Set(symbol.Name(), value.value); err != nil {
+			return lispEvalResult{}, err
+		}
+		return value, nil
+	case "recordar":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: recordar requires key and value")
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		// Preflight a conservative canonical-size bound before allocating the
+		// serialized value, then charge the actual retained proposal bytes.
+		remaining := s.maxProposalBytes - s.proposalBytes - len(key) - 1
+		encodedBound, err := lispCanonicalSizeBound(value.value, remaining)
+		if err != nil || encodedBound > remaining {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		encoded, err := FormatLispValue(value.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		proposalBytes := len(key) + 1 + len(encoded)
+		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		s.proposalBytes += proposalBytes
+		proposals := append([]LispProposal(nil), value.proposals...)
+		proposals = append(proposals, LispProposal{Kind: LispProposalRemember, Key: key, Value: encoded})
+		return lispEvalResult{value: value.value, proposals: proposals}, nil
+	case "borrar":
+		if len(args) != 1 {
+			return lispEvalResult{}, fmt.Errorf("per: borrar requires a key")
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		proposalBytes := len(key)
+		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		s.proposalBytes += proposalBytes
+		return lispEvalResult{value: LispNil{}, proposals: []LispProposal{{Kind: LispProposalDelete, Key: key}}}, nil
+	case "leer", "get-state":
+		if len(args) != 1 {
+			return lispEvalResult{}, fmt.Errorf("per: %s requires a key", name)
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		value, exists := s.memory[key]
+		if !exists {
+			return lispEvalResult{value: LispNil{}}, nil
+		}
+		if decoded, cached := s.decodedMemory[key]; cached {
+			return lispEvalResult{value: decoded}, nil
+		}
+		// Bound total unique committed bytes decoded during one evaluation.
+		// Repeated reads reuse the immutable decoded value and are O(1).
+		if len(value) > s.maxProposalBytes-s.readBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI memory read byte budget exceeded (%d)", s.maxProposalBytes)
+		}
+		// Committed values may contain strings larger than the reader's
+		// standalone 64 KiB token default; allow them within the same budget.
+		parseOptions := DefaultLispParseOptions()
+		parseOptions.MaxInputBytes = s.maxProposalBytes
+		parseOptions.MaxTokenBytes = s.maxProposalBytes
+		decoded, err := ParseLispValue(value, parseOptions)
+		if err != nil {
+			return lispEvalResult{}, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
+		}
+		s.readBytes += len(value)
+		s.decodedMemory[key] = decoded
+		return lispEvalResult{value: decoded}, nil
+	case "igual":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: igual requires two values")
+		}
+		left, err := s.eval(args[0], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		right, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		a, err := FormatLispValue(left.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		b, err := FormatLispValue(right.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		result := "no"
+		if a == b {
+			result = "si"
+		}
+		symbol, _ := NewLispSymbol(result)
+		return lispEvalResult{value: symbol, proposals: append(left.proposals, right.proposals...)}, nil
+	case "+":
+		return s.evalAdd(args, depth)
+	case "str":
+		return s.evalString(args, depth)
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: unknown LispAI form %q", name)
+	}
+}
+
+func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 2 && len(args) != 3 {
+		return lispEvalResult{}, fmt.Errorf("per: si requires condition, action, and optional else")
+	}
+	condition, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	truth := false
+	indeterminate := false
+	switch value := condition.value.(type) {
+	case LispSymbol:
+		truth = value.Name() == "si"
+		indeterminate = value.Name() == "incierto"
+	case LispInteger:
+		// Zyrion's canonical numeric domain is 0=False, 1=True,
+		// 2=Indeterminate. Never apply ordinary integer truthiness to 2.
+		indeterminate = value.Value() == 2
+		truth = value.Value() != 0 && !indeterminate
+	}
+	if truth {
+		branch, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		branch.proposals = append(condition.proposals, branch.proposals...)
+		return branch, nil
+	}
+	// Zyrion Indeterminate (2) is not False: do not execute either
+	// branch when the condition lacks enough evidence.
+	if indeterminate {
+		return lispEvalResult{value: condition.value, proposals: condition.proposals}, nil
+	}
+	if len(args) == 3 {
+		branch, err := s.eval(args[2], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		branch.proposals = append(condition.proposals, branch.proposals...)
+		return branch, nil
+	}
+	return lispEvalResult{value: func() LispValue { v, _ := NewLispSymbol("no"); return v }(), proposals: condition.proposals}, nil
+}
+
+func (s *lispEvalState) evalSequence(args []LispValue, depth int) (lispEvalResult, error) {
+	result := lispEvalResult{value: LispNil{}}
+	for _, expression := range args {
+		next, err := s.eval(expression, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		result.value = next.value
+		result.proposals = append(result.proposals, next.proposals...)
+	}
+	return result, nil
+}
+
+func (s *lispEvalState) literalKey(value LispValue) (string, error) {
+	switch key := value.(type) {
+	case LispSymbol:
+		return key.Name(), nil
+	case LispString:
+		return key.Value(), nil
+	default:
+		return "", fmt.Errorf("per: LispAI memory key must be a symbol or string")
+	}
+}
+
+func (s *lispEvalState) evalAdd(args []LispValue, depth int) (lispEvalResult, error) {
+	var total int64
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		number, ok := value.value.(LispInteger)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: + accepts integer values only")
+		}
+		if (number.Value() > 0 && total > int64(^uint64(0)>>1)-number.Value()) ||
+			(number.Value() < 0 && total < -int64(^uint64(0)>>1)-1-number.Value()) {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI integer addition overflow")
+		}
+		total += number.Value()
+		proposals = append(proposals, value.proposals...)
+	}
+	return lispEvalResult{value: NewLispInteger(total), proposals: proposals}, nil
+}
+
+func (s *lispEvalState) evalString(args []LispValue, depth int) (lispEvalResult, error) {
+	var builder strings.Builder
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		var piece string
+		switch v := value.value.(type) {
+		case LispString:
+			piece = v.Value()
+		case LispSymbol:
+			piece = v.Name()
+		case LispInteger:
+			piece = strconv.FormatInt(v.Value(), 10)
+		case LispNil:
+			piece = "nil"
+		default:
+			return lispEvalResult{}, fmt.Errorf("per: str cannot format %T", value.value)
+		}
+		// Check the byte budget before Builder grows its backing allocation.
+		if len(piece) > s.maxStringBytes-builder.Len() {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI string byte budget exceeded (%d)", s.maxStringBytes)
+		}
+		builder.WriteString(piece)
+		proposals = append(proposals, value.proposals...)
+	}
+	return lispEvalResult{value: NewLispString(builder.String()), proposals: proposals}, nil
+}
+
+// lispCanonicalSizeBound returns a conservative upper bound without building
+// the canonical string. It stops as soon as the remaining budget is exceeded.
+func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
+	if limit < 0 {
+		return 0, fmt.Errorf("proposal size limit exceeded")
+	}
+	add := func(total, part int) (int, error) {
+		if part < 0 || part > limit-total {
+			return 0, fmt.Errorf("proposal size limit exceeded")
+		}
+		return total + part, nil
+	}
+	switch v := value.(type) {
+	case LispSymbol:
+		return add(0, len(v.Name()))
+	case LispString:
+		// strconv.Quote uses short escapes for common controls, four-byte
+		// hexadecimal escapes for other ASCII controls/invalid UTF-8 bytes,
+		// and six-/ten-byte Unicode escapes for non-printable runes.
+		// Compute the bound before formatting so the proposal budget also
+		// bounds peak serialization allocation.
+		total := 2 // surrounding quotes
+		for value := v.Value(); len(value) > 0; {
+			r, width := utf8.DecodeRuneInString(value)
+			part := 0
+			switch r {
+			case '\a', '\b', '\f', '\n', '\r', '\t', '\v', '\\', '"':
+				part = 2
+			default:
+				switch {
+				case r == utf8.RuneError && width == 1:
+					part = 4 // invalid byte: \\xNN
+				case r < 0x20 || r == 0x7f:
+					part = 4 // control byte: \\xNN
+				case strconv.IsPrint(r):
+					part = width
+				case r <= 0xffff:
+					part = 6 // \\uNNNN
+				default:
+					part = 10 // \\UNNNNNNNN
+				}
+			}
+			if part > limit-total {
+				return 0, fmt.Errorf("proposal size limit exceeded")
+			}
+			total += part
+			value = value[width:]
+		}
+		return total, nil
+	case LispInteger:
+		return add(0, len(strconv.FormatInt(v.Value(), 10)))
+	case LispNil:
+		return add(0, 3)
+	case LispList:
+		total := 2
+		for i, element := range v.Elements() {
+			if i > 0 {
+				var err error
+				total, err = add(total, 1)
+				if err != nil {
+					return 0, err
+				}
+			}
+			size, err := lispCanonicalSizeBound(element, limit-total)
+			if err != nil {
+				return 0, err
+			}
+			total, err = add(total, size)
+			if err != nil {
+				return 0, err
+			}
+		}
+		return total, nil
+	default:
+		return 0, fmt.Errorf("unsupported LispAI value %T", value)
+	}
+}
+
+// LispStateKeys returns stable keys for state inspection adapters.
+func LispStateKeys(snapshot Snapshot) []string {
+	keys := snapshot.SortedKeys()
+	sort.Strings(keys)
+	return keys
+}
