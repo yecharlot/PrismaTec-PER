@@ -47,7 +47,7 @@ The Gene adapter has no entity, persistence, or network handle. It can only modi
 
 ## Pulse after committed evolution
 
-`runtime.Pulse` is the lifecycle name for the existing authenticated entity-head event. `EntityEventReplicator` publishes it only after downstream outbox replication succeeds. It contains the RootCID, committed version, commit locator, and evidence hash; it carries no entity state and grants no authority. Consumers use the existing EntitySync and custody authorization path to retrieve and validate the DAG. `Pulses()` and `HeadEvents()` expose the same receive-only stream, so a consumer must choose one view.
+`runtime.Pulse` restores the identity-directed communication unit from PrismaTec-Core: target, type, data, metadata, source, timestamp, and a local monotonic sequence. `PulseHub` supports all-target and exact-target subscriptions, a bounded recent log, defensive copies, bounded payloads, and deduplication by stable pulse ID. The existing authenticated entity-head event is adapted into a Pulse after the outbox replicator has completed its downstream replication. Local delivery does not depend on network availability; a peer's relayed head event is also adapted to a Pulse. The payload contains only RootCID, committed version, commit locator, and evidence hash; it carries no entity state and grants no authority. Consumers use EntitySync and custody authorization to retrieve and validate the DAG. The `Pulses()` stream is bounded and advisory; `PulseHub().Recent()` and the durable entity DAG provide local inspection and reconciliation.
 
 ## Authority and mutation boundary
 
@@ -59,7 +59,7 @@ A resolved True is not permission to act. Policy, actor authentication, capabili
 
 - Observations are supplied to Mind by its caller; an autonomous Gene/probe observation scheduler is not yet wired.
 - The first LISPAI→Mind→Gene bridge handles one memory proposal per transition. Quote/macros, AOS organism declarations, full reactive UI forms, and a versioned language/module registry remain pending.
-- Pulse currently exposes authenticated committed-head notifications over the existing GossipSub event stream. Identity-targeted payload delivery and a full Pulse inbox/acknowledgement lifecycle are not claimed.
+- Pulse now has local identity-targeted dispatch and bounded history, and maps authenticated entity-head notifications into that contract. Durable remote inbox/acknowledgement, arbitrary application pulse transport, and Alset-JS UI-node addressing remain pending.
 - Beliefs and inference outputs can now be persisted as a `CognitiveRecord` inside the immutable entity commit DAG. `Entity.CognitiveHistory()` exposes defensive copies, and `RecoverEntity` restores that history after restart.
 - There is no versioned native inference ruleset registry, inference closure, or conflict/retraction engine yet. The current inference record is a reproducible record of the supplied rule evaluation, not a full proof engine.
 - The accepted Gene transition is causally linked to its exact Mind proposal and persisted with it. A richer typed execution-result model, including external side effects and compensation semantics, remains pending.
