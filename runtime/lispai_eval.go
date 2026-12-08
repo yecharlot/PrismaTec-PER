@@ -1,0 +1,407 @@
+// ES: Evaluador LispAI puro. Las formas con efectos solo producen propuestas
+// tipadas; nunca escriben en la entidad ni acceden a servicios del host.
+// EN: Pure LispAI evaluator. Effectful forms only produce typed proposals; they
+// never write to an entity or access host services.
+package per
+
+import (
+	"context"
+	"fmt"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// LispEnvironment is a lexical scope. Child scopes resolve through their parents.
+type LispEnvironment struct {
+	parent *LispEnvironment
+	values map[string]LispValue
+}
+
+// NewLispEnvironment creates an empty lexical scope optionally enclosed by parent.
+func NewLispEnvironment(parent *LispEnvironment) *LispEnvironment {
+	return &LispEnvironment{parent: parent, values: make(map[string]LispValue)}
+}
+
+// Define binds a value in the current lexical scope.
+func (e *LispEnvironment) Define(name string, value LispValue) error {
+	if e == nil || value == nil {
+		return fmt.Errorf("per: invalid LispAI environment binding")
+	}
+	if _, err := NewLispSymbol(name); err != nil {
+		return err
+	}
+	e.values[name] = value
+	return nil
+}
+
+// Lookup resolves a symbol in the current scope and then its lexical parents.
+func (e *LispEnvironment) Lookup(name string) (LispValue, bool) {
+	for scope := e; scope != nil; scope = scope.parent {
+		if value, ok := scope.values[name]; ok {
+			return value, true
+		}
+	}
+	return nil, false
+}
+
+// Set updates the nearest existing lexical binding; it never creates a new one.
+func (e *LispEnvironment) Set(name string, value LispValue) error {
+	if e == nil || value == nil {
+		return fmt.Errorf("per: invalid LispAI environment assignment")
+	}
+	for scope := e; scope != nil; scope = scope.parent {
+		if _, ok := scope.values[name]; ok {
+			scope.values[name] = value
+			return nil
+		}
+	}
+	return fmt.Errorf("per: unbound LispAI symbol %q", name)
+}
+
+// LispProposalKind identifies a proposed entity-memory operation.
+type LispProposalKind uint8
+
+const (
+	LispProposalRemember LispProposalKind = iota + 1
+	LispProposalDelete
+)
+
+// LispProposal is data for a later PER adapter; it is not an authorization token.
+type LispProposal struct {
+	Kind  LispProposalKind
+	Key   string
+	Value string
+}
+
+// LispEvaluation contains the computed value and ordered, uncommitted proposals.
+type LispEvaluation struct {
+	Value     LispValue
+	Proposals []LispProposal
+}
+
+// LispEvalOptions bounds evaluation and provides a read-only committed memory view.
+type LispEvalOptions struct {
+	MaxSteps int
+	MaxDepth int
+	Memory   map[string]string
+}
+
+// DefaultLispEvalOptions returns conservative evaluation budgets.
+func DefaultLispEvalOptions() LispEvalOptions {
+	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128}
+}
+
+// EvaluateLisp evaluates one parsed form in an explicit lexical environment.
+// The memory map is copied before use; proposals are returned but never committed.
+func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, options LispEvalOptions) (LispEvaluation, error) {
+	if ctx == nil {
+		return LispEvaluation{}, fmt.Errorf("per: LispAI context is required")
+	}
+	if form == nil {
+		return LispEvaluation{}, fmt.Errorf("per: LispAI form is nil")
+	}
+	if env == nil {
+		env = NewLispEnvironment(nil)
+	}
+	defaults := DefaultLispEvalOptions()
+	if options.MaxSteps <= 0 {
+		options.MaxSteps = defaults.MaxSteps
+	}
+	if options.MaxDepth <= 0 {
+		options.MaxDepth = defaults.MaxDepth
+	}
+	memory := clone(options.Memory)
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth}
+	result, err := state.eval(form, 0)
+	if err != nil {
+		return LispEvaluation{}, err
+	}
+	return LispEvaluation{Value: result.value, Proposals: append([]LispProposal(nil), result.proposals...)}, nil
+}
+
+type lispEvalResult struct {
+	value     LispValue
+	proposals []LispProposal
+}
+
+type lispEvalState struct {
+	ctx      context.Context
+	env      *LispEnvironment
+	memory   map[string]string
+	steps    int
+	maxSteps int
+	maxDepth int
+}
+
+func (s *lispEvalState) tick(depth int) error {
+	if err := s.ctx.Err(); err != nil {
+		return fmt.Errorf("per: LispAI evaluation canceled: %w", err)
+	}
+	s.steps++
+	if s.steps > s.maxSteps {
+		return fmt.Errorf("per: LispAI evaluation step budget exceeded (%d)", s.maxSteps)
+	}
+	if depth > s.maxDepth {
+		return fmt.Errorf("per: LispAI evaluation depth exceeds %d", s.maxDepth)
+	}
+	return nil
+}
+
+func (s *lispEvalState) eval(form LispValue, depth int) (lispEvalResult, error) {
+	if err := s.tick(depth); err != nil {
+		return lispEvalResult{}, err
+	}
+	switch value := form.(type) {
+	case LispString, LispInteger, LispNil:
+		return lispEvalResult{value: value}, nil
+	case LispSymbol:
+		if bound, ok := s.env.Lookup(value.Name()); ok {
+			return lispEvalResult{value: bound}, nil
+		}
+		if value.Name() == "si" || value.Name() == "no" || value.Name() == "incierto" {
+			return lispEvalResult{value: value}, nil
+		}
+		return lispEvalResult{}, fmt.Errorf("per: unbound LispAI symbol %q", value.Name())
+	case LispList:
+		parts := value.Elements()
+		if len(parts) == 0 {
+			return lispEvalResult{value: LispNil{}}, nil
+		}
+		op, ok := parts[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI operator must be a symbol")
+		}
+		return s.evalForm(op.Name(), parts[1:], depth)
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: unsupported LispAI value %T", form)
+	}
+}
+
+func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lispEvalResult, error) {
+	switch name {
+	case "si":
+		return s.evalIf(args, depth)
+	case "secuencia", "progn":
+		return s.evalSequence(args, depth)
+	case "def":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: def requires a symbol and value")
+		}
+		symbol, ok := args[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: def name must be a symbol")
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		if err := s.env.Define(symbol.Name(), value.value); err != nil {
+			return lispEvalResult{}, err
+		}
+		return value, nil
+	case "set!":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: set! requires a symbol and value")
+		}
+		symbol, ok := args[0].(LispSymbol)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: set! name must be a symbol")
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		if err := s.env.Set(symbol.Name(), value.value); err != nil {
+			return lispEvalResult{}, err
+		}
+		return value, nil
+	case "recordar":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: recordar requires key and value")
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		value, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		encoded, err := FormatLispValue(value.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		proposals := append([]LispProposal(nil), value.proposals...)
+		proposals = append(proposals, LispProposal{Kind: LispProposalRemember, Key: key, Value: encoded})
+		return lispEvalResult{value: value.value, proposals: proposals}, nil
+	case "borrar":
+		if len(args) != 1 {
+			return lispEvalResult{}, fmt.Errorf("per: borrar requires a key")
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		return lispEvalResult{value: LispNil{}, proposals: []LispProposal{{Kind: LispProposalDelete, Key: key}}}, nil
+	case "leer", "get-state":
+		if len(args) != 1 {
+			return lispEvalResult{}, fmt.Errorf("per: %s requires a key", name)
+		}
+		key, err := s.literalKey(args[0])
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		value, exists := s.memory[key]
+		if !exists {
+			return lispEvalResult{value: LispNil{}}, nil
+		}
+		return lispEvalResult{value: NewLispString(value)}, nil
+	case "igual":
+		if len(args) != 2 {
+			return lispEvalResult{}, fmt.Errorf("per: igual requires two values")
+		}
+		left, err := s.eval(args[0], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		right, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		a, err := FormatLispValue(left.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		b, err := FormatLispValue(right.value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		result := "no"
+		if a == b {
+			result = "si"
+		}
+		symbol, _ := NewLispSymbol(result)
+		return lispEvalResult{value: symbol, proposals: append(left.proposals, right.proposals...)}, nil
+	case "si-cond":
+		return s.evalIf(args, depth)
+	case "+": 
+		return s.evalAdd(args, depth)
+	case "str":
+		return s.evalString(args, depth)
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: unknown LispAI form %q", name)
+	}
+}
+
+func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 2 && len(args) != 3 {
+		return lispEvalResult{}, fmt.Errorf("per: si requires condition, action, and optional else")
+	}
+	condition, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	truth := false
+	switch value := condition.value.(type) {
+	case LispSymbol:
+		truth = value.Name() == "si"
+	case LispInteger:
+		truth = value.Value() != 0
+	}
+	if truth {
+		branch, err := s.eval(args[1], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		branch.proposals = append(condition.proposals, branch.proposals...)
+		return branch, nil
+	}
+	if len(args) == 3 {
+		branch, err := s.eval(args[2], depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		branch.proposals = append(condition.proposals, branch.proposals...)
+		return branch, nil
+	}
+	return lispEvalResult{value: func() LispValue { v, _ := NewLispSymbol("no"); return v }(), proposals: condition.proposals}, nil
+}
+
+func (s *lispEvalState) evalSequence(args []LispValue, depth int) (lispEvalResult, error) {
+	result := lispEvalResult{value: LispNil{}}
+	for _, expression := range args {
+		next, err := s.eval(expression, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		result.value = next.value
+		result.proposals = append(result.proposals, next.proposals...)
+	}
+	return result, nil
+}
+
+func (s *lispEvalState) literalKey(value LispValue) (string, error) {
+	switch key := value.(type) {
+	case LispSymbol:
+		return key.Name(), nil
+	case LispString:
+		return key.Value(), nil
+	default:
+		return "", fmt.Errorf("per: LispAI memory key must be a symbol or string")
+	}
+}
+
+func (s *lispEvalState) evalAdd(args []LispValue, depth int) (lispEvalResult, error) {
+	var total int64
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		number, ok := value.value.(LispInteger)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: + accepts integer values only")
+		}
+		if (number.Value() > 0 && total > int64(^uint64(0)>>1)-number.Value()) ||
+			(number.Value() < 0 && total < -int64(^uint64(0)>>1)-1-number.Value()) {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI integer addition overflow")
+		}
+		total += number.Value()
+		proposals = append(proposals, value.proposals...)
+	}
+	return lispEvalResult{value: NewLispInteger(total), proposals: proposals}, nil
+}
+
+func (s *lispEvalState) evalString(args []LispValue, depth int) (lispEvalResult, error) {
+	var builder strings.Builder
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		switch v := value.value.(type) {
+		case LispString:
+			builder.WriteString(v.Value())
+		case LispSymbol:
+			builder.WriteString(v.Name())
+		case LispInteger:
+			builder.WriteString(strconv.FormatInt(v.Value(), 10))
+		case LispNil:
+			builder.WriteString("nil")
+		default:
+			return lispEvalResult{}, fmt.Errorf("per: str cannot format %T", value.value)
+		}
+		proposals = append(proposals, value.proposals...)
+	}
+	return lispEvalResult{value: NewLispString(builder.String()), proposals: proposals}, nil
+}
+
+// LispStateKeys returns stable keys for state inspection adapters.
+func LispStateKeys(snapshot Snapshot) []string {
+	keys := snapshot.SortedKeys()
+	sort.Strings(keys)
+	return keys
+}
