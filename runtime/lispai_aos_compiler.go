@@ -291,9 +291,26 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 			case "style": node.Style=value
 			case "text": node.Text=value
 			case "props":
-				if len(a)>1 { props,ok:=a[1].(LispList); if !ok{return nil,fmt.Errorf("%w: props must contain key/value pairs",ErrInvalidConfig)}
-					if node.Props==nil{node.Props=make(map[string]string)}
-					for _,propRaw:=range props.Elements(){prop,ok:=propRaw.(LispList);if !ok{return nil,fmt.Errorf("%w: invalid UI prop",ErrInvalidConfig)};pv:=prop.Elements();if len(pv)!=2{return nil,fmt.Errorf("%w: UI prop requires key/value",ErrInvalidConfig)};pk,e1:=aosAtom(pv[0]);pval,e2:=aosAtom(pv[1]);if e1!=nil||e2!=nil{return nil,fmt.Errorf("%w: invalid UI prop",ErrInvalidConfig)};node.Props[strings.ToLower(pk)]=pval}
+				if len(a) > 1 {
+					if node.Props == nil {
+						node.Props = make(map[string]string)
+					}
+					for _, propRaw := range a[1:] {
+						prop, ok := propRaw.(LispList)
+						if !ok {
+							return nil, fmt.Errorf("%w: invalid UI prop", ErrInvalidConfig)
+						}
+						pv := prop.Elements()
+						if len(pv) != 2 {
+							return nil, fmt.Errorf("%w: UI prop requires key/value", ErrInvalidConfig)
+						}
+						pk, e1 := aosAtom(pv[0])
+						pval, e2 := aosAtom(pv[1])
+						if e1 != nil || e2 != nil {
+							return nil, fmt.Errorf("%w: invalid UI prop", ErrInvalidConfig)
+						}
+						node.Props[strings.ToLower(pk)] = pval
+					}
 				}
 			case "padding","margin","gap","radius","color","bg","background","width","height","fontsize","font-size","weight","opacity","border","shadow","align","justify":
 				if len(a)<2{return nil,fmt.Errorf("%w: UI property %s requires a value",ErrInvalidConfig,key)}
