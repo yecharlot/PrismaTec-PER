@@ -124,7 +124,9 @@ func TestEntitySyncWithoutAuthorizedCustodianPreservesValidLocalHistory(t *testi
 		t.Fatalf("local history changed after denied recovery: %+v", records)
 	}
 
-	recovered, err := RecoverEntity(ctx, ipfsConfig(consumerStore))
+	recoverConfig := ipfsConfig(consumerStore)
+	recoverConfig.Identity.RootCID = root
+	recovered, err := RecoverEntity(ctx, recoverConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
