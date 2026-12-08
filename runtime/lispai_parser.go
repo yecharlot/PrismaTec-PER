@@ -97,7 +97,7 @@ func (p *lispParser) nextToken() (string, error) {
 	if p.pos >= len(p.source) {
 		return "", fmt.Errorf("per: unexpected end of LispAI input")
 	}
-	if p.source[p.pos] == '(' || p.source[p.pos] == ')' {
+	if p.source[p.pos] == '(' || p.source[p.pos] == ')' || p.source[p.pos] == '\'' {
 		token := p.source[p.pos : p.pos+1]
 		p.pos++
 		return token, p.countToken(token)
@@ -164,6 +164,13 @@ func (p *lispParser) readValue(depth int) (LispValue, error) {
 	switch token {
 	case ")":
 		return nil, fmt.Errorf("per: unexpected ')' in LispAI form")
+	case "'":
+		quoted, err := p.readValue(depth + 1)
+		if err != nil {
+			return nil, fmt.Errorf("per: quote requires one following form: %w", err)
+		}
+		quote, _ := NewLispSymbol("quote")
+		return NewLispList(quote, quoted)
 	case "(":
 		elements := make([]LispValue, 0)
 		for {
