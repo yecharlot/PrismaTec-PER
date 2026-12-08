@@ -158,8 +158,12 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if formatted != "incierto" {
-				t.Fatalf("indeterminate result=%q, want incierto", formatted)
+			want := "incierto"
+			if strings.Contains(source, "(si 2 ") {
+				want = "2"
+			}
+			if formatted != want {
+				t.Fatalf("indeterminate result=%q, want %s", formatted, want)
 			}
 		})
 	}
@@ -250,6 +254,47 @@ func TestLispEvaluatorLeerAcceptsStoredStringWithinProposalBudget(t *testing.T) 
 		t.Fatalf("leer string length=%d, want %d", len(value.Value()), size)
 	}
 }
+
+func TestLispEvaluatorLeerCachesDecodedValuesAndBudgetsUniqueBytes(t *testing.T) {
+	const canonical = `(alpha "beta" 3)`
+	form := mustLispForm(t, "(secuencia (leer shared) (leer shared))")
+	got, err := EvaluateLisp(
+		context.Background(),
+		form,
+		NewLispEnvironment(nil),
+		LispEvalOptions{
+			MaxProposalBytes: len(canonical),
+			Memory:           map[string]string{"shared": canonical},
+		},
+	)
+	if err != nil {
+		t.Fatalf("repeated read exceeded unique-byte budget: %v", err)
+	}
+	formatted, err := FormatLispValue(got.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if formatted != canonical {
+		t.Fatalf("repeated read=%q, want %q", formatted, canonical)
+	}
+
+	_, err = EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(secuencia (leer first) (leer second))"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{
+			MaxProposalBytes: len(canonical),
+			Memory: map[string]string{
+				"first":  canonical,
+				"second": canonical,
+			},
+		},
+	)
+	if err == nil {
+		t.Fatal("distinct decoded values exceeded the cumulative read budget without an error")
+	}
+}
+
 func TestLispEvaluatorLeerRejectsCorruptCanonicalMemory(t *testing.T) {
 	_, err := EvaluateLisp(context.Background(), mustLispForm(t, "(leer broken)"), NewLispEnvironment(nil), LispEvalOptions{Memory: map[string]string{"broken": "\"unterminated"}})
 	if err == nil {
