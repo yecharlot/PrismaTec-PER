@@ -4,6 +4,9 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	cid "github.com/ipfs/go-cid"
+	"github.com/multiformats/go-multibase"
 )
 
 func TestCoreBeliefCanonicalPayloadAndClone(t *testing.T) {
@@ -20,6 +23,28 @@ func TestCoreBeliefCanonicalPayloadAndClone(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if !EqualCoreBeliefPayload(left, right) {
 		t.Fatal("evidence input order changed canonical belief payload")
+	}
+
+	decoded, err := cid.Decode(firstCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternateCID, err := decoded.StringOfBase(multibase.Base58BTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternate, err := NewCoreBelief("root-1", "shipment-7", "located_at", "warehouse-2",
+		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID: alternateCID, SourceKind: "sensor", SourceID: "node-a", ObservedAt: observed}}, observed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := NewCoreBelief("root-1", "shipment-7", "located_at", "warehouse-2",
+		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID: firstCID, SourceKind: "sensor", SourceID: "node-a", ObservedAt: observed}}, observed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !EqualCoreBeliefPayload(alternate, canonical) {
+		t.Fatal("equivalent CID multibase encodings changed canonical belief payload")
 	}
 	clone := left.Clone()
 	clone.Evidence[0].SourceID = "mutated"
@@ -82,6 +107,18 @@ func TestIPFSStoreVerifiesCoreBeliefEvidenceBlocks(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if err := store.VerifyCoreBeliefEvidence(ctx, belief); err != nil {
 		t.Fatalf("valid evidence block rejected: %v", err)
+	}
+	decoded, err := cid.Decode(evidenceCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alternateCID, err := decoded.StringOfBase(multibase.Base58BTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	belief.Evidence[0].CID = alternateCID
+	if err := store.VerifyCoreBeliefEvidence(ctx, belief); err != nil {
+		t.Fatalf("equivalent CID multibase encoding was not resolved: %v", err)
 	}
 	missingCID, err := ContentCID([]byte("not stored"))
 	if err != nil { t.Fatal(err) }
