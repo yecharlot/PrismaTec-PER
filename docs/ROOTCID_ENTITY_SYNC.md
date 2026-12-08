@@ -22,18 +22,21 @@ The manifest is signed by the serving libp2p host identity. The receiver checks 
 
 ## Publication
 
-`EntitySync.ProvideEntity` announces the locator and every block reachable from the current commit head: commit manifests, record blocks and outbox envelopes. Each announcement is made only after the local store verifies that the block matches its CID.
+`EntitySync.ProvideEntity` announces the locator and every block reachable from the current commit head: commit manifests, record blocks, outbox envelopes, and the optional cognitive dependencies listed in each commit's `CognitiveCIDs`. Cognitive dependencies include individual Core belief blocks, the Mind inference block, and the source-evidence blocks referenced by those beliefs. Each announcement is made only after the local store verifies that the block matches its CID.
 
 ## Recovery
 
 `EntitySync.SyncEntity` discovers providers for the RootCID locator, requests their manifests and selects the highest advertised sequence. Different heads at the same sequence are treated as equivocation and rejected.
 
-It then retrieves the complete commit chain and every record/outbox dependency. Before changing the local head, PER verifies:
+It then retrieves the complete commit chain and every record/outbox/cognitive dependency. Before changing the local head, PER verifies:
 
 - CIDv1/raw/SHA-256 for every block
 - commit schema, RootCID, sequence and previous-commit links
 - record state/evidence hashes and version continuity
 - outbox RootCID, sequence, transition ID and deterministic message ID
+- exact agreement between each commit's cognitive dependency index and the cognitive record
+- canonical Core belief and Mind inference payloads against their own CIDs
+- presence and CID integrity of every source-evidence block referenced by the cognitive record
 - causal PreviousHash continuity from version 1 through the advertised head
 - advertised head evidence hash
 
