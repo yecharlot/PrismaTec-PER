@@ -283,9 +283,7 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		}
 		symbol, _ := NewLispSymbol(result)
 		return lispEvalResult{value: symbol, proposals: append(left.proposals, right.proposals...)}, nil
-	case "si-cond":
-		return s.evalIf(args, depth)
-	case "+": 
+	case "+":
 		return s.evalAdd(args, depth)
 	case "str":
 		return s.evalString(args, depth)
