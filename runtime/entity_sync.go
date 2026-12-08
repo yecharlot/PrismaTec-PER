@@ -557,6 +557,16 @@ func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, bloc
 			return fmt.Errorf("%w: invalid cognitive belief block", ErrCorruptRecord)
 		}
 	}
+	for _, evidenceCID := range record.Inference.EvidenceCIDs {
+		payload, ok := blocks[evidenceCID]
+		if !ok {
+			return fmt.Errorf("%w: missing cognitive evidence block", ErrCorruptRecord)
+		}
+		actualCID, err := ContentCID(payload)
+		if err != nil || actualCID != evidenceCID {
+			return fmt.Errorf("%w: invalid cognitive evidence block", ErrCorruptRecord)
+		}
+	}
 	inferencePayload, ok := blocks[record.InferenceCID]
 	if !ok {
 		return fmt.Errorf("%w: missing cognitive inference block", ErrCorruptRecord)
