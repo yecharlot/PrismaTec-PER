@@ -76,6 +76,10 @@ func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs 
 	}
 	record.Inference.Fractal.Steps = append([]ZyrionResolutionStep(nil), evaluation.Fractal.Steps...)
 	for i := range record.Inference.RuleResults {
+		record.Inference.RuleResults[i].Resolution.Steps = append(
+			[]ZyrionResolutionStep(nil),
+			evaluation.RuleResults[i].Resolution.Steps...,
+		)
 		if evaluation.RuleResults[i].Proposal != nil {
 			proposal := *evaluation.RuleResults[i].Proposal
 			record.Inference.RuleResults[i].Proposal = &proposal
@@ -208,6 +212,18 @@ func (record CognitiveRecord) Validate() error {
 	}
 	foundTrueRule := false
 	for _, result := range record.Inference.RuleResults {
+		if !result.Value.Valid() || !result.Resolution.Value.Valid() {
+			return fmt.Errorf("%w: invalid cognitive rule result", ErrCorruptRecord)
+		}
+		for index, step := range result.Resolution.Steps {
+			if !step.Value.Valid() || step.Level != index+1 {
+				return fmt.Errorf("%w: invalid rule fractal trace", ErrCorruptRecord)
+			}
+		}
+		if len(result.Resolution.Steps) > 0 &&
+			result.Resolution.Steps[len(result.Resolution.Steps)-1].Value != result.Resolution.Value {
+			return fmt.Errorf("%w: rule fractal terminal value mismatch", ErrCorruptRecord)
+		}
 		if result.Value == ZyrionTrue && result.Proposal != nil &&
 			result.Proposal.RuleID == record.AcceptedProposal.RuleID &&
 			result.Proposal.Path == record.AcceptedProposal.TargetPath &&
@@ -240,6 +256,10 @@ func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
 	cloned.Inference.Fractal.Steps = append([]ZyrionResolutionStep(nil), record.Inference.Fractal.Steps...)
 	cloned.Inference.RuleResults = append([]ZyrionRuleResult(nil), record.Inference.RuleResults...)
 	for i := range cloned.Inference.RuleResults {
+		cloned.Inference.RuleResults[i].Resolution.Steps = append(
+			[]ZyrionResolutionStep(nil),
+			record.Inference.RuleResults[i].Resolution.Steps...,
+		)
 		if record.Inference.RuleResults[i].Proposal != nil {
 			proposal := *record.Inference.RuleResults[i].Proposal
 			cloned.Inference.RuleResults[i].Proposal = &proposal
