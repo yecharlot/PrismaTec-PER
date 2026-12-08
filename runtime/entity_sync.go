@@ -538,7 +538,6 @@ func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte,
 	}
 }
 
-
 func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, blocks map[string][]byte) error {
 	if !equalStringSlices(cognitiveCommitBlockCIDs(record), commit.CognitiveCIDs) {
 		return ErrCorruptRecord
