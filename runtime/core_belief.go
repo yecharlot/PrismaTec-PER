@@ -143,9 +143,15 @@ func (belief CoreBelief) CanonicalBytes() ([]byte, error) {
 	}
 	sort.Slice(normalized.Evidence, func(i, j int) bool {
 		left, right := normalized.Evidence[i], normalized.Evidence[j]
-		if left.CID != right.CID { return left.CID < right.CID }
-		if left.SourceKind != right.SourceKind { return left.SourceKind < right.SourceKind }
-		if left.SourceID != right.SourceID { return left.SourceID < right.SourceID }
+		if left.CID != right.CID {
+			return left.CID < right.CID
+		}
+		if left.SourceKind != right.SourceKind {
+			return left.SourceKind < right.SourceKind
+		}
+		if left.SourceID != right.SourceID {
+			return left.SourceID < right.SourceID
+		}
 		return left.ObservedAt.Before(right.ObservedAt)
 	})
 	return json.Marshal(normalized)
