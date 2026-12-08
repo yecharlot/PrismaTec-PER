@@ -37,6 +37,7 @@ type entityCommit struct {
 	PreviousCommitCID string    `json:"previous_commit_cid,omitempty"`
 	ContentCID        string    `json:"content_cid"`
 	OutboxCID         string    `json:"outbox_cid"`
+	CognitiveCIDs     []string  `json:"cognitive_cids,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
