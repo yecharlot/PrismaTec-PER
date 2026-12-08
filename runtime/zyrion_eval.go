@@ -239,9 +239,12 @@ func ZyrionEvaluateIndeterminate(memory map[string]string, geneCapability bool) 
 
 // ZyrionResolutionRequest carries the same evaluator contract to the next explicit level.
 type ZyrionResolutionRequest struct {
-	Level    int
-	Previous ZyrionValue
-	Evidence []string
+	Level      int
+	Previous   ZyrionValue
+	Evidence   []string
+	Scope      string
+	RuleID     string
+	TargetPath string
 }
 
 // ZyrionResolutionStep is an auditable result returned by one resolution level.
