@@ -169,7 +169,6 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T)
 	}
 }
 
-
 func TestLispEvaluatorRememberPreflightAccountsForEscapedControlBytes(t *testing.T) {
 	op, err := NewLispSymbol("recordar")
 	if err != nil {
