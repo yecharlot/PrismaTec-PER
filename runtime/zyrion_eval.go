@@ -214,7 +214,7 @@ func ZyrionMindDecide(value ZyrionValue, geneCapability bool, policy ZyrionIndet
 			return ZyrionMindExecuteGene
 		}
 	case ZyrionIndeterminate:
-		if policy == ZyrionEvaluateIndeterminate {
+		if policy == ZyrionEscalateIndeterminate {
 			return ZyrionMindEvaluate
 		}
 	}
