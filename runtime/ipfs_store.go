@@ -372,7 +372,7 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 		return Record{}, OutboxMessage{}, err
 	}
 	if record.Cognition != nil {
-		if err := s.VerifyCoreBeliefEvidence(ctx, record.Cognition.Beliefs); err != nil {
+		if err := s.VerifyCoreBeliefsEvidence(ctx, record.Cognition.Beliefs); err != nil {
 			return Record{}, OutboxMessage{}, err
 		}
 	}
