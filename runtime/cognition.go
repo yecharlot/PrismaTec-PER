@@ -15,27 +15,27 @@ const CognitiveRecordSchemaVersion uint8 = 1
 // It records the epistemic gate, Zyrion result, fractal trace, rules, proposals,
 // and all immutable evidence references consulted by that pass.
 type CognitiveInferenceRecord struct {
-	BeliefValue    ZyrionValue        `json:"belief_value"`
-	Value          ZyrionValue        `json:"value"`
-	Fractal        ZyrionResolutionResult `json:"fractal"`
-	RuleResults    []ZyrionRuleResult `json:"rule_results,omitempty"`
-	Proposals      []MindActionRequest `json:"proposals,omitempty"`
-	EvidenceCIDs   []string           `json:"evidence_cids"`
+	BeliefValue  ZyrionValue            `json:"belief_value"`
+	Value        ZyrionValue            `json:"value"`
+	Fractal      ZyrionResolutionResult `json:"fractal"`
+	RuleResults  []ZyrionRuleResult     `json:"rule_results,omitempty"`
+	Proposals    []MindActionRequest    `json:"proposals,omitempty"`
+	EvidenceCIDs []string               `json:"evidence_cids"`
 }
 
 // CognitiveRecord binds the beliefs and inference that motivated one accepted
 // transition. BeliefCIDs and InferenceCID form explicit DAG edges; the enclosing
 // immutable Record block commits those edges with the entity state and outbox.
 type CognitiveRecord struct {
-	SchemaVersion   uint8                    `json:"schema_version"`
-	RootCID         RootCID                  `json:"root_cid"`
-	TransitionID    string                   `json:"transition_id"`
-	ObservedVersion uint64                   `json:"observed_version"`
-	CreatedAt       time.Time                `json:"created_at"`
-	Beliefs         []CoreBelief             `json:"beliefs"`
-	BeliefCIDs      []string                 `json:"belief_cids"`
-	InferenceCID    string                   `json:"inference_cid"`
-	Inference       CognitiveInferenceRecord `json:"inference"`
+	SchemaVersion    uint8                    `json:"schema_version"`
+	RootCID          RootCID                  `json:"root_cid"`
+	TransitionID     string                   `json:"transition_id"`
+	ObservedVersion  uint64                   `json:"observed_version"`
+	CreatedAt        time.Time                `json:"created_at"`
+	Beliefs          []CoreBelief             `json:"beliefs"`
+	BeliefCIDs       []string                 `json:"belief_cids"`
+	InferenceCID     string                   `json:"inference_cid"`
+	Inference        CognitiveInferenceRecord `json:"inference"`
 	AcceptedProposal MindActionRequest        `json:"accepted_proposal"`
 }
 
@@ -43,18 +43,18 @@ type CognitiveRecord struct {
 // and identifies exactly which proposal the caller intends Gene to execute.
 func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs []CoreBelief, accepted MindActionRequest, createdAt time.Time) (CognitiveRecord, error) {
 	record := CognitiveRecord{
-		SchemaVersion: CognitiveRecordSchemaVersion,
-		RootCID: evaluation.RootCID,
-		TransitionID: transitionID,
+		SchemaVersion:   CognitiveRecordSchemaVersion,
+		RootCID:         evaluation.RootCID,
+		TransitionID:    transitionID,
 		ObservedVersion: evaluation.ObservedVersion,
-		CreatedAt: createdAt.UTC(),
-		Beliefs: make([]CoreBelief, len(beliefs)),
+		CreatedAt:       createdAt.UTC(),
+		Beliefs:         make([]CoreBelief, len(beliefs)),
 		Inference: CognitiveInferenceRecord{
-			BeliefValue: evaluation.BeliefValue,
-			Value: evaluation.Value,
-			Fractal: evaluation.Fractal,
-			RuleResults: append([]ZyrionRuleResult(nil), evaluation.RuleResults...),
-			Proposals: cloneMindActions(evaluation.Actions),
+			BeliefValue:  evaluation.BeliefValue,
+			Value:        evaluation.Value,
+			Fractal:      evaluation.Fractal,
+			RuleResults:  append([]ZyrionRuleResult(nil), evaluation.RuleResults...),
+			Proposals:    cloneMindActions(evaluation.Actions),
 			EvidenceCIDs: append([]string(nil), evaluation.EvidenceCIDs...),
 		},
 		AcceptedProposal: cloneMindAction(accepted),
@@ -250,7 +250,6 @@ func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
 	cloned.AcceptedProposal = cloneMindAction(record.AcceptedProposal)
 	return &cloned
 }
-
 
 // VerifyCognitiveRecordBlocks confirms that each Core belief and the Mind inference
 // exist as independent immutable blocks referenced by the cognitive DAG node.
