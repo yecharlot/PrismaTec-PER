@@ -99,13 +99,13 @@ func TestStaticPeerReconnectResumesEntitySynchronization(t *testing.T) {
 		t.Fatalf("initial synchronized version=%d, want 1", first.Version)
 	}
 
-	// Advance the authoritative provider while the consumer is disconnected.
+	// Disconnect the consumer before the provider advances its authoritative head.
+	if err := consumerHost.Network().ClosePeer(providerHost.ID()); err != nil {
+		t.Fatalf("close peer connection: %v", err)
+	}
 	transition("reconnect-version-2", "2", 1)
 	if err := providerSync.ProvideEntity(ctx, root); err != nil {
 		t.Fatal(err)
-	}
-	if err := consumerHost.Network().ClosePeer(providerHost.ID()); err != nil {
-		t.Fatalf("close peer connection: %v", err)
 	}
 	second, err := consumerSync.SyncEntity(ctx, root)
 	if err != nil {
