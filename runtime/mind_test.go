@@ -130,3 +130,31 @@ func TestEvaluateMindFalseBeliefStopsBeforeRules(t *testing.T) {
 		t.Fatalf("false belief did not stop Mind: %+v", result)
 	}
 }
+
+func TestEvaluateMindResolvedIndeterminateCanCreateCognitiveProposal(t *testing.T) {
+	belief := mindTestBelief(t, "root-fractal-true", CoreEpistemicUnknown, "initially incomplete evidence")
+	beliefs := []CoreBelief{belief}
+	snapshot := Snapshot{Version: 9, values: map[string]string{"status": "ready"}}
+	result, err := EvaluateMind(context.Background(), snapshot, beliefs,
+		[]MindRule{mindTestRule("resolved-rule", "decision", "accepted")},
+		MindOptions{MaxFractalDepth: 3, MaxFractalSteps: 3, ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			if request.Level != 1 || request.Previous != ZyrionIndeterminate {
+				t.Fatalf("unexpected first fractal level: %+v", request)
+			}
+			return ZyrionTrue, "additional evidence resolves the unknown", nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.BeliefValue != ZyrionIndeterminate || result.Value != ZyrionTrue ||
+		len(result.Fractal.Steps) != 1 || len(result.Actions) != 1 {
+		t.Fatalf("resolved Indeterminate result lost its ternary trace or proposal: %+v", result)
+	}
+	record, err := NewCognitiveRecord("fractal-true-transition", result, beliefs, result.Actions[0], time.Now().UTC())
+	if err != nil {
+		t.Fatalf("persistable cognitive record rejected resolved Indeterminate: %v", err)
+	}
+	if record.Inference.BeliefValue != ZyrionIndeterminate || record.Inference.Fractal.Value != ZyrionTrue {
+		t.Fatalf("cognitive record did not preserve fractal resolution: %+v", record.Inference)
+	}
+}
