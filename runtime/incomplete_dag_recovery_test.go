@@ -2,10 +2,14 @@ package per
 
 import (
 	"context"
+	"encoding/binary"
+	"encoding/json"
+	"io"
 	"testing"
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -105,10 +109,42 @@ func TestEntitySyncIncompleteRemoteDAGPreservesLocalHistoryWithoutPersistingPart
 	if err != nil {
 		t.Fatal(err)
 	}
+	manifest, err := providerStore.EntityManifest(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := providerSync.signManifest(&manifest); err != nil {
+		t.Fatal(err)
+	}
+	manifestBytes, err := json.Marshal(manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	// Simulate a signed, discoverable v2 manifest whose DAG is incomplete:
-	// the provider still serves its v2 manifest and commit, but has lost the
-	// v2 record block required to validate/install that head.
+	// Keep serving the already signed manifest after removing a required block.
+	// This models a valid advertised head whose remote DAG becomes incomplete.
+	providerHost.SetStreamHandler(entityManifestProtocol, func(stream network.Stream) {
+		defer stream.Close()
+		_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+		var size uint16
+		if err := binary.Read(stream, binary.BigEndian, &size); err != nil || size == 0 || size > 1024 {
+			_ = writeExchangeError(stream)
+			return
+		}
+		rootBytes := make([]byte, size)
+		if _, err := io.ReadFull(stream, rootBytes); err != nil || RootCID(rootBytes) != root {
+			_ = writeExchangeError(stream)
+			return
+		}
+		if _, err := stream.Write([]byte{0}); err != nil {
+			return
+		}
+		if err := binary.Write(stream, binary.BigEndian, uint32(len(manifestBytes))); err != nil {
+			return
+		}
+		_, _ = stream.Write(manifestBytes)
+	})
+
 	providerStore.mu.Lock()
 	err = providerStore.db.Delete(ctx, blockKey(remoteHead.ContentCID))
 	providerStore.mu.Unlock()
