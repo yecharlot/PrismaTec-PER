@@ -103,7 +103,7 @@ func TestZyrionMindDecisionMatchesOriginalBoundary(t *testing.T) {
 	if got := ZyrionMindDecide(ZyrionIndeterminate, true, ZyrionStopOnIndeterminate); got != ZyrionMindStop {
 		t.Fatalf("default indeterminate=%d, want stop", got)
 	}
-	if got := ZyrionMindDecide(ZyrionIndeterminate, true, ZyrionEvaluateIndeterminate); got != ZyrionMindEvaluate {
+	if got := ZyrionMindDecide(ZyrionIndeterminate, true, ZyrionEscalateIndeterminate); got != ZyrionMindEvaluate {
 		t.Fatalf("evaluate strategy=%d, want evaluate", got)
 	}
 	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion":"si"}, false); got != ZyrionMindStop {
