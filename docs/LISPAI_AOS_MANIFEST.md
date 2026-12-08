@@ -52,8 +52,8 @@ The manifest validator checks structure and references only. It does not execute
 - Active UI surface references and bounded recursive UI trees.
 - Valid test operations and deployment target declarations.
 - Deterministic canonical bytes and content CID stability across equivalent declaration ordering.
-- A new manifest version changes its DefinitionCID while preserving RootCID.
+- A new manifest version changes its DefinitionCID while preserving RootCID.\n- Declarative rules adapt to native Zyrion comparators without changing the organism RootCID.\n- Rule-level Indeterminate activates bounded fractal resolution; unresolved 2 remains a sink and is persisted with its trace.
 
 ## Next integration work
 
-The next stages are the bounded LISPAI-AOS reader/compiler, conversion from the original AlsetOS syntax into this typed model, and a pure adapter that evaluates supported declarative rules through Mind/Zyrion. UI rendering, contract resolution, assembly, and deployment remain separate adapters. No parser or adapter should gain host filesystem, network, or direct entity mutation access merely because the source declares a capability.
+`AOSManifest.MindRules()` converts typed rules to native Zyrion conditions, and `EvaluateAOSManifestMind()` checks Core RootCID alignment before evaluating them against an immutable snapshot. Indeterminate rule results enter the same bounded fractal resolver used by Mind's belief gate. Each rule retains its own resolution trace in the cognitive record. A terminal 2 remains unresolved and cannot produce an executable action; only a resolved True result may propose the rule's True branch.\n\nUI rendering, contract resolution, assembly, and deployment remain separate adapters. No parser or adapter should gain host filesystem, network, or direct entity mutation access merely because the source declares a capability.
