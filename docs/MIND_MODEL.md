@@ -17,6 +17,22 @@ Mind coordinates the cognitive pass of a persistent organism. It is not an LLM a
 
 The result preserves the aggregate ternary value, disposition, fractal trace, rule results, and proposed actions. Evidence CID ordering is deterministic.
 
+## Persistent cognitive commits
+
+The runtime now supports an optional `CognitiveRecord` attached to the same `Record` that contains the next entity snapshot and causal evidence. When present, the cognitive record includes:
+
+- The validated Core beliefs, each scoped to the same RootCID.
+- The belief gate and final Zyrion value.
+- The bounded fractal resolution trace.
+- Evaluated rules, all Mind proposals, and the exact accepted proposal.
+- The immutable evidence CIDs referenced by the beliefs.
+
+`NewCognitiveRecord` snapshots this material. To attach it to an accepted transition, the Gene operation must implement `MindProposalOperation` and return the exact proposal it implements. `RequestTransition` checks RootCID, transition ID, observed version, and proposal equality before execution. The normal actor authentication, capability, version, invariant, and atomic persistence checks still apply.
+
+The IPFS/Pebble commit path verifies that every referenced evidence block exists and matches its CID before moving the entity head. The record, cognitive material, outbox envelope, and commit manifest are written through the same atomic datastore batch. Recovery validates the cognitive structure and loads the same immutable record; it does not reconstruct or invent missing evidence.
+
+This is the first persistent cognitive commit contract, not yet a complete autonomous cognition subsystem. It does not schedule Gene observations, generate evidence by itself, provide a rule registry/versioning system, or make fractal evaluation autonomous. Those remain explicit later phases.
+
 ## Authority and mutation boundary
 
 An `MindActionRequest` is a proposal, not a capability, authorization credential, or executable operation. Mind cannot authenticate an actor, grant authority, call Gene, change the snapshot, write an entity, or persist a belief. The consumer must independently map an accepted proposal to a `TransitionRequest` with a real actor, capability, operation, and expected version. `Entity.RequestTransition()` remains the only commit path.
