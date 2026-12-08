@@ -489,7 +489,7 @@ func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
 			r, width := utf8.DecodeRuneInString(value)
 			part := 0
 			switch r {
-			case '\\a', '\\b', '\\f', '\\n', '\\r', '\\t', '\\v', '\\\\', '"':
+			case '\a', '\b', '\f', '\n', '\r', '\t', '\v', '\\', '"':
 				part = 2
 			default:
 				switch {
