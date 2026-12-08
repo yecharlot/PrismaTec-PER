@@ -155,8 +155,9 @@ type ZyrionRuleProposal struct {
 
 // ZyrionRuleResult includes the ternary conclusion and optional typed proposal.
 type ZyrionRuleResult struct {
-	Value    ZyrionValue
-	Proposal *ZyrionRuleProposal
+	Value      ZyrionValue
+	Proposal   *ZyrionRuleProposal
+	Resolution ZyrionResolutionResult
 }
 
 // EvaluateZyrionRule evaluates all conditions and never mutates the snapshot/entity.
