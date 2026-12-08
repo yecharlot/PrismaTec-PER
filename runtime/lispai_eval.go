@@ -736,16 +736,12 @@ func (s *lispEvalState) evalEqual(args []LispValue, depth int) (lispEvalResult, 
 	if err != nil {
 		return lispEvalResult{}, err
 	}
-	leftForm, err := FormatLispValue(left.value)
-	if err != nil {
-		return lispEvalResult{}, err
-	}
-	rightForm, err := FormatLispValue(right.value)
+	equal, err := s.valuesEqual(left.value, right.value, depth+1)
 	if err != nil {
 		return lispEvalResult{}, err
 	}
 	result := "no"
-	if leftForm == rightForm {
+	if equal {
 		result = "si"
 	}
 	symbol, _ := NewLispSymbol(result)
@@ -783,15 +779,11 @@ func (s *lispEvalState) substitute(form, target, replacement LispValue, depth in
 	if err := s.tick(depth); err != nil {
 		return nil, err
 	}
-	formText, err := FormatLispValue(form)
+	equal, err := s.valuesEqual(form, target, depth+1)
 	if err != nil {
 		return nil, err
 	}
-	targetText, err := FormatLispValue(target)
-	if err != nil {
-		return nil, err
-	}
-	if formText == targetText {
+	if equal {
 		return replacement, nil
 	}
 	list, ok := form.(LispList)
@@ -807,4 +799,41 @@ func (s *lispEvalState) substitute(form, target, replacement LispValue, depth in
 		}
 	}
 	return NewLispList(updated...)
+}
+
+
+// valuesEqual compares symbolic values structurally without allocating canonical
+// strings. Every visited node consumes the evaluator's bounded step/depth budget.
+func (s *lispEvalState) valuesEqual(left, right LispValue, depth int) (bool, error) {
+	if err := s.tick(depth); err != nil {
+		return false, err
+	}
+	switch a := left.(type) {
+	case LispSymbol:
+		b, ok := right.(LispSymbol)
+		return ok && a.Name() == b.Name(), nil
+	case LispString:
+		b, ok := right.(LispString)
+		return ok && a.Value() == b.Value(), nil
+	case LispInteger:
+		b, ok := right.(LispInteger)
+		return ok && a.Value() == b.Value(), nil
+	case LispNil:
+		_, ok := right.(LispNil)
+		return ok, nil
+	case LispList:
+		b, ok := right.(LispList)
+		if !ok || len(a.elements) != len(b.elements) {
+			return false, nil
+		}
+		for index := range a.elements {
+			equal, err := s.valuesEqual(a.elements[index], b.elements[index], depth+1)
+			if err != nil || !equal {
+				return equal, err
+			}
+		}
+		return true, nil
+	default:
+		return false, fmt.Errorf("per: unsupported LispAI value %T in structural comparison", left)
+	}
 }
