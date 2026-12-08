@@ -73,7 +73,7 @@ func TestZyrionRuleAllConditionsAndIndeterminateProposal(t *testing.T) {
 	snapshot := Snapshot{values: map[string]string{"stock": "4"}}
 	rule := ZyrionRule{ID: "restock", Conditions: []ZyrionCondition{
 		{Path: "stock", Operator: "lt", Expected: 5},
-		{Path: "warehouse", Operator: "exists"},
+		{Path: "warehouse", Operator: "eq", Expected: "open"},
 	}, ThenValue: "order"}
 	indeterminate := "review"
 	rule.ThenOnIndeterminate = &indeterminate
