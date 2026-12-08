@@ -1,0 +1,36 @@
+# Mind — cognitive coordination in PER
+
+## Purpose
+
+Mind coordinates the cognitive pass of a persistent organism. It is not an LLM agent, authority service, or mutation path. Its current Go reference implementation is a pure coordinator over immutable snapshots, typed PrismaTec-Core beliefs, and the PER Zyrion rule evaluator.
+
+## Implemented contract
+
+`runtime.EvaluateMind` performs:
+
+1. **Observe:** receives a caller-supplied set of typed `CoreBelief` observations. Every belief is validated and must carry the same stable `RootCID`.
+2. **Adapt:** converts Core's epistemic profile explicitly: Negated (0) → PER Zyrion False (0), Unknown (1) → Indeterminate (2), Affirmed (2) → True (1). The source belief is not rewritten.
+3. **Combine:** folds the observations using PER Zyrion's strong-Kleene AND. A known False is decisive; insufficient evidence remains Indeterminate.
+4. **Resolve:** when the aggregate is Indeterminate and a level evaluator is explicitly supplied, invokes the bounded self-similar Zyrion resolver. Each level receives the prior Indeterminate result and accumulated evidence references. Exhaustion retains 2.
+5. **Evaluate:** only after the belief gate resolves True, evaluates the supplied domain rules against the immutable snapshot.
+6. **Propose:** emits typed `MindActionRequest` values only for rules that evaluate True and provide a proposal. Each request carries RootCID, observed version, rule ID, target path, proposed value, and evidence CIDs.
+
+The result preserves the aggregate ternary value, disposition, fractal trace, rule results, and proposed actions. Evidence CID ordering is deterministic.
+
+## Authority and mutation boundary
+
+An `MindActionRequest` is a proposal, not a capability, authorization credential, or executable operation. Mind cannot authenticate an actor, grant authority, call Gene, change the snapshot, write an entity, or persist a belief. The consumer must independently map an accepted proposal to a `TransitionRequest` with a real actor, capability, operation, and expected version. `Entity.RequestTransition()` remains the only commit path.
+
+A resolved True is not permission to act. Policy, actor authentication, capability checks, invariants, persistence, and the outbox commit remain mandatory.
+
+## Current limitations — not yet claimed as complete
+
+- Observations are supplied to Mind by its caller; an autonomous Gene/probe observation scheduler is not yet wired.
+- Beliefs are validated and consumed but are not yet first-class objects in the entity commit DAG. Their evidence CIDs are carried into proposals; atomic persistence of belief/inference records with RootCID history remains a separate implementation stage.
+- There is no versioned native inference ruleset registry, inference closure, conflict/retraction engine, or reproducible `InferenceRecord` store yet.
+- Mind does not itself record execution results. Accepted Gene execution is recorded by the normal PER transition/evidence history; a dedicated typed cognitive result record and causal link back to the originating Mind proposal remain pending.
+- The fractal level evaluator is injected by the caller. PER provides bounded coordination and traceability, not an invented source of new evidence.
+
+## Acceptance tests
+
+The tests verify same-RootCID enforcement, Core-to-PER semantic adaptation, False stop behavior, Indeterminate fractal activation and sink retention, True-gated rule evaluation, expected-version/evidence propagation, and the absence of direct snapshot mutation.
