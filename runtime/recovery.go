@@ -21,6 +21,14 @@ func verifyRecord(record Record) error {
 		record.Evidence.FromVersion+1 != record.Evidence.ToVersion {
 		return ErrCorruptRecord
 	}
+	if record.Cognition != nil {
+		if err := record.Cognition.Validate(); err != nil ||
+			record.Cognition.RootCID != record.Identity.RootCID ||
+			record.Cognition.TransitionID != record.Evidence.TransitionID ||
+			record.Cognition.ObservedVersion != record.Evidence.FromVersion {
+			return ErrCorruptRecord
+		}
+	}
 	stateBytes, err := json.Marshal(record.Snapshot.Data())
 	if err != nil {
 		return err
