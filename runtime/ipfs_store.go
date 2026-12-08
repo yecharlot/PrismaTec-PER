@@ -107,6 +107,18 @@ func rootKey(root RootCID) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func equalStringSlices(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}
+
 func idKey(id string) string {
 	sum := sha256.Sum256([]byte(id))
 	return hex.EncodeToString(sum[:])
@@ -380,7 +392,8 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 			return Record{}, OutboxMessage{}, err
 		}
 	}
-	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
+	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
+		!equalStringSlices(cognitiveCommitBlockCIDs(record.Cognition), commit.CognitiveCIDs) {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
 	// Every read path (recovery, history, and outbox claims) must enforce the
@@ -592,6 +605,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		PreviousCommitCID: head,
 		ContentCID:        recordCID,
 		OutboxCID:         messageCID,
+		CognitiveCIDs:     cognitiveCommitBlockCIDs(record.Cognition),
 		CreatedAt:         time.Now().UTC(),
 	}
 	commitBytes, err := json.Marshal(commit)
