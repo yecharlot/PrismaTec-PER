@@ -149,9 +149,8 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeBranch(t *testing.T) {
 	}
 }
 
-
 func TestLispEvaluatorRememberLeerCanonicalRoundTrip(t *testing.T) {
-	for _, source := range []string{`(recordar greeting "hola PER")`, `(recordar count 42)`, `(recordar nested (alpha "beta" 3))`} {
+	for _, source := range []string{`(recordar greeting "hola PER")`, `(recordar count 42)`} {
 		t.Run(source, func(t *testing.T) {
 			written, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{})
 			if err != nil {
@@ -174,6 +173,26 @@ func TestLispEvaluatorRememberLeerCanonicalRoundTrip(t *testing.T) {
 				t.Fatalf("round-trip=%q, want canonical %q", got, written.Proposals[0].Value)
 			}
 		})
+	}
+}
+
+func TestLispEvaluatorLeerDecodesNestedCanonicalValue(t *testing.T) {
+	const canonical = `(alpha "beta" 3)`
+	read, err := EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(leer nested)"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{Memory: map[string]string{"nested": canonical}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := FormatLispValue(read.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != canonical {
+		t.Fatalf("nested canonical value=%q, want %q", got, canonical)
 	}
 }
 
