@@ -38,11 +38,11 @@ func (op setCounter) Apply(state *per.MutableState) error {
 
 func entityConfig(store *per.IPFSStore, root per.RootCID, nodeID, peerID string) per.Config {
 	return per.Config{
-		Identity: per.Identity{RootCID: root, NodeID: per.NodeID(nodeID), PeerID: per.PeerID(peerID)},
-		Authority: per.NewAuthority("owner", nil),
+		Identity:      per.Identity{RootCID: root, NodeID: per.NodeID(nodeID), PeerID: per.PeerID(peerID)},
+		Authority:     per.NewAuthority("owner", nil),
 		Authenticator: ownerAuthenticator{},
-		Persister: store,
-		Outbox: store,
+		Persister:     store,
+		Outbox:        store,
 	}
 }
 
@@ -160,7 +160,7 @@ func runServe(args []string) error {
 				value = fields[1]
 			}
 			_, err := entity.RequestTransition(ctx, per.TransitionRequest{
-				ID: fmt.Sprintf("lan-probe-%d-%d", snapshot.Version+1, time.Now().UnixNano()),
+				ID:      fmt.Sprintf("lan-probe-%d-%d", snapshot.Version+1, time.Now().UnixNano()),
 				ActorID: "owner", Capability: "write", ExpectedVersion: snapshot.Version,
 				Operation: setCounter{value: value},
 			})
