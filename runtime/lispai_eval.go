@@ -202,6 +202,9 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 			return lispEvalResult{}, fmt.Errorf("per: quote requires exactly one form")
 		}
 		// Code-as-data: do not evaluate the quoted form or collect effects from it.
+		if err := s.checkSymbolicDataBudget(args[0]); err != nil {
+			return lispEvalResult{}, err
+		}
 		return lispEvalResult{value: args[0]}, nil
 	case "list":
 		return s.evalList(args, depth)
@@ -592,6 +595,9 @@ func (s *lispEvalState) evalList(args []LispValue, depth int) (lispEvalResult, e
 	if err != nil {
 		return lispEvalResult{}, err
 	}
+	if err := s.checkSymbolicDataBudget(list); err != nil {
+		return lispEvalResult{}, err
+	}
 	return lispEvalResult{value: list, proposals: proposals}, nil
 }
 
@@ -619,6 +625,9 @@ func (s *lispEvalState) evalCons(args []LispValue, depth int) (lispEvalResult, e
 	elements = append([]LispValue{head.value}, elements...)
 	list, err := NewLispList(elements...)
 	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if err := s.checkSymbolicDataBudget(list); err != nil {
 		return lispEvalResult{}, err
 	}
 	return lispEvalResult{value: list, proposals: append(head.proposals, tail.proposals...)}, nil
@@ -677,6 +686,9 @@ func (s *lispEvalState) evalAppend(args []LispValue, depth int) (lispEvalResult,
 	}
 	list, err := NewLispList(elements...)
 	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if err := s.checkSymbolicDataBudget(list); err != nil {
 		return lispEvalResult{}, err
 	}
 	return lispEvalResult{value: list, proposals: proposals}, nil
@@ -772,6 +784,9 @@ func (s *lispEvalState) evalSubst(args []LispValue, depth int) (lispEvalResult, 
 	}
 	proposals := append(replacement.proposals, target.proposals...)
 	proposals = append(proposals, form.proposals...)
+	if err := s.checkSymbolicDataBudget(value); err != nil {
+		return lispEvalResult{}, err
+	}
 	return lispEvalResult{value: value, proposals: proposals}, nil
 }
 
@@ -836,4 +851,16 @@ func (s *lispEvalState) valuesEqual(left, right LispValue, depth int) (bool, err
 	default:
 		return false, fmt.Errorf("per: unsupported LispAI value %T in structural comparison", left)
 	}
+}
+
+
+// checkSymbolicDataBudget bounds canonical output size for generated data forms.
+// This prevents repeated references in append/subst from producing unbounded
+// serialization output even when the in-memory structure itself is shared.
+func (s *lispEvalState) checkSymbolicDataBudget(value LispValue) error {
+	size, err := lispCanonicalSizeBound(value, s.maxStringBytes)
+	if err != nil || size > s.maxStringBytes {
+		return fmt.Errorf("per: LispAI symbolic data byte budget exceeded (%d)", s.maxStringBytes)
+	}
+	return nil
 }
