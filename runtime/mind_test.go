@@ -158,3 +158,89 @@ func TestEvaluateMindResolvedIndeterminateCanCreateCognitiveProposal(t *testing.
 		t.Fatalf("cognitive record did not preserve fractal resolution: %+v", record.Inference)
 	}
 }
+
+
+func TestEvaluateMindIndeterminateRuleActivatesBoundedFractalSink(t *testing.T) {
+	belief := mindTestBelief(t, "root-rule-unknown", CoreEpistemicAffirmed, "organism identity confirmed")
+	snapshot := Snapshot{Version: 11, values: map[string]string{}}
+	indeterminateValue := "review"
+	calls := 0
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{{
+			Rule: ZyrionRule{
+				ID: "stock-rule",
+				Conditions: []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
+				ThenValue: "available",
+				ThenOnIndeterminate: &indeterminateValue,
+			},
+			TargetPath: "status",
+		}},
+		MindOptions{
+			MaxFractalDepth: 2,
+			MaxFractalSteps: 2,
+			ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+				calls++
+				if request.Level != calls || request.Previous != ZyrionIndeterminate {
+					t.Fatalf("unexpected rule fractal request: %+v", request)
+				}
+				return ZyrionIndeterminate, "evidence remains insufficient", nil
+			},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 || result.Disposition != MindNeedsEvaluation || len(result.Actions) != 0 {
+		t.Fatalf("rule uncertainty did not remain a bounded sink: calls=%d result=%+v", calls, result)
+	}
+	ruleResult := result.RuleResults[0]
+	if ruleResult.Value != ZyrionIndeterminate || ruleResult.Resolution.Value != ZyrionIndeterminate ||
+		len(ruleResult.Resolution.Steps) != 2 || ruleResult.Proposal == nil || ruleResult.Proposal.Value != "review" {
+		t.Fatalf("indeterminate rule trace or branch was lost: %+v", ruleResult)
+	}
+}
+
+func TestEvaluateMindResolvedAOSRuleUsesTrueBranchAndPersistsTrace(t *testing.T) {
+	belief := mindTestBelief(t, "root-rule-resolved", CoreEpistemicAffirmed, "organism identity confirmed")
+	snapshot := Snapshot{Version: 12, values: map[string]string{}}
+	indeterminateValue := "review"
+	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
+		[]MindRule{{
+			Rule: ZyrionRule{
+				ID: "stock-rule",
+				Conditions: []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
+				ThenValue: "available",
+				ThenOnIndeterminate: &indeterminateValue,
+			},
+			TargetPath: "status",
+		}},
+		MindOptions{
+			MaxFractalDepth: 2,
+			MaxFractalSteps: 2,
+			ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+				if request.Level != 1 || request.Previous != ZyrionIndeterminate {
+					t.Fatalf("unexpected resolution request: %+v", request)
+				}
+				return ZyrionTrue, "additional observation confirms positive stock", nil
+			},
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Disposition != MindProposedActions || len(result.Actions) != 1 ||
+		result.Actions[0].Value != "available" || result.RuleResults[0].Value != ZyrionTrue {
+		t.Fatalf("resolved rule did not use its True branch: %+v", result)
+	}
+	record, err := NewCognitiveRecord("aos-rule-transition", result, []CoreBelief{belief}, result.Actions[0], time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(record.Inference.RuleResults[0].Resolution.Steps) != 1 ||
+		record.Inference.RuleResults[0].Resolution.Steps[0].Evidence != "additional observation confirms positive stock" {
+		t.Fatalf("cognitive record lost rule fractal trace: %+v", record.Inference.RuleResults[0])
+	}
+	cloned := cloneCognitiveRecord(&record)
+	cloned.Inference.RuleResults[0].Resolution.Steps[0].Evidence = "mutated"
+	if record.Inference.RuleResults[0].Resolution.Steps[0].Evidence != "additional observation confirms positive stock" {
+		t.Fatal("cognitive clone shares mutable rule fractal trace")
+	}
+}
