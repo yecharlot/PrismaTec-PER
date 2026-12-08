@@ -10,9 +10,9 @@ import (
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
+	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
-	datastore "github.com/ipfs/go-datastore"
 )
 
 func TestEntitySyncIncompleteRemoteDAGPreservesLocalHistoryWithoutPersistingPartialBlocks(t *testing.T) {
