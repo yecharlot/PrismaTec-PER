@@ -37,7 +37,7 @@ It then retrieves the complete commit chain and every record/outbox dependency. 
 - causal PreviousHash continuity from version 1 through the advertised head
 - advertised head evidence hash
 
-Only after all checks pass does one Pebble batch write the blocks, pins, outbox message indexes, RootCID index and new head. A failed transfer can leave verified orphan blocks cached, but it cannot expose a partial entity head. Existing local history is never rolled back to an older manifest.
+Only after all checks pass does one Pebble batch write the blocks, pins, outbox message indexes, RootCID index and new head. Remote blocks are staged in memory while the complete DAG is fetched and validated. If validation or transfer fails, those fetched blocks are not persisted; the receiver does not leave remote orphan blocks, partial outbox indexes, or a partial entity head. The final blocks, pins, outbox indexes, RootCID index, and new head are committed together in one Pebble batch. Existing local history is never rolled back to an older manifest.
 
 ## Runtime composition
 
