@@ -82,6 +82,8 @@ type LispEvaluation struct {
 }
 
 // LispEvalOptions bounds evaluation and provides a read-only committed memory view.
+// Memory must remain immutable for the duration of EvaluateLisp; the evaluator
+// reads it lazily and never clones the entire caller-owned map.
 type LispEvalOptions struct {
 	MaxSteps         int
 	MaxDepth         int
@@ -96,7 +98,8 @@ func DefaultLispEvalOptions() LispEvalOptions {
 }
 
 // EvaluateLisp evaluates one parsed form in an explicit lexical environment.
-// The memory map is copied before use; proposals are returned but never committed.
+// Memory is a caller-provided immutable snapshot read lazily; proposals are
+// returned but never committed.
 func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, options LispEvalOptions) (LispEvaluation, error) {
 	if ctx == nil {
 		return LispEvaluation{}, fmt.Errorf("per: LispAI context is required")
@@ -120,7 +123,7 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 	if options.MaxProposalBytes <= 0 {
 		options.MaxProposalBytes = defaults.MaxProposalBytes
 	}
-	memory := clone(options.Memory)
+	memory := options.Memory
 	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes, decodedMemory: make(map[string]LispValue)}
 	result, err := state.eval(form, 0)
 	if err != nil {
