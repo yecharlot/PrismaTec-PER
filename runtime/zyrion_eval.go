@@ -5,6 +5,7 @@ package per
 import (
 	"context"
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 )
@@ -108,7 +109,7 @@ func compareZyrionValues(actual string, expected any) (int, bool) {
 		return compareZyrionInt(actual, value)
 	case float64:
 		parsed, err := strconv.ParseFloat(actual, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) || math.IsNaN(value) || math.IsInf(value, 0) {
 			return 0, false
 		}
 		if parsed < value {
