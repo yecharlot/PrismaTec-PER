@@ -63,6 +63,10 @@ func NewCoreBelief(root RootCID, subject, relation, object string, value CoreEpi
 		ObservedAt:    observedAt.UTC(),
 	}
 	for index := range belief.Evidence {
+		decoded, err := cid.Decode(belief.Evidence[index].CID)
+		if err == nil {
+			belief.Evidence[index].CID = decoded.String()
+		}
 		belief.Evidence[index].SourceKind = strings.TrimSpace(belief.Evidence[index].SourceKind)
 		belief.Evidence[index].SourceID = strings.TrimSpace(belief.Evidence[index].SourceID)
 		belief.Evidence[index].ObservedAt = belief.Evidence[index].ObservedAt.UTC()
@@ -108,7 +112,7 @@ func (belief CoreBelief) Validate() error {
 			reference.ObservedAt.IsZero() {
 			return fmt.Errorf("%w: invalid belief evidence reference", ErrCorruptRecord)
 		}
-		key := reference.CID + "\x00" + reference.SourceKind + "\x00" + reference.SourceID + "\x00" + reference.ObservedAt.UTC().Format(time.RFC3339Nano)
+		key := decoded.String() + "\x00" + reference.SourceKind + "\x00" + reference.SourceID + "\x00" + reference.ObservedAt.UTC().Format(time.RFC3339Nano)
 		if _, exists := seen[key]; exists {
 			return fmt.Errorf("%w: duplicate belief evidence reference", ErrCorruptRecord)
 		}
@@ -139,6 +143,11 @@ func (belief CoreBelief) CanonicalBytes() ([]byte, error) {
 	normalized := belief.Clone()
 	normalized.ObservedAt = normalized.ObservedAt.UTC()
 	for index := range normalized.Evidence {
+		decoded, err := cid.Decode(normalized.Evidence[index].CID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid belief evidence CID", ErrCorruptRecord)
+		}
+		normalized.Evidence[index].CID = decoded.String()
 		normalized.Evidence[index].ObservedAt = normalized.Evidence[index].ObservedAt.UTC()
 	}
 	sort.Slice(normalized.Evidence, func(i, j int) bool {
@@ -180,12 +189,17 @@ func (store *IPFSStore) VerifyCoreBeliefEvidence(ctx context.Context, belief Cor
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		payload, err := store.GetBlock(ctx, reference.CID)
+		decoded, err := cid.Decode(reference.CID)
+		if err != nil {
+			return fmt.Errorf("%w: invalid belief evidence CID", ErrCorruptRecord)
+		}
+		canonicalCID := decoded.String()
+		payload, err := store.GetBlock(ctx, canonicalCID)
 		if err != nil {
 			return fmt.Errorf("per: verify belief evidence %s: %w", reference.CID, err)
 		}
 		actual, err := ContentCID(payload)
-		if err != nil || actual != reference.CID {
+		if err != nil || actual != canonicalCID {
 			return fmt.Errorf("%w: belief evidence CID mismatch", ErrCorruptRecord)
 		}
 	}
