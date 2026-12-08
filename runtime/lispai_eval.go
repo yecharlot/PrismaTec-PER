@@ -120,7 +120,7 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 		options.MaxProposalBytes = defaults.MaxProposalBytes
 	}
 	memory := clone(options.Memory)
-	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes}
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes, decodedMemory: make(map[string]LispValue)}
 	result, err := state.eval(form, 0)
 	if err != nil {
 		return LispEvaluation{}, err
@@ -143,6 +143,8 @@ type lispEvalState struct {
 	maxStringBytes   int
 	maxProposalBytes int
 	proposalBytes    int
+	readBytes        int
+	decodedMemory    map[string]LispValue
 }
 
 func (s *lispEvalState) tick(depth int) error {
@@ -284,9 +286,16 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if !exists {
 			return lispEvalResult{value: LispNil{}}, nil
 		}
+		if decoded, cached := s.decodedMemory[key]; cached {
+			return lispEvalResult{value: decoded}, nil
+		}
+		// Bound total unique committed bytes decoded during one evaluation.
+		// Repeated reads reuse the immutable decoded value and are O(1).
+		if len(value) > s.maxProposalBytes-s.readBytes {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI memory read byte budget exceeded (%d)", s.maxProposalBytes)
+		}
 		// Committed values may contain strings larger than the reader's
-		// standalone 64 KiB token default. Keep reads compatible with the
-		// evaluator's cumulative proposal budget while still bounding input.
+		// standalone 64 KiB token default; allow them within the same budget.
 		parseOptions := DefaultLispParseOptions()
 		parseOptions.MaxInputBytes = s.maxProposalBytes
 		parseOptions.MaxTokenBytes = s.maxProposalBytes
@@ -294,6 +303,8 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
 		}
+		s.readBytes += len(value)
+		s.decodedMemory[key] = decoded
 		return lispEvalResult{value: decoded}, nil
 	case "igual":
 		if len(args) != 2 {
