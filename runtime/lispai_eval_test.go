@@ -143,6 +143,8 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T)
 	for _, source := range []string{
 		"(si incierto (recordar selected 1))",
 		"(si incierto (recordar selected 1) (recordar fallback 2))",
+		"(si 2 (recordar selected 1))",
+		"(si 2 (recordar selected 1) (recordar fallback 2))",
 	} {
 		t.Run(source, func(t *testing.T) {
 			got, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{})
