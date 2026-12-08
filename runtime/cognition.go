@@ -1,6 +1,8 @@
 package per
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -247,4 +249,41 @@ func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
 	cloned.Inference.EvidenceCIDs = append([]string(nil), record.Inference.EvidenceCIDs...)
 	cloned.AcceptedProposal = cloneMindAction(record.AcceptedProposal)
 	return &cloned
+}
+
+
+// VerifyCognitiveRecordBlocks confirms that each Core belief and the Mind inference
+// exist as independent immutable blocks referenced by the cognitive DAG node.
+func (store *IPFSStore) VerifyCognitiveRecordBlocks(ctx context.Context, record CognitiveRecord) error {
+	if store == nil || ctx == nil {
+		return ErrInvalidConfig
+	}
+	if err := record.Validate(); err != nil {
+		return err
+	}
+	for index, belief := range record.Beliefs {
+		expected, err := belief.CanonicalBytes()
+		if err != nil {
+			return err
+		}
+		actual, err := store.GetBlock(ctx, record.BeliefCIDs[index])
+		if err != nil {
+			return fmt.Errorf("per: read cognitive belief block %s: %w", record.BeliefCIDs[index], err)
+		}
+		if !bytes.Equal(actual, expected) {
+			return fmt.Errorf("%w: cognitive belief block mismatch", ErrCorruptRecord)
+		}
+	}
+	expectedInference, err := json.Marshal(record.Inference)
+	if err != nil {
+		return err
+	}
+	actualInference, err := store.GetBlock(ctx, record.InferenceCID)
+	if err != nil {
+		return fmt.Errorf("per: read cognitive inference block %s: %w", record.InferenceCID, err)
+	}
+	if !bytes.Equal(actualInference, expectedInference) {
+		return fmt.Errorf("%w: cognitive inference block mismatch", ErrCorruptRecord)
+	}
+	return nil
 }
