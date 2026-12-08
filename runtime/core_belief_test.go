@@ -42,12 +42,12 @@ func TestCoreBeliefCanonicalPayloadAndClone(t *testing.T) {
 		t.Fatal(err)
 	}
 	alternate, err := NewCoreBelief("root-1", "shipment-7", "located_at", "warehouse-2",
-		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID:  alternateCID, SourceKind:  "sensor", SourceID:  "node-a", ObservedAt:  observed}}, observed)
+		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID: alternateCID, SourceKind: "sensor", SourceID: "node-a", ObservedAt: observed}}, observed)
 	if err != nil {
 		t.Fatal(err)
 	}
 	canonical, err := NewCoreBelief("root-1", "shipment-7", "located_at", "warehouse-2",
-		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID:  firstCID, SourceKind:  "sensor", SourceID:  "node-a", ObservedAt:  observed}}, observed)
+		CoreEpistemicAffirmed, []CoreEvidenceRef{{CID: firstCID, SourceKind: "sensor", SourceID: "node-a", ObservedAt: observed}}, observed)
 	if err != nil {
 		t.Fatal(err)
 	}
