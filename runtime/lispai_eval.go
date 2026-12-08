@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // LispEnvironment is a lexical scope. Child scopes resolve through their parents.
@@ -478,10 +479,39 @@ func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
 	case LispSymbol:
 		return add(0, len(v.Name()))
 	case LispString:
-		if len(v.Value()) > (limit-2)/2 {
-			return 0, fmt.Errorf("proposal size limit exceeded")
+		// strconv.Quote uses short escapes for common controls, four-byte
+		// hexadecimal escapes for other ASCII controls/invalid UTF-8 bytes,
+		// and six-/ten-byte Unicode escapes for non-printable runes.
+		// Compute the bound before formatting so the proposal budget also
+		// bounds peak serialization allocation.
+		total := 2 // surrounding quotes
+		for value := v.Value(); len(value) > 0; {
+			r, width := utf8.DecodeRuneInString(value)
+			part := 0
+			switch r {
+			case '\\a', '\\b', '\\f', '\\n', '\\r', '\\t', '\\v', '\\\\', '"':
+				part = 2
+			default:
+				switch {
+				case r == utf8.RuneError && width == 1:
+					part = 4 // invalid byte: \\xNN
+				case r < 0x20 || r == 0x7f:
+					part = 4 // control byte: \\xNN
+				case strconv.IsPrint(r):
+					part = width
+				case r <= 0xffff:
+					part = 6 // \\uNNNN
+				default:
+					part = 10 // \\UNNNNNNNN
+				}
+			}
+			if part > limit-total {
+				return 0, fmt.Errorf("proposal size limit exceeded")
+			}
+			total += part
+			value = value[width:]
 		}
-		return 2 + 2*len(v.Value()), nil
+		return total, nil
 	case LispInteger:
 		return add(0, len(strconv.FormatInt(v.Value(), 10)))
 	case LispNil:
