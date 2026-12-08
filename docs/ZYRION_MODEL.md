@@ -44,9 +44,13 @@ No se incluyen XOR, implicación, equivalencia ni cuantificadores en Z2: requier
 
 ## Resolución fractal
 
-Cuando una evaluación produce `2`, un coordinador de resolución podrá transferirla explícitamente al siguiente nivel, aplicando las mismas reglas a un contexto ampliado. El nivel superior no cambia el significado de los valores ni falsifica evidencia anterior.
+Cuando una evaluación produce `2`, ese valor es simultáneamente **Indeterminado** y el **activador de resolución fractal autosimilar**. No es falso, no es verdadero, no es error y no puede convertirse por coerción booleana.
 
-El escalamiento debe ser trazable y acotado por profundidad, presupuesto de pasos y cancelación. Al agotar presupuesto, el resultado permanece `2`. Escalar no concede autoridad ni muta memoria.
+El coordinador transfiere explícitamente el estado `2` al siguiente nivel de resolución. Cada nivel vuelve a aplicar las mismas reglas Zyrion, con la misma semántica y estructura de evaluación, sobre un contexto/evidencia ampliado. La autosimilitud significa que el nivel superior no inventa operadores privilegiados ni cambia el significado de 0, 1 o 2: replica el mismo mecanismo a otra escala.
+
+El sumidero conserva el estado indeterminado mientras no exista evidencia suficiente para resolverlo. Si el siguiente nivel devuelve `2`, el resultado vuelve a activar el mismo proceso en el nivel posterior. Si devuelve `0` o `1`, la resolución termina con ese resultado, preservando la cadena de evidencia y los niveles recorridos. Si se alcanza el límite de profundidad, pasos o cancelación antes de resolverlo, el sumidero retiene `2`; nunca lo sustituye por falso, verdadero ni una decisión por defecto.
+
+El escalamiento debe ser trazable y acotado por profundidad, presupuesto de pasos y cancelación. Escalar no concede autoridad ni muta memoria. Una resolución `1` tampoco autoriza una acción: toda mutación sigue sujeta a policy y `RequestTransition()`.
 
 ## Fronteras
 
@@ -73,6 +77,12 @@ The tables are the exact transpose of the Spanish tables above. Operators are pu
 
 ## Fractal resolution
 
-A coordinator may explicitly pass an indeterminate result to the next resolution level with expanded context, applying the same rules. Escalation is traceable and bounded by depth, step budget, and cancellation. Exhaustion leaves the result indeterminate. Escalation grants no authority and cannot mutate memory.
+Value `2` is both **Indeterminate** and the **trigger for self-similar fractal resolution**. It is not false, true, an error, or a value that may be coerced to boolean.
+
+The coordinator explicitly passes `2` to the next resolution level. Every level reapplies the same Zyrion rules and evaluation structure to expanded context/evidence. Self-similarity means no privileged operators or changed meanings for 0, 1, or 2 are introduced at higher levels.
+
+The sink retains Indeterminate while evidence is insufficient. If the next level returns `2`, it triggers the same process at the following level. If it returns `0` or `1`, resolution ends with that value and preserves the evidence chain and visited levels. If depth, step budget, or cancellation is reached first, the sink retains `2`; it never substitutes false, true, or a default decision.
+
+Escalation is traceable and bounded. It grants no authority and cannot mutate memory. A resolved `1` is not action authorization: every mutation remains subject to policy and `RequestTransition()`.
 
 Every state mutation remains subject to `RequestTransition()`.
