@@ -36,7 +36,7 @@ func TestZyrionValueDomain(t *testing.T) {
 }
 
 func TestZyrionValueRejectsInvalidAndBooleanJSON(t *testing.T) {
-	for _, raw := range []string{"-1", "3", "255", "true", "false", "null", ""1"", "1.0"} {
+	for _, raw := range []string{"-1", "3", "255", "true", "false", "null", `"1"`, "1.0"} {
 		var value ZyrionValue
 		if err := json.Unmarshal([]byte(raw), &value); err == nil {
 			t.Errorf("Unmarshal(%s) unexpectedly succeeded", raw)
