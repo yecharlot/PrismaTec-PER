@@ -137,5 +137,8 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 
 	e.state, e.version, e.previousEvidence = clone(next.values), next.Version, evidence.Hash
 	e.history = append(e.history, evidence)
+	if record.Cognition != nil {
+		e.cognitiveHistory = append(e.cognitiveHistory, *cloneCognitiveRecord(record.Cognition))
+	}
 	return evidence, nil
 }
