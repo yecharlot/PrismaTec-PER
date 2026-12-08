@@ -161,8 +161,8 @@ func TestEntitySyncUsesAvailableAuthorizedCustodianWhenPreferredPeerIsOffline(t 
 		t.Fatalf("recovered counter=%q present=%v, want 2", value, ok)
 	}
 	history := recovered.History()
-	if len(history) != 2 || history[0].Evidence.TransitionID != "provider-a-v1" ||
-		history[1].Evidence.TransitionID != "provider-b-v2" {
+	if len(history) != 2 || history[0].TransitionID != "provider-a-v1" ||
+		history[1].TransitionID != "provider-b-v2" {
 		t.Fatalf("recovered history=%v, want provider A v1 then provider B v2", history)
 	}
 }
@@ -240,9 +240,11 @@ func TestEntitySyncRejectsEqualVersionCustodianEquivocation(t *testing.T) {
 	if _, err := consumerSync.SyncEntity(ctx, root); !errors.Is(err, ErrCorruptRecord) {
 		t.Fatalf("equivocation error=%v, want ErrCorruptRecord", err)
 	}
-	if _, err := RecoverEntity(ctx, ipfsConfig(consumerStore)); !errors.Is(err, ErrRecoveryUnavailable) {
-		// An entity head must not become visible when same-version custodians
-		// advertise different valid signed heads.
-		t.Fatalf("unexpected local recovery result after equivocation: %v", err)
+	records, err := consumerStore.LoadRecords(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 0 {
+		t.Fatalf("equivocation installed %d records; expected no visible entity history", len(records))
 	}
 }
