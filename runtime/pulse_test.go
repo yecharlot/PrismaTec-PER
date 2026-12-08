@@ -39,7 +39,7 @@ func TestPulseHubTargetDeliveryBoundedHistoryAndDefensiveCopies(t *testing.T) {
 	if err := hub.Emit(Pulse{ID: "pulse-2", Target: "root:two", Type: "entity.updated"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := hub.Emit(Pulse{ID: "pulse-3", Target: "root:one", Type: "entity.updated"}); err != nil {
+	if err := hub.Emit(Pulse{ID: "pulse-3", Target: "root:one", Type: "entity.updated", Data: map[string]string{"version": "3"}}); err != nil {
 		t.Fatal(err)
 	}
 	if hub.Count() != 2 || hub.Seq() != 3 {
@@ -50,7 +50,7 @@ func TestPulseHubTargetDeliveryBoundedHistoryAndDefensiveCopies(t *testing.T) {
 		t.Fatalf("recent pulses=%+v", recent)
 	}
 	recent[1].Data["version"] = "outside mutation"
-	if hub.Recent(1)[0].Data["version"] != "" {
+	if hub.Recent(1)[0].Data["version"] != "3" {
 		t.Fatal("Recent exposed mutable internal pulse data")
 	}
 }
@@ -65,5 +65,16 @@ func TestPulseHubRejectsInvalidAndOversizedPulses(t *testing.T) {
 	}
 	if hub.Count() != 0 {
 		t.Fatal("invalid pulse entered the history")
+	}
+}
+
+func TestPulseHubCloseStopsFurtherEmits(t *testing.T) {
+	hub := NewPulseHub(1)
+	hub.Close()
+	if err := hub.Emit(Pulse{Target: "root", Type: "after-close"}); err == nil {
+		t.Fatal("closed PulseHub accepted a new pulse")
+	}
+	if _, open := <-hub.Events(); open {
+		t.Fatal("closed PulseHub event stream remained open")
 	}
 }
