@@ -375,10 +375,10 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 		if err := s.VerifyCoreBeliefsEvidence(ctx, record.Cognition.Beliefs); err != nil {
 			return Record{}, OutboxMessage{}, err
 		}
-	}
 		if err := s.VerifyCognitiveRecordBlocks(ctx, *record.Cognition); err != nil {
 			return Record{}, OutboxMessage{}, err
 		}
+	}
 	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
