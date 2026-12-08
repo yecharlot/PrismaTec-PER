@@ -29,11 +29,11 @@ If the network blocks multicast, mDNS discovery will not work even if direct TCP
 On machine A, clone the repository at the revision under test and run:
 
 ```sh
-go run ./examples/lan-peer-validation serve \\
-  --store ./per-provider-data \\
-  --key ./per-provider.key \\
-  --root lan-validation-demo \\
-  --node provider-A \\
+go run ./examples/lan-peer-validation serve \
+  --store ./per-provider-data \
+  --key ./per-provider.key \
+  --root lan-validation-demo \
+  --node provider-A \
   --listen /ip4/0.0.0.0/tcp/4001
 ```
 
@@ -44,11 +44,11 @@ Record the printed `ROOTCID` and `PEERID`. The provider creates version 1 on fir
 On machine B, run the command with the exact RootCID and PeerID printed by machine A:
 
 ```sh
-go run ./examples/lan-peer-validation sync \\
-  --store ./per-consumer-data \\
-  --root lan-validation-demo \\
-  --provider <PROVIDER_PEER_ID> \\
-  --node consumer-B \\
+go run ./examples/lan-peer-validation sync \
+  --store ./per-consumer-data \
+  --root lan-validation-demo \
+  --provider <PROVIDER_PEER_ID> \
+  --node consumer-B \
   --listen /ip4/0.0.0.0/tcp/4002
 ```
 
