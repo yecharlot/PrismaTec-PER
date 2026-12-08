@@ -169,6 +169,48 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T)
 	}
 }
 
+
+func TestLispEvaluatorRememberPreflightAccountsForEscapedControlBytes(t *testing.T) {
+	op, err := NewLispSymbol("recordar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := NewLispSymbol("control")
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := NewLispString(strings.Repeat("\\x00", 8))
+	form, err := NewLispList(op, key, value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canonical, err := FormatLispValue(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	exactBudget := len("control") + 1 + len(canonical)
+
+	// The old two-bytes-per-input-byte estimate admitted this budget even
+	// though strconv.Quote needs four bytes per NUL escape.
+	if _, err := EvaluateLisp(
+		context.Background(), form, NewLispEnvironment(nil),
+		LispEvalOptions{MaxProposalBytes: len("control") + 1 + 2*len(value.Value()) + 2},
+	); err == nil {
+		t.Fatal("escaped control bytes passed a proposal budget smaller than their canonical encoding")
+	}
+
+	got, err := EvaluateLisp(
+		context.Background(), form, NewLispEnvironment(nil),
+		LispEvalOptions{MaxProposalBytes: exactBudget},
+	)
+	if err != nil {
+		t.Fatalf("exact canonical proposal budget was rejected: %v", err)
+	}
+	if len(got.Proposals) != 1 || got.Proposals[0].Value != canonical {
+		t.Fatalf("proposal=%#v, want canonical value %q", got.Proposals, canonical)
+	}
+}
+
 func TestLispEvaluatorCumulativeProposalByteBudget(t *testing.T) {
 	form := mustLispForm(t, "(secuencia (recordar first \"12345678\") (recordar second \"12345678\"))")
 	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 49})
