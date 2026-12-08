@@ -24,6 +24,14 @@ import (
 // commit a mutation by itself.
 type TransitionOperation interface{ Apply(*MutableState) error }
 
+// MindProposalOperation declares which Mind proposal a Gene operation implements.
+// It lets the commit boundary verify that persisted cognition actually motivated
+// the requested operation, without granting Mind authority to execute it.
+type MindProposalOperation interface {
+	TransitionOperation
+	MindProposal() MindActionRequest
+}
+
 // TransitionRequest is a proposal, not a mutation or an authorization credential.
 // ES: El runtime valida actor, capacidad, versión e invariantes antes de aceptar cambios.
 // EN: The runtime validates actor, capability, version, and invariants before accepting changes.
@@ -33,6 +41,7 @@ type TransitionRequest struct {
 	Capability      string
 	ExpectedVersion uint64
 	Operation       TransitionOperation
+	Cognition       *CognitiveRecord
 }
 
 // Invariant evaluates a candidate snapshot before it can become committed state.
@@ -84,6 +93,18 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if request.ExpectedVersion != e.version {
 		return Evidence{}, ErrStaleVersion
 	}
+	if request.Cognition != nil {
+		if err := request.Cognition.Validate(); err != nil {
+			return Evidence{}, fmt.Errorf("per: invalid cognitive commit: %w", err)
+		}
+		proposalOperation, ok := request.Operation.(MindProposalOperation)
+		if !ok || request.Cognition.RootCID != e.identity.RootCID ||
+			request.Cognition.TransitionID != request.ID ||
+			request.Cognition.ObservedVersion != e.version ||
+			!equalMindAction(proposalOperation.MindProposal(), request.Cognition.AcceptedProposal) {
+			return Evidence{}, ErrInvalidProposal
+		}
+	}
 	if e.version == ^uint64(0) {
 		return Evidence{}, ErrVersionExhausted
 	}
@@ -103,7 +124,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err != nil {
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
-	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence}
+	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Cognition: cloneCognitiveRecord(request.Cognition)}
 	outboxID := outboxMessageID(e.identity.RootCID, request.ID)
 	message := OutboxMessage{ID: outboxID, RootCID: e.identity.RootCID, TransitionID: request.ID, Sequence: next.Version, Record: record, CreatedAt: time.Now().UTC()}
 	atomicPersister, ok := e.persister.(AtomicOutboxPersister)
