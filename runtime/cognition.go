@@ -103,7 +103,7 @@ func equalMindAction(left, right MindActionRequest) bool {
 func (record CognitiveRecord) Validate() error {
 	if record.SchemaVersion != CognitiveRecordSchemaVersion || record.RootCID == "" ||
 		record.TransitionID == "" || record.CreatedAt.IsZero() || len(record.Beliefs) == 0 ||
-		!record.Inference.BeliefValue.Valid() || !record.Inference.Value.Valid() {
+		!record.Inference.BeliefValue.Valid() || record.Inference.Value != ZyrionTrue {
 		return fmt.Errorf("%w: invalid cognitive record", ErrCorruptRecord)
 	}
 	evidence := make(map[string]struct{})
@@ -130,8 +130,14 @@ func (record CognitiveRecord) Validate() error {
 	}
 	foundAccepted := false
 	for _, proposal := range record.Inference.Proposals {
-		if proposal.RootCID != record.RootCID || proposal.ExpectedVersion != record.ObservedVersion {
+		if proposal.RootCID != record.RootCID || proposal.ExpectedVersion != record.ObservedVersion ||
+			len(proposal.EvidenceCIDs) != len(expectedEvidence) {
 			return fmt.Errorf("%w: proposal identity/version mismatch", ErrCorruptRecord)
+		}
+		for i := range expectedEvidence {
+			if proposal.EvidenceCIDs[i] != expectedEvidence[i] {
+				return fmt.Errorf("%w: proposal evidence mismatch", ErrCorruptRecord)
+			}
 		}
 		if equalMindAction(proposal, record.AcceptedProposal) {
 			foundAccepted = true
