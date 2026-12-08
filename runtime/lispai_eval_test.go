@@ -138,14 +138,41 @@ func TestLispEvaluatorRejectsUnknownAndUnboundForms(t *testing.T) {
 	}
 }
 
-func TestLispEvaluatorConditionUnknownDoesNotAuthorizeBranch(t *testing.T) {
-	form := mustLispForm(t, "(si incierto (recordar x 1))")
-	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{})
-	if err != nil {
-		t.Fatal(err)
+func TestLispEvaluatorConditionUnknownDoesNotAuthorizeEitherBranch(t *testing.T) {
+	for _, source := range []string{
+		"(si incierto (recordar selected 1))",
+		"(si incierto (recordar selected 1) (recordar fallback 2))",
+	} {
+		t.Run(source, func(t *testing.T) {
+			got, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Proposals) != 0 {
+				t.Fatalf("indeterminate condition produced branch proposal: %#v", got.Proposals)
+			}
+			formatted, err := FormatLispValue(got.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if formatted != "incierto" {
+				t.Fatalf("indeterminate result=%q, want incierto", formatted)
+			}
+		})
 	}
-	if len(got.Proposals) != 0 {
-		t.Fatalf("indeterminate condition produced proposal: %#v", got.Proposals)
+}
+
+func TestLispEvaluatorCumulativeProposalByteBudget(t *testing.T) {
+	form := mustLispForm(t, "(secuencia (recordar first \"12345678\") (recordar second \"12345678\"))")
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 39})
+	if err != nil {
+		t.Fatalf("proposal set below budget was rejected: %v", err)
+	}
+	if len(got.Proposals) != 2 {
+		t.Fatalf("proposals=%d, want 2", len(got.Proposals))
+	}
+	if _, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxProposalBytes: 23}); err == nil {
+		t.Fatal("cumulative proposal bytes exceeded the configured budget without an error")
 	}
 }
 
