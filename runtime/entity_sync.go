@@ -243,7 +243,9 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 		if err := json.Unmarshal(payload, &commit); err != nil {
 			return ErrCorruptRecord
 		}
-		for _, blockCID := range []string{current, commit.ContentCID, commit.OutboxCID} {
+		dependencies := []string{current, commit.ContentCID, commit.OutboxCID}
+		dependencies = append(dependencies, commit.CognitiveCIDs...)
+		for _, blockCID := range dependencies {
 			if err := x.announce(ctx, blockCID); err != nil {
 				return err
 			}
@@ -459,7 +461,9 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 			commit.Version != expected || commit.ContentCID == "" || commit.OutboxCID == "" {
 			return nil, ErrCorruptRecord
 		}
-		for _, dependency := range []string{commit.ContentCID, commit.OutboxCID} {
+		dependencies := []string{commit.ContentCID, commit.OutboxCID}
+		dependencies = append(dependencies, commit.CognitiveCIDs...)
+		for _, dependency := range dependencies {
 			content, err := x.fetchBlockFromProvider(ctx, provider, dependency)
 			if err != nil {
 				return nil, err
@@ -534,6 +538,37 @@ func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte,
 	}
 }
 
+
+func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, blocks map[string][]byte) error {
+	if !equalStringSlices(cognitiveCommitBlockCIDs(record), commit.CognitiveCIDs) {
+		return ErrCorruptRecord
+	}
+	if record == nil {
+		return nil
+	}
+	for index, belief := range record.Beliefs {
+		payload, ok := blocks[record.BeliefCIDs[index]]
+		if !ok {
+			return fmt.Errorf("%w: missing cognitive belief block", ErrCorruptRecord)
+		}
+		expected, err := belief.CanonicalBytes()
+		actualCID, cidErr := ContentCID(payload)
+		if err != nil || cidErr != nil || actualCID != record.BeliefCIDs[index] || !bytes.Equal(payload, expected) {
+			return fmt.Errorf("%w: invalid cognitive belief block", ErrCorruptRecord)
+		}
+	}
+	inferencePayload, ok := blocks[record.InferenceCID]
+	if !ok {
+		return fmt.Errorf("%w: missing cognitive inference block", ErrCorruptRecord)
+	}
+	expectedInference, err := json.Marshal(record.Inference)
+	actualCID, cidErr := ContentCID(inferencePayload)
+	if err != nil || cidErr != nil || actualCID != record.InferenceCID || !bytes.Equal(inferencePayload, expectedInference) {
+		return fmt.Errorf("%w: invalid cognitive inference block", ErrCorruptRecord)
+	}
+	return nil
+}
+
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -604,6 +639,9 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			return ErrCorruptRecord
 		}
 		if err := verifyRecord(record); err != nil {
+			return err
+		}
+		if err := verifyCognitiveDAGBlocks(record.Cognition, commit, blocks); err != nil {
 			return err
 		}
 		if record.Identity.RootCID != manifest.RootCID || record.Snapshot.Version != expected ||
