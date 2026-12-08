@@ -203,7 +203,6 @@ func TestLispEvaluatorLeerRejectsCorruptCanonicalMemory(t *testing.T) {
 	}
 }
 
-
 func TestLispEvaluatorStringByteBudget(t *testing.T) {
 	form := mustLispForm(t, `(secuencia (def x "1234") (set! x (str x x)))`)
 	_, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxStringBytes: 7})
