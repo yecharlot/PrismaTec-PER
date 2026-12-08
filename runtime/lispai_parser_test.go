@@ -52,7 +52,7 @@ func TestLispAIParserRejectsMalformedInput(t *testing.T) {
 func TestLispAIParserEnforcesResourceLimits(t *testing.T) {
 	tests := []struct {
 		name string
-		src string
+		src  string
 		opts LispParseOptions
 	}{
 		{"input", "abcdef", LispParseOptions{MaxInputBytes: 3}},
