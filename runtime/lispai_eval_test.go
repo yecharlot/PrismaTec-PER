@@ -361,3 +361,103 @@ func TestLispEvaluatorStringByteBudgetAllowsExactLimit(t *testing.T) {
 		t.Fatalf("string=%q, want exact seven-byte result", got.Value.(LispString).Value())
 	}
 }
+
+
+func TestLispAIQuoteAndReaderShorthandPreserveCodeAsData(t *testing.T) {
+	for _, source := range []string{
+		"(quote (+ 1 2))",
+		"'(+ 1 2)",
+		"'(recordar protected 99)",
+	} {
+		t.Run(source, func(t *testing.T) {
+			got, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			formatted, err := FormatLispValue(got.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got.Proposals) != 0 {
+				t.Fatalf("quoted code produced effects: %#v", got.Proposals)
+			}
+			if !strings.HasPrefix(formatted, "(+") && source != "'(recordar protected 99)" {
+				t.Fatalf("quoted form was evaluated or changed: %s", formatted)
+			}
+			if source == "'(recordar protected 99)" && formatted != "(recordar protected 99)" {
+				t.Fatalf("quoted effect form=%s", formatted)
+			}
+		})
+	}
+}
+
+func TestLispAISymbolicListTransformations(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{"(list 'alpha 2 \"three\")", "(alpha 2 \"three\")"},
+		{"(cons 'alpha '(beta gamma))", "(alpha beta gamma)"},
+		{"(car '(alpha beta))", "alpha"},
+		{"(cdr '(alpha beta))", "(beta)"},
+		{"(append '(alpha beta) '(gamma) nil)", "(alpha beta gamma)"},
+		{"(length '(alpha beta gamma))", "3"},
+		{"(symbol? 'alpha)", "si"},
+		{"(atom? '(alpha))", "no"},
+		{"(equal? '(alpha 2) '(alpha 2))", "si"},
+		{"(subst 'omega 'beta '(alpha beta (beta gamma)))", "(alpha omega (omega gamma))"},
+	}
+	for _, test := range tests {
+		t.Run(test.source, func(t *testing.T) {
+			got, err := EvaluateLisp(context.Background(), mustLispForm(t, test.source), NewLispEnvironment(nil), LispEvalOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			formatted, err := FormatLispValue(got.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if formatted != test.want {
+				t.Fatalf("value=%s, want %s", formatted, test.want)
+			}
+			if len(got.Proposals) != 0 {
+				t.Fatalf("pure symbolic transform emitted proposals: %#v", got.Proposals)
+			}
+		})
+	}
+}
+
+func TestLispAISymbolicTransformationsRespectEvaluationAndBudgets(t *testing.T) {
+	got, err := EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(si (equal? '(a b) '(a b)) (car '(ready)) (recordar forbidden 1))"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Proposals) != 0 || got.Value.(LispSymbol).Name() != "ready" {
+		t.Fatalf("symbolic condition result=%#v proposals=%#v", got.Value, got.Proposals)
+	}
+
+	if _, err := EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(subst 'x 'a '(a (a a)))"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{MaxSteps: 8},
+	); err == nil {
+		t.Fatal("subst traversal escaped the evaluator step budget")
+	}
+	for _, source := range []string{
+		"(cons 'a 2)",
+		"(car 2)",
+		"(append '(a) 2)",
+		"(length 'a)",
+		"(subst 'a 'b)",
+	} {
+		if _, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{}); err == nil {
+			t.Errorf("invalid symbolic form %q unexpectedly succeeded", source)
+		}
+	}
+}
