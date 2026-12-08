@@ -294,8 +294,18 @@ func cognitiveCommitBlockCIDs(record *CognitiveRecord) []string {
 	if record == nil {
 		return nil
 	}
-	blocks := append([]string(nil), record.BeliefCIDs...)
-	blocks = append(blocks, record.InferenceCID)
+	unique := make(map[string]struct{}, len(record.BeliefCIDs)+len(record.Inference.EvidenceCIDs)+1)
+	for _, contentCID := range record.BeliefCIDs {
+		unique[contentCID] = struct{}{}
+	}
+	for _, contentCID := range record.Inference.EvidenceCIDs {
+		unique[contentCID] = struct{}{}
+	}
+	unique[record.InferenceCID] = struct{}{}
+	blocks := make([]string, 0, len(unique))
+	for contentCID := range unique {
+		blocks = append(blocks, contentCID)
+	}
 	sort.Strings(blocks)
 	return blocks
 }
