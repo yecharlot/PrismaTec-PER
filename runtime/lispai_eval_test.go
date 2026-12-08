@@ -92,8 +92,12 @@ func TestLispEvaluatorMemoryFormsOnlyProduceProposals(t *testing.T) {
 	if memory["stock"] != "10" {
 		t.Fatalf("evaluation mutated caller memory: %#v", memory)
 	}
-	if got.Value.(LispString).Value() != "10" {
-		t.Fatalf("leer result=%#v, want committed snapshot value 10", got.Value)
+	formatted, err := FormatLispValue(got.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if formatted != "10" {
+		t.Fatalf("leer result=%#v (formatted %q), want committed snapshot value 10", got.Value, formatted)
 	}
 }
 
