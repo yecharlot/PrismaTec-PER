@@ -17,12 +17,12 @@ type MindRule struct {
 
 // MindActionRequest is an auditable proposal. It is not a capability or authorization.
 type MindActionRequest struct {
-	RootCID       RootCID
+	RootCID         RootCID
 	ExpectedVersion uint64
-	RuleID        string
-	TargetPath    string
-	Value         string
-	EvidenceCIDs  []string
+	RuleID          string
+	TargetPath      string
+	Value           string
+	EvidenceCIDs    []string
 }
 
 // MindDisposition describes the cognitive result without implying execution authority.
@@ -38,13 +38,13 @@ const (
 type MindEvaluation struct {
 	RootCID       RootCID
 	ObservedVersion uint64
-	BeliefValue   ZyrionValue
+	BeliefValue     ZyrionValue
 	Value         ZyrionValue
-	Disposition   MindDisposition
+	Disposition     MindDisposition
 	EvidenceCIDs  []string
-	Fractal       ZyrionResolutionResult
-	RuleResults   []ZyrionRuleResult
-	Actions       []MindActionRequest
+	Fractal         ZyrionResolutionResult
+	RuleResults     []ZyrionRuleResult
+	Actions         []MindActionRequest
 }
 
 // MindOptions bounds optional fractal resolution. A nil evaluator leaves 2 unresolved.
