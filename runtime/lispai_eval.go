@@ -197,6 +197,30 @@ func (s *lispEvalState) eval(form LispValue, depth int) (lispEvalResult, error) 
 
 func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lispEvalResult, error) {
 	switch name {
+	case "quote":
+		if len(args) != 1 {
+			return lispEvalResult{}, fmt.Errorf("per: quote requires exactly one form")
+		}
+		// Code-as-data: do not evaluate the quoted form or collect effects from it.
+		return lispEvalResult{value: args[0]}, nil
+	case "list":
+		return s.evalList(args, depth)
+	case "cons":
+		return s.evalCons(args, depth)
+	case "car", "cdr":
+		return s.evalCarCdr(name, args, depth)
+	case "append":
+		return s.evalAppend(args, depth)
+	case "length":
+		return s.evalLength(args, depth)
+	case "subst":
+		return s.evalSubst(args, depth)
+	case "symbol?":
+		return s.evalPredicate(args, depth, "symbol")
+	case "atom?":
+		return s.evalPredicate(args, depth, "atom")
+	case "equal?":
+		return s.evalEqual(args, depth)
 	case "si":
 		return s.evalIf(args, depth)
 	case "secuencia", "progn":
@@ -549,4 +573,238 @@ func LispStateKeys(snapshot Snapshot) []string {
 	keys := snapshot.SortedKeys()
 	sort.Strings(keys)
 	return keys
+}
+
+
+// evalList evaluates arguments left-to-right and returns their values as data.
+func (s *lispEvalState) evalList(args []LispValue, depth int) (lispEvalResult, error) {
+	values := make([]LispValue, 0, len(args))
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		values = append(values, value.value)
+		proposals = append(proposals, value.proposals...)
+	}
+	list, err := NewLispList(values...)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	return lispEvalResult{value: list, proposals: proposals}, nil
+}
+
+// evalCons prepends one evaluated value to a proper list or nil.
+func (s *lispEvalState) evalCons(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 2 {
+		return lispEvalResult{}, fmt.Errorf("per: cons requires a value and a list")
+	}
+	head, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	tail, err := s.eval(args[1], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	var elements []LispValue
+	switch value := tail.value.(type) {
+	case LispList:
+		elements = value.Elements()
+	case LispNil:
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: cons tail must be a list or nil")
+	}
+	elements = append([]LispValue{head.value}, elements...)
+	list, err := NewLispList(elements...)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	return lispEvalResult{value: list, proposals: append(head.proposals, tail.proposals...)}, nil
+}
+
+// evalCarCdr extracts the first element or tail of a proper list.
+func (s *lispEvalState) evalCarCdr(name string, args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 1 {
+		return lispEvalResult{}, fmt.Errorf("per: %s requires one list", name)
+	}
+	value, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	list, ok := value.value.(LispList)
+	if !ok {
+		if _, nilValue := value.value.(LispNil); nilValue {
+			return lispEvalResult{value: LispNil{}, proposals: value.proposals}, nil
+		}
+		return lispEvalResult{}, fmt.Errorf("per: %s requires a list or nil", name)
+	}
+	elements := list.Elements()
+	if len(elements) == 0 {
+		return lispEvalResult{value: LispNil{}, proposals: value.proposals}, nil
+	}
+	if name == "car" {
+		return lispEvalResult{value: elements[0], proposals: value.proposals}, nil
+	}
+	tail, err := NewLispList(elements[1:]...)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if len(elements) == 1 {
+		return lispEvalResult{value: LispNil{}, proposals: value.proposals}, nil
+	}
+	return lispEvalResult{value: tail, proposals: value.proposals}, nil
+}
+
+// evalAppend concatenates proper lists. Nil contributes no elements.
+func (s *lispEvalState) evalAppend(args []LispValue, depth int) (lispEvalResult, error) {
+	var elements []LispValue
+	var proposals []LispProposal
+	for _, arg := range args {
+		value, err := s.eval(arg, depth+1)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		switch list := value.value.(type) {
+		case LispList:
+			elements = append(elements, list.Elements()...)
+		case LispNil:
+		default:
+			return lispEvalResult{}, fmt.Errorf("per: append accepts lists or nil")
+		}
+		proposals = append(proposals, value.proposals...)
+	}
+	list, err := NewLispList(elements...)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	return lispEvalResult{value: list, proposals: proposals}, nil
+}
+
+func (s *lispEvalState) evalLength(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 1 {
+		return lispEvalResult{}, fmt.Errorf("per: length requires one list")
+	}
+	value, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	switch list := value.value.(type) {
+	case LispList:
+		return lispEvalResult{value: NewLispInteger(int64(len(list.elements))), proposals: value.proposals}, nil
+	case LispNil:
+		return lispEvalResult{value: NewLispInteger(0), proposals: value.proposals}, nil
+	default:
+		return lispEvalResult{}, fmt.Errorf("per: length requires a list or nil")
+	}
+}
+
+func (s *lispEvalState) evalPredicate(args []LispValue, depth int, predicate string) (lispEvalResult, error) {
+	if len(args) != 1 {
+		return lispEvalResult{}, fmt.Errorf("per: %s? requires one value", predicate)
+	}
+	value, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	matched := false
+	switch predicate {
+	case "symbol":
+		_, matched = value.value.(LispSymbol)
+	case "atom":
+		_, matched = value.value.(LispList)
+		matched = !matched
+	}
+	result := "no"
+	if matched {
+		result = "si"
+	}
+	symbol, _ := NewLispSymbol(result)
+	return lispEvalResult{value: symbol, proposals: value.proposals}, nil
+}
+
+func (s *lispEvalState) evalEqual(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 2 {
+		return lispEvalResult{}, fmt.Errorf("per: equal? requires two values")
+	}
+	left, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	right, err := s.eval(args[1], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	leftForm, err := FormatLispValue(left.value)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	rightForm, err := FormatLispValue(right.value)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	result := "no"
+	if leftForm == rightForm {
+		result = "si"
+	}
+	symbol, _ := NewLispSymbol(result)
+	return lispEvalResult{value: symbol, proposals: append(left.proposals, right.proposals...)}, nil
+}
+
+// evalSubst recursively replaces every structurally equal occurrence of old
+// with new. Traversal consumes the same depth/step budgets as normal evaluation.
+func (s *lispEvalState) evalSubst(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 3 {
+		return lispEvalResult{}, fmt.Errorf("per: subst requires replacement, target, and form")
+	}
+	replacement, err := s.eval(args[0], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	target, err := s.eval(args[1], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	form, err := s.eval(args[2], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	value, err := s.substitute(form.value, target.value, replacement.value, depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	proposals := append(replacement.proposals, target.proposals...)
+	proposals = append(proposals, form.proposals...)
+	return lispEvalResult{value: value, proposals: proposals}, nil
+}
+
+func (s *lispEvalState) substitute(form, target, replacement LispValue, depth int) (LispValue, error) {
+	if err := s.tick(depth); err != nil {
+		return nil, err
+	}
+	formText, err := FormatLispValue(form)
+	if err != nil {
+		return nil, err
+	}
+	targetText, err := FormatLispValue(target)
+	if err != nil {
+		return nil, err
+	}
+	if formText == targetText {
+		return replacement, nil
+	}
+	list, ok := form.(LispList)
+	if !ok {
+		return form, nil
+	}
+	original := list.Elements()
+	updated := make([]LispValue, len(original))
+	for index, element := range original {
+		updated[index], err = s.substitute(element, target, replacement, depth+1)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return NewLispList(updated...)
 }
