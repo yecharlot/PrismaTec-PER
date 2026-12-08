@@ -140,6 +140,33 @@ func TestZyrionFractalResolutionIsBoundedAndTraceable(t *testing.T) {
 	}
 }
 
+func TestZyrionFractalIndeterminateReentersSameRulesWithAccumulatedEvidence(t *testing.T) {
+	calls := 0
+	got, err := ResolveZyrionFractal(context.Background(), ZyrionIndeterminate, 4, 4, []string{"root"}, 
+		func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			calls++
+			if request.Level != calls {
+				t.Fatalf("level=%d, want %d", request.Level, calls)
+			}
+			if len(request.Evidence) != calls {
+				t.Fatalf("level %d evidence=%v, want accumulated evidence", request.Level, request.Evidence)
+			}
+			if request.Previous != ZyrionIndeterminate {
+				t.Fatalf("previous=%v, want indeterminate sink trigger", request.Previous)
+			}
+			if calls < 3 {
+				return ZyrionIndeterminate, fmt.Sprintf("evidence-%d", calls), nil
+			}
+			return ZyrionTrue, "resolved-at-level-3", nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Value != ZyrionTrue || len(got.Steps) != 3 || calls != 3 {
+		t.Fatalf("result=%#v calls=%d, want true after three self-similar levels", got, calls)
+	}
+}
+
 func TestZyrionFractalResolutionStopsWhenDeterminate(t *testing.T) {
 	got, err := ResolveZyrionFractal(context.Background(), ZyrionIndeterminate, 5, 5, nil,
 		func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
