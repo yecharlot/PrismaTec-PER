@@ -42,6 +42,22 @@ Estas tablas conservan la indeterminación cuando la evidencia disponible no bas
 
 No se incluyen XOR, implicación, equivalencia ni cuantificadores en Z2: requieren especificación separada. Los operadores no escalan niveles automáticamente.
 
+## Perfil epistemológico PrismaTec-Core y adaptación
+
+PrismaTec-Core usa un dominio de creencias distinto del Zyrion canónico de PER:
+
+| Perfil PrismaTec-Core | Significado | Zyrion PER |
+|---:|---|---:|
+| 0 | Negated | 0 — False |
+| 1 | Unknown | 2 — Indeterminate |
+| 2 | Affirmed | 1 — True |
+
+La adaptación está implementada mediante `CoreEpistemicValue` y `AdaptCoreEpistemicValue` en `runtime/core_semantics_adapter.go`. Los tipos son distintos para impedir que los valores numéricos se mezclen accidentalmente. Valores fuera del dominio se rechazan con error.
+
+**Safety es ortogonal:** `CoreSafetyDisposition` conserva `OK`, `Escalate` y `Block` como un dominio independiente. No se convierte en una creencia Zyrion; en particular, `SafetyBlock` no significa `Indeterminate`. La adaptación de creencias no toma ni altera una decisión Safety.
+
+La conversión solo adapta el significado epistemológico. No crea evidencia, no cambia la procedencia, no concede autoridad y no autoriza una transición. Policy y `RequestTransition()` siguen siendo obligatorios.
+
 ## Resolución fractal
 
 Cuando una evaluación produce `2`, ese valor es simultáneamente **Indeterminado** y el **activador de resolución fractal autosimilar**. No es falso, no es verdadero, no es error y no puede convertirse por coerción booleana.
@@ -74,6 +90,10 @@ The first operator set adopts strong Kleene three-valued logic (K3) as an explic
 - OR: true dominates; false requires both operands false; otherwise the result is indeterminate.
 
 The tables are the exact transpose of the Spanish tables above. Operators are pure, deterministic, and side-effect free. XOR, implication, equivalence, and quantifiers are intentionally excluded pending separate specifications. Operators do not trigger fractal escalation automatically.
+
+### PrismaTec-Core epistemic adapter
+
+PrismaTec-Core's belief profile is 0=Negated, 1=Unknown, 2=Affirmed. PER's explicit adapter maps these to Zyrion 0=False, 2=Indeterminate, 1=True respectively. Distinct Go types prevent accidental numeric reuse. Core Safety (OK/Escalate/Block) remains an independent domain and is never converted into an epistemic value. This adapter changes neither provenance nor authority and cannot authorize a transition.
 
 ## Fractal resolution
 
