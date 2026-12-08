@@ -220,3 +220,80 @@ func TestSignedCapabilityRevocationsSurviveStoreReopen(t *testing.T) {
 		t.Fatalf("unexpected replayable revocation index after reopen: %+v", records)
 	}
 }
+
+func TestOfflineCustodianReceivesDurableRevocationAfterReconnect(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	newHost := func() host.Host {
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	a, b := newHost(), newHost()
+	defer a.Close()
+	defer b.Close()
+
+	storeA, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeA.Close()
+	storeB, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer storeB.Close()
+
+	// A records the signed revocation while B is offline. The durable local
+	// index, not GossipSub's transient message cache, is the replay source.
+	const serial = "offline-custodian-revocation"
+	signed, err := SignCapabilityRevocation(a, serial)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := storeA.RevokeCapabilitySigned(ctx, signed); err != nil {
+		t.Fatal(err)
+	}
+
+	busA, err := NewEntityEventBus(ctx, a, storeA, "offline-revocation-network")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busA.Close()
+
+	// B has no subscription while A starts. It joins later with an empty store.
+	busB, err := NewEntityEventBus(ctx, b, storeB, "offline-revocation-network")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busB.Close()
+	if err := b.Connect(ctx, peer.AddrInfo{ID: a.ID(), Addrs: a.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+
+	ticker := time.NewTicker(25 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		revoked, err := storeB.IsCapabilityRevoked(ctx, a.ID().String(), serial)
+		if err == nil && revoked {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("offline custodian did not receive durable revocation after reconnect: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+
+	records, err := storeB.ListCapabilityRevocations(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || records[0].IssuerPeerID != a.ID().String() ||
+		records[0].Serial != serial || VerifyCapabilityRevocation(records[0]) != nil {
+		t.Fatalf("reconnected custodian stored invalid revocation record: %+v", records)
+	}
+}
