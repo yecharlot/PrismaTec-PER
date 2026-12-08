@@ -165,7 +165,7 @@ The first parity increment now includes:
 - Typed `CoreBelief` and `CoreEvidenceRef` primitives with RootCID scope, explicit Core profile, subject–relation–object structure, evidence CID and declared provenance, canonical serialization, and explicit Zyrion adaptation.
 - Local evidence-block integrity verification through `IPFSStore.VerifyCoreBeliefEvidence`; this verifies CID bytes, not source authenticity or authorization.
 
-Still pending from the compatibility inventory: quote and symbolic transformation/macros; complete reactive state forms (`set-state`, `incf-state`, `toggle-state`, `when-state`, `states`); AOS declarations/compiler and versioned modules; Gene/agent/RootCID/Mind-note/Pulse tokens; UI tree and Studio surface adapters; REST/auth adapters; Zyrion list filtering and deeper Mind integration; persistent language-version compatibility.
+Still pending from the compatibility inventory: quote and symbolic transformation/macros; complete reactive state forms (`set-state`, `incf-state`, `toggle-state`, `when-state`, `states`); AOS declarations/compiler and versioned modules; Gene/agent/RootCID/Mind-note tokens; UI tree and Studio surface adapters; REST/auth adapters; Zyrion list filtering; autonomous observation scheduling; and persistent language-version compatibility. The first Gene bridge and committed-head Pulse signal are now present, but do not complete the wider Studio/Pulse compatibility surface.
 
 The current evaluator is an incremental core, not yet full original-runtime parity. Every remaining form must receive an explicit PER semantic mapping and compatibility tests before being marked complete.
 
@@ -175,3 +175,19 @@ The current evaluator is an incremental core, not yet full original-runtime pari
 The current `feature/core-belief-evidence-primitives` increment adds the typed model documented in [CORE_BELIEF_MODEL.md](CORE_BELIEF_MODEL.md). Belief payloads can be canonically serialized and addressed by CID; evidence references can be checked against locally available IPFS blocks.
 
 This is not yet a first-class persistent belief graph: belief blocks are not yet atomically linked into the entity commit DAG, and no `InferenceRecord`, ruleset registry, invalidation/recalculation, or Mind lifecycle is claimed. Those require subsequent increments through the existing entity persistence and `RequestTransition()` boundaries.
+
+
+## First LISPAI → Mind → Gene → Pulse integration (PER branch)
+
+The initial runtime bridge is implemented in `runtime/lispai_gene.go`:
+
+- `PrepareLispGenePlan` evaluates LISPAI against one immutable entity snapshot.
+- Exactly one memory proposal is allowed per plan. Multi-effect sequences are rejected rather than silently committing only a subset.
+- Mind/Zyrion must produce one unambiguous True proposal matching the LISPAI target and canonical value. For `borrar`, the matched Mind rule must explicitly target the same key with an empty proposal value.
+- The selected proposal becomes a `LispGeneOperation` implementing `MindProposalOperation`; it has no entity or persistence handle.
+- The generated `TransitionRequest` still passes through `RequestTransition`, including authentication, authority, capability, expected version, invariants, atomic persistence, and outbox.
+- Tests cover approved remember/delete, False-rule rejection, multiple-effect rejection, and an unauthorized actor being unable to commit.
+
+`runtime.Pulse` is currently an alias for the authenticated entity-head event. The existing `EntityEventReplicator` emits it after successful outbox replication; consumers receive only a committed-head hint and must retrieve the DAG through authorized `EntitySync`. It is not yet the full identity-addressed Pulse payload/inbox lifecycle described by PrismaTec-Core and Alset-JS-Runtime.
+
+This is an integration increment, not a claim of complete LispAI, Gene, or Pulse parity.
