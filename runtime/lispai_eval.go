@@ -339,11 +339,16 @@ func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, err
 		return lispEvalResult{}, err
 	}
 	truth := false
+	indeterminate := false
 	switch value := condition.value.(type) {
 	case LispSymbol:
 		truth = value.Name() == "si"
+		indeterminate = value.Name() == "incierto"
 	case LispInteger:
-		truth = value.Value() != 0
+		// Zyrion's canonical numeric domain is 0=False, 1=True,
+		// 2=Indeterminate. Never apply ordinary integer truthiness to 2.
+		indeterminate = value.Value() == 2
+		truth = value.Value() == 1
 	}
 	if truth {
 		branch, err := s.eval(args[1], depth+1)
@@ -355,8 +360,8 @@ func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, err
 	}
 	// Zyrion Indeterminate (2) is not False: do not execute either
 	// branch when the condition lacks enough evidence.
-	if symbol, ok := condition.value.(LispSymbol); ok && symbol.Name() == "incierto" {
-		return lispEvalResult{value: symbol, proposals: condition.proposals}, nil
+	if indeterminate {
+		return lispEvalResult{value: condition.value, proposals: condition.proposals}, nil
 	}
 	if len(args) == 3 {
 		branch, err := s.eval(args[2], depth+1)
