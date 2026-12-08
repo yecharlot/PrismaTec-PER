@@ -1,7 +1,6 @@
 package per
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -223,8 +222,12 @@ func (manifest AOSManifest) CanonicalBytes() ([]byte, error) {
 		sort.Strings(organism.Goals)
 		sort.Slice(organism.Contracts, func(i, j int) bool {
 			left, right := organism.Contracts[i], organism.Contracts[j]
-			if left.Role != right.Role { return left.Role < right.Role }
-			if left.Name != right.Name { return left.Name < right.Name }
+			if left.Role != right.Role {
+				return left.Role < right.Role
+			}
+			if left.Name != right.Name {
+				return left.Name < right.Name
+			}
 			return left.Version < right.Version
 		})
 	}
@@ -233,9 +236,15 @@ func (manifest AOSManifest) CanonicalBytes() ([]byte, error) {
 	})
 	sort.Slice(copyManifest.Binds, func(i, j int) bool {
 		left, right := copyManifest.Binds[i], copyManifest.Binds[j]
-		if left.Consumer != right.Consumer { return left.Consumer < right.Consumer }
-		if left.Provider != right.Provider { return left.Provider < right.Provider }
-		if left.Contract != right.Contract { return left.Contract < right.Contract }
+		if left.Consumer != right.Consumer {
+			return left.Consumer < right.Consumer
+		}
+		if left.Provider != right.Provider {
+			return left.Provider < right.Provider
+		}
+		if left.Contract != right.Contract {
+			return left.Contract < right.Contract
+		}
 		return left.Version < right.Version
 	})
 	encoded, err := json.Marshal(copyManifest)
@@ -314,9 +323,13 @@ func cloneAOSUINode(node AOSUINode) AOSUINode {
 }
 
 func cloneStringMap(values map[string]string) map[string]string {
-	if values == nil { return nil }
+	if values == nil {
+		return nil
+	}
 	cloned := make(map[string]string, len(values))
-	for key, value := range values { cloned[key] = value }
+	for key, value := range values {
+		cloned[key] = value
+	}
 	return cloned
 }
 
@@ -344,12 +357,14 @@ func validAOSOperator(value string) bool {
 }
 
 func validJSONValue(value json.RawMessage) bool {
-	return len(value) > 0 && json.Valid(value) && !bytes.Equal(bytes.TrimSpace(value), []byte("null"))
+	return len(value) > 0 && json.Valid(value)
 }
 
 func hasAOSContract(contracts []AOSContractRef, name, version, role string) bool {
 	for _, contract := range contracts {
-		if contract.Name == name && contract.Version == version && contract.Role == role { return true }
+		if contract.Name == name && contract.Version == version && contract.Role == role {
+			return true
+		}
 	}
 	return false
 }
@@ -364,7 +379,9 @@ func validateAOSUINode(node AOSUINode, depth int) error {
 		}
 	}
 	for _, child := range node.Kids {
-		if err := validateAOSUINode(child, depth+1); err != nil { return err }
+		if err := validateAOSUINode(child, depth+1); err != nil {
+			return err
+		}
 	}
 	return nil
 }
