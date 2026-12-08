@@ -102,6 +102,10 @@ func TestCognitiveRecordCommitsAtomicallyAndSurvivesRecovery(t *testing.T) {
 	if recovered.Snapshot().Version != 1 || len(recovered.History()) != 1 {
 		t.Fatalf("recovered state version=%d history=%d", recovered.Snapshot().Version, len(recovered.History()))
 	}
+	cognitiveHistory := recovered.CognitiveHistory()
+	if len(cognitiveHistory) != 1 || cognitiveHistory[0].TransitionID != cognitive.TransitionID {
+		t.Fatalf("recovered cognitive history=%+v", cognitiveHistory)
+	}
 	recoveredRecords, err := reopened.LoadRecords(ctx, recovered.Identity().RootCID)
 	if err != nil {
 		t.Fatal(err)
