@@ -179,7 +179,7 @@ func TestLispEvaluatorRememberPreflightAccountsForEscapedControlBytes(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	value := NewLispString(strings.Repeat("\\x00", 8))
+	value := NewLispString(strings.Repeat("\x00", 8))
 	form, err := NewLispList(op, key, value)
 	if err != nil {
 		t.Fatal(err)
