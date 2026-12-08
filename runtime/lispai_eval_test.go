@@ -362,7 +362,6 @@ func TestLispEvaluatorStringByteBudgetAllowsExactLimit(t *testing.T) {
 	}
 }
 
-
 func TestLispAIQuoteAndReaderShorthandPreserveCodeAsData(t *testing.T) {
 	for _, source := range []string{
 		"(quote (+ 1 2))",
