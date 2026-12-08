@@ -206,9 +206,9 @@ func TestEvaluateMindResolvedAOSRuleUsesTrueBranchAndPersistsTrace(t *testing.T)
 	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "stock-rule",
-				Conditions: []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
-				ThenValue: "available",
+				ID:                  "stock-rule",
+				Conditions:          []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
+				ThenValue:           "available",
 				ThenOnIndeterminate: &indeterminateValue,
 			},
 			TargetPath: "status",
