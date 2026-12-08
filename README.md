@@ -53,4 +53,4 @@ Requires Go 1.26 or later to align with AlsetOS's persistent datastore dependenc
 
 ## Documentación / Documentation
 
-Consulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
+La coordinación cognitiva Mind está descrita en [`docs/MIND_MODEL.md`](docs/MIND_MODEL.md). Su implementación actual valida y combina creencias Core, coordina Zyrion y emite propuestas no autorizadas; la persistencia de creencias/inferencias como objetos de primera clase y el registro cognitivo de resultados siguen siendo etapas pendientes.\n\nConsulta los documentos en [`docs/`](docs/): manifiesto, teoría, modelos de entidad, autoridad, memoria, capacidades, evolución, gobernanza, replicación, identidades y herencias de PrismaTEC-Core y AlsetOS, además del experimento Smart-WMS. Cada documento es bilingüe.
