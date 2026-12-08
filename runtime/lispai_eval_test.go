@@ -3,6 +3,7 @@ package per
 import (
 	"context"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -223,6 +224,30 @@ func TestLispEvaluatorLeerDecodesNestedCanonicalValue(t *testing.T) {
 	}
 }
 
+func TestLispEvaluatorLeerAcceptsStoredStringWithinProposalBudget(t *testing.T) {
+	const size = 70 << 10
+	canonical := "\"" + strings.Repeat("x", size) + "\""
+	read, err := EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(leer large)"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{
+			MaxStringBytes:   size,
+			MaxProposalBytes: 128 << 10,
+			Memory:           map[string]string{"large": canonical},
+		},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, ok := read.Value.(LispString)
+	if !ok {
+		t.Fatalf("leer returned %T, want LispString", read.Value)
+	}
+	if len(value.Value()) != size {
+		t.Fatalf("leer string length=%d, want %d", len(value.Value()), size)
+	}
+}
 func TestLispEvaluatorLeerRejectsCorruptCanonicalMemory(t *testing.T) {
 	_, err := EvaluateLisp(context.Background(), mustLispForm(t, "(leer broken)"), NewLispEnvironment(nil), LispEvalOptions{Memory: map[string]string{"broken": "\"unterminated"}})
 	if err == nil {
