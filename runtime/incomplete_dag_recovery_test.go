@@ -4,10 +4,12 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"testing"
 	"time"
 
+	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -183,5 +185,44 @@ func TestEntitySyncIncompleteRemoteDAGPreservesLocalHistoryWithoutPersistingPart
 		t.Fatal(err)
 	} else if has {
 		t.Fatal("failed synchronization persisted the uncommitted remote outbox block")
+	}
+
+	// Failed staging must not leave retention metadata or secondary indexes
+	// behind, even when the commit block was fetched before the missing record.
+	for _, contentCID := range []string{remoteHeadCID, remoteHead.ContentCID, remoteHead.OutboxCID} {
+		if _, err := consumerStore.db.Get(ctx, pinKey(contentCID)); !errors.Is(err, datastore.ErrNotFound) {
+			if err != nil {
+				t.Fatalf("read pin for uncommitted block %s: %v", contentCID, err)
+			}
+			t.Fatalf("failed synchronization left a pin for uncommitted block %s", contentCID)
+		}
+	}
+
+	if _, err := consumerStore.db.Get(ctx, messageIDKey(outboxMessageID(root, "provider-version-2"))); !errors.Is(err, datastore.ErrNotFound) {
+		if err != nil {
+			t.Fatalf("read uncommitted outbox message index: %v", err)
+		}
+		t.Fatal("failed synchronization left an outbox message index for provider version 2")
+	}
+	localCommits, err := consumerStore.loadCommits(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(localCommits) != 1 {
+		t.Fatalf("local commit count after failed synchronization=%d, want 1", len(localCommits))
+	}
+	localOutboxCID, err := consumerStore.db.Get(ctx, messageIDKey(outboxMessageID(root, "shared-version-1")))
+	if err != nil {
+		t.Fatalf("existing local outbox index was lost: %v", err)
+	}
+	if string(localOutboxCID) != localCommits[0].OutboxCID {
+		t.Fatalf("existing local outbox index points to %s, want %s", localOutboxCID, localCommits[0].OutboxCID)
+	}
+	roots, err := consumerStore.loadRoots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roots) != 1 || roots[0] != root {
+		t.Fatalf("RootCID index after failed synchronization=%v, want only %s", roots, root)
 	}
 }
