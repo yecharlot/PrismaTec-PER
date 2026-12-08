@@ -256,7 +256,11 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if !exists {
 			return lispEvalResult{value: LispNil{}}, nil
 		}
-		return lispEvalResult{value: NewLispString(value)}, nil
+		decoded, err := ParseLispValue(value, LispParseOptions{})
+		if err != nil {
+			return lispEvalResult{}, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
+		}
+		return lispEvalResult{value: decoded}, nil
 	case "igual":
 		if len(args) != 2 {
 			return lispEvalResult{}, fmt.Errorf("per: igual requires two values")
