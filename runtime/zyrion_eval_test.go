@@ -109,7 +109,7 @@ func TestZyrionMindDecisionMatchesOriginalBoundary(t *testing.T) {
 	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion": "si"}, false); got != ZyrionMindStop {
 		t.Fatalf("memory must not grant Gene capability, got %d", got)
 	}
-	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion":"si"}, true); got != ZyrionMindExecuteGene {
+	if got := ZyrionEvaluateIndeterminate(map[string]string{"evaluacion": "si"}, true); got != ZyrionMindExecuteGene {
 		t.Fatalf("explicit evaluation and capability=%d, want execute", got)
 	}
 }
