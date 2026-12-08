@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"math"
 	"reflect"
 	"testing"
 )
@@ -34,7 +35,7 @@ func TestZyrionEvaluateOriginalATS001Inputs(t *testing.T) {
 }
 
 func TestZyrionConditionComparators(t *testing.T) {
-	snapshot := Snapshot{values: map[string]string{"stock": "12", "state": "ready", "active": "true"}}
+	snapshot := Snapshot{values: map[string]string{"stock": "12", "state": "ready", "active": "true", "unordered": "NaN", "infinite": "+Inf"}}
 	tests := []struct {
 		name      string
 		condition ZyrionCondition
@@ -52,6 +53,10 @@ func TestZyrionConditionComparators(t *testing.T) {
 		{"missing", ZyrionCondition{"absent", "missing", nil}, ZyrionTrue},
 		{"absent comparison", ZyrionCondition{"absent", "eq", "x"}, ZyrionIndeterminate},
 		{"invalid numeric evidence", ZyrionCondition{"state", "gt", 2}, ZyrionIndeterminate},
+		{"NaN stored evidence", ZyrionCondition{"unordered", "eq", float64(1)}, ZyrionIndeterminate},
+		{"NaN expected evidence", ZyrionCondition{"stock", "eq", math.NaN()}, ZyrionIndeterminate},
+		{"infinite stored evidence", ZyrionCondition{"infinite", "eq", float64(1)}, ZyrionIndeterminate},
+		{"infinite expected evidence", ZyrionCondition{"stock", "eq", math.Inf(1)}, ZyrionIndeterminate},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
