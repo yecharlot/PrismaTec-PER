@@ -348,7 +348,7 @@ func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, err
 		// Zyrion's canonical numeric domain is 0=False, 1=True,
 		// 2=Indeterminate. Never apply ordinary integer truthiness to 2.
 		indeterminate = value.Value() == 2
-		truth = value.Value() == 1
+		truth = value.Value() != 0 && !indeterminate
 	}
 	if truth {
 		branch, err := s.eval(args[1], depth+1)
