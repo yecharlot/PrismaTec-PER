@@ -470,10 +470,14 @@ func lispCanonicalSizeBound(value LispValue, limit int) (int, error) {
 			if i > 0 {
 				var err error
 				total, err = add(total, 1)
-				if err != nil { return 0, err }
+				if err != nil {
+					return 0, err
+				}
 			}
 			size, err := lispCanonicalSizeBound(element, limit-total)
-			if err != nil { return 0, err }
+			if err != nil {
+				return 0, err
+			}
 			total, err = add(total, size)
 			if err != nil { return 0, err }
 		}
