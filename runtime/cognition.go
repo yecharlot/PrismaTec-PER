@@ -24,8 +24,8 @@ type CognitiveInferenceRecord struct {
 }
 
 // CognitiveRecord binds the beliefs and inference that motivated one accepted
-// transition. It is stored inside the same immutable Record block as the state
-// transition, so recovery cannot observe one without the other.
+// transition. BeliefCIDs and InferenceCID form explicit DAG edges; the enclosing
+// immutable Record block commits those edges with the entity state and outbox.
 type CognitiveRecord struct {
 	SchemaVersion   uint8                    `json:"schema_version"`
 	RootCID         RootCID                  `json:"root_cid"`
