@@ -129,6 +129,7 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 	}
 
 	seenRules := make(map[string]struct{}, len(rules))
+	needsRuleEvaluation := false
 	for index, item := range rules {
 		if err := ctx.Err(); err != nil {
 			return MindEvaluation{}, fmt.Errorf("per: Mind rule evaluation canceled: %w", err)
@@ -143,6 +144,33 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 		ruleResult, err := EvaluateZyrionRule(item.Rule, item.TargetPath, snapshot)
 		if err != nil {
 			return MindEvaluation{}, fmt.Errorf("per: Mind rule %q: %w", item.Rule.ID, err)
+		}
+		if ruleResult.Value == ZyrionIndeterminate {
+			fractal, resolveErr := ResolveZyrionFractal(
+				ctx,
+				ruleResult.Value,
+				options.MaxFractalDepth,
+				options.MaxFractalSteps,
+				result.EvidenceCIDs,
+				options.ResolveLevel,
+			)
+			if resolveErr != nil {
+				return MindEvaluation{}, fmt.Errorf("per: Mind rule %q fractal resolution: %w", item.Rule.ID, resolveErr)
+			}
+			ruleResult.Resolution = fractal
+			ruleResult.Value = fractal.Value
+			switch fractal.Value {
+			case ZyrionTrue:
+				ruleResult.Proposal = &ZyrionRuleProposal{
+					RuleID: item.Rule.ID,
+					Path: item.TargetPath,
+					Value: item.Rule.ThenValue,
+				}
+			case ZyrionFalse:
+				ruleResult.Proposal = nil
+			case ZyrionIndeterminate:
+				needsRuleEvaluation = true
+			}
 		}
 		result.RuleResults = append(result.RuleResults, ruleResult)
 		if ruleResult.Value != ZyrionTrue || ruleResult.Proposal == nil {
@@ -159,6 +187,8 @@ func EvaluateMind(ctx context.Context, snapshot Snapshot, beliefs []CoreBelief, 
 	}
 	if len(result.Actions) > 0 {
 		result.Disposition = MindProposedActions
+	} else if needsRuleEvaluation {
+		result.Disposition = MindNeedsEvaluation
 	}
 	return result, nil
 }
