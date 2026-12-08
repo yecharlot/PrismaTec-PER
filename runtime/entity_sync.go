@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -484,21 +485,53 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 func (x *EntitySync) fetchBlockFromProvider(ctx context.Context, provider peer.AddrInfo, contentCID string) ([]byte, error) {
 	content, err := x.exchange.fetchFromPeer(ctx, provider, contentCID)
 	if err == nil {
-		storedCID, putErr := x.store.PutBlock(ctx, content)
-		if putErr != nil {
-			return nil, putErr
-		}
-		if storedCID != contentCID {
-			return nil, ErrCorruptRecord
-		}
 		return content, nil
 	}
-	// A provider may have an incomplete local replica. Try other DHT providers.
+	// A provider may have an incomplete local replica. Reuse a verified local
+	// block or try other providers, but keep every fetched byte in memory until
+	// the complete entity DAG has passed validation and can be installed atomically.
+	if local, localErr := x.store.GetPublicBlock(ctx, contentCID); localErr == nil {
+		return local, nil
+	} else if !errors.Is(localErr, datastore.ErrNotFound) {
+		return nil, localErr
+	}
 	return x.fetchBlock(ctx, contentCID)
 }
 
 func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte, error) {
-	return x.exchange.FetchBlock(ctx, contentCID)
+	decoded, err := decodeRawCID(contentCID)
+	if err != nil {
+		return nil, err
+	}
+	providerCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	providers := x.routing.FindProvidersAsync(providerCtx, decoded, 0)
+	var lastErr error
+	for {
+		select {
+		case <-providerCtx.Done():
+			if lastErr != nil && ctx.Err() == nil {
+				return nil, lastErr
+			}
+			return nil, providerCtx.Err()
+		case provider, ok := <-providers:
+			if !ok {
+				if lastErr != nil {
+					return nil, lastErr
+				}
+				return nil, datastore.ErrNotFound
+			}
+			if provider.ID == "" || provider.ID == x.host.ID() {
+				continue
+			}
+			content, fetchErr := x.exchange.fetchFromPeer(providerCtx, provider, contentCID)
+			if fetchErr != nil {
+				lastErr = fetchErr
+				continue
+			}
+			return content, nil
+		}
+	}
 }
 
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
