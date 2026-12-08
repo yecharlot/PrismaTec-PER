@@ -2,63 +2,77 @@
 
 ## ES — Propósito
 
-Zyrion es la capacidad lógica nativa del organismo PER. No es un motor de reglas externo ni una etiqueta para un booleano. Su dominio de decisión tiene exactamente tres resultados:
+Zyrion es la capacidad lógica nativa del organismo PER. Su dominio tiene exactamente tres resultados:
 
 - `0` — Falso.
 - `1` — Verdadero.
 - `2` — Indeterminado.
 
-El valor `2` es un resultado válido y explícito. No equivale a falso, error, ausencia de dato ni permiso para elegir arbitrariamente. Ninguna API puede convertirlo silenciosamente a `bool`.
+El valor `2` es un resultado válido, no un error ni un booleano. Nunca se convierte silenciosamente a `bool`.
+
+## Z2 — Álgebra ternaria inicial
+
+La primera álgebra lógica implementa la lógica fuerte de Kleene (K3). Se adopta como semántica explícita y determinista para esta etapa, no como afirmación de que toda lógica futura del organismo deba limitarse a K3.
+
+### Negación
+
+| A | NOT A |
+|---:|---:|
+| 0 | 1 |
+| 1 | 0 |
+| 2 | 2 |
+
+### Conjunción
+
+| AND | 0 | 1 | 2 |
+|---|---:|---:|---:|
+| **0** | 0 | 0 | 0 |
+| **1** | 0 | 1 | 2 |
+| **2** | 0 | 2 | 2 |
+
+### Disyunción
+
+| OR | 0 | 1 | 2 |
+|---|---:|---:|---:|
+| **0** | 0 | 1 | 2 |
+| **1** | 1 | 1 | 1 |
+| **2** | 2 | 1 | 2 |
+
+Estas tablas conservan la indeterminación cuando la evidencia disponible no basta. En AND, un falso conocido determina el resultado; en OR, un verdadero conocido lo determina. Los operadores son puros, simétricos para AND/OR y no producen efectos laterales.
+
+No se incluyen XOR, implicación, equivalencia ni cuantificadores en Z2: requieren especificación separada. Los operadores no escalan niveles automáticamente.
 
 ## Resolución fractal
 
-Cuando un nivel no puede resolver una proposición y produce `2`, la evaluación puede transferirse al siguiente nivel de resolución, que aplica las mismas reglas lógicas sobre un contexto ampliado. El nivel superior no cambia el significado de los tres valores ni puede falsificar la evidencia del nivel anterior.
+Cuando una evaluación produce `2`, un coordinador de resolución podrá transferirla explícitamente al siguiente nivel, aplicando las mismas reglas a un contexto ampliado. El nivel superior no cambia el significado de los valores ni falsifica evidencia anterior.
 
-Cada escalamiento debe ser explícito, trazable y acotado por una política de evaluación: profundidad máxima, presupuesto de pasos y cancelación. Si se agota el presupuesto, el resultado permanece `2`; no se fuerza una respuesta binaria.
+El escalamiento debe ser trazable y acotado por profundidad, presupuesto de pasos y cancelación. Al agotar presupuesto, el resultado permanece `2`. Escalar no concede autoridad ni muta memoria.
 
-El mecanismo de escalamiento no concede autoridad. Una resolución puede producir una propuesta, pero cualquier cambio en memoria o estado de la entidad sigue pasando por `RequestTransition()`.
+## Fronteras
 
-## Fronteras de diseño
+1. Núcleo determinista y sin efectos laterales.
+2. Serialización estable como 0, 1 y 2.
+3. Indeterminación nunca oculta ni convertida a autorización.
+4. Mismas reglas en cada nivel.
+5. Evidencia reproducible de niveles consultados.
+6. Toda mutación sigue pasando por `RequestTransition()`.
 
-1. El núcleo lógico debe ser determinista y no tener efectos laterales.
-2. Los tres valores deben serializarse de forma estable como 0, 1 y 2.
-3. Las operaciones no deben ocultar el estado indeterminado.
-4. La expansión fractal conserva las mismas reglas en cada nivel.
-5. La evaluación debe ser reproducible y producir evidencia suficiente para auditar qué niveles participaron.
-6. No se introduce consenso distribuido ni autoridad nueva por el hecho de consultar otros niveles.
+## EN — Purpose and semantics
 
-## Contrato de implementación por etapas
+Zyrion is PER's native ternary logic capability: `0` False, `1` True, `2` Indeterminate. Indeterminate is a valid result, never an error or a boolean, and is never silently coerced.
 
-- **Etapa Z1:** tipo ternario, validación, serialización y pruebas de valores inválidos.
-- **Etapa Z2:** operadores lógicos y tablas de verdad aprobadas como contrato explícito.
-- **Etapa Z3:** resolución por niveles, propagación de indeterminación, presupuesto y trazabilidad.
-- **Etapa Z4:** integración de resultados con Mind y propuestas de transición, sin acceso directo a memoria.
+### Initial Z2 algebra
 
-Las tablas de operadores no se presuponen en esta especificación inicial: deben fijarse y probarse antes de codificar semánticas que puedan alterar el modelo original.
+The first operator set adopts strong Kleene three-valued logic (K3) as an explicit, deterministic baseline. This does not claim that every future organism logic must be limited to K3.
 
-## EN — Purpose
+- NOT: 0→1, 1→0, 2→2.
+- AND: false dominates; true requires both operands true; otherwise the result is indeterminate.
+- OR: true dominates; false requires both operands false; otherwise the result is indeterminate.
 
-Zyrion is the native logical capability of a PER organism. It is not an external rules engine or a boolean label. Its decision domain has exactly three outcomes: `0` False, `1` True, and `2` Indeterminate.
-
-Value `2` is an explicit, valid result. It is not false, an error, missing data, or permission to choose arbitrarily. No API may silently coerce it to `bool`.
+The tables are the exact transpose of the Spanish tables above. Operators are pure, deterministic, and side-effect free. XOR, implication, equivalence, and quantifiers are intentionally excluded pending separate specifications. Operators do not trigger fractal escalation automatically.
 
 ## Fractal resolution
 
-When a level cannot resolve a proposition and produces `2`, evaluation may be handed to the next resolution level, which applies the same logical rules to an expanded context. A higher level does not change the meaning of the three values or falsify evidence from the preceding level.
+A coordinator may explicitly pass an indeterminate result to the next resolution level with expanded context, applying the same rules. Escalation is traceable and bounded by depth, step budget, and cancellation. Exhaustion leaves the result indeterminate. Escalation grants no authority and cannot mutate memory.
 
-Escalation must be explicit, traceable, and bounded by an evaluation policy: maximum depth, step budget, and cancellation. If the budget is exhausted, the result remains `2`; no binary answer is forced.
-
-Escalation grants no authority. A resolution may produce a proposal, but every change to entity memory or state still passes through `RequestTransition()`.
-
-## Design boundaries
-
-The logical kernel is deterministic and side-effect free; values serialize stably as 0, 1, and 2; indeterminacy is never hidden; every level preserves the same rules; evaluation is reproducible and auditable; and consulting other levels grants neither consensus nor authority.
-
-## Implementation stages
-
-- **Z1:** ternary type, validation, serialization, and invalid-value tests.
-- **Z2:** logical operators and truth tables approved as an explicit contract.
-- **Z3:** level-based resolution, indeterminate propagation, budgets, and traceability.
-- **Z4:** integration with Mind and transition proposals, without direct memory access.
-
-Operator truth tables are deliberately not assumed in this initial specification. They must be fixed and tested before implementing semantics that could alter the original model.
+Every state mutation remains subject to `RequestTransition()`.
