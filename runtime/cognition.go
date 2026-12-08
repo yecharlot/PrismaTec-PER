@@ -286,3 +286,16 @@ func (store *IPFSStore) VerifyCognitiveRecordBlocks(ctx context.Context, record 
 	}
 	return nil
 }
+
+
+// cognitiveCommitBlockCIDs returns the sorted direct dependencies of a cognitive
+// record so the commit manifest and peer synchronizer traverse the same DAG.
+func cognitiveCommitBlockCIDs(record *CognitiveRecord) []string {
+	if record == nil {
+		return nil
+	}
+	blocks := append([]string(nil), record.BeliefCIDs...)
+	blocks = append(blocks, record.InferenceCID)
+	sort.Strings(blocks)
+	return blocks
+}
