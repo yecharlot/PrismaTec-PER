@@ -10,16 +10,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
-func newCustodyTestHost(t *testing.T) peer.AddrInfo {
-	t.Helper()
-	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = h.Close() })
-	return peer.AddrInfo{ID: h.ID(), Addrs: h.Addrs()}
-}
-
 func newCustodyTestEntity(t *testing.T, ctx context.Context, store *IPFSStore, root RootCID, transitionID, value string, version uint64) {
 	t.Helper()
 	cfg := ipfsConfig(store)
@@ -106,7 +96,9 @@ func TestEntitySyncUsesAvailableAuthorizedCustodianWhenPreferredPeerIsOffline(t 
 		t.Fatalf("secondary custodian version=%d, want 1", manifest.Version)
 	}
 
-	recoveredB, err := RecoverEntity(ctx, ipfsConfig(providerBStore))
+	providerBConfig := ipfsConfig(providerBStore)
+	providerBConfig.Identity.RootCID = root
+	recoveredB, err := RecoverEntity(ctx, providerBConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,7 +141,9 @@ func TestEntitySyncUsesAvailableAuthorizedCustodianWhenPreferredPeerIsOffline(t 
 		t.Fatalf("selected manifest=(version %d, signer %s), want version 2 from provider B",
 			manifest.Version, manifest.SignerPeerID)
 	}
-	recovered, err := RecoverEntity(ctx, ipfsConfig(consumerStore))
+	consumerConfig := ipfsConfig(consumerStore)
+	consumerConfig.Identity.RootCID = root
+	recovered, err := RecoverEntity(ctx, consumerConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
