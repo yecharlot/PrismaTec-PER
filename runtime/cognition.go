@@ -148,3 +148,26 @@ func (record CognitiveRecord) Validate() error {
 	}
 	return nil
 }
+
+func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
+	if record == nil {
+		return nil
+	}
+	cloned := *record
+	cloned.Beliefs = make([]CoreBelief, len(record.Beliefs))
+	for i := range record.Beliefs {
+		cloned.Beliefs[i] = record.Beliefs[i].Clone()
+	}
+	cloned.Inference.Fractal.Steps = append([]ZyrionResolutionStep(nil), record.Inference.Fractal.Steps...)
+	cloned.Inference.RuleResults = append([]ZyrionRuleResult(nil), record.Inference.RuleResults...)
+	for i := range cloned.Inference.RuleResults {
+		if record.Inference.RuleResults[i].Proposal != nil {
+			proposal := *record.Inference.RuleResults[i].Proposal
+			cloned.Inference.RuleResults[i].Proposal = &proposal
+		}
+	}
+	cloned.Inference.Proposals = cloneMindActions(record.Inference.Proposals)
+	cloned.Inference.EvidenceCIDs = append([]string(nil), record.Inference.EvidenceCIDs...)
+	cloned.AcceptedProposal = cloneMindAction(record.AcceptedProposal)
+	return &cloned
+}
