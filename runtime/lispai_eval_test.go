@@ -202,3 +202,23 @@ func TestLispEvaluatorLeerRejectsCorruptCanonicalMemory(t *testing.T) {
 		t.Fatal("leer accepted corrupt canonical memory")
 	}
 }
+
+
+func TestLispEvaluatorStringByteBudget(t *testing.T) {
+	form := mustLispForm(t, `(secuencia (def x "1234") (set! x (str x x)))`)
+	_, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxStringBytes: 7})
+	if err == nil {
+		t.Fatal("string doubling exceeded the byte budget without an error")
+	}
+}
+
+func TestLispEvaluatorStringByteBudgetAllowsExactLimit(t *testing.T) {
+	form := mustLispForm(t, `(str "123" "4567")`)
+	got, err := EvaluateLisp(context.Background(), form, NewLispEnvironment(nil), LispEvalOptions{MaxStringBytes: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Value.(LispString).Value() != "1234567" {
+		t.Fatalf("string=%q, want exact seven-byte result", got.Value.(LispString).Value())
+	}
+}
