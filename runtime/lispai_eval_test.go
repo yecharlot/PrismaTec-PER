@@ -144,3 +144,38 @@ func TestLispEvaluatorConditionUnknownDoesNotAuthorizeBranch(t *testing.T) {
 		t.Fatalf("indeterminate condition produced proposal: %#v", got.Proposals)
 	}
 }
+
+
+func TestLispEvaluatorRememberLeerCanonicalRoundTrip(t *testing.T) {
+	for _, source := range []string{`(recordar greeting "hola PER")`, `(recordar count 42)`, `(recordar nested (alpha "beta" 3))`} {
+		t.Run(source, func(t *testing.T) {
+			written, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(written.Proposals) != 1 || written.Proposals[0].Kind != LispProposalRemember {
+				t.Fatalf("remember proposals=%#v", written.Proposals)
+			}
+			key := written.Proposals[0].Key
+			committed := map[string]string{key: written.Proposals[0].Value}
+			read, err := EvaluateLisp(context.Background(), mustLispForm(t, "(leer "+key+")"), NewLispEnvironment(nil), LispEvalOptions{Memory: committed})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := FormatLispValue(read.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != written.Proposals[0].Value {
+				t.Fatalf("round-trip=%q, want canonical %q", got, written.Proposals[0].Value)
+			}
+		})
+	}
+}
+
+func TestLispEvaluatorLeerRejectsCorruptCanonicalMemory(t *testing.T) {
+	_, err := EvaluateLisp(context.Background(), mustLispForm(t, "(leer broken)"), NewLispEnvironment(nil), LispEvalOptions{Memory: map[string]string{"broken": "\"unterminated"}})
+	if err == nil {
+		t.Fatal("leer accepted corrupt canonical memory")
+	}
+}
