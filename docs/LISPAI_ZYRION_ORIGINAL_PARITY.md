@@ -106,3 +106,17 @@ The original declarative rules engine supports `eq`, `ne`, `gt`, `gte`, `lt`, `l
 - Parser/printer round-trips preserve symbolic identity; reader-reserved names cannot collide with literals.
 - Persisted modules include a language/semantics version and cannot be silently interpreted under incompatible rules.
 - The original repositories remain the behavioral reference; divergences require an explicit compatibility note and tests.
+
+## Current PER implementation status (PR #22)
+
+The first parity increment now includes:
+
+- LispAI lexical environments with parent lookup and explicit local assignment.
+- A bounded evaluator with context cancellation, step/depth budgets, and deterministic pure evaluation.
+- Original core forms `recordar`, `borrar`, `leer`, `igual`, `si`, and `secuencia`. The state-changing forms return ordered typed proposals; they do not mutate committed entity memory.
+- Documented pure/state forms `def`, `set!`, `progn`, `+`, and `str`.
+- Zyrion's original ATS-001 input mapping, typed condition comparators, all-conditions-AND rules, separate indeterminate rule proposals, Mind's stop/evaluate policy, and an explicit bounded fractal coordinator.
+
+Still pending from the compatibility inventory: quote and symbolic transformation/macros; complete reactive state forms (`set-state`, `incf-state`, `toggle-state`, `when-state`, `states`); AOS declarations/compiler and versioned modules; Gene/agent/RootCID/Mind-note/Pulse tokens; UI tree and Studio surface adapters; REST/auth adapters; Zyrion list filtering and deeper Mind integration; persistent language-version compatibility.
+
+The current evaluator is an incremental core, not yet full original-runtime parity. Every remaining form must receive an explicit PER semantic mapping and compatibility tests before being marked complete.
