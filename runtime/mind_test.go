@@ -159,7 +159,6 @@ func TestEvaluateMindResolvedIndeterminateCanCreateCognitiveProposal(t *testing.
 	}
 }
 
-
 func TestEvaluateMindIndeterminateRuleActivatesBoundedFractalSink(t *testing.T) {
 	belief := mindTestBelief(t, "root-rule-unknown", CoreEpistemicAffirmed, "organism identity confirmed")
 	snapshot := Snapshot{Version: 11, values: map[string]string{}}
@@ -168,9 +167,9 @@ func TestEvaluateMindIndeterminateRuleActivatesBoundedFractalSink(t *testing.T) 
 	result, err := EvaluateMind(context.Background(), snapshot, []CoreBelief{belief},
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "stock-rule",
-				Conditions: []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
-				ThenValue: "available",
+				ID:                  "stock-rule",
+				Conditions:          []ZyrionCondition{{Path: "stock", Operator: "gt", Expected: int64(0)}},
+				ThenValue:           "available",
 				ThenOnIndeterminate: &indeterminateValue,
 			},
 			TargetPath: "status",
