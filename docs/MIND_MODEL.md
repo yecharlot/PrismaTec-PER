@@ -33,6 +33,22 @@ Each Core belief and the Mind inference has its own CIDv1 content block, and the
 
 This is the first persistent cognitive commit contract, not yet a complete autonomous cognition subsystem. It does not schedule Gene observations, generate evidence by itself, provide a rule registry/versioning system, or make fractal evaluation autonomous. Those remain explicit later phases.
 
+## LISPAI → Mind → Gene bridge
+
+`runtime.PrepareLispGenePlan` is the first integrated path from the original AlsetOS symbolic forms into the persistent cognitive lifecycle:
+
+1. Parse and evaluate one LispAI form against a single immutable entity snapshot. `recordar` and `borrar` remain typed proposals; `leer` reads only committed snapshot memory.
+2. Require exactly one effect proposal per plan. A sequence containing multiple effects is rejected rather than partially committed.
+3. Run Mind/Zyrion over Core beliefs and the caller-supplied versioned domain rules. The True rule proposal must match the LispAI key and canonical value (or an empty value for deletion).
+4. Build a `CognitiveRecord` and a `LispGeneOperation` implementing `MindProposalOperation`.
+5. Submit the resulting request through `Entity.RequestTransition`. Authentication, authority, capability, expected version, invariants, atomic persistence, and outbox checks remain mandatory.
+
+The Gene adapter has no entity, persistence, or network handle. It can only modify the isolated `MutableState` draft. A stale plan fails the normal expected-version check. An unapproved, ambiguous, multi-effect, or mismatched proposal is rejected.
+
+## Pulse after committed evolution
+
+`runtime.Pulse` is the lifecycle name for the existing authenticated entity-head event. `EntityEventReplicator` publishes it only after downstream outbox replication succeeds. It contains the RootCID, committed version, commit locator, and evidence hash; it carries no entity state and grants no authority. Consumers use the existing EntitySync and custody authorization path to retrieve and validate the DAG. `Pulses()` and `HeadEvents()` expose the same receive-only stream, so a consumer must choose one view.
+
 ## Authority and mutation boundary
 
 An `MindActionRequest` is a proposal, not a capability, authorization credential, or executable operation. Mind cannot authenticate an actor, grant authority, call Gene, change the snapshot, write an entity, or persist a belief. The consumer must independently map an accepted proposal to a `TransitionRequest` with a real actor, capability, operation, and expected version. `Entity.RequestTransition()` remains the only commit path.
@@ -42,6 +58,8 @@ A resolved True is not permission to act. Policy, actor authentication, capabili
 ## Current limitations — not yet claimed as complete
 
 - Observations are supplied to Mind by its caller; an autonomous Gene/probe observation scheduler is not yet wired.
+- The first LISPAI→Mind→Gene bridge handles one memory proposal per transition. Quote/macros, AOS organism declarations, full reactive UI forms, and a versioned language/module registry remain pending.
+- Pulse currently exposes authenticated committed-head notifications over the existing GossipSub event stream. Identity-targeted payload delivery and a full Pulse inbox/acknowledgement lifecycle are not claimed.
 - Beliefs and inference outputs can now be persisted as a `CognitiveRecord` inside the immutable entity commit DAG. `Entity.CognitiveHistory()` exposes defensive copies, and `RecoverEntity` restores that history after restart.
 - There is no versioned native inference ruleset registry, inference closure, or conflict/retraction engine yet. The current inference record is a reproducible record of the supplied rule evaluation, not a full proof engine.
 - The accepted Gene transition is causally linked to its exact Mind proposal and persisted with it. A richer typed execution-result model, including external side effects and compensation semantics, remains pending.
