@@ -61,10 +61,7 @@ func TestCompileLISPAIAOSPreservesOriginalFlowAndOrgeDeclarations(t *testing.T) 
 		t.Fatalf("unexpected compiled declaration counts: organisms=%d binds=%d assemble=%d tests=%d",
 			len(manifest.Organisms), len(manifest.Binds), len(manifest.Assemble), len(manifest.Tests))
 	}
-	worker := manifest.Organisms[2]
-	if worker.Name != "dashboard" {
-		worker = manifest.Organisms[0]
-	}
+	worker := manifest.Organisms[0]
 	if worker.Name != "worker" || len(worker.Rules) != 1 || len(worker.Rules[0].When) != 2 {
 		t.Fatalf("worker rules not compiled: %+v", worker)
 	}
