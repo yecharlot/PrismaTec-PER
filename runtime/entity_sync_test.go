@@ -32,7 +32,33 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 
 	entity, err := NewEntity(ipfsConfig(providerStore))
 	if err != nil { t.Fatal(err) }
-	for i := uint64(0); i < 3; i++ {
+	observedAt := time.Now().UTC()
+	evidencePayload := []byte("sync integration observation")
+	evidenceCID, err := providerStore.PutBlock(ctx, evidencePayload)
+	if err != nil { t.Fatal(err) }
+	belief, err := NewCoreBelief(entity.Identity().RootCID, "shipment-sync", "status", "ready",
+		CoreEpistemicAffirmed,
+		[]CoreEvidenceRef{{CID: evidenceCID, SourceKind: "integration", SourceID: "sync-test", ObservedAt: observedAt}},
+		observedAt)
+	if err != nil { t.Fatal(err) }
+	beliefs := []CoreBelief{belief}
+	evaluation, err := EvaluateMind(ctx, entity.Snapshot(), beliefs, []MindRule{{
+		Rule: ZyrionRule{
+			ID: "sync-cognitive-proposal",
+			Conditions: []ZyrionCondition{{Path: "counter", Operator: "eq", Expected: "0"}},
+			ThenValue: "accepted",
+		},
+		TargetPath: "decision",
+	}}, MindOptions{})
+	if err != nil { t.Fatal(err) }
+	cognitive, err := NewCognitiveRecord("sync-cognitive-1", evaluation, beliefs, evaluation.Actions[0], observedAt)
+	if err != nil { t.Fatal(err) }
+	_, err = entity.RequestTransition(ctx, TransitionRequest{
+		ID: cognitive.TransitionID, ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: cognitionTestOperation{proposal: cognitive.AcceptedProposal}, Cognition: &cognitive,
+	})
+	if err != nil { t.Fatal(err) }
+	for i := uint64(1); i < 3; i++ {
 		value := string(rune('1' + i))
 		_, err := entity.RequestTransition(ctx, TransitionRequest{
 			ID: "sync-" + value, ActorID: "owner", Capability: "write", ExpectedVersion: i,
@@ -90,6 +116,10 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 		t.Fatalf("recovered counter=%q, want 3", got)
 	}
 	if len(recovered.History()) != 3 { t.Fatalf("recovered history=%d, want 3", len(recovered.History())) }
+	cognitiveHistory := recovered.CognitiveHistory()
+	if len(cognitiveHistory) != 1 || cognitiveHistory[0].TransitionID != "sync-cognitive-1" {
+		t.Fatalf("cognitive DAG was not replicated and recovered: %+v", cognitiveHistory)
+	}
 
 	deniedHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil { t.Fatal(err) }
