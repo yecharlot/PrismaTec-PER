@@ -191,3 +191,9 @@ The initial runtime bridge is implemented in `runtime/lispai_gene.go`:
 `runtime.Pulse` now restores the identity-directed contract from PrismaTec-Core: target, type, data, metadata, source, timestamp, and sequence. `PulseHub` provides exact-target and broadcast subscriptions, a bounded recent log, defensive copies, payload limits, and stable-ID deduplication. The existing authenticated entity-head event is adapted to a Pulse after successful downstream outbox replication, and relayed peer events are adapted locally as well. The signal contains only RootCID, committed version, commit locator, and evidence hash; consumers still retrieve the DAG through authorized `EntitySync`. Durable remote inbox/acknowledgement, arbitrary application pulse transport, and Alset-JS UI-node addressing remain pending.
 
 This is an integration increment, not a claim of complete LispAI, Gene, or Pulse parity.
+
+## L4 implementation status
+
+PER supports `(quote form)` and reader shorthand `'form`, with canonical output normalized to explicit quote. The first bounded symbolic operations are `list`, `cons`, `car`, `cdr`, `append`, `length`, `symbol?`, `atom?`, `equal?`, and recursive `subst`.
+
+All operations are pure with respect to entity state and host capabilities. They return LispAI values, never evaluate generated code, and do not introduce `eval` or host interop. Recursive comparison/replacement is charged against the evaluator step/depth budget. This is the initial L4 substrate, not full macro or AOS compiler parity.
