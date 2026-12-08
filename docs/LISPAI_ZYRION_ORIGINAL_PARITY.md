@@ -13,6 +13,51 @@ The objective is semantic and behavioral continuity, not a source-code transplan
 
 The second repository is primarily Alset Studio and its app/UI runtime. Its documented LispAI forms are part of the compatibility target, but their UI and browser effects belong behind explicit PER adapters.
 
+### PrismaTec-Core — cognitive runtime and authority boundary
+
+yecharlot/PrismaTec-Core is a separate source of semantics and must not be treated as another spelling of AlsetOS. Its implementation establishes:
+
+- runtime/mind: Observation → Belief → Evaluate → ActionRequest → RecordResult. Mind observes and proposes; it does not authorize or execute.
+- runtime/zyrion: evidence-backed ternary beliefs and versioned rule sets. Core's value profile is 0=Negated, 1=Unknown, 2=Affirmed; it also defines a separate Safety domain (OK, Escalate, Block).
+- runtime/mind/bridge: maps Mind proposals to Core policy evaluation and only then to memory/execution; denied actions are recorded as denied.
+- core/organism: persistent organism identity and RootCID, working/episodic/semantic memory, capabilities, policy, runtime, provenance, placement/epoch and monotonic sequence.
+- core/pulse: asynchronous identity-directed pulses with target, type, data, metadata, source and sequence.
+
+**Critical semantic incompatibility:** AlsetOS/PER's current Zyrion profile is 0=False, 1=True, 2=Indeterminate, while PrismaTec-Core's epistemic profile is 0=Negated, 1=Unknown, 2=Affirmed. These numeric values are not interchangeable. PER must preserve the current canonical AlsetOS profile and add an explicit, named, tested Core-belief adapter (Negated→False, Unknown→Indeterminate, Affirmed→True). Core's Safety must remain orthogonal and must never be collapsed into epistemic 2.
+
+Mind's cognitive pipeline must also be preserved: observations and evidence create beliefs; versioned rules evaluate those beliefs; Mind proposes or abstains; the PER policy/transition boundary authorizes or rejects; Gene/execution performs only an accepted operation; the result is recorded with provenance. Optional model providers remain annotations/proposals, never sources of authority.
+
+### PrismaTec — native reasoning and self-model lineage
+
+yecharlot/PrismaTec/docs/INFERENCE_PRIMITIVE_ANALYSIS.md records the earlier PrismaTec reasoning design and its implementation/gap assessment. It describes a native symbolic reasoning layer inside Mind, not a Lisp evaluator:
+
+- Structured subject–relation–object facts (ternaryFact) with ternary confidence.
+- Relation vocabulary including es, es_un, implica, parte_de, tiene, no_es, requiere, causa, genera, and usa.
+- Deduction/closure and conflict handling (deduceAll), with facts also extracted from episodic memory.
+- A proposed first-class InferenceRecord carrying premises, rule, conclusion, evidence CIDs, ruleset version, timestamps and organism identity.
+- An operational self-model derived from capability, requirements, resource availability and policy; puede_ejecutar is a conclusion, not an authorization.
+- Re-evaluation/retraction when evidence changes, plus assert, infer, ask, explain and retract interfaces.
+
+The same analysis explicitly identifies gaps at that point: facts/inferences not yet first-class persistent objects, incomplete provenance and validity, no evidence-change invalidation, and no complete app-facing self-model API. These are compatibility requirements to assess and implement—not features to claim as already present in PER or in the current Core branch.
+
+PER's future native reasoning layer must therefore include a versioned evidence/fact graph and reproducible inference records, linked to memory CIDs and RootCID lineage. It must keep epistemic conclusions separate from policy authorization.
+
+### Alset interaction lineage — persistent address spaces and Pulse
+
+yecharlot/Alset-JS-Runtime defines Alset as more than UI widgets:
+
+- Persistent Identity Nodes (PINs) remain registered under stable keys.
+- An Interactive Address Space resolves pulses to the addressed identity.
+- Localized resonance updates the addressed node rather than recreating the whole tree.
+- alsetState tracks granular dependencies; a deterministic scheduler batches recomposition.
+- AIP pulses carry target, type, data, and meta; live mutability is governed and must not be treated as unrestricted code execution.
+
+PER must preserve the identity-directed interaction model through adapters: entity/runtime identity and UI PIN identity remain distinct but linkable; Pulse delivery is targeted and observable; UI surfaces and reactive state are adapters or versioned projections of the persistent entity, not replacements for its identity or memory.
+
+### Source boundary
+
+The current public PrismaTec repository contains the inference analysis document; that document describes the earlier reasoning implementation and its gaps. The PrismaTec-Core source tree separately contains the Go Mind/Zyrion/Policy/organism implementation described above. Do not infer that every earlier PrismaTec prototype function is present in the current Core repository, or that a documented capability is already implemented in PER. Keep four statuses separate: **vision**, **documented contract**, **source implementation**, and **verified PER behavior**.
+
 ## LispAI compatibility inventory
 
 ### Original AlsetOS Go interpreter
