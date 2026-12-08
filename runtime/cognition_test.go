@@ -166,3 +166,21 @@ func TestCognitiveRecordRejectsAlteredBeliefGate(t *testing.T) {
 		t.Fatal("cognitive record accepted a belief gate inconsistent with its source beliefs")
 	}
 }
+
+func TestCognitiveDAGRejectsMissingBeliefBlock(t *testing.T) {
+	ctx := context.Background()
+	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "missing-belief-block"))
+	entity, _, _, cognitive := newCognitionFixture(t, store)
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: cognitive.TransitionID, ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		Operation: cognitionTestOperation{proposal: cognitive.AcceptedProposal}, Cognition: &cognitive,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.db.Delete(ctx, blockKey(cognitive.BeliefCIDs[0])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.LoadRecords(ctx, entity.Identity().RootCID); err == nil {
+		t.Fatal("cognitive DAG accepted a missing content-addressed belief block")
+	}
+}
