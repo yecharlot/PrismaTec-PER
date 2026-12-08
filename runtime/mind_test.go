@@ -180,7 +180,8 @@ func TestEvaluateMindIndeterminateRuleActivatesBoundedFractalSink(t *testing.T) 
 			MaxFractalSteps: 2,
 			ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
 				calls++
-				if request.Level != calls || request.Previous != ZyrionIndeterminate {
+				if request.Level != calls || request.Previous != ZyrionIndeterminate ||
+					request.Scope != "rule" || request.RuleID != "stock-rule" || request.TargetPath != "status" {
 					t.Fatalf("unexpected rule fractal request: %+v", request)
 				}
 				return ZyrionIndeterminate, "evidence remains insufficient", nil
@@ -217,7 +218,8 @@ func TestEvaluateMindResolvedAOSRuleUsesTrueBranchAndPersistsTrace(t *testing.T)
 			MaxFractalDepth: 2,
 			MaxFractalSteps: 2,
 			ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
-				if request.Level != 1 || request.Previous != ZyrionIndeterminate {
+				if request.Level != 1 || request.Previous != ZyrionIndeterminate ||
+					request.Scope != "rule" || request.RuleID != "stock-rule" || request.TargetPath != "status" {
 					t.Fatalf("unexpected resolution request: %+v", request)
 				}
 				return ZyrionTrue, "additional observation confirms positive stock", nil
