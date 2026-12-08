@@ -284,7 +284,13 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if !exists {
 			return lispEvalResult{value: LispNil{}}, nil
 		}
-		decoded, err := ParseLispValue(value, LispParseOptions{})
+		// Committed values may contain strings larger than the reader's
+		// standalone 64 KiB token default. Keep reads compatible with the
+		// evaluator's cumulative proposal budget while still bounding input.
+		parseOptions := DefaultLispParseOptions()
+		parseOptions.MaxInputBytes = s.maxProposalBytes
+		parseOptions.MaxTokenBytes = s.maxProposalBytes
+		decoded, err := ParseLispValue(value, parseOptions)
 		if err != nil {
 			return lispEvalResult{}, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
 		}
