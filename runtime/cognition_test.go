@@ -153,3 +153,16 @@ func TestCognitiveCommitRequiresEvidenceBlocksToExist(t *testing.T) {
 		t.Fatal("entity advanced despite missing evidence")
 	}
 }
+
+func TestCognitiveRecordRejectsAlteredBeliefGate(t *testing.T) {
+	store, err := OpenIPFSStore(filepath.Join(t.TempDir(), "belief-gate"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	_, _, _, cognitive := newCognitionFixture(t, store)
+	cognitive.Inference.BeliefValue = ZyrionFalse
+	if err := cognitive.Validate(); err == nil {
+		t.Fatal("cognitive record accepted a belief gate inconsistent with its source beliefs")
+	}
+}
