@@ -4,7 +4,7 @@
 
 PER now defines a typed, versioned representation for the declarative model used by AlsetOS. It preserves the important AOS concepts without importing AlsetOS's UI runtime, filesystem deployment behavior, or authority assumptions into the persistent-entity kernel.
 
-The current increment is the **manifest data model and validator**. It is not yet a complete .aos source compiler, rule interpreter, UI renderer, assembler, or deployment engine. Those adapters must be implemented and tested separately.
+The current increment includes a bounded pure source compiler from the original AlsetOS S-expression surface into the typed manifest, plus the manifest validator. It is not yet a rule interpreter, UI renderer, assembler, or deployment engine. Those adapters remain separate.
 
 ## Identity and versioning
 
@@ -43,7 +43,7 @@ The manifest validator checks structure and references only. It does not execute
 4. All committed mutations still pass through Entity.RequestTransition(), including actor authentication, authority/capability checks, expected version, invariants, causal evidence, and atomic persistence/outbox.
 5. Pulse is advisory communication after committed changes; the immutable entity DAG remains the source of truth.
 
-## Validation covered by this increment
+## Source compiler coverage\n\n`CompileLISPAIAOS(source, rootCID)` accepts multiple top-level forms and the original `flow` / `orge` declarations. The current compiler maps flow version and description, nested or top-level organisms, kinds, descriptive capabilities, goals, versioned `provides` / `requires` contracts, explicit binds, initial state, `rule` / `when` / `then` / `indeterminate`, UI trees, assembly, tests, deployment descriptors, and the legacy `gene` / `mind` / `pulse` flow annotations. It returns a validated manifest and performs no I/O or evaluation.\n\nUnsupported or unknown declarations fail closed with an error rather than being silently ignored. The reader enforces its existing input, token, and nesting budgets. UI declarations are data only; their `emit` and `bind` labels do not trigger events or access state. Legacy gene/mind/pulse annotations are retained as metadata until their dedicated PER adapters are integrated.\n\n## Validation covered by this increment
 
 - Required schema and RootCID fields.
 - Unique organism OIDs and valid assembly references.
