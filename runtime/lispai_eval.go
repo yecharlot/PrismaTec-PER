@@ -82,14 +82,15 @@ type LispEvaluation struct {
 
 // LispEvalOptions bounds evaluation and provides a read-only committed memory view.
 type LispEvalOptions struct {
-	MaxSteps int
-	MaxDepth int
-	Memory   map[string]string
+	MaxSteps       int
+	MaxDepth       int
+	MaxStringBytes int
+	Memory         map[string]string
 }
 
 // DefaultLispEvalOptions returns conservative evaluation budgets.
 func DefaultLispEvalOptions() LispEvalOptions {
-	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128}
+	return LispEvalOptions{MaxSteps: 100_000, MaxDepth: 128, MaxStringBytes: 1 << 20}
 }
 
 // EvaluateLisp evaluates one parsed form in an explicit lexical environment.
@@ -111,8 +112,11 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 	if options.MaxDepth <= 0 {
 		options.MaxDepth = defaults.MaxDepth
 	}
+	if options.MaxStringBytes <= 0 {
+		options.MaxStringBytes = defaults.MaxStringBytes
+	}
 	memory := clone(options.Memory)
-	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth}
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes}
 	result, err := state.eval(form, 0)
 	if err != nil {
 		return LispEvaluation{}, err
@@ -130,8 +134,9 @@ type lispEvalState struct {
 	env      *LispEnvironment
 	memory   map[string]string
 	steps    int
-	maxSteps int
-	maxDepth int
+	maxSteps       int
+	maxDepth       int
+	maxStringBytes int
 }
 
 func (s *lispEvalState) tick(depth int) error {
@@ -384,18 +389,24 @@ func (s *lispEvalState) evalString(args []LispValue, depth int) (lispEvalResult,
 		if err != nil {
 			return lispEvalResult{}, err
 		}
+		var piece string
 		switch v := value.value.(type) {
 		case LispString:
-			builder.WriteString(v.Value())
+			piece = v.Value()
 		case LispSymbol:
-			builder.WriteString(v.Name())
+			piece = v.Name()
 		case LispInteger:
-			builder.WriteString(strconv.FormatInt(v.Value(), 10))
+			piece = strconv.FormatInt(v.Value(), 10)
 		case LispNil:
-			builder.WriteString("nil")
+			piece = "nil"
 		default:
 			return lispEvalResult{}, fmt.Errorf("per: str cannot format %T", value.value)
 		}
+		// Check the byte budget before Builder grows its backing allocation.
+		if len(piece) > s.maxStringBytes-builder.Len() {
+			return lispEvalResult{}, fmt.Errorf("per: LispAI string byte budget exceeded (%d)", s.maxStringBytes)
+		}
+		builder.WriteString(piece)
 		proposals = append(proposals, value.proposals...)
 	}
 	return lispEvalResult{value: NewLispString(builder.String()), proposals: proposals}, nil
