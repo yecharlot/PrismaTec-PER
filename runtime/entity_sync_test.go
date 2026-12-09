@@ -397,9 +397,13 @@ func TestEntitySyncRejectsRemoteForkThatDoesNotExtendLocalHistory(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	consumerSync, err := NewEntitySync(consumerStore, consumerHost, testContentRouting{providers: []peer.AddrInfo{{
+	policy, err := NewPeerIDAllowlist(providerHost.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	consumerSync, err := NewEntitySyncWithCustodyAuthorizer(consumerStore, consumerHost, testContentRouting{providers: []peer.AddrInfo{{
 		ID: providerHost.ID(), Addrs: providerHost.Addrs(),
-	}}})
+	}}}, policy)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -472,5 +476,26 @@ func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
 	}
 	if err := consumerSync.verifyManifest(manifest, providerHost.ID()); err != nil {
 		t.Fatalf("verify ECDSA libp2p manifest: %v", err)
+	}
+}
+
+
+func TestEntitySyncRequiresExplicitCustodyPolicy(t *testing.T) {
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	h, err := libp2p.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	syncer, err := NewEntitySync(store, h, testContentRouting{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := syncer.SyncEntity(context.Background(), RootCID("root:missing-custody-policy")); !errors.Is(err, ErrCustodyUnauthorized) {
+		t.Fatalf("sync without custody policy error=%v, want ErrCustodyUnauthorized", err)
 	}
 }
