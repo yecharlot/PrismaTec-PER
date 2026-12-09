@@ -26,7 +26,7 @@ const ipfsStoreSchema = 1
 // no SQL schema or relational persistence is involved. One process owns a store
 // path; other nodes keep independent stores and exchange content through peers.
 type IPFSStore struct {
-	db *pebbleds.Datastore
+	db datastore.Batching
 	mu sync.Mutex
 }
 
@@ -61,8 +61,16 @@ func OpenIPFSStore(path string) (*IPFSStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("per: open IPFS datastore: %w", err)
 	}
+	return openIPFSStoreWithDatastore(context.Background(), db)
+}
+
+
+// openIPFSStoreWithDatastore attaches PER's complete persistence engine to a
+// transactional datastore. All semantic validation remains in this package.
+func openIPFSStoreWithDatastore(ctx context.Context, db datastore.Batching) (*IPFSStore, error) {
+	if db == nil { return nil, ErrInvalidConfig }
 	store := &IPFSStore{db: db}
-	if err := store.initialize(context.Background()); err != nil {
+	if err := store.initialize(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
