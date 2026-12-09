@@ -3,6 +3,7 @@ package per
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 )
@@ -132,6 +133,25 @@ func PrepareAOSGenePlan(
 	beliefs []CoreBelief,
 	transitionID string,
 ) (*AOSGenePlan, error) {
+	return PrepareAOSGenePlanWithMindOptions(ctx, entity, manifest, registry, consumerOID,
+		operationName, evaluation, MindOptions{}, beliefs, transitionID)
+}
+
+// PrepareAOSGenePlanWithMindOptions re-evaluates the committed manifest through
+// native Mind/Zyrion and compares the result with the supplied evaluation. This
+// prevents callers from fabricating a True MindEvaluation to authorize Gene.
+func PrepareAOSGenePlanWithMindOptions(
+	ctx context.Context,
+	entity *Entity,
+	manifest AOSManifest,
+	registry *AOSGeneRegistry,
+	consumerOID string,
+	operationName string,
+	evaluation MindEvaluation,
+	options MindOptions,
+	beliefs []CoreBelief,
+	transitionID string,
+) (*AOSGenePlan, error) {
 	if ctx == nil || entity == nil || registry == nil || transitionID == "" ||
 		!validAOSText(consumerOID, 512) || !validAOSText(operationName, 256) {
 		return nil, ErrInvalidConfig
@@ -144,12 +164,21 @@ func PrepareAOSGenePlan(
 	}
 	root := entity.Identity().RootCID
 	snapshot := entity.Snapshot()
-	if manifest.RootCID != root || evaluation.RootCID != root ||
-		evaluation.ObservedVersion != snapshot.Version ||
-		evaluation.Value != ZyrionTrue || evaluation.BeliefValue != ZyrionTrue ||
-		evaluation.Disposition != MindProposedActions {
+	if manifest.RootCID != root {
 		return nil, ErrInvalidProposal
 	}
+	authoritativeEvaluation, err := EvaluateAOSManifestMind(ctx, snapshot, manifest, beliefs, options)
+	if err != nil {
+		return nil, fmt.Errorf("per: recompute AOS Mind evaluation: %w", err)
+	}
+	if !reflect.DeepEqual(evaluation, authoritativeEvaluation) ||
+		authoritativeEvaluation.RootCID != root ||
+		authoritativeEvaluation.ObservedVersion != snapshot.Version ||
+		authoritativeEvaluation.Value != ZyrionTrue || authoritativeEvaluation.BeliefValue != ZyrionTrue ||
+		authoritativeEvaluation.Disposition != MindProposedActions {
+		return nil, ErrInvalidProposal
+	}
+	evaluation = authoritativeEvaluation
 
 	// A caller-supplied manifest is not authoritative merely because it shares
 	// RootCID. Gene may only execute against the exact immutable definition
