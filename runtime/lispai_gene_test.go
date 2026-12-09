@@ -160,3 +160,56 @@ func TestLispGenePlanCannotBypassEntityAuthority(t *testing.T) {
 		t.Fatal("unauthorized Gene advanced the entity")
 	}
 }
+
+
+func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *testing.T) {
+	ctx := context.Background()
+	entity, beliefs, store := newLispGeneFixture(t)
+	defer store.Close()
+
+	unknown := beliefs[0].Clone()
+	unknown.Value = CoreEpistemicUnknown
+	beliefs = []CoreBelief{unknown}
+	rules := []MindRule{{
+		Rule: ZyrionRule{
+			ID: "approve-after-resolution",
+			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
+			ThenValue: "\\"accepted\\"",
+		},
+		TargetPath: "decision",
+	}}
+
+	if _, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \\"accepted\\")", beliefs,
+		rules, "lisp-gene-indeterminate", LispGeneOptions{}); err == nil {
+		t.Fatal("unresolved Core Unknown / Zyrion 2 produced a Gene plan")
+	}
+
+	options := LispGeneOptions{Mind: MindOptions{
+		MaxFractalDepth: 1,
+		MaxFractalSteps: 1,
+		ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			if request.Scope != "belief" || request.Level != 1 || request.Previous != ZyrionIndeterminate {
+				t.Fatalf("unexpected fractal request: %+v", request)
+			}
+			return ZyrionTrue, "explicitly-resolved-test-evidence", nil
+		},
+	}}
+	plan, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \\"accepted\\")", beliefs,
+		rules, "lisp-gene-fractal-resolved", options)
+	if err != nil {
+		t.Fatalf("bounded True resolution did not permit a proposal: %v", err)
+	}
+	if plan.Cognition().Mind.Value != ZyrionTrue {
+		t.Fatalf("cognitive record did not preserve resolved True: %+v", plan.Cognition())
+	}
+	request, err := plan.TransitionRequest("owner", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, request); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := entity.Snapshot().Value("decision"); !ok || got != "\\"accepted\\"" {
+		t.Fatalf("resolved LISPAI Gene result=%q exists=%v", got, ok)
+	}
+}
