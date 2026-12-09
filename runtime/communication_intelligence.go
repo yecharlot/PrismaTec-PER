@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
@@ -99,6 +98,8 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 			}
 			// A bounded lookup timeout is an observation of degraded discovery,
 			// not a fatal error for the PER node.
+			result.GlobalDiscovery = result.IPFSProviderRecords > 0
+			result.PublicBitswapAvailable = len(result.BitswapProviders) > 0
 			return result, nil
 		case provider, ok := <-providers:
 			if !ok {
