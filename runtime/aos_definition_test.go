@@ -134,7 +134,6 @@ func TestIPFSStorePersistsAndVerifiesAOSDefinitionBlock(t *testing.T) {
 	}
 }
 
-
 func TestAOSDefinitionBlockReadsLegacyV1AndContinuesWithV2(t *testing.T) {
 	ctx := context.Background()
 	manifest := validAOSManifestFixture()
@@ -147,11 +146,11 @@ func TestAOSDefinitionBlockReadsLegacyV1AndContinuesWithV2(t *testing.T) {
 		t.Fatal(err)
 	}
 	legacy := AOSDefinitionBlock{
-		SchemaVersion: 1,
-		RootCID: manifest.RootCID,
-		DefinitionCID: definitionCID,
+		SchemaVersion:          1,
+		RootCID:                manifest.RootCID,
+		DefinitionCID:          definitionCID,
 		EffectiveEntityVersion: 4,
-		Manifest: cloneAOSManifest(manifest),
+		Manifest:               cloneAOSManifest(manifest),
 	}
 	legacyPayload, err := legacy.CanonicalBytes()
 	if err != nil {
