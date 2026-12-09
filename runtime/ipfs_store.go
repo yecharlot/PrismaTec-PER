@@ -227,11 +227,26 @@ func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace
 	if err != nil {
 		return "", err
 	}
-	if err := batch.Put(ctx, privateBlockKey(contentCID), metadata); err != nil {
+	metadataKey := privateBlockKey(contentCID)
+	previousMetadata, metadataErr := s.db.Get(ctx, metadataKey)
+	metadataExists := metadataErr == nil
+	if metadataErr != nil && !errors.Is(metadataErr, datastore.ErrNotFound) {
+		return "", metadataErr
+	}
+	if metadataExists && string(previousMetadata) != string(metadata) {
+		return "", ErrPrivateContentAccessDenied
+	}
+	if err := batch.Put(ctx, metadataKey, metadata); err != nil {
 		return "", fmt.Errorf("per: stage private block metadata: %w", err)
 	}
-	if err := batch.Commit(ctx); err != nil {
-		return "", fmt.Errorf("per: commit private block: %w", err)
+	var commitErr error
+	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+		commitErr = conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: metadataKey.String(), Exists: metadataExists, Value: previousMetadata}})
+	} else {
+		commitErr = batch.Commit(ctx)
+	}
+	if commitErr != nil {
+		return "", fmt.Errorf("per: commit private block: %w", commitErr)
 	}
 	return contentCID, nil
 }
