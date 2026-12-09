@@ -1,6 +1,6 @@
 # PER Global Discovery and ANS Resolution
 
-Status: adapter implemented; two-host Kademlia value-routing test and CI (format, module graph, vet, unit tests, race detector) pass. Three-node publisher-offline and independent-process restart/recovery validation remain pending.
+Status: adapter implemented; two-host Kademlia value-routing test and CI (format, module graph, vet, unit tests, race detector) pass. Three-node publisher-offline test has been added and is awaiting CI; independent-process restart/recovery validation remains pending.
 Base: `main` after the ANS local/global and Kubo retention merges.
 
 ## Objective
@@ -65,7 +65,7 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 ## Acceptance tests before merge
 
 1. Two-host Kademlia test: two independent libp2p hosts, DHT instances, and datastores are connected; A publishes a signed global ANS record and B resolves it through the real Kademlia ValueStore. This currently validates transport across hosts, but not bootstrap-only discovery or separate OS processes.
-2. Three-node test: a third node can resolve after the original publisher is offline, within the record's validity window.
+2. Three-node test: node A publishes, node B verifies it received the replicated value, A goes offline, and node C resolves through the remaining DHT. Added as `TestANSKademliaThreeNodeResolveAfterPublisherOffline`; CI result pending.
 3. Invalid-signature, wrong-scope, wrong-network, stale-version, same-version-conflict, tombstone, malformed-key, oversized-record, and replay tests.
 4. Verify a stale DHT value cannot downgrade a newer local ANS record.
 5. Verify local ANS records never enter global DHT storage.
@@ -86,7 +86,7 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 - Signed tombstones are cached and prevent an older remote live record from resurrecting a deleted name.
 - Unit tests cover cold-start against an isolated in-memory router, signed checkpoint caching, scope rejection, signature tampering, mismatched names, oversized values, and stale tombstone resurrection.
 
-`runtime/ans_kademlia.go` now implements `ANSValueRouter` using `go-libp2p-kad-dht v0.41.0`, a PER-only protocol prefix, the `ans` validator, operator-supplied bootstrap peers, automatic reachability mode, and an explicitly supplied datastore. DHT value age expiry is disabled so the DHT does not discard a signed record solely because of age; this is not a global durability or replication guarantee.\n\n`runtime/ans_kademlia_test.go` covers validator scope/signature/name checks and highest-version selection with fork rejection. The in-memory router tests still validate only the transport contract and record semantics. They do NOT prove Kademlia routing, multi-process cold start, bootstrap discovery, publisher-offline replication, or global availability. Three-node publisher-offline replication, bootstrap-only discovery, and process-level integration remain required.
+`runtime/ans_kademlia.go` now implements `ANSValueRouter` using `go-libp2p-kad-dht v0.41.0`, a PER-only protocol prefix, the `ans` validator, operator-supplied bootstrap peers, automatic reachability mode, and an explicitly supplied datastore. DHT value age expiry is disabled so the DHT does not discard a signed record solely because of age; this is not a global durability or replication guarantee.\n\n`runtime/ans_kademlia_test.go` covers validator scope/signature/name checks and highest-version selection with fork rejection. The in-memory router tests still validate only the transport contract and record semantics. They do NOT prove Kademlia routing, multi-process cold start, bootstrap discovery, publisher-offline replication, or global availability. Three-node publisher-offline replication is now covered by a test awaiting CI. Bootstrap-only discovery and process-level integration remain required.
 
 ## Implementation sequence
 
