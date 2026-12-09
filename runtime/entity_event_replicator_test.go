@@ -98,6 +98,19 @@ func TestOutboxDispatcherPublishesHeadHintAfterReplication(t *testing.T) {
 		t.Fatalf("outbox delivery=%d downstream calls=%d, want 1 each", delivered, downstream.calls)
 	}
 
+	// The provider's local Pulse is emitted only after durable downstream
+	// replication succeeds; the receiver gets the corresponding network hint.
+	select {
+	case event := <-providerBus.Pulses():
+		if event.Target != string(entity.Identity().RootCID) || event.Type != "entity.head.committed" ||
+			event.Data["version"] != "1" || event.Data["evidence_hash"] != evidence.Hash ||
+			event.Data["commit_cid"] == "" || event.Sequence == 0 || event.ID == "" {
+			t.Fatalf("unexpected provider-local committed pulse: %+v", event)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for provider-local committed pulse")
+	}
+
 	select {
 	case event := <-receiverBus.Pulses():
 		if event.Target != string(entity.Identity().RootCID) || event.Type != "entity.head.committed" ||
@@ -145,6 +158,11 @@ func TestEntityEventReplicatorDoesNotPublishAfterDownstreamFailure(t *testing.T)
 	select {
 	case event := <-bus.HeadEvents():
 		t.Fatalf("published event despite downstream failure: %+v", event)
+	default:
+	}
+	select {
+	case pulse := <-bus.Pulses():
+		t.Fatalf("emitted Pulse despite downstream failure: %+v", pulse)
 	default:
 	}
 }
