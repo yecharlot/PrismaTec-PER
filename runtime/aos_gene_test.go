@@ -2,7 +2,6 @@ package per
 
 import (
 	"context"
-	"path/filepath"
 	"testing"
 )
 
@@ -185,9 +184,3 @@ func TestAOSGenePlanDoesNotMutateEntityDuringPreparation(t *testing.T) {
 	}
 }
 
-func TestAOSGeneFixtureUsesIsolatedStorage(t *testing.T) {
-	// Keep a direct path assertion to ensure the test fixture's storage remains local.
-	if filepath.Clean(t.TempDir()) == "" {
-		t.Fatal("invalid temporary test path")
-	}
-}
