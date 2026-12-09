@@ -40,6 +40,9 @@ func NewANSKademliaRouter(ctx context.Context, cfg ANSKademliaConfig) (*ANSKadem
 		dht.ProtocolPrefix(ANSKademliaProtocolPrefix),
 		dht.NamespacedValidator("ans", validator),
 		dht.BootstrapPeers(cfg.BootstrapPeers...),
+		// PER's signed monotonic versions and tombstones, not wall-clock age,
+		// govern ANS validity. Operators own datastore retention and backups.
+		dht.MaxRecordAge(0),
 	)
 	if err != nil {
 		return nil, err
