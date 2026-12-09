@@ -71,9 +71,12 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	manifestDefinition := validAOSManifestFixture()
+	manifestDefinition.RootCID = entity.Identity().RootCID
 	_, err = entity.RequestTransition(ctx, TransitionRequest{
-		ID: cognitive.TransitionID, ActorID: "owner", Capability: "write", ExpectedVersion: 0,
+		ID: cognitive.TransitionID, ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
 		Operation: cognitionTestOperation{proposal: cognitive.AcceptedProposal}, Cognition: &cognitive,
+		AOSDefinition: &manifestDefinition,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +160,9 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	}
 	if len(recovered.History()) != 3 {
 		t.Fatalf("recovered history=%d, want 3", len(recovered.History()))
+	}
+	if recovered.AOSDefinitionCID() == "" || recovered.AOSDefinitionCID() != entity.AOSDefinitionCID() {
+		t.Fatalf("AOS definition did not survive peer sync and recovery: source=%q recovered=%q", entity.AOSDefinitionCID(), recovered.AOSDefinitionCID())
 	}
 	cognitiveHistory := recovered.CognitiveHistory()
 	if len(cognitiveHistory) != 1 || cognitiveHistory[0].TransitionID != "sync-cognitive-1" {
