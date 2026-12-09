@@ -129,6 +129,55 @@ func TestAOSGeneRejectsOrganismOutsideSelectedAssembly(t *testing.T) {
 	}
 }
 
+func TestAOSGeneUsesBoundedFractalResolutionAtMindBoundary(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	manifest.Organisms[0].Rules = []AOSRule{{
+		ID: "fractal-approval",
+		When: []AOSCondition{{Path: "unobserved", Op: "eq", Value: json.RawMessage("\"ready\"")}},
+		ThenPath: "decision",
+		ThenValue: json.RawMessage("\"committed\""),
+	}}
+	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
+		ID: "aos-fractal-definition", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 1,
+		Operation:     testOperation(func(*MutableState) error { return nil }),
+		AOSDefinition: &manifest,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	options := MindOptions{
+		MaxFractalDepth: 1,
+		MaxFractalSteps: 1,
+		ResolveLevel: func(_ context.Context, request ZyrionResolutionRequest) (ZyrionValue, string, error) {
+			if request.Scope != "rule" || request.RuleID != "alset:org:worker:1/fractal-approval" ||
+				request.TargetPath != "decision" || request.Level != 1 {
+				t.Fatalf("unexpected fractal resolution scope: %+v", request)
+			}
+			return ZyrionTrue, "bounded rule resolution", nil
+		},
+	}
+	evaluation, err := EvaluateAOSManifestMind(context.Background(), entity.Snapshot(), manifest, beliefs, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evaluation.Value != ZyrionTrue || evaluation.Disposition != MindProposedActions {
+		t.Fatalf("resolved Mind result=%+v", evaluation)
+	}
+	plan, err := PrepareAOSGenePlanWithMindOptions(context.Background(), entity, manifest,
+		registerAOSGeneSet(t), "alset:org:worker:1", "inventory.commit", evaluation,
+		options, beliefs, "fractal-gene-plan")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := plan.TransitionRequest("owner", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestAOSGeneRejectsForgedMindEvaluation(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
