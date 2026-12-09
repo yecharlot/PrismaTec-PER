@@ -420,11 +420,20 @@ func (s *IPFSStore) LoadRecords(ctx context.Context, root RootCID) ([]Record, er
 	}
 	reverseCommits(commits)
 	records := make([]Record, 0, len(commits))
+	var previousDefinitionCID string
 	for _, commit := range commits {
 		record, _, err := s.loadRecordAndMessage(ctx, commit)
 		if err != nil {
 			return nil, err
 		}
+		if commit.AOSDefinitionCID != previousDefinitionCID {
+			definition, err := s.GetAOSDefinitionBlock(ctx, commit.AOSDefinitionCID)
+			if err != nil || definition.PreviousBlockCID != previousDefinitionCID ||
+				definition.EffectiveEntityVersion != commit.Version {
+				return nil, ErrCorruptRecord
+			}
+		}
+		previousDefinitionCID = commit.AOSDefinitionCID
 		records = append(records, record)
 	}
 	return records, nil
@@ -544,6 +553,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		}
 		if previousRecord.Identity.RootCID != record.Identity.RootCID ||
 			previousRecord.Snapshot.Version != previousVersion ||
+			previousRecord.AOSDefinitionCID != headCommit.AOSDefinitionCID ||
 			record.Evidence.PreviousHash != previousRecord.Evidence.Hash {
 			return ErrCorruptRecord
 		}
