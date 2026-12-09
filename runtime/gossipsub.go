@@ -74,6 +74,7 @@ type EntityEvent struct {
 // existing libp2p host. It does not create a host, DHT, or custody authority.
 type EntityEventBus struct {
 	host  host.Host
+	router *pubsub.PubSub
 	store CapabilityRevocationRepository
 	topic *pubsub.Topic
 	sub   *pubsub.Subscription
@@ -132,7 +133,7 @@ func NewEntityEventBus(parent context.Context, h host.Host, store CapabilityRevo
 		return nil, fmt.Errorf("per: subscribe to entity events: %w", err)
 	}
 	bus := &EntityEventBus{
-		host: h, store: store, topic: topic, sub: sub,
+		host: h, router: ps, store: store, topic: topic, sub: sub,
 		ctx: ctx, cancel: cancel, heads: make(chan EntityEvent, entityEventBuffer),
 		done: make(chan struct{}), pulses: NewPulseHub(entityEventBuffer),
 	}
@@ -145,6 +146,16 @@ func NewEntityEventBus(parent context.Context, h host.Host, store CapabilityRevo
 		close(bus.done)
 	}()
 	return bus, nil
+}
+
+// GossipSubRouter returns the bus's shared PER GossipSub router so other
+// PER network features (such as ANS) can join their own topics without
+// installing a competing stream handler on the same libp2p host.
+func (b *EntityEventBus) GossipSubRouter() *pubsub.PubSub {
+	if b == nil {
+		return nil
+	}
+	return b.router
 }
 
 // HeadEvents exposes validated head announcements. A consumer must still call
