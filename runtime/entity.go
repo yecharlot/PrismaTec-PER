@@ -33,6 +33,7 @@ type Entity struct {
 	previousEvidence  string
 	history           []Evidence
 	cognitiveHistory  []CognitiveRecord
+	aosDefinitionCID  string
 	authenticator     Authenticator
 	persister         Persister
 	outbox            OutboxStore
@@ -105,4 +106,13 @@ func (e *Entity) CognitiveHistory() []CognitiveRecord {
 		history[i] = *cloneCognitiveRecord(&e.cognitiveHistory[i])
 	}
 	return history
+}
+
+
+// AOSDefinitionCID returns the latest committed declarative definition reference.
+// An empty value means no AOS definition has been committed for this organism.
+func (e *Entity) AOSDefinitionCID() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.aosDefinitionCID
 }
