@@ -40,9 +40,9 @@ func TestLispGenePlanRoutesRememberThroughMindAndCommitBoundary(t *testing.T) {
 	plan, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \"accepted\")", beliefs,
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "approve-decision",
+				ID:         "approve-decision",
 				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-				ThenValue: "\"accepted\"",
+				ThenValue:  "\"accepted\"",
 			},
 			TargetPath: "decision",
 		}},
@@ -74,9 +74,9 @@ func TestLispGenePlanRoutesDeleteThroughMindAndCommitBoundary(t *testing.T) {
 	plan, err := PrepareLispGenePlan(ctx, entity, "(borrar obsolete)", beliefs,
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "approve-delete",
+				ID:         "approve-delete",
 				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-				ThenValue: "",
+				ThenValue:  "",
 			},
 			TargetPath: "obsolete",
 		}},
@@ -103,9 +103,9 @@ func TestLispGenePlanRejectsUnapprovedAndMultipleEffects(t *testing.T) {
 
 	rules := []MindRule{{
 		Rule: ZyrionRule{
-			ID: "false-domain-rule",
+			ID:         "false-domain-rule",
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "blocked"}},
-			ThenValue: "\"accepted\"",
+			ThenValue:  "\"accepted\"",
 		},
 		TargetPath: "decision",
 	}}
@@ -117,9 +117,9 @@ func TestLispGenePlanRejectsUnapprovedAndMultipleEffects(t *testing.T) {
 		"(secuencia (recordar first 1) (recordar second 2))", beliefs,
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "approve-first",
+				ID:         "approve-first",
 				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-				ThenValue: "1",
+				ThenValue:  "1",
 			},
 			TargetPath: "first",
 		}},
@@ -139,9 +139,9 @@ func TestLispGenePlanCannotBypassEntityAuthority(t *testing.T) {
 	plan, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \"accepted\")", beliefs,
 		[]MindRule{{
 			Rule: ZyrionRule{
-				ID: "approve-decision",
+				ID:         "approve-decision",
 				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-				ThenValue: "\"accepted\"",
+				ThenValue:  "\"accepted\"",
 			},
 			TargetPath: "decision",
 		}},
@@ -160,7 +160,6 @@ func TestLispGenePlanCannotBypassEntityAuthority(t *testing.T) {
 		t.Fatal("unauthorized Gene advanced the entity")
 	}
 }
-
 
 func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *testing.T) {
 	ctx := context.Background()
