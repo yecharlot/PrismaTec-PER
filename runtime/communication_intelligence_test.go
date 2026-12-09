@@ -31,6 +31,7 @@ func TestSelectCommunicationTransport(t *testing.T) {
 	t.Run("local content wins", func(t *testing.T) {
 		capabilities := testCommunicationCapabilities()
 		capabilities.BitswapEngineReady = true
+		capabilities.BitswapEngineReady = true
 		capabilities.PublicBitswapAvailable = true
 		capabilities.BitswapProviders = []peer.ID{bitswapPeer}
 		if got := SelectCommunicationTransport(capabilities, false, true); got != TransportLocal {
@@ -87,6 +88,7 @@ func TestValidateCommunicationCapabilities(t *testing.T) {
 	if err := ValidateCommunicationCapabilities(capabilities); err != nil {
 		t.Fatalf("valid capability snapshot rejected: %v", err)
 	}
+	capabilities.BitswapEngineReady = true
 	capabilities.BitswapEngineReady = true
 	capabilities.PublicBitswapAvailable = true
 	if err := ValidateCommunicationCapabilities(capabilities); err == nil {
