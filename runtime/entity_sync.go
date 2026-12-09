@@ -358,6 +358,12 @@ func (x *EntitySync) requestManifest(ctx context.Context, provider peer.AddrInfo
 // and its complete commit/content/outbox DAG, validates the whole chain, then installs
 // it with one local Pebble batch. No partial entity head becomes visible.
 func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManifest, error) {
+	// A valid self-signature proves which peer published the manifest; it does
+	// not establish custody authority. Publishing remains available without a
+	// policy, but every synchronization must have an explicit local trust rule.
+	if x.authorizer == nil {
+		return EntityManifest{}, fmt.Errorf("%w: explicit custody authorizer is required", ErrCustodyUnauthorized)
+	}
 	locatorCID, err := rootLocatorCID(root)
 	if err != nil {
 		return EntityManifest{}, err
