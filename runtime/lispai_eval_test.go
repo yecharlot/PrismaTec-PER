@@ -477,3 +477,33 @@ func TestLispAISymbolicDataOutputBudget(t *testing.T) {
 		}
 	}
 }
+
+
+func TestLispEvaluatorUsesOnlyClosedZyrionIntegerConditions(t *testing.T) {
+	tests := []struct {
+		source string
+		want   string
+	}{
+		{source: "(si 1 7 8)", want: "7"},
+		{source: "(si 0 7 8)", want: "8"},
+		{source: "(si 2 7 8)", want: "2"},
+	}
+	for _, test := range tests {
+		got, err := EvaluateLisp(context.Background(), mustLispForm(t, test.source), NewLispEnvironment(nil), LispEvalOptions{})
+		if err != nil {
+			t.Fatalf("EvaluateLisp(%q): %v", test.source, err)
+		}
+		formatted, err := FormatLispValue(got.Value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if formatted != test.want {
+			t.Fatalf("EvaluateLisp(%q)=%q, want %q", test.source, formatted, test.want)
+		}
+	}
+	for _, source := range []string{"(si 3 7 8)", "(si -1 7 8)"} {
+		if _, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{}); err == nil {
+			t.Errorf("EvaluateLisp(%q) accepted a value outside Zyrion's 0/1/2 domain", source)
+		}
+	}
+}
