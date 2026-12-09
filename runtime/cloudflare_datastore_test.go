@@ -11,6 +11,7 @@ import (
  "testing"
 
  datastore "github.com/ipfs/go-datastore"
+ dsq "github.com/ipfs/go-datastore/query"
 )
 
 type cloudflareTestServer struct{mu sync.Mutex;values map[string][]byte}
@@ -55,12 +56,9 @@ func TestCloudflareDatastoreAtomicBatchAndConditionalCommit(t *testing.T){
  conditional=conflict.(interface{CommitIf(context.Context,[]cloudflareKVCondition)error})
  if err=conditional.CommitIf(ctx,[]cloudflareKVCondition{{Key:"/per/a",Exists:false}});!errors.Is(err,ErrStaleVersion){t.Fatalf("conflict error=%v",err)}
  if _,err=ds.Get(ctx,datastore.NewKey("/per/c"));!errors.Is(err,datastore.ErrNotFound){t.Fatalf("failed transaction leaked write: %v",err)}
- results,err:=ds.Query(ctx,queryForTest("/per"));if err!=nil{t.Fatal(err)}
+ results,err:=ds.Query(ctx,dsq.Query{Prefix:"/per"});if err!=nil{t.Fatal(err)}
  entries,err:=results.Rest();if err!=nil{t.Fatal(err)};if len(entries)!=2{t.Fatalf("query returned %d entries, want 2",len(entries))}
 }
-
-func queryForTest(prefix string) datastoreQuery { return datastoreQuery{Prefix:prefix} }
-type datastoreQuery = struct{ Prefix string; Filters []interface{}; Orders []interface{}; Limit int; Offset int; KeysOnly bool; ReturnExpirations bool; ReturnsSizes bool }
 
 func TestCloudflarePersistenceUsesPERRecoveryAndPrivacyPolicy(t *testing.T){
  server:=newCloudflareTestServer();defer server.Close()
