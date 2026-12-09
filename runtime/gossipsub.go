@@ -73,11 +73,11 @@ type EntityEvent struct {
 // EntityEventBus provides authenticated, bounded GossipSub signalling over an
 // existing libp2p host. It does not create a host, DHT, or custody authority.
 type EntityEventBus struct {
-	host  host.Host
+	host   host.Host
 	router *pubsub.PubSub
-	store CapabilityRevocationRepository
-	topic *pubsub.Topic
-	sub   *pubsub.Subscription
+	store  CapabilityRevocationRepository
+	topic  *pubsub.Topic
+	sub    *pubsub.Subscription
 
 	ctx    context.Context
 	cancel context.CancelFunc
