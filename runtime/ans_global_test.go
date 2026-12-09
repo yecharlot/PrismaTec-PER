@@ -2,8 +2,7 @@ package per
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"sync"
 	"testing"
@@ -167,5 +166,3 @@ func mustANSJSON(t *testing.T, record ANSRecord) []byte {
 	return encoded
 }
 
-var _ ed25519.PrivateKey
-var _ = rand.Reader
