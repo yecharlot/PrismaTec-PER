@@ -99,10 +99,9 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	defer resolverHost.Close()
 
 	publisherInfo := peer.AddrInfo{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}
-	resolverInfo := peer.AddrInfo{ID: resolverHost.ID(), Addrs: resolverHost.Addrs()}
 	publisherRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
 		Host: publisherHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		BootstrapPeers: []peer.AddrInfo{resolverInfo}, Mode: dht.ModeServer,
+		Mode: dht.ModeServer,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -117,18 +116,11 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 	defer resolverRouter.Close()
 
-	// Dial in one direction only. Simultaneous reciprocal dials can race
-	// libp2p security negotiation under the race detector.
-	if err := resolverHost.Connect(ctx, publisherInfo); err != nil {
-		t.Fatalf("connect resolver to publisher bootstrap peer: %v", err)
-	}
-	if err := publisherRouter.Bootstrap(ctx); err != nil {
-		t.Fatalf("bootstrap publisher: %v", err)
-	}
+	// Only the resolver initiates bootstrap. The publisher has no bootstrap
+	// peer configured, avoiding competing outbound dials during DHT startup.
 	if err := resolverRouter.Bootstrap(ctx); err != nil {
 		t.Fatalf("bootstrap resolver: %v", err)
 	}
-	waitForANSKademliaRoutingTable(t, ctx, publisherRouter)
 	waitForANSKademliaRoutingTable(t, ctx, resolverRouter)
 
 	publisherRegistry, privateKey := newTestANSRegistry(t)
