@@ -169,7 +169,7 @@ func (r *PersistenceRegistry) Open(ctx context.Context, config PersistenceConfig
 		return nil, fmt.Errorf("per: persistence provider %q is not registered", name)
 	}
 	config.Provider = name
-	config.Options = cloneStringMap(config.Options)
+	config.Options = clonePersistenceOptions(config.Options)
 	store, err := factory(ctx, config)
 	if err != nil {
 		return nil, fmt.Errorf("per: open %q persistence: %w", name, err)
@@ -204,7 +204,7 @@ func normalizePersistenceProvider(name string) string {
 	return strings.ToLower(strings.TrimSpace(name))
 }
 
-func cloneStringMap(values map[string]string) map[string]string {
+func clonePersistenceOptions(values map[string]string) map[string]string {
 	if values == nil {
 		return nil
 	}
