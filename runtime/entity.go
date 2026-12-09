@@ -32,6 +32,8 @@ type Entity struct {
 	version           uint64
 	previousEvidence  string
 	history           []Evidence
+	cognitiveHistory  []CognitiveRecord
+	aosDefinitionCID  string
 	authenticator     Authenticator
 	persister         Persister
 	outbox            OutboxStore
@@ -92,4 +94,25 @@ func (e *Entity) History() []Evidence {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return append([]Evidence(nil), e.history...)
+}
+
+// CognitiveHistory returns defensive copies of the committed cognitive records.
+// It contains only transitions that were explicitly bound to a Mind proposal.
+func (e *Entity) CognitiveHistory() []CognitiveRecord {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	history := make([]CognitiveRecord, len(e.cognitiveHistory))
+	for i := range e.cognitiveHistory {
+		history[i] = *cloneCognitiveRecord(&e.cognitiveHistory[i])
+	}
+	return history
+}
+
+
+// AOSDefinitionCID returns the latest committed declarative definition reference.
+// An empty value means no AOS definition has been committed for this organism.
+func (e *Entity) AOSDefinitionCID() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.aosDefinitionCID
 }

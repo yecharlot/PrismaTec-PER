@@ -155,8 +155,9 @@ type ZyrionRuleProposal struct {
 
 // ZyrionRuleResult includes the ternary conclusion and optional typed proposal.
 type ZyrionRuleResult struct {
-	Value    ZyrionValue
-	Proposal *ZyrionRuleProposal
+	Value      ZyrionValue
+	Proposal   *ZyrionRuleProposal
+	Resolution ZyrionResolutionResult
 }
 
 // EvaluateZyrionRule evaluates all conditions and never mutates the snapshot/entity.
@@ -238,9 +239,12 @@ func ZyrionEvaluateIndeterminate(memory map[string]string, geneCapability bool) 
 
 // ZyrionResolutionRequest carries the same evaluator contract to the next explicit level.
 type ZyrionResolutionRequest struct {
-	Level    int
-	Previous ZyrionValue
-	Evidence []string
+	Level      int
+	Previous   ZyrionValue
+	Evidence   []string
+	Scope      string
+	RuleID     string
+	TargetPath string
 }
 
 // ZyrionResolutionStep is an auditable result returned by one resolution level.

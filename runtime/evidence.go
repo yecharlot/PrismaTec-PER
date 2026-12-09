@@ -30,7 +30,10 @@ type Evidence struct {
 type Record struct {
 	Identity Identity `json:"identity"`
 	Snapshot Snapshot `json:"snapshot"`
-	Evidence Evidence `json:"evidence"`
+	Evidence   Evidence          `json:"evidence"`
+	Cognition        *CognitiveRecord   `json:"cognition,omitempty"`
+	AOSDefinitionCID string             `json:"aos_definition_cid,omitempty"`
+	AOSDefinition    *AOSDefinitionBlock `json:"aos_definition,omitempty"`
 }
 
 // makeEvidence calculates deterministic state and causal hashes for a candidate version.

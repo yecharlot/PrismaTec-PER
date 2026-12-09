@@ -98,10 +98,24 @@ func TestOutboxDispatcherPublishesHeadHintAfterReplication(t *testing.T) {
 		t.Fatalf("outbox delivery=%d downstream calls=%d, want 1 each", delivered, downstream.calls)
 	}
 
+	// The provider's local Pulse is emitted only after durable downstream
+	// replication succeeds; the receiver gets the corresponding network hint.
 	select {
-	case event := <-receiverBus.HeadEvents():
-		if event.RootCID != entity.Identity().RootCID || event.Version != 1 ||
-			event.EvidenceHash != evidence.Hash {
+	case event := <-providerBus.Pulses():
+		if event.Target != string(entity.Identity().RootCID) || event.Type != "entity.head.committed" ||
+			event.Data["version"] != "1" || event.Data["evidence_hash"] != evidence.Hash ||
+			event.Data["commit_cid"] == "" || event.Sequence == 0 || event.ID == "" {
+			t.Fatalf("unexpected provider-local committed pulse: %+v", event)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for provider-local committed pulse")
+	}
+
+	select {
+	case event := <-receiverBus.Pulses():
+		if event.Target != string(entity.Identity().RootCID) || event.Type != "entity.head.committed" ||
+			event.Data["version"] != "1" || event.Data["evidence_hash"] != evidence.Hash ||
+			event.Data["commit_cid"] == "" || event.Sequence == 0 || event.ID == "" {
 			t.Fatalf("unexpected outbox-triggered head event: %+v", event)
 		}
 	case <-ctx.Done():
@@ -146,6 +160,11 @@ func TestEntityEventReplicatorDoesNotPublishAfterDownstreamFailure(t *testing.T)
 		t.Fatalf("published event despite downstream failure: %+v", event)
 	default:
 	}
+	select {
+	case pulse := <-bus.Pulses():
+		t.Fatalf("emitted Pulse despite downstream failure: %+v", pulse)
+	default:
+	}
 }
 
 func waitForGossipPeer(t *testing.T, ctx context.Context, bus *EntityEventBus, target peer.ID) {
@@ -163,5 +182,63 @@ func waitForGossipPeer(t *testing.T, ctx context.Context, bus *EntityEventBus, t
 			t.Fatal("timed out waiting for GossipSub peer")
 		case <-ticker.C:
 		}
+	}
+}
+
+
+func TestEntityEventReplicatorDoesNotEmitPulseWhenHeadPublishFails(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	defer cancel()
+
+	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer h.Close()
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	bus, err := NewEntityEventBus(ctx, h, store, "failed-head-publication")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer bus.Close()
+
+	entity, err := NewEntity(ipfsConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(context.Background(), TransitionRequest{
+		ID: "publish-failure-transition", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := store.LoadRecords(context.Background(), entity.Identity().RootCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 {
+		t.Fatalf("persisted records=%d, want 1", len(records))
+	}
+
+	publisher, err := NewEntityEventReplicator(&gossipEventTestReplicator{}, store, bus)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.Replicate(ctx, records[0]); err == nil {
+		t.Fatal("expected head publication to fail without a GossipSub peer")
+	}
+	select {
+	case pulse := <-bus.Pulses():
+		t.Fatalf("emitted local Pulse before successful head publication: %+v", pulse)
+	default:
 	}
 }

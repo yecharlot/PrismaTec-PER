@@ -81,6 +81,7 @@ type EntityEventBus struct {
 	ctx    context.Context
 	cancel context.CancelFunc
 	heads  chan EntityEvent
+	pulses *PulseHub
 	done   chan struct{}
 	wg     sync.WaitGroup
 	close  sync.Once
@@ -133,7 +134,7 @@ func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore, ne
 	bus := &EntityEventBus{
 		host: h, store: store, topic: topic, sub: sub,
 		ctx: ctx, cancel: cancel, heads: make(chan EntityEvent, entityEventBuffer),
-		done: make(chan struct{}),
+		done: make(chan struct{}), pulses: NewPulseHub(entityEventBuffer),
 	}
 	bus.wg.Add(2)
 	go bus.consume()
@@ -158,7 +159,7 @@ func (b *EntityEventBus) HeadEvents() <-chan EntityEvent {
 // PublishEntityHead announces only the stable entity identifier and current
 // signed-manifest locator data. It never publishes a snapshot or private block.
 func (b *EntityEventBus) PublishEntityHead(ctx context.Context, manifest EntityManifest) error {
-	if b == nil || b.topic == nil || manifest.RootCID == "" || manifest.Version == 0 ||
+	if b == nil || b.topic == nil || b.pulses == nil || manifest.RootCID == "" || manifest.Version == 0 ||
 		manifest.HeadCommitCID == "" || len(manifest.EvidenceHash) != 64 {
 		return ErrInvalidConfig
 	}
@@ -173,7 +174,13 @@ func (b *EntityEventBus) PublishEntityHead(ctx context.Context, manifest EntityM
 		Version: manifest.Version, HeadCommitCID: manifest.HeadCommitCID,
 		EvidenceHash: manifest.EvidenceHash, IssuedAt: time.Now().UTC(),
 	}
-	return b.publish(ctx, event)
+	// Emit the local Pulse only after GossipSub accepts the head announcement.
+	// If publication fails, the outbox retries and no local observer sees a
+	// notification that has not crossed the event-bus boundary.
+	if err := b.publish(ctx, event); err != nil {
+		return err
+	}
+	return b.pulses.Emit(pulseFromEntityHead(event, b.host.ID().String()))
 }
 
 // PublishCapabilityRevocation persists the local denial first, then gossips the
@@ -259,6 +266,11 @@ func (b *EntityEventBus) consume() {
 		}
 		switch event.Kind {
 		case EntityEventHead:
+			if b.pulses != nil {
+				if err := b.pulses.Emit(pulseFromEntityHead(event, author.String())); err != nil {
+					continue
+				}
+			}
 			select {
 			case b.heads <- event:
 			case <-b.ctx.Done():
@@ -383,6 +395,9 @@ func (b *EntityEventBus) Close() error {
 		b.cancel()
 		b.sub.Cancel()
 		<-b.done
+		if b.pulses != nil {
+			b.pulses.Close()
+		}
 	})
 	return nil
 }

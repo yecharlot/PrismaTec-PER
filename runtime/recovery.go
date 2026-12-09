@@ -21,6 +21,22 @@ func verifyRecord(record Record) error {
 		record.Evidence.FromVersion+1 != record.Evidence.ToVersion {
 		return ErrCorruptRecord
 	}
+	if record.Cognition != nil {
+		if err := record.Cognition.Validate(); err != nil ||
+			record.Cognition.RootCID != record.Identity.RootCID ||
+			record.Cognition.TransitionID != record.Evidence.TransitionID ||
+			record.Cognition.ObservedVersion != record.Evidence.FromVersion {
+			return ErrCorruptRecord
+		}
+	}
+	if record.AOSDefinition != nil {
+		definitionCID, err := record.AOSDefinition.BlockCID()
+		if err != nil || record.AOSDefinition.RootCID != record.Identity.RootCID ||
+			record.AOSDefinition.EffectiveEntityVersion != record.Snapshot.Version ||
+			record.AOSDefinitionCID != definitionCID {
+			return ErrCorruptRecord
+		}
+	}
 	stateBytes, err := json.Marshal(record.Snapshot.Data())
 	if err != nil {
 		return err
@@ -63,6 +79,7 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	}
 
 	history := make([]Evidence, 0, len(records))
+	cognitiveHistory := make([]CognitiveRecord, 0)
 	var previous string
 	var identity Identity
 	for index, record := range records {
@@ -85,6 +102,9 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 			}
 		}
 		history = append(history, record.Evidence)
+		if record.Cognition != nil {
+			cognitiveHistory = append(cognitiveHistory, *cloneCognitiveRecord(record.Cognition))
+		}
 	}
 
 	last := records[len(records)-1]
@@ -93,5 +113,7 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	entity.version = last.Snapshot.Version
 	entity.previousEvidence = last.Evidence.Hash
 	entity.history = history
+	entity.cognitiveHistory = cognitiveHistory
+	entity.aosDefinitionCID = last.AOSDefinitionCID
 	return entity, nil
 }

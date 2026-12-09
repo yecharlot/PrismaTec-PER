@@ -102,6 +102,8 @@ type EntitySync struct {
 	authorizer CustodyAuthorizer
 }
 
+// NewEntitySync creates a transport that can publish entities. SyncEntity fails closed
+// until a separate CustodyAuthorizer is configured with NewEntitySyncWithCustodyAuthorizer.
 func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
 	return newEntitySync(store, h, contentRouting, nil)
 }
@@ -243,7 +245,12 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 		if err := json.Unmarshal(payload, &commit); err != nil {
 			return ErrCorruptRecord
 		}
-		for _, blockCID := range []string{current, commit.ContentCID, commit.OutboxCID} {
+		dependencies := []string{current, commit.ContentCID, commit.OutboxCID}
+		dependencies = append(dependencies, commit.CognitiveCIDs...)
+		if commit.AOSDefinitionCID != "" {
+			dependencies = append(dependencies, commit.AOSDefinitionCID)
+		}
+		for _, blockCID := range dependencies {
 			if err := x.announce(ctx, blockCID); err != nil {
 				return err
 			}
@@ -353,6 +360,12 @@ func (x *EntitySync) requestManifest(ctx context.Context, provider peer.AddrInfo
 // and its complete commit/content/outbox DAG, validates the whole chain, then installs
 // it with one local Pebble batch. No partial entity head becomes visible.
 func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManifest, error) {
+	// A valid self-signature proves which peer published the manifest; it does
+	// not establish custody authority. Publishing remains available without a
+	// policy, but every synchronization must have an explicit local trust rule.
+	if x.authorizer == nil {
+		return EntityManifest{}, fmt.Errorf("%w: explicit custody authorizer is required", ErrCustodyUnauthorized)
+	}
 	locatorCID, err := rootLocatorCID(root)
 	if err != nil {
 		return EntityManifest{}, err
@@ -459,7 +472,12 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 			commit.Version != expected || commit.ContentCID == "" || commit.OutboxCID == "" {
 			return nil, ErrCorruptRecord
 		}
-		for _, dependency := range []string{commit.ContentCID, commit.OutboxCID} {
+		dependencies := []string{commit.ContentCID, commit.OutboxCID}
+		dependencies = append(dependencies, commit.CognitiveCIDs...)
+		if commit.AOSDefinitionCID != "" {
+			dependencies = append(dependencies, commit.AOSDefinitionCID)
+		}
+		for _, dependency := range dependencies {
 			content, err := x.fetchBlockFromProvider(ctx, provider, dependency)
 			if err != nil {
 				return nil, err
@@ -534,6 +552,46 @@ func (x *EntitySync) fetchBlock(ctx context.Context, contentCID string) ([]byte,
 	}
 }
 
+func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, blocks map[string][]byte) error {
+	if !equalStringSlices(cognitiveCommitBlockCIDs(record), commit.CognitiveCIDs) {
+		return ErrCorruptRecord
+	}
+	if record == nil {
+		return nil
+	}
+	for index, belief := range record.Beliefs {
+		payload, ok := blocks[record.BeliefCIDs[index]]
+		if !ok {
+			return fmt.Errorf("%w: missing cognitive belief block", ErrCorruptRecord)
+		}
+		expected, err := belief.CanonicalBytes()
+		actualCID, cidErr := ContentCID(payload)
+		if err != nil || cidErr != nil || actualCID != record.BeliefCIDs[index] || !bytes.Equal(payload, expected) {
+			return fmt.Errorf("%w: invalid cognitive belief block", ErrCorruptRecord)
+		}
+	}
+	for _, evidenceCID := range record.Inference.EvidenceCIDs {
+		payload, ok := blocks[evidenceCID]
+		if !ok {
+			return fmt.Errorf("%w: missing cognitive evidence block", ErrCorruptRecord)
+		}
+		actualCID, err := ContentCID(payload)
+		if err != nil || actualCID != evidenceCID {
+			return fmt.Errorf("%w: invalid cognitive evidence block", ErrCorruptRecord)
+		}
+	}
+	inferencePayload, ok := blocks[record.InferenceCID]
+	if !ok {
+		return fmt.Errorf("%w: missing cognitive inference block", ErrCorruptRecord)
+	}
+	expectedInference, err := json.Marshal(record.Inference)
+	actualCID, cidErr := ContentCID(inferencePayload)
+	if err != nil || cidErr != nil || actualCID != record.InferenceCID || !bytes.Equal(inferencePayload, expectedInference) {
+		return fmt.Errorf("%w: invalid cognitive inference block", ErrCorruptRecord)
+	}
+	return nil
+}
+
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -565,6 +623,7 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	var expected uint64 = manifest.Version
 	current := manifest.HeadCommitCID
 	var chainRecords []Record
+	var chainCommits []entityCommit
 	outboxIndexes := make(map[string]string)
 	for current != "" {
 		payload, ok := blocks[current]
@@ -606,6 +665,9 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		if err := verifyRecord(record); err != nil {
 			return err
 		}
+		if err := verifyCognitiveDAGBlocks(record.Cognition, commit, blocks); err != nil {
+			return err
+		}
 		if record.Identity.RootCID != manifest.RootCID || record.Snapshot.Version != expected ||
 			record.Evidence.ToVersion != expected || record.Evidence.FromVersion != expected-1 {
 			return ErrCorruptRecord
@@ -616,7 +678,30 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		if err := registerOutboxIndex(outboxIndexes, message.ID, commit.OutboxCID); err != nil {
 			return err
 		}
+		if record.AOSDefinitionCID != commit.AOSDefinitionCID {
+			return ErrCorruptRecord
+		}
+		if commit.AOSDefinitionCID != "" {
+			definitionBytes, ok := blocks[commit.AOSDefinitionCID]
+			if !ok {
+				return fmt.Errorf("%w: missing AOS definition block", ErrCorruptRecord)
+			}
+			definition, decodeErr := DecodeAOSDefinitionBlock(definitionBytes)
+			actualCID, cidErr := ContentCID(definitionBytes)
+			if decodeErr != nil || cidErr != nil || actualCID != commit.AOSDefinitionCID || definition.RootCID != manifest.RootCID || definition.EffectiveEntityVersion > commit.Version {
+				return ErrCorruptRecord
+			}
+			if record.AOSDefinition != nil {
+				recordDefinitionCID, cidErr := record.AOSDefinition.BlockCID()
+				if cidErr != nil || recordDefinitionCID != commit.AOSDefinitionCID {
+					return ErrCorruptRecord
+				}
+			}
+		} else if record.AOSDefinition != nil {
+			return ErrCorruptRecord
+		}
 		chainRecords = append(chainRecords, record)
+		chainCommits = append(chainCommits, commit)
 		if expected == 1 {
 			if commit.PreviousCommitCID != "" {
 				return ErrCorruptRecord
@@ -632,6 +717,21 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 	}
 	if len(chainRecords) != int(manifest.Version) || !localHeadFound {
 		return ErrCorruptRecord
+	}
+	var previousDefinitionCID string
+	for index := len(chainCommits) - 1; index >= 0; index-- {
+		commit := chainCommits[index]
+		if commit.AOSDefinitionCID != previousDefinitionCID {
+			definitionBytes, ok := blocks[commit.AOSDefinitionCID]
+			if !ok {
+				return ErrCorruptRecord
+			}
+			definition, err := DecodeAOSDefinitionBlock(definitionBytes)
+			if err != nil || definition.PreviousBlockCID != previousDefinitionCID || definition.EffectiveEntityVersion != commit.Version {
+				return ErrCorruptRecord
+			}
+		}
+		previousDefinitionCID = commit.AOSDefinitionCID
 	}
 	var previousEvidence string
 	for index := len(chainRecords) - 1; index >= 0; index-- {

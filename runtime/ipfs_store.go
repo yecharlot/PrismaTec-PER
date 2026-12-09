@@ -37,6 +37,8 @@ type entityCommit struct {
 	PreviousCommitCID string    `json:"previous_commit_cid,omitempty"`
 	ContentCID        string    `json:"content_cid"`
 	OutboxCID         string    `json:"outbox_cid"`
+	CognitiveCIDs     []string  `json:"cognitive_cids,omitempty"`
+	AOSDefinitionCID  string    `json:"aos_definition_cid,omitempty"`
 	CreatedAt         time.Time `json:"created_at"`
 }
 
@@ -104,6 +106,18 @@ func (s *IPFSStore) initialize(ctx context.Context) error {
 func rootKey(root RootCID) string {
 	sum := sha256.Sum256([]byte(root))
 	return hex.EncodeToString(sum[:])
+}
+
+func equalStringSlices(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }
 
 func idKey(id string) string {
@@ -371,7 +385,23 @@ func (s *IPFSStore) loadRecordAndMessage(ctx context.Context, commit entityCommi
 	if err := verifyRecord(record); err != nil {
 		return Record{}, OutboxMessage{}, err
 	}
-	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version {
+	if record.Cognition != nil {
+		if err := s.VerifyCoreBeliefsEvidence(ctx, record.Cognition.Beliefs); err != nil {
+			return Record{}, OutboxMessage{}, err
+		}
+		if err := s.VerifyCognitiveRecordBlocks(ctx, *record.Cognition); err != nil {
+			return Record{}, OutboxMessage{}, err
+		}
+	}
+	if commit.AOSDefinitionCID != "" {
+		definition, err := s.GetAOSDefinitionBlock(ctx, commit.AOSDefinitionCID)
+		if err != nil || definition.RootCID != commit.RootCID || definition.EffectiveEntityVersion > commit.Version {
+			return Record{}, OutboxMessage{}, ErrCorruptRecord
+		}
+	}
+	if record.Identity.RootCID != commit.RootCID || record.Snapshot.Version != commit.Version ||
+		!equalStringSlices(cognitiveCommitBlockCIDs(record.Cognition), commit.CognitiveCIDs) ||
+		record.AOSDefinitionCID != commit.AOSDefinitionCID {
 		return Record{}, OutboxMessage{}, ErrCorruptRecord
 	}
 	// Every read path (recovery, history, and outbox claims) must enforce the
@@ -390,11 +420,20 @@ func (s *IPFSStore) LoadRecords(ctx context.Context, root RootCID) ([]Record, er
 	}
 	reverseCommits(commits)
 	records := make([]Record, 0, len(commits))
+	var previousDefinitionCID string
 	for _, commit := range commits {
 		record, _, err := s.loadRecordAndMessage(ctx, commit)
 		if err != nil {
 			return nil, err
 		}
+		if commit.AOSDefinitionCID != previousDefinitionCID {
+			definition, err := s.GetAOSDefinitionBlock(ctx, commit.AOSDefinitionCID)
+			if err != nil || definition.PreviousBlockCID != previousDefinitionCID ||
+				definition.EffectiveEntityVersion != commit.Version {
+				return nil, ErrCorruptRecord
+			}
+		}
+		previousDefinitionCID = commit.AOSDefinitionCID
 		records = append(records, record)
 	}
 	return records, nil
@@ -457,6 +496,11 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err := verifyRecord(record); err != nil {
 		return err
 	}
+	if record.Cognition != nil {
+		if err := s.VerifyCoreBeliefsEvidence(ctx, record.Cognition.Beliefs); err != nil {
+			return err
+		}
+	}
 	if message.ID == "" || message.TransitionID == "" ||
 		message.ID != outboxMessageID(record.Identity.RootCID, message.TransitionID) ||
 		message.RootCID != record.Identity.RootCID ||
@@ -475,6 +519,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		return err
 	}
 	var previousVersion uint64
+	var previousAOSDefinitionCID string
 	if head != "" {
 		// Read only the current head commit. Walking the complete history on every
 		// append would make N sequential commits require O(N²) chain reads.
@@ -494,6 +539,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 			return ErrVersionExhausted
 		}
 		previousVersion = headCommit.Version
+		previousAOSDefinitionCID = headCommit.AOSDefinitionCID
 		previousRecordBytes, err := s.getBlock(ctx, headCommit.ContentCID)
 		if err != nil {
 			return err
@@ -507,6 +553,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		}
 		if previousRecord.Identity.RootCID != record.Identity.RootCID ||
 			previousRecord.Snapshot.Version != previousVersion ||
+			previousRecord.AOSDefinitionCID != headCommit.AOSDefinitionCID ||
 			record.Evidence.PreviousHash != previousRecord.Evidence.Hash {
 			return ErrCorruptRecord
 		}
@@ -517,6 +564,18 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		record.Evidence.FromVersion != previousVersion ||
 		record.Evidence.ToVersion != record.Snapshot.Version {
 		return ErrStaleVersion
+	}
+	if record.AOSDefinition != nil {
+		definition := record.AOSDefinition
+		definitionCID, err := definition.BlockCID()
+		if err != nil || definition.RootCID != record.Identity.RootCID ||
+			definition.EffectiveEntityVersion != record.Snapshot.Version ||
+			definition.PreviousBlockCID != previousAOSDefinitionCID ||
+			record.AOSDefinitionCID != definitionCID {
+			return ErrCorruptRecord
+		}
+	} else if record.AOSDefinitionCID != previousAOSDefinitionCID {
+		return ErrCorruptRecord
 	}
 	if _, err := s.db.Get(ctx, messageIDKey(message.ID)); err == nil {
 		return ErrOutboxMessageExists
@@ -537,6 +596,32 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err != nil {
 		return err
 	}
+	if record.Cognition != nil {
+		for index, belief := range record.Cognition.Beliefs {
+			payload, err := belief.CanonicalBytes()
+			if err != nil {
+				return err
+			}
+			contentCID, err := s.putBlock(ctx, batch, payload)
+			if err != nil {
+				return err
+			}
+			if contentCID != record.Cognition.BeliefCIDs[index] {
+				return ErrCorruptRecord
+			}
+		}
+		inferenceBytes, err := json.Marshal(record.Cognition.Inference)
+		if err != nil {
+			return err
+		}
+		inferenceCID, err := s.putBlock(ctx, batch, inferenceBytes)
+		if err != nil {
+			return err
+		}
+		if inferenceCID != record.Cognition.InferenceCID {
+			return ErrCorruptRecord
+		}
+	}
 	recordCID, err := s.putBlock(ctx, batch, recordBytes)
 	if err != nil {
 		return err
@@ -545,6 +630,16 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err != nil {
 		return err
 	}
+	if record.AOSDefinition != nil {
+		definitionBytes, err := record.AOSDefinition.CanonicalBytes()
+		if err != nil {
+			return err
+		}
+		definitionCID, err := s.putBlock(ctx, batch, definitionBytes)
+		if err != nil || definitionCID != record.AOSDefinitionCID {
+			return ErrCorruptRecord
+		}
+	}
 	commit := entityCommit{
 		SchemaVersion:     ipfsStoreSchema,
 		RootCID:           record.Identity.RootCID,
@@ -552,6 +647,8 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		PreviousCommitCID: head,
 		ContentCID:        recordCID,
 		OutboxCID:         messageCID,
+		CognitiveCIDs:     cognitiveCommitBlockCIDs(record.Cognition),
+		AOSDefinitionCID:  record.AOSDefinitionCID,
 		CreatedAt:         time.Now().UTC(),
 	}
 	commitBytes, err := json.Marshal(commit)

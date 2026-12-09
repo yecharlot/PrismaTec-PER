@@ -101,3 +101,26 @@ No unrestricted eval or host command execution; no implicit file, network, proce
 - **L6:** versioning, evidence, and compatibility for persisted expressions.
 
 The exact grammar, special forms, and compatibility policy will be fixed through tests before the language is expanded.
+
+
+## Current PER integration status
+
+The first L5 bridge is implemented in `runtime/lispai_gene.go`. `PrepareLispGenePlan` evaluates a single LISPAI memory effect against an immutable entity snapshot, requires one unambiguous True Mind/Zyrion proposal matching the canonical effect, and builds a `LispGeneOperation`. The operation has no entity or persistence handle and is committed only through `RequestTransition`. Both `recordar` and `borrar` are covered; multi-effect programs are rejected rather than partially applied.
+
+`runtime.PulseHub` restores local identity-directed delivery with bounded history, exact-target subscriptions, payload limits, defensive copies, and stable-ID deduplication. Authenticated committed entity-head events are adapted into Pulses after successful downstream outbox replication and when received from peers. This does not yet implement the full Alset-JS reactive UI surface, arbitrary Pulse transport, or a durable remote inbox/acknowledgement protocol.
+
+Quote/macros, AOS organism declarations, full reactive state forms, and versioned language/module compatibility remain pending.
+
+## L4 implementation increment — code as data
+
+The PER reader now accepts both `(quote form)` and the reader shorthand `'form`. The shorthand is normalized by the canonical printer to the explicit `(quote form)` representation. Quoting never evaluates the enclosed form and cannot produce effects.
+
+The bounded symbolic toolkit currently includes:
+
+- Constructors and sequence operations: `list`, `cons`, `car`, `cdr`, `append`, `length`.
+- Inspection and structural comparison: `symbol?`, `atom?`, `equal?`.
+- Recursive structural replacement: `subst`.
+
+These operations return immutable-by-interface LispAI values. They do not invoke generated forms, host functions, files, network, or processes. Structural comparison and `subst` traversal consume the evaluator's step/depth budget. The ordinary parser, input-size, and evaluator limits continue to apply.
+
+This is a deliberately bounded L4 foundation, not a general macro expander: `eval`, reader macros, quasiquote/unquote, dynamic symbol creation, and arbitrary host interop are intentionally absent.

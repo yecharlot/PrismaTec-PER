@@ -212,3 +212,17 @@ func EqualCoreBeliefPayload(left, right CoreBelief) bool {
 	rightBytes, rightErr := right.CanonicalBytes()
 	return leftErr == nil && rightErr == nil && bytes.Equal(leftBytes, rightBytes)
 }
+
+
+// VerifyCoreBeliefsEvidence verifies every evidence block referenced by a belief set.
+func (store *IPFSStore) VerifyCoreBeliefsEvidence(ctx context.Context, beliefs []CoreBelief) error {
+	if len(beliefs) == 0 {
+		return fmt.Errorf("%w: empty Core belief set", ErrCorruptRecord)
+	}
+	for index, belief := range beliefs {
+		if err := store.VerifyCoreBeliefEvidence(ctx, belief); err != nil {
+			return fmt.Errorf("per: verify Core belief %d: %w", index, err)
+		}
+	}
+	return nil
+}

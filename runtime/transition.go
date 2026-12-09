@@ -24,6 +24,21 @@ import (
 // commit a mutation by itself.
 type TransitionOperation interface{ Apply(*MutableState) error }
 
+// MindProposalOperation declares which Mind proposal a Gene operation implements.
+// It lets the commit boundary verify that persisted cognition actually motivated
+// the requested operation, without granting Mind authority to execute it.
+type MindProposalOperation interface {
+	TransitionOperation
+	MindProposal() MindActionRequest
+}
+
+// MultiMindProposalOperation binds a single atomic Gene operation to every
+// independently approved Mind action it applies.
+type MultiMindProposalOperation interface {
+	TransitionOperation
+	MindProposals() []MindActionRequest
+}
+
 // TransitionRequest is a proposal, not a mutation or an authorization credential.
 // ES: El runtime valida actor, capacidad, versión e invariantes antes de aceptar cambios.
 // EN: The runtime validates actor, capability, version, and invariants before accepting changes.
@@ -33,6 +48,8 @@ type TransitionRequest struct {
 	Capability      string
 	ExpectedVersion uint64
 	Operation       TransitionOperation
+	Cognition       *CognitiveRecord
+	AOSDefinition   *AOSManifest
 }
 
 // Invariant evaluates a candidate snapshot before it can become committed state.
@@ -84,6 +101,39 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if request.ExpectedVersion != e.version {
 		return Evidence{}, ErrStaleVersion
 	}
+	if request.AOSDefinition != nil {
+		if request.Capability != "aos:define" || request.AOSDefinition.RootCID != e.identity.RootCID {
+			return Evidence{}, ErrUnauthorized
+		}
+	}
+	if request.Cognition != nil {
+		if err := request.Cognition.Validate(); err != nil {
+			return Evidence{}, fmt.Errorf("per: invalid cognitive commit: %w", err)
+		}
+		if request.Cognition.RootCID != e.identity.RootCID ||
+			request.Cognition.TransitionID != request.ID ||
+			request.Cognition.ObservedVersion != e.version {
+			return Evidence{}, ErrInvalidProposal
+		}
+		accepted := request.Cognition.AcceptedProposals
+		if len(accepted) == 0 {
+			accepted = []MindActionRequest{request.Cognition.AcceptedProposal}
+		}
+		if multi, ok := request.Operation.(MultiMindProposalOperation); ok {
+			actions := multi.MindProposals()
+			if len(actions) != len(accepted) {
+				return Evidence{}, ErrInvalidProposal
+			}
+			for index := range actions {
+				if !equalMindAction(actions[index], accepted[index]) {
+					return Evidence{}, ErrInvalidProposal
+				}
+			}
+		} else if single, ok := request.Operation.(MindProposalOperation); !ok ||
+			len(accepted) != 1 || !equalMindAction(single.MindProposal(), accepted[0]) {
+			return Evidence{}, ErrInvalidProposal
+		}
+	}
 	if e.version == ^uint64(0) {
 		return Evidence{}, ErrVersionExhausted
 	}
@@ -103,7 +153,19 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err != nil {
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
-	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence}
+	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Cognition: cloneCognitiveRecord(request.Cognition), AOSDefinitionCID: e.aosDefinitionCID}
+	if request.AOSDefinition != nil {
+		definition, err := NewAOSDefinitionBlock(*request.AOSDefinition, e.aosDefinitionCID, next.Version)
+		if err != nil {
+			return Evidence{}, fmt.Errorf("per: invalid AOS definition: %w", err)
+		}
+		definitionCID, err := definition.BlockCID()
+		if err != nil {
+			return Evidence{}, err
+		}
+		record.AOSDefinitionCID = definitionCID
+		record.AOSDefinition = &definition
+	}
 	outboxID := outboxMessageID(e.identity.RootCID, request.ID)
 	message := OutboxMessage{ID: outboxID, RootCID: e.identity.RootCID, TransitionID: request.ID, Sequence: next.Version, Record: record, CreatedAt: time.Now().UTC()}
 	atomicPersister, ok := e.persister.(AtomicOutboxPersister)
@@ -115,6 +177,10 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	}
 
 	e.state, e.version, e.previousEvidence = clone(next.values), next.Version, evidence.Hash
+	e.aosDefinitionCID = record.AOSDefinitionCID
 	e.history = append(e.history, evidence)
+	if record.Cognition != nil {
+		e.cognitiveHistory = append(e.cognitiveHistory, *cloneCognitiveRecord(record.Cognition))
+	}
 	return evidence, nil
 }
