@@ -1,6 +1,6 @@
 # PER Global Discovery and ANS Resolution
 
-Status: adapter implemented; two-host Kademlia value-routing test and CI (format, module graph, vet, unit tests, race detector) pass. Three-node publisher-offline test has been added and is awaiting CI; independent-process restart/recovery validation remains pending.
+Status: adapter implemented; two-host Kademlia value-routing test and CI (format, module graph, vet, unit tests, race detector) pass. Three-node publisher-offline test has been added. Its first CI attempt exposed a flaky bidirectional dial setup and a formatting issue; the test now uses a deterministic A-B-C connection chain. The stabilized run is pending.
 Base: `main` after the ANS local/global and Kubo retention merges.
 
 ## Objective
@@ -65,7 +65,7 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 ## Acceptance tests before merge
 
 1. Two-host Kademlia test: two independent libp2p hosts, DHT instances, and datastores are connected; A publishes a signed global ANS record and B resolves it through the real Kademlia ValueStore. This currently validates transport across hosts, but not bootstrap-only discovery or separate OS processes.
-2. Three-node test: node A publishes, node B verifies it received the replicated value, A goes offline, and node C resolves through the remaining DHT. Added as `TestANSKademliaThreeNodeResolveAfterPublisherOffline`; CI result pending.
+2. Three-node test: node A publishes, node B verifies it received the replicated value, A goes offline, and node C resolves through the remaining DHT. Added as `TestANSKademliaThreeNodeResolveAfterPublisherOffline`; first attempt failed due to test-topology dial instability and gofmt, now corrected and awaiting CI.
 3. Invalid-signature, wrong-scope, wrong-network, stale-version, same-version-conflict, tombstone, malformed-key, oversized-record, and replay tests.
 4. Verify a stale DHT value cannot downgrade a newer local ANS record.
 5. Verify local ANS records never enter global DHT storage.
