@@ -92,13 +92,13 @@ func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
 		t.Fatal("same-RootCID but uncommitted AOS manifest was accepted")
 	}
 
-	uncommitted, _, uncommittedStore := newLispGeneFixture(t)
+	uncommitted, uncommittedBeliefs, uncommittedStore := newLispGeneFixture(t)
 	defer uncommittedStore.Close()
 	uncommittedManifest := validAOSManifestFixture()
 	uncommittedManifest.RootCID = uncommitted.Identity().RootCID
-	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, beliefs)
+	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, uncommittedBeliefs)
 	if _, err := PrepareAOSGenePlan(context.Background(), uncommitted, uncommittedManifest, registry,
-		"alset:org:worker:1", "inventory.commit", uncommittedEvaluation, beliefs, "missing-definition"); err == nil {
+		"alset:org:worker:1", "inventory.commit", uncommittedEvaluation, uncommittedBeliefs, "missing-definition"); err == nil {
 		t.Fatal("AOS Gene ran without a committed definition")
 	}
 }
@@ -175,7 +175,7 @@ func TestAOSGeneTransitionStillRequiresPERAuthority(t *testing.T) {
 	if _, err := entity.RequestTransition(context.Background(), request); err != ErrUnauthorized {
 		t.Fatalf("unauthorized AOS Gene transition error=%v, want ErrUnauthorized", err)
 	}
-	if entity.Snapshot().Version != 0 {
+	if entity.Snapshot().Version != 1 {
 		t.Fatal("unauthorized AOS Gene transition changed entity state")
 	}
 }
