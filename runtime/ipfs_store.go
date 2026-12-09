@@ -560,7 +560,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		definitionCID, err := definition.BlockCID()
 		if err != nil || definition.RootCID != record.Identity.RootCID ||
 			definition.EffectiveEntityVersion != record.Snapshot.Version ||
-			definition.PreviousDefinitionCID != previousAOSDefinitionCID ||
+			definition.PreviousBlockCID != previousAOSDefinitionCID ||
 			record.AOSDefinitionCID != definitionCID {
 			return ErrCorruptRecord
 		}
