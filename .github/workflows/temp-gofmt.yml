@@ -22,7 +22,7 @@ jobs:
           if ! git diff --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add runtime/cloudflare_datastore.go runtime/cloudflare_datastore_test.go runtime/ipfs_store.go
+            git add runtime/cloudflare_datastore.go runtime/cloudflare_datastore_test.go runtime/ipfs_store.go runtime/entity_sync.go
             git commit -m "Format Cloudflare persistence adapter"
             git push origin HEAD:feature/cloudflare-durable-object-persistence
           fi
