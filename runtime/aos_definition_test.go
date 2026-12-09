@@ -18,7 +18,7 @@ func TestAOSDefinitionBlockBindsManifestToEntityVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	if block.RootCID != manifest.RootCID || block.EffectiveEntityVersion != 7 ||
-		block.PreviousDefinitionCID != previousCID {
+		block.PreviousBlockCID != previousCID {
 		t.Fatalf("definition lineage was not preserved: %+v", block)
 	}
 	payload, err := block.CanonicalBytes()
