@@ -70,7 +70,7 @@ type EntityManifestReader interface {
 	EntityManifest(context.Context, RootCID) (EntityManifest, error)
 }
 
- // EntityDAGInstaller atomically validates and installs a complete entity DAG.
+// EntityDAGInstaller atomically validates and installs a complete entity DAG.
 type EntityDAGInstaller interface {
 	InstallEntityDAG(context.Context, EntityManifest, map[string][]byte) error
 }
@@ -128,7 +128,7 @@ type PersistenceStore interface {
 	AOSDefinitionBlockStore
 	EvidenceBlockVerifier
 	CapabilityRevocationRepository
-	EntityManifestStore
+	EntitySyncPersistence
 	PersistenceCapabilityProvider
 	io.Closer
 }
