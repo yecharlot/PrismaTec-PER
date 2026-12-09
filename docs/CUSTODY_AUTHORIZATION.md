@@ -2,7 +2,7 @@
 
 ## Identity is not authority
 
-Entity synchronization verifies the Ed25519 signature on each provider manifest and checks that the signer PeerID is the connected provider. This authenticates control of a transport identity. It does not grant that peer authority over a RootCID.
+Entity synchronization verifies the libp2p identity signature on each provider manifest and checks that the signer PeerID is the connected provider. This authenticates control of a transport identity. It does not grant that peer authority over a RootCID.
 
 PER therefore exposes a separate `CustodyAuthorizer` policy:
 
@@ -26,7 +26,7 @@ Applications can implement `CustodyAuthorizer` or use `CustodyAuthorizerFunc` to
 
 ## Compatibility and security boundary
 
-The original `NewEntitySync` constructor remains available for compatibility. It does not configure custody authorization; in that mode, validly signed providers are accepted based on transport identity and integrity checks alone. Applications recovering entities from untrusted networks should use `NewEntitySyncWithCustodyAuthorizer`.
+`NewEntitySync` remains available for transport setup and publishing (`ProvideEntity`). It does not configure custody authorization, so `SyncEntity` fails closed with `ErrCustodyUnauthorized` until an explicit policy is supplied. Use `NewEntitySyncWithCustodyAuthorizer` for every recovery/synchronization path. A valid provider signature alone is never sufficient to authorize custody.
 
 The allowlist is a local trust policy, not distributed consensus. It does not provide quorum custody, delegation, expiry, revocation propagation, key rotation, or fork resolution. Those require explicit governance and protocol semantics and must not be inferred from a PeerID signature.
 
