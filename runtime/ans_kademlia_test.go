@@ -79,9 +79,9 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = h.Close() })
 		router, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
-			Host: h,
+			Host:      h,
 			Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-			Mode: dht.ModeServer,
+			Mode:      dht.ModeServer,
 		})
 		if err != nil {
 			t.Fatal(err)
