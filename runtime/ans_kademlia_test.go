@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 
 	datastore "github.com/ipfs/go-datastore"
 	dssync "github.com/ipfs/go-datastore/sync"
+	pebbleds "github.com/ipfs/go-ds-pebble"
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -217,5 +219,98 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 	}
 	if got.Version != record.Version || got.RootCID != record.RootCID || got.ContentCID != record.ContentCID {
 		t.Fatalf("node C resolved wrong checkpoint: got=%+v want=%+v", got, record)
+	}
+}
+
+
+// Restarting a PER DHT router with the same durable datastore must retain its
+// signed ANS value and allow a separate node to resolve it again.
+func TestANSKademliaDurableDatastoreSurvivesRouterRestart(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	publisherHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer publisherHost.Close()
+	resolverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resolverHost.Close()
+
+	path := filepath.Join(t.TempDir(), "ans-dht")
+	openDatastore := func() datastore.Batching {
+		t.Helper()
+		db, err := pebbleds.NewDatastore(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return db
+	}
+	publisherDB := openDatastore()
+	publisherRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: publisherHost, Datastore: publisherDB, Mode: dht.ModeServer,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	resolverRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: resolverHost,
+		Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}},
+		Mode: dht.ModeServer,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resolverRouter.Close()
+	if err := resolverHost.Connect(ctx, peer.AddrInfo{
+		ID: publisherHost.ID(), Addrs: publisherHost.Addrs(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	publisherRegistry, privateKey := newTestANSRegistry(t)
+	publisher, err := NewANSGlobalDiscovery(publisherRegistry, publisherRouter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := signedTestANSRecord(t, privateKey, ANSScopeGlobal, "", 4, []byte("durable ANS checkpoint"))
+	if err := publisher.Publish(ctx, record); err != nil {
+		t.Fatalf("publish before restart: %v", err)
+	}
+	if err := publisherRouter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := publisherDB.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	publisherDB = openDatastore()
+	publisherRouter, err = NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: publisherHost, Datastore: publisherDB, Mode: dht.ModeServer,
+	})
+	if err != nil {
+		t.Fatalf("reopen publisher DHT: %v", err)
+	}
+	defer publisherRouter.Close()
+	defer publisherDB.Close()
+
+	// The resolver has no cached ANS record. It must obtain the checkpoint
+	// from the restarted publisher's durable DHT datastore.
+	resolverRegistry, _ := newTestANSRegistry(t)
+	resolver, err := NewANSGlobalDiscovery(resolverRegistry, resolverRouter)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolver.Resolve(ctx, record.Name)
+	if err != nil {
+		t.Fatalf("resolve after publisher router restart: %v", err)
+	}
+	if got.Version != record.Version || got.RootCID != record.RootCID || got.ContentCID != record.ContentCID {
+		t.Fatalf("resolved wrong checkpoint after restart: got=%+v want=%+v", got, record)
 	}
 }
