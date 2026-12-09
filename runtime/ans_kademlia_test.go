@@ -50,7 +50,11 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 	if err != nil || selected != 1 {
 		t.Fatalf("expected v2 selection, index=%d err=%v", selected, err)
 	}
-	fork, err := SignANSRecord(ANSRecord{Scope: ANSScopeGlobal, Name: v2.Name, RootCID: v2.RootCID, Version: 2, UpdatedAt: time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC), ContentCID: v1.ContentCID}, privateKey)
+	fork, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: v2.Name, RootCID: v2.RootCID,
+		Version: 2, UpdatedAt: time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC),
+		ContentCID: v1.ContentCID,
+	}, privateKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,28 +70,36 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
+
 	newNode := func() (host.Host, *ANSKademliaRouter) {
 		t.Helper()
 		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 		if err != nil {
-		t.Fatal(err)
-	}
+			t.Fatal(err)
+		}
 		t.Cleanup(func() { _ = h.Close() })
 		router, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
-			Host: h, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()), Mode: dht.ModeServer,
+			Host: h,
+			Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+			Mode: dht.ModeServer,
 		})
 		if err != nil {
-		t.Fatal(err)
-	}
+			t.Fatal(err)
+		}
 		t.Cleanup(func() { _ = router.Close() })
 		return h, router
 	}
+
 	publisherHost, publisherRouter := newNode()
 	resolverHost, resolverRouter := newNode()
-	if err := resolverHost.Connect(ctx, peer.AddrInfo{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}); err != nil {
+	if err := resolverHost.Connect(ctx, peer.AddrInfo{
+		ID: publisherHost.ID(), Addrs: publisherHost.Addrs(),
+	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := publisherHost.Connect(ctx, peer.AddrInfo{ID: resolverHost.ID(), Addrs: resolverHost.Addrs()}); err != nil {
+	if err := publisherHost.Connect(ctx, peer.AddrInfo{
+		ID: resolverHost.ID(), Addrs: resolverHost.Addrs(),
+	}); err != nil {
 		t.Fatal(err)
 	}
 
