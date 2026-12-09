@@ -67,7 +67,7 @@ func NewCognitiveRecordWithAcceptedProposals(transitionID string, evaluation Min
 			Proposals:    cloneMindActions(evaluation.Actions),
 			EvidenceCIDs: append([]string(nil), evaluation.EvidenceCIDs...),
 		},
-		AcceptedProposal: cloneMindAction(accepted[0]),
+		AcceptedProposal:  cloneMindAction(accepted[0]),
 		AcceptedProposals: cloneMindActions(accepted),
 	}
 	for i := range beliefs {
