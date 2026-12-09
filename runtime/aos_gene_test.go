@@ -28,7 +28,7 @@ func approvedAOSGeneEvaluation(t *testing.T, entity *Entity, beliefs []CoreBelie
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
 			ThenValue:  "committed",
 		},
-		TargetPath:  "decision",
+		TargetPath: "decision",
 	}}, MindOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestAOSGeneRejectsIndeterminateMindAndForeignRoot(t *testing.T) {
 		Rule: ZyrionRule{
 			ID:         "indeterminate-rule",
 			Conditions: []ZyrionCondition{{Path: "missing", Operator: "eq", Expected: "ready"}},
-			ThenValue: "committed",
+			ThenValue:  "committed",
 		},
 		TargetPath: "decision",
 	}}, MindOptions{})
