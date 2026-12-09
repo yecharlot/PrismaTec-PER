@@ -1,0 +1,151 @@
+package per
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+
+	datastore "github.com/ipfs/go-datastore"
+)
+
+const maxANSValueSize = 16 << 10
+
+// ANSValueRouter is the narrow value-routing contract used by global ANS.
+// A PER Kademlia adapter implements this interface; GossipSub is not a
+// substitute because it cannot provide cold-start lookup.
+type ANSValueRouter interface {
+	PutValue(context.Context, string, []byte) error
+	GetValue(context.Context, string) ([]byte, error)
+}
+
+// ANSGlobalDiscovery resolves globally scoped ANS records through a
+// value-routing network. The router transports signed records only; ownership,
+// monotonic local state, and application authorization remain in PER.
+type ANSGlobalDiscovery struct {
+	registry *ANSRegistry
+	router   ANSValueRouter
+}
+
+func NewANSGlobalDiscovery(registry *ANSRegistry, router ANSValueRouter) (*ANSGlobalDiscovery, error) {
+	if registry == nil || registry.store == nil || registry.store.db == nil || router == nil {
+		return nil, ErrInvalidConfig
+	}
+	return &ANSGlobalDiscovery{registry: registry, router: router}, nil
+}
+
+func ansGlobalRoutingKey(name string) (string, error) {
+	if err := validateANSName(name); err != nil {
+		return "", err
+	}
+	return "/ans/" + name, nil
+}
+
+// Publish publishes a globally signed ANS record. Local-scope records are
+// rejected before they reach the routing layer. Values are bounded and encoded
+// canonically as JSON.
+func (d *ANSGlobalDiscovery) Publish(ctx context.Context, record ANSRecord) error {
+	if d == nil || d.registry == nil || d.router == nil {
+		return ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
+		return ErrANSInvalidRecord
+	}
+	if err := verifyANSRecord(record); err != nil {
+		return err
+	}
+	key, err := ansGlobalRoutingKey(record.Name)
+	if err != nil {
+		return err
+	}
+	record.Providers = canonicalANSProviders(record.Providers)
+	value, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	if len(value) > maxANSValueSize {
+		return fmt.Errorf("%w: ANS value exceeds %d bytes", ErrANSInvalidRecord, maxANSValueSize)
+	}
+	return d.router.PutValue(ctx, key, value)
+}
+
+// Resolve first honors the node's durable local checkpoint. Only a cache miss
+// queries the global routing layer. A cached tombstone therefore cannot be
+// resurrected by a stale remote value.
+func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecord, error) {
+	if d == nil || d.registry == nil || d.router == nil {
+		return ANSRecord{}, ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return ANSRecord{}, err
+	}
+	key, err := ansGlobalRoutingKey(name)
+	if err != nil {
+		return ANSRecord{}, err
+	}
+
+	cached, err := d.registry.store.db.Get(ctx, ansRecordKey(ANSScopeGlobal, "", name))
+	if err == nil {
+		var record ANSRecord
+		if err := decodeANSValue(cached, &record); err != nil || verifyANSRecord(record) != nil {
+			return ANSRecord{}, ErrCorruptRecord
+		}
+		if record.Scope != ANSScopeGlobal || record.Name != name || record.NetworkID != "" {
+			return ANSRecord{}, ErrCorruptRecord
+		}
+		if record.Tombstone {
+			return ANSRecord{}, ErrANSNotFound
+		}
+		return record, nil
+	}
+	if !errors.Is(err, datastore.ErrNotFound) {
+		return ANSRecord{}, err
+	}
+
+	value, err := d.router.GetValue(ctx, key)
+	if err != nil {
+		return ANSRecord{}, err
+	}
+	if len(value) == 0 || len(value) > maxANSValueSize {
+		return ANSRecord{}, ErrANSInvalidRecord
+	}
+	var record ANSRecord
+	if err := decodeANSValue(value, &record); err != nil {
+		return ANSRecord{}, err
+	}
+	if record.Scope != ANSScopeGlobal || record.NetworkID != "" || record.Name != name {
+		return ANSRecord{}, ErrANSInvalidRecord
+	}
+	if err := verifyANSRecord(record); err != nil {
+		return ANSRecord{}, err
+	}
+	if record.Tombstone {
+		// Persist the signed tombstone so subsequent lookups cannot resurrect
+		// an older live value from another routing peer.
+		if err := d.registry.RegisterDiscovered(ctx, record); err != nil {
+			return ANSRecord{}, err
+		}
+		return ANSRecord{}, ErrANSNotFound
+	}
+	if err := d.registry.RegisterDiscovered(ctx, record); err != nil {
+		return ANSRecord{}, err
+	}
+	return record, nil
+}
+
+func decodeANSValue(value []byte, record *ANSRecord) error {
+	decoder := json.NewDecoder(bytes.NewReader(value))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(record); err != nil {
+		return fmt.Errorf("%w: decode global ANS value: %v", ErrANSInvalidRecord, err)
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return fmt.Errorf("%w: trailing data in global ANS value", ErrANSInvalidRecord)
+	}
+	return nil
+}
