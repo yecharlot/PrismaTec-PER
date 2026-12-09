@@ -469,3 +469,46 @@ func contains(value, fragment string) bool {
 	}
 	return false
 }
+
+func TestAOSDefinitionChangeRequiresDedicatedTransitionCapability(t *testing.T) {
+	fixture := newTestFixture(t, map[string]string{"status": "ready"})
+	manifest := validAOSManifestFixture()
+	manifest.RootCID = fixture.entity.Identity().RootCID
+
+	unauthorized := validRequest("aos-unauthorized", 0, setValue("status", "ready"))
+	unauthorized.ActorID = "owner"
+	unauthorized.AOSDefinition = &manifest
+	if _, err := fixture.entity.RequestTransition(context.Background(), unauthorized); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("definition change without aos:define capability error=%v", err)
+	}
+	if fixture.entity.AOSDefinitionCID() != "" || fixture.entity.Snapshot().Version != 0 {
+		t.Fatal("unauthorized AOS definition changed entity state")
+	}
+
+	authorized := validRequest("aos-authorized", 0, setValue("status", "ready"))
+	authorized.ActorID = "owner"
+	authorized.Capability = "aos:define"
+	authorized.AOSDefinition = &manifest
+	if _, err := fixture.entity.RequestTransition(context.Background(), authorized); err != nil {
+		t.Fatal(err)
+	}
+	firstCID := fixture.entity.AOSDefinitionCID()
+	if firstCID == "" {
+		t.Fatal("authorized definition was not committed")
+	}
+
+	next := validRequest("ordinary-transition", 1, setValue("status", "active"))
+	next.ActorID = "owner"
+	if _, err := fixture.entity.RequestTransition(context.Background(), next); err != nil {
+		t.Fatal(err)
+	}
+	if fixture.entity.AOSDefinitionCID() != firstCID {
+		t.Fatal("ordinary transition lost the current AOS definition reference")
+	}
+	records := fixture.store.snapshot()
+	if len(records) != 2 || records[0].AOSDefinition == nil ||
+		records[0].AOSDefinitionCID != firstCID || records[1].AOSDefinition != nil ||
+		records[1].AOSDefinitionCID != firstCID {
+		t.Fatalf("AOS definition was not preserved across records: %+v", records)
+	}
+}
