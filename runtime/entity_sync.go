@@ -817,7 +817,9 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		}
 		checks = append(checks, cloudflareKVCondition{Key: key.String(), Exists: exists, Value: current})
 	}
-	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
 		return conditional.CommitIf(ctx, checks)
 	}
 	return batch.Commit(ctx)
