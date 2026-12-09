@@ -235,7 +235,7 @@ func NewDefaultPersistenceRegistry() *PersistenceRegistry {
 		if err != nil {
 			return nil, err
 		}
-		return &CloudflarePersistenceStore{IPFSStore: store}, nil
+		return &CloudflarePersistenceStore{IPFSStore: store, remote: remote}, nil
 	})
 	return registry
 }
