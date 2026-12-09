@@ -44,7 +44,7 @@ func registerAOSGeneSet(t *testing.T) *AOSGeneRegistry {
 		Contract:    "inventory.v1",
 		Version:     "1.0",
 		Name:        "inventory.commit",
-		TargetPath: "decision",
+		TargetPath:  "decision",
 		Effect:      AOSGeneSet,
 	}); err != nil {
 		t.Fatal(err)
