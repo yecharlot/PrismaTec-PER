@@ -48,13 +48,13 @@ func TestPersistenceRegistryRejectsDuplicateProvider(t *testing.T) {
 func TestPersistenceCapabilitiesRequireFullRuntimeGuarantees(t *testing.T) {
 	capabilities := PersistenceCapabilities{
 		AtomicCommitScope:      AtomicCommitRoot,
-		DurableWrites:           true,
-		ContentAddressedBlocks:  true,
-		CIDVerification:         true,
-		EntityHistoryRecovery:   true,
-		OutboxLeasing:           true,
-		PrivateBlockIsolation:   true,
-		VerifiedBackupRestore:   true,
+		DurableWrites:          true,
+		ContentAddressedBlocks: true,
+		CIDVerification:        true,
+		EntityHistoryRecovery:  true,
+		OutboxLeasing:          true,
+		PrivateBlockIsolation:  true,
+		VerifiedBackupRestore:  true,
 	}
 	if err := validatePersistenceCapabilities(capabilities); err != nil {
 		t.Fatalf("complete capability set rejected: %v", err)
