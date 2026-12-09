@@ -1,0 +1,11 @@
+name = "per-cloudflare-persistence"
+main = "src/index.ts"
+compatibility_date = "2026-12-09"
+
+[[durable_objects.bindings]]
+name = "PER_STORE"
+class_name = "PERStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PERStore"]

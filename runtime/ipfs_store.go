@@ -26,7 +26,7 @@ const ipfsStoreSchema = 1
 // no SQL schema or relational persistence is involved. One process owns a store
 // path; other nodes keep independent stores and exchange content through peers.
 type IPFSStore struct {
-	db *pebbleds.Datastore
+	db datastore.Batching
 	mu sync.Mutex
 }
 
@@ -61,8 +61,17 @@ func OpenIPFSStore(path string) (*IPFSStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("per: open IPFS datastore: %w", err)
 	}
+	return openIPFSStoreWithDatastore(context.Background(), db)
+}
+
+// openIPFSStoreWithDatastore attaches PER's complete persistence engine to a
+// transactional datastore. All semantic validation remains in this package.
+func openIPFSStoreWithDatastore(ctx context.Context, db datastore.Batching) (*IPFSStore, error) {
+	if db == nil {
+		return nil, ErrInvalidConfig
+	}
 	store := &IPFSStore{db: db}
-	if err := store.initialize(context.Background()); err != nil {
+	if err := store.initialize(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -218,11 +227,28 @@ func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace
 	if err != nil {
 		return "", err
 	}
-	if err := batch.Put(ctx, privateBlockKey(contentCID), metadata); err != nil {
+	metadataKey := privateBlockKey(contentCID)
+	previousMetadata, metadataErr := s.db.Get(ctx, metadataKey)
+	metadataExists := metadataErr == nil
+	if metadataErr != nil && !errors.Is(metadataErr, datastore.ErrNotFound) {
+		return "", metadataErr
+	}
+	if metadataExists && string(previousMetadata) != string(metadata) {
+		return "", ErrPrivateContentAccessDenied
+	}
+	if err := batch.Put(ctx, metadataKey, metadata); err != nil {
 		return "", fmt.Errorf("per: stage private block metadata: %w", err)
 	}
-	if err := batch.Commit(ctx); err != nil {
-		return "", fmt.Errorf("per: commit private block: %w", err)
+	var commitErr error
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		commitErr = conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: metadataKey.String(), Exists: metadataExists, Value: previousMetadata}})
+	} else {
+		commitErr = batch.Commit(ctx)
+	}
+	if commitErr != nil {
+		return "", fmt.Errorf("per: commit private block: %w", commitErr)
 	}
 	return contentCID, nil
 }
@@ -487,7 +513,7 @@ func (s *IPFSStore) stageOutboxState(ctx context.Context, batch datastore.Batch,
 }
 
 // PersistWithOutbox stores record, outbox envelope and commit manifest as immutable
-// CID blocks, then moves the entity head in one Pebble atomic write batch. The head
+// CID blocks, then moves the entity head in one atomic datastore commit. The head
 // pointer is the commit point; unreferenced blocks from a failed batch are not visible.
 func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, message OutboxMessage) error {
 	if err := ctx.Err(); err != nil {
@@ -665,11 +691,18 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err := batch.Put(ctx, messageIDKey(message.ID), []byte(messageCID)); err != nil {
 		return err
 	}
+	rootsKey := datastore.NewKey("/per/entities/roots")
+	rootsRaw, rootsReadErr := s.db.Get(ctx, rootsKey)
+	rootsExists := rootsReadErr == nil
+	if rootsReadErr != nil && !errors.Is(rootsReadErr, datastore.ErrNotFound) {
+		return rootsReadErr
+	}
 	roots, err := s.loadRoots(ctx)
 	if err != nil {
 		return err
 	}
 	found := false
+	rootsIndexChanged := false
 	for _, root := range roots {
 		if root == record.Identity.RootCID {
 			found = true
@@ -677,6 +710,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		}
 	}
 	if !found {
+		rootsIndexChanged = true
 		roots = append(roots, record.Identity.RootCID)
 		sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
 		encodedRoots, err := json.Marshal(roots)
@@ -687,8 +721,23 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 			return err
 		}
 	}
-	if err := batch.Commit(ctx); err != nil {
-		return fmt.Errorf("per: commit IPFS entity head: %w", err)
+	checks := []cloudflareKVCondition{
+		{Key: entityHeadKey(record.Identity.RootCID).String(), Exists: head != "", Value: []byte(head)},
+		{Key: messageIDKey(message.ID).String(), Exists: false},
+	}
+	if rootsIndexChanged {
+		checks = append(checks, cloudflareKVCondition{Key: rootsKey.String(), Exists: rootsExists, Value: rootsRaw})
+	}
+	var commitErr error
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		commitErr = conditional.CommitIf(ctx, checks)
+	} else {
+		commitErr = batch.Commit(ctx)
+	}
+	if commitErr != nil {
+		return fmt.Errorf("per: commit IPFS entity head: %w", commitErr)
 	}
 	return nil
 }
@@ -728,6 +777,7 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 		orderedRoots = append(orderedRoots, roots[:start]...)
 	}
 	var batch datastore.Batch
+	var leaseChecks []cloudflareKVCondition
 	now := time.Now().UTC()
 	claimed := make([]OutboxMessage, 0, limit)
 	var lastClaimedRoot RootCID
@@ -745,6 +795,12 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 			if err != nil {
 				return nil, err
 			}
+			stateKey := messageStateKey(message.ID)
+			previousStateCID, stateReadErr := s.db.Get(ctx, stateKey)
+			stateExists := stateReadErr == nil
+			if stateReadErr != nil && !errors.Is(stateReadErr, datastore.ErrNotFound) {
+				return nil, stateReadErr
+			}
 			state, err := s.loadOutboxState(ctx, message.ID)
 			if err != nil {
 				return nil, err
@@ -757,6 +813,7 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 				break
 			}
 			state.LeaseOwner, state.LeaseUntil = worker, now.Add(lease)
+			leaseChecks = append(leaseChecks, cloudflareKVCondition{Key: stateKey.String(), Exists: stateExists, Value: previousStateCID})
 			if batch == nil {
 				batch, err = s.db.Batch(ctx)
 				if err != nil {
@@ -778,8 +835,16 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 	if err := batch.Put(ctx, datastore.NewKey("/per/outbox/claim-cursor"), []byte(lastClaimedRoot)); err != nil {
 		return nil, err
 	}
-	if err := batch.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("per: persist IPFS outbox leases: %w", err)
+	var commitErr error
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		commitErr = conditional.CommitIf(ctx, leaseChecks)
+	} else {
+		commitErr = batch.Commit(ctx)
+	}
+	if commitErr != nil {
+		return nil, fmt.Errorf("per: persist IPFS outbox leases: %w", commitErr)
 	}
 	return claimed, nil
 }
@@ -790,6 +855,12 @@ func (s *IPFSStore) Ack(ctx context.Context, id, worker string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	stateKey := messageStateKey(id)
+	previousStateCID, stateReadErr := s.db.Get(ctx, stateKey)
+	stateExists := stateReadErr == nil
+	if stateReadErr != nil && !errors.Is(stateReadErr, datastore.ErrNotFound) {
+		return stateReadErr
+	}
 	state, err := s.loadOutboxState(ctx, id)
 	if err != nil {
 		return err
@@ -808,6 +879,11 @@ func (s *IPFSStore) Ack(ctx context.Context, id, worker string) error {
 	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
 		return err
 	}
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		return conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: stateKey.String(), Exists: stateExists, Value: previousStateCID}})
+	}
 	return batch.Commit(ctx)
 }
 
@@ -817,6 +893,12 @@ func (s *IPFSStore) Retry(ctx context.Context, id, worker string, next time.Time
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	stateKey := messageStateKey(id)
+	previousStateCID, stateReadErr := s.db.Get(ctx, stateKey)
+	stateExists := stateReadErr == nil
+	if stateReadErr != nil && !errors.Is(stateReadErr, datastore.ErrNotFound) {
+		return stateReadErr
+	}
 	state, err := s.loadOutboxState(ctx, id)
 	if err != nil {
 		return err
@@ -838,6 +920,11 @@ func (s *IPFSStore) Retry(ctx context.Context, id, worker string, next time.Time
 	}
 	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
 		return err
+	}
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		return conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: stateKey.String(), Exists: stateExists, Value: previousStateCID}})
 	}
 	return batch.Commit(ctx)
 }
