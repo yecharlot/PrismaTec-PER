@@ -113,21 +113,56 @@ func TestLispGenePlanRejectsUnapprovedAndMultipleEffects(t *testing.T) {
 		rules, "lisp-gene-unapproved", LispGeneOptions{}); err == nil {
 		t.Fatal("LISPAI proposal bypassed a False Mind/Zyrion rule")
 	}
-	if _, err := PrepareLispGenePlan(ctx, entity,
-		"(secuencia (recordar first 1) (recordar second 2))", beliefs,
-		[]MindRule{{
+	multiRules := []MindRule{
+		{
 			Rule: ZyrionRule{
 				ID:         "approve-first",
 				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
 				ThenValue:  "1",
 			},
 			TargetPath: "first",
-		}},
-		"lisp-gene-multiple", LispGeneOptions{}); err == nil {
-		t.Fatal("multi-effect LISPAI program was partially prepared as one Gene transition")
+		},
+		{
+			Rule: ZyrionRule{
+				ID:         "approve-second",
+				Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
+				ThenValue:  "2",
+			},
+			TargetPath: "second",
+		},
+	}
+	plan, err := PrepareLispGenePlan(ctx, entity,
+		"(secuencia (recordar first 1) (recordar second 2))", beliefs,
+		multiRules, "lisp-gene-multiple", LispGeneOptions{})
+	if err != nil {
+		t.Fatalf("multi-effect LISPAI plan was rejected: %v", err)
+	}
+	if len(plan.Proposals()) != 2 || len(plan.Cognition().AcceptedProposals) != 2 {
+		t.Fatalf("multi-effect plan lost proposal/action linkage: proposals=%+v cognition=%+v", plan.Proposals(), plan.Cognition().AcceptedProposals)
 	}
 	if entity.Snapshot().Version != 0 {
 		t.Fatal("planning modified entity state")
+	}
+	request, err := plan.TransitionRequest("owner", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, request); err != nil {
+		t.Fatalf("atomic multi-effect transition failed: %v", err)
+	}
+	snapshot := entity.Snapshot()
+	if snapshot.Version != 1 {
+		t.Fatalf("multi-effect sequence advanced %d versions, want exactly 1", snapshot.Version)
+	}
+	if first, ok := snapshot.Value("first"); !ok || first != "1" {
+		t.Fatalf("first effect missing: %q/%v", first, ok)
+	}
+	if second, ok := snapshot.Value("second"); !ok || second != "2" {
+		t.Fatalf("second effect missing: %q/%v", second, ok)
+	}
+	history := entity.CognitiveHistory()
+	if len(history) != 1 || len(history[0].AcceptedProposals) != 2 {
+		t.Fatalf("atomic cognitive provenance missing accepted action batch: %+v", history)
 	}
 }
 
@@ -210,5 +245,29 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 	}
 	if got, ok := entity.Snapshot().Value("decision"); !ok || got != "\"accepted\"" {
 		t.Fatalf("resolved LISPAI Gene result=%q exists=%v", got, ok)
+	}
+}
+
+
+func TestLispGeneOperationPrevalidatesWholeBatchBeforeDraftMutation(t *testing.T) {
+	draft := &MutableState{values: map[string]string{"stable": "before"}}
+	operation := LispGeneOperation{
+		proposals: []LispProposal{
+			{Kind: LispProposalRemember, Key: "stable", Value: "after"},
+			{Kind: LispProposalRemember, Key: "other", Value: "must-not-apply"},
+		},
+		actions: []MindActionRequest{
+			{TargetPath: "stable", Value: "after"},
+			{TargetPath: "wrong-target", Value: "must-not-apply"},
+		},
+	}
+	if err := operation.Apply(draft); err == nil {
+		t.Fatal("Gene accepted a batch with a mismatched second action")
+	}
+	if got, _ := draft.Value("stable"); got != "before" {
+		t.Fatalf("batch partially mutated draft before validation: %q", got)
+	}
+	if _, exists := draft.Value("other"); exists {
+		t.Fatal("later invalid proposal was applied")
 	}
 }
