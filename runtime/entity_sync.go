@@ -770,11 +770,18 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			return err
 		}
 	}
+	rootsKey := datastore.NewKey("/per/entities/roots")
+	rootsRaw, rootsReadErr := s.db.Get(ctx, rootsKey)
+	rootsExists := rootsReadErr == nil
+	if rootsReadErr != nil && !errors.Is(rootsReadErr, datastore.ErrNotFound) {
+		return rootsReadErr
+	}
 	roots, err := s.loadRoots(ctx)
 	if err != nil {
 		return err
 	}
 	found := false
+	rootsIndexChanged := false
 	for _, root := range roots {
 		if root == manifest.RootCID {
 			found = true
@@ -782,6 +789,7 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		}
 	}
 	if !found {
+		rootsIndexChanged = true
 		roots = append(roots, manifest.RootCID)
 		encoded, err := json.Marshal(roots)
 		if err != nil {
@@ -790,6 +798,27 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		if err := batch.Put(ctx, datastore.NewKey("/per/entities/roots"), encoded); err != nil {
 			return err
 		}
+	}
+	checks := []cloudflareKVCondition{
+		{Key: entityHeadKey(manifest.RootCID).String(), Exists: localHead != "", Value: []byte(localHead)},
+	}
+	if rootsIndexChanged {
+		checks = append(checks, cloudflareKVCondition{Key: rootsKey.String(), Exists: rootsExists, Value: rootsRaw})
+	}
+	for messageID, outboxCID := range outboxIndexes {
+		key := messageIDKey(messageID)
+		current, readErr := s.db.Get(ctx, key)
+		exists := readErr == nil
+		if readErr != nil && !errors.Is(readErr, datastore.ErrNotFound) {
+			return readErr
+		}
+		if exists && string(current) != outboxCID {
+			return ErrOutboxMessageExists
+		}
+		checks = append(checks, cloudflareKVCondition{Key: key.String(), Exists: exists, Value: current})
+	}
+	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+		return conditional.CommitIf(ctx, checks)
 	}
 	return batch.Commit(ctx)
 }
