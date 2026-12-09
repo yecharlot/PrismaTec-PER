@@ -12,7 +12,7 @@ func testCommunicationCapabilities() CommunicationCapabilities {
 	return CommunicationCapabilities{
 		ContentCID: mustContentCIDForTest("per-communication-test"),
 		ObservedAt: now,
-		ExpiresAt: now.Add(time.Minute),
+		ExpiresAt:  now.Add(time.Minute),
 	}
 }
 
@@ -31,7 +31,6 @@ func TestSelectCommunicationTransport(t *testing.T) {
 	t.Run("local content wins", func(t *testing.T) {
 		capabilities := testCommunicationCapabilities()
 		capabilities.BitswapEngineReady = true
-		capabilities.BitswapEngineReady = true
 		capabilities.PublicBitswapAvailable = true
 		capabilities.BitswapProviders = []peer.ID{bitswapPeer}
 		if got := SelectCommunicationTransport(capabilities, false, true); got != TransportLocal {
@@ -41,6 +40,7 @@ func TestSelectCommunicationTransport(t *testing.T) {
 
 	t.Run("private content never uses public Bitswap", func(t *testing.T) {
 		capabilities := testCommunicationCapabilities()
+		capabilities.BitswapEngineReady = true
 		capabilities.PublicBitswapAvailable = true
 		capabilities.BitswapProviders = []peer.ID{bitswapPeer}
 		if got := SelectCommunicationTransport(capabilities, true, false); got != TransportUnavailable {
