@@ -495,7 +495,7 @@ func (s *IPFSStore) stageOutboxState(ctx context.Context, batch datastore.Batch,
 }
 
 // PersistWithOutbox stores record, outbox envelope and commit manifest as immutable
-// CID blocks, then moves the entity head in one Pebble atomic write batch. The head
+// CID blocks, then moves the entity head in one atomic datastore commit. The head
 // pointer is the commit point; unreferenced blocks from a failed batch are not visible.
 func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, message OutboxMessage) error {
 	if err := ctx.Err(); err != nil {
