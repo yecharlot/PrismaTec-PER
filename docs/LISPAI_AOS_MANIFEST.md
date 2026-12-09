@@ -57,3 +57,20 @@ The manifest validator checks structure and references only. It does not execute
 ## Next integration work
 
 `AOSManifest.MindRules()` converts typed rules to native Zyrion conditions, and `EvaluateAOSManifestMind()` checks Core RootCID alignment before evaluating them against an immutable snapshot. Indeterminate rule results enter the same bounded fractal resolver used by Mind's belief gate. Each rule retains its own resolution trace in the cognitive record. A terminal 2 remains unresolved and cannot produce an executable action; only a resolved True result may propose the rule's True branch.\n\nUI rendering, contract resolution, assembly, and deployment remain separate adapters. No parser or adapter should gain host filesystem, network, or direct entity mutation access merely because the source declares a capability.
+
+
+## Immutable definition lineage in PER
+
+A committed definition is represented by `AOSDefinitionBlock`:
+
+- `RootCID` binds it to the stable organism identity.
+- `DefinitionCID` addresses the canonical manifest bytes.
+- `PreviousBlockCID` links to the preceding version-bound definition block.
+- `EffectiveEntityVersion` binds the definition to the transition that introduced it.
+- The block's own CID addresses this complete lineage envelope.
+
+A definition change is accepted only through `Entity.RequestTransition()` with the dedicated `aos:define` capability and a manifest whose RootCID matches the entity. The normal authentication, authority, expected-version, operation, invariant, and atomic persistence gates still apply. A declared AOS capability never grants this PER capability.
+
+The definition block, record, outbox envelope, entity commit, and head pointer are staged in the same Pebble batch. Later transitions carry the current definition block CID forward without rewriting the block. Recovery verifies the commit-to-record reference and walks the predecessor chain. Peer synchronization fetches and verifies each referenced definition block before installing the entity DAG atomically.
+
+The definition block is metadata, not an authorization credential. This phase binds it to an already-authorized transition; it does not yet provide a standalone cryptographic signature over every AOS source declaration.
