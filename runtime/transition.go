@@ -42,6 +42,7 @@ type TransitionRequest struct {
 	ExpectedVersion uint64
 	Operation       TransitionOperation
 	Cognition       *CognitiveRecord
+	AOSDefinition   *AOSManifest
 }
 
 // Invariant evaluates a candidate snapshot before it can become committed state.
@@ -93,6 +94,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if request.ExpectedVersion != e.version {
 		return Evidence{}, ErrStaleVersion
 	}
+	if request.AOSDefinition != nil {
+		if request.Capability != "aos:define" || request.AOSDefinition.RootCID != e.identity.RootCID {
+			return Evidence{}, ErrUnauthorized
+		}
+	}
 	if request.Cognition != nil {
 		if err := request.Cognition.Validate(); err != nil {
 			return Evidence{}, fmt.Errorf("per: invalid cognitive commit: %w", err)
@@ -124,7 +130,19 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err != nil {
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
-	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Cognition: cloneCognitiveRecord(request.Cognition)}
+	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Cognition: cloneCognitiveRecord(request.Cognition), AOSDefinitionCID: e.aosDefinitionCID}
+	if request.AOSDefinition != nil {
+		definition, err := NewAOSDefinitionBlock(*request.AOSDefinition, e.aosDefinitionCID, next.Version)
+		if err != nil {
+			return Evidence{}, fmt.Errorf("per: invalid AOS definition: %w", err)
+		}
+		definitionCID, err := definition.BlockCID()
+		if err != nil {
+			return Evidence{}, err
+		}
+		record.AOSDefinitionCID = definitionCID
+		record.AOSDefinition = &definition
+	}
 	outboxID := outboxMessageID(e.identity.RootCID, request.ID)
 	message := OutboxMessage{ID: outboxID, RootCID: e.identity.RootCID, TransitionID: request.ID, Sequence: next.Version, Record: record, CreatedAt: time.Now().UTC()}
 	atomicPersister, ok := e.persister.(AtomicOutboxPersister)
@@ -136,6 +154,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	}
 
 	e.state, e.version, e.previousEvidence = clone(next.values), next.Version, evidence.Hash
+	e.aosDefinitionCID = record.AOSDefinitionCID
 	e.history = append(e.history, evidence)
 	if record.Cognition != nil {
 		e.cognitiveHistory = append(e.cognitiveHistory, *cloneCognitiveRecord(record.Cognition))
