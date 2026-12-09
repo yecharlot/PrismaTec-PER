@@ -387,10 +387,18 @@ func (s *lispEvalState) evalIf(args []LispValue, depth int) (lispEvalResult, err
 		truth = value.Name() == "si"
 		indeterminate = value.Name() == "incierto"
 	case LispInteger:
-		// Zyrion's canonical numeric domain is 0=False, 1=True,
-		// 2=Indeterminate. Never apply ordinary integer truthiness to 2.
-		indeterminate = value.Value() == 2
-		truth = value.Value() != 0 && !indeterminate
+		// Zyrion's canonical numeric domain is closed: 0=False, 1=True,
+		// 2=Indeterminate. Never coerce arbitrary integers into truth values.
+		switch value.Value() {
+		case 0:
+			truth = false
+		case 1:
+			truth = true
+		case 2:
+			indeterminate = true
+		default:
+			return lispEvalResult{}, fmt.Errorf("per: si numeric condition must be Zyrion 0, 1, or 2")
+		}
 	}
 	if truth {
 		branch, err := s.eval(args[1], depth+1)
