@@ -89,7 +89,7 @@ The block, record, outbox envelope, entity commit, and head pointer are staged i
 
 The definition block is metadata, not an authorization credential. A definition change is accepted only through an authorized `RequestTransition()` using the dedicated `aos:define` capability and a manifest whose RootCID matches the entity. The block is bound to an authorized transition, but a standalone cryptographic signature over every source declaration is not yet provided.
 
-The definition block schema is currently version 2 because it includes `AssemblyCID`. Automatic migration from schema version 1 is not implemented; deployments with persisted v1 blocks require an explicit migration before relying on v2 recovery.
+The definition block schema is currently version 2 because it includes `AssemblyCID`. PER retains read/verification compatibility for immutable schema-v1 blocks: it recomputes the assembly CID in memory while preserving the original v1 canonical bytes and block CID. New definition blocks are always written as v2 and may link to a v1 predecessor. No bulk rewrite or historical CID migration is performed; old v1 blocks remain immutable.
 
 ## UI, REST, Pulse, and deployment boundary
 
