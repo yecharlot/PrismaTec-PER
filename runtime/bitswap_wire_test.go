@@ -86,3 +86,48 @@ func TestBitswapRejectsTruncatedFrame(t *testing.T) {
 		t.Fatal("expected truncated frame error")
 	}
 }
+
+type bitswapShortWriter struct {
+	buffer bytes.Buffer
+	max    int
+}
+
+func (w *bitswapShortWriter) Write(data []byte) (int, error) {
+	if len(data) > w.max {
+		data = data[:w.max]
+	}
+	return w.buffer.Write(data)
+}
+
+func TestBitswapFrameHandlesPartialWrites(t *testing.T) {
+	message := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{CID: []byte{1, 2, 3}, Priority: 1}}}}
+	writer := &bitswapShortWriter{max: 1}
+	if err := WriteBitswapFrame(writer, message); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadBitswapFrame(&writer.buffer, &writer.buffer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Wantlist == nil || len(got.Wantlist.Entries) != 1 {
+		t.Fatalf("unexpected decoded frame: %#v", got)
+	}
+}
+
+func FuzzUnmarshalBitswapMessage(f *testing.F) {
+	seed, err := MarshalBitswapMessage(BitswapWireMessage{
+		Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{CID: []byte{1, 2, 3}, Priority: 5}}},
+	})
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed)
+	f.Add([]byte{0x0a, 0x01, 0x00})
+	f.Add([]byte{0xff, 0xff, 0xff, 0xff, 0x7f})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > bitswapMaxMessageSize {
+			t.Skip()
+		}
+		_, _ = UnmarshalBitswapMessage(data)
+	})
+}
