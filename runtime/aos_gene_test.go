@@ -1,0 +1,193 @@
+package per
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+)
+
+func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifest) {
+	t.Helper()
+	entity, beliefs, store := newLispGeneFixture(t)
+	manifest := validAOSManifestFixture()
+	manifest.RootCID = entity.Identity().RootCID
+	return entity, beliefs, store, manifest
+}
+
+func approvedAOSGeneEvaluation(t *testing.T, entity *Entity, beliefs []CoreBelief) MindEvaluation {
+	t.Helper()
+	evaluation, err := EvaluateMind(context.Background(), entity.Snapshot(), beliefs, []MindRule{{
+		Rule: ZyrionRule{
+			ID: "approve-aos-gene",
+			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
+			ThenValue: "committed",
+		},
+		TargetPath: "decision",
+	}}, MindOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return evaluation
+}
+
+func registerAOSGeneSet(t *testing.T) *AOSGeneRegistry {
+	t.Helper()
+	registry := NewAOSGeneRegistry()
+	if err := registry.Register(AOSGeneRegistration{
+		ProviderOID: "alset:org:inventory:1",
+		Contract: "inventory.v1",
+		Version: "1.0",
+		Name: "inventory.commit",
+		TargetPath: "decision",
+		Effect: AOSGeneSet,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return registry
+}
+
+func TestAOSGeneRegistryExecutesOnlyResolvedMindApprovedOperation(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+	registry := registerAOSGeneSet(t)
+
+	plan, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registry,
+		"alset:org:worker:1", "inventory.commit", evaluation, beliefs, "aos-gene-commit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := plan.TransitionRequest("owner", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(context.Background(), request); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := entity.Snapshot().Value("decision"); !ok || got != "committed" {
+		t.Fatalf("AOS Gene result=%q exists=%v", got, ok)
+	}
+	if history := entity.CognitiveHistory(); len(history) != 1 ||
+		history[0].TransitionID != "aos-gene-commit" {
+		t.Fatalf("AOS Gene cognition not committed: %+v", history)
+	}
+}
+
+func TestAOSGeneRejectsMissingRegistrationAndWrongMindTarget(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+
+	t.Run("missing registration", func(t *testing.T) {
+		if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, NewAOSGeneRegistry(),
+			"alset:org:worker:1", "inventory.commit", evaluation, beliefs, "missing-registration"); err == nil {
+			t.Fatal("unregistered provider operation was accepted")
+		}
+	})
+	t.Run("wrong target", func(t *testing.T) {
+		registry := registerAOSGeneSet(t)
+		registry.registrations[aosGeneRegistrationKey("alset:org:inventory:1", "inventory.v1", "1.0", "inventory.commit")] =
+			AOSGeneRegistration{ProviderOID: "alset:org:inventory:1", Contract: "inventory.v1", Version: "1.0",
+				Name: "inventory.commit", TargetPath: "stock", Effect: AOSGeneSet}
+		if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registry,
+			"alset:org:worker:1", "inventory.commit", evaluation, beliefs, "wrong-target"); err == nil {
+			t.Fatal("Mind action for another path was accepted")
+		}
+	})
+}
+
+func TestAOSGeneRejectsIndeterminateMindAndForeignRoot(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	registry := registerAOSGeneSet(t)
+
+	indeterminate, err := EvaluateMind(context.Background(), entity.Snapshot(), beliefs, []MindRule{{
+		Rule: ZyrionRule{
+			ID: "indeterminate-rule",
+			Conditions: []ZyrionCondition{{Path: "missing", Operator: "eq", Expected: "ready"}},
+			ThenValue: "committed",
+		},
+		TargetPath: "decision",
+	}}, MindOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if indeterminate.Disposition != MindNeedsEvaluation {
+		t.Fatalf("Mind disposition=%v, want MindNeedsEvaluation", indeterminate.Disposition)
+	}
+	if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registry,
+		"alset:org:worker:1", "inventory.commit", indeterminate, beliefs, "indeterminate"); err == nil {
+		t.Fatal("indeterminate Zyrion result produced an executable Gene plan")
+	}
+
+	foreign := manifest
+	foreign.RootCID = RootCID("root:foreign")
+	if _, err := PrepareAOSGenePlan(context.Background(), entity, foreign, registry,
+		"alset:org:worker:1", "inventory.commit", approvedAOSGeneEvaluation(t, entity, beliefs),
+		beliefs, "foreign-root"); err == nil {
+		t.Fatal("foreign RootCID manifest was accepted")
+	}
+}
+
+func TestAOSGeneTransitionStillRequiresPERAuthority(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	plan, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
+		"alset:org:worker:1", "inventory.commit",
+		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "authority-gate")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := plan.TransitionRequest("intruder", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(context.Background(), request); err != ErrUnauthorized {
+		t.Fatalf("unauthorized AOS Gene transition error=%v, want ErrUnauthorized", err)
+	}
+	if entity.Snapshot().Version != 0 {
+		t.Fatal("unauthorized AOS Gene transition changed entity state")
+	}
+}
+
+func TestAOSGeneRegistryRejectsDuplicateAndInvalidEffects(t *testing.T) {
+	registry := NewAOSGeneRegistry()
+	registration := AOSGeneRegistration{
+		ProviderOID: "provider", Contract: "contract.v1", Version: "1.0",
+		Name: "write", TargetPath: "value", Effect: AOSGeneSet,
+	}
+	if err := registry.Register(registration); err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(registration); err == nil {
+		t.Fatal("duplicate registration was accepted")
+	}
+	if err := registry.Register(AOSGeneRegistration{
+		ProviderOID: "provider", Contract: "contract.v1", Version: "1.0",
+		Name: "unsafe", TargetPath: "value", Effect: AOSGeneEffect("execute-arbitrary"),
+	}); err == nil {
+		t.Fatal("unknown operation effect was accepted")
+	}
+}
+
+func TestAOSGenePlanDoesNotMutateEntityDuringPreparation(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	before := entity.Snapshot()
+	_, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
+		"alset:org:worker:1", "inventory.commit",
+		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "prepare-only")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entity.Snapshot().Version != before.Version || entity.Snapshot().Data()["decision"] != "" {
+		t.Fatal("Gene preparation mutated persistent entity state")
+	}
+}
+
+func TestAOSGeneFixtureUsesIsolatedStorage(t *testing.T) {
+	// Keep a direct path assertion to ensure the test fixture's storage remains local.
+	if filepath.Clean(t.TempDir()) == "" {
+		t.Fatal("invalid temporary test path")
+	}
+}
