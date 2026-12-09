@@ -26,6 +26,15 @@ type AOSDefinitionBlock struct {
 	Manifest               AOSManifest `json:"manifest"`
 }
 
+type aosDefinitionBlockV1 struct {
+	SchemaVersion          uint8       `json:"schema_version"`
+	RootCID                RootCID     `json:"root_cid"`
+	DefinitionCID          string      `json:"definition_cid"`
+	PreviousBlockCID       string      `json:"previous_block_cid,omitempty"`
+	EffectiveEntityVersion uint64      `json:"effective_entity_version"`
+	Manifest               AOSManifest `json:"manifest"`
+}
+
 // NewAOSDefinitionBlock validates and snapshots a manifest for a specific
 // entity version. previousBlockCID is empty only for the first definition and
 // otherwise references the preceding version-bound AOS definition block.
@@ -58,9 +67,9 @@ const AOSDefinitionBlockSchemaVersion uint8 = 2
 // Validate checks identity, version linkage, predecessor encoding, and the
 // manifest's content address. It does not assert that a transition was authorized.
 func (block AOSDefinitionBlock) Validate() error {
-	if block.SchemaVersion != AOSDefinitionBlockSchemaVersion ||
+	if (block.SchemaVersion != 1 && block.SchemaVersion != AOSDefinitionBlockSchemaVersion) ||
 		block.RootCID == "" || block.EffectiveEntityVersion == 0 ||
-		block.DefinitionCID == "" || block.AssemblyCID == "" || block.Manifest.RootCID != block.RootCID {
+		block.DefinitionCID == "" || block.Manifest.RootCID != block.RootCID {
 		return fmt.Errorf("%w: invalid AOS definition block header", ErrCorruptRecord)
 	}
 	if block.PreviousBlockCID != "" {
@@ -75,8 +84,14 @@ func (block AOSDefinitionBlock) Validate() error {
 		return fmt.Errorf("%w: AOS definition content address mismatch", ErrCorruptRecord)
 	}
 	assembly, err := AssembleAOSManifest(block.Manifest)
-	if err != nil || assembly.AssemblyCID != block.AssemblyCID {
+	if err != nil {
+		return fmt.Errorf("%w: AOS assembly cannot be recomputed", ErrCorruptRecord)
+	}
+	if block.SchemaVersion == AOSDefinitionBlockSchemaVersion && assembly.AssemblyCID != block.AssemblyCID {
 		return fmt.Errorf("%w: AOS assembly content address mismatch", ErrCorruptRecord)
+	}
+	if block.SchemaVersion == 1 && block.AssemblyCID != "" && block.AssemblyCID != assembly.AssemblyCID {
+		return fmt.Errorf("%w: legacy AOS assembly content address mismatch", ErrCorruptRecord)
 	}
 	return nil
 }
@@ -96,6 +111,17 @@ func (block AOSDefinitionBlock) CanonicalBytes() ([]byte, error) {
 	}
 	canonical := block
 	canonical.Manifest = canonicalManifest
+	if block.SchemaVersion == 1 {
+		legacy := aosDefinitionBlockV1{
+			SchemaVersion: block.SchemaVersion,
+			RootCID: block.RootCID,
+			DefinitionCID: block.DefinitionCID,
+			PreviousBlockCID: block.PreviousBlockCID,
+			EffectiveEntityVersion: block.EffectiveEntityVersion,
+			Manifest: canonicalManifest,
+		}
+		return json.Marshal(legacy)
+	}
 	return json.Marshal(canonical)
 }
 
