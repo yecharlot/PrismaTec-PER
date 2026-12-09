@@ -17,8 +17,10 @@ func TestAOSDefinitionBlockBindsManifestToEntityVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	assembly, assemblyErr := AssembleAOSManifest(manifest)
+	if assemblyErr != nil { t.Fatal(assemblyErr) }
 	if block.RootCID != manifest.RootCID || block.EffectiveEntityVersion != 7 ||
-		block.PreviousBlockCID != previousCID {
+		block.PreviousBlockCID != previousCID || block.AssemblyCID != assembly.AssemblyCID {
 		t.Fatalf("definition lineage was not preserved: %+v", block)
 	}
 	payload, err := block.CanonicalBytes()
@@ -71,6 +73,12 @@ func TestAOSDefinitionBlockRejectsIdentityAndContentSubstitution(t *testing.T) {
 	changedManifest.Manifest.Version = "2.0.0"
 	if err := changedManifest.Validate(); err == nil {
 		t.Fatal("definition block accepted manifest content under the old DefinitionCID")
+	}
+
+	wrongAssembly := block
+	wrongAssembly.AssemblyCID = "bafkreiaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	if err := wrongAssembly.Validate(); err == nil {
+		t.Fatal("definition block accepted a substituted assembly CID")
 	}
 
 	zeroVersion := block
