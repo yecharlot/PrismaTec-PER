@@ -673,11 +673,18 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 	if err := batch.Put(ctx, messageIDKey(message.ID), []byte(messageCID)); err != nil {
 		return err
 	}
+	rootsKey := datastore.NewKey("/per/entities/roots")
+	rootsRaw, rootsReadErr := s.db.Get(ctx, rootsKey)
+	rootsExists := rootsReadErr == nil
+	if rootsReadErr != nil && !errors.Is(rootsReadErr, datastore.ErrNotFound) {
+		return rootsReadErr
+	}
 	roots, err := s.loadRoots(ctx)
 	if err != nil {
 		return err
 	}
 	found := false
+	rootsIndexChanged := false
 	for _, root := range roots {
 		if root == record.Identity.RootCID {
 			found = true
@@ -685,6 +692,7 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 		}
 	}
 	if !found {
+		rootsIndexChanged = true
 		roots = append(roots, record.Identity.RootCID)
 		sort.Slice(roots, func(i, j int) bool { return roots[i] < roots[j] })
 		encodedRoots, err := json.Marshal(roots)
@@ -695,8 +703,23 @@ func (s *IPFSStore) PersistWithOutbox(ctx context.Context, record Record, messag
 			return err
 		}
 	}
-	if err := batch.Commit(ctx); err != nil {
-		return fmt.Errorf("per: commit IPFS entity head: %w", err)
+	checks := []cloudflareKVCondition{
+		{Key: entityHeadKey(record.Identity.RootCID).String(), Exists: head != "", Value: []byte(head)},
+		{Key: messageIDKey(message.ID).String(), Exists: false},
+	}
+	if rootsIndexChanged {
+		checks = append(checks, cloudflareKVCondition{Key: rootsKey.String(), Exists: rootsExists, Value: rootsRaw})
+	}
+	var commitErr error
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
+		commitErr = conditional.CommitIf(ctx, checks)
+	} else {
+		commitErr = batch.Commit(ctx)
+	}
+	if commitErr != nil {
+		return fmt.Errorf("per: commit IPFS entity head: %w", commitErr)
 	}
 	return nil
 }
