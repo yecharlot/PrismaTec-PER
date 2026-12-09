@@ -1,0 +1,85 @@
+package per
+
+import (
+ "bytes"
+ "context"
+ "encoding/json"
+ "errors"
+ "fmt"
+ "io"
+ "net/http"
+ "net/url"
+ "strings"
+ "sync"
+ "time"
+
+ datastore "github.com/ipfs/go-datastore"
+ dsq "github.com/ipfs/go-datastore/query"
+)
+
+type CloudflareDatastore struct {
+ endpoint string
+ token string
+ client *http.Client
+}
+type cloudflareKVEntry struct { Key string `json:"key"`; Value []byte `json:"value"` }
+type cloudflareKVOperation struct { Type string `json:"type"`; Key string `json:"key"`; Value []byte `json:"value,omitempty"` }
+type cloudflareKVRequest struct { Operations []cloudflareKVOperation `json:"operations"` }
+type cloudflareKVResponse struct { Value []byte `json:"value,omitempty"`; Entries []cloudflareKVEntry `json:"entries,omitempty"` }
+
+func NewCloudflareDatastore(endpoint, token, namespace string) (*CloudflareDatastore, error) {
+ endpoint = strings.TrimRight(strings.TrimSpace(endpoint), "/")
+ namespace = strings.TrimSpace(namespace)
+ parsed, err := url.Parse(endpoint)
+ if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" ||
+  strings.Contains(namespace, "/") || namespace == "" || strings.TrimSpace(token) == "" { return nil, ErrInvalidConfig }
+ return &CloudflareDatastore{endpoint:endpoint+"/v1/"+url.PathEscape(namespace), token:token, client:&http.Client{Timeout:45*time.Second}}, nil
+}
+func (d *CloudflareDatastore) request(ctx context.Context, method, path string, payload any) (*http.Response,error) {
+ var body io.Reader
+ if payload != nil { data,err:=json.Marshal(payload); if err!=nil{return nil,err}; body=bytes.NewReader(data) }
+ req,err:=http.NewRequestWithContext(ctx,method,d.endpoint+path,body); if err!=nil{return nil,err}
+ req.Header.Set("Authorization","Bearer "+d.token); if payload!=nil{req.Header.Set("Content-Type","application/json")}
+ response,err:=d.client.Do(req); if err!=nil{return nil,fmt.Errorf("per: Cloudflare Durable Object request: %w",err)}
+ return response,nil
+}
+func (d *CloudflareDatastore) decode(response *http.Response,target any) error {
+ defer response.Body.Close()
+ if response.StatusCode==http.StatusNotFound{return datastore.ErrNotFound}
+ if response.StatusCode<200||response.StatusCode>=300{data,_:=io.ReadAll(io.LimitReader(response.Body,4096));return fmt.Errorf("per: Cloudflare Durable Object returned %s: %s",response.Status,strings.TrimSpace(string(data)))}
+ if target==nil{_,err:=io.Copy(io.Discard,response.Body);return err}
+ if err:=json.NewDecoder(io.LimitReader(response.Body,64<<20)).Decode(target);err!=nil{return fmt.Errorf("per: decode Cloudflare Durable Object response: %w",err)}
+ return nil
+}
+func (d *CloudflareDatastore) Get(ctx context.Context,key datastore.Key)([]byte,error){
+ r,err:=d.request(ctx,http.MethodGet,"/get?key="+url.QueryEscape(key.String()),nil);if err!=nil{return nil,err}
+ var out cloudflareKVResponse;if err=d.decode(r,&out);err!=nil{return nil,err};return out.Value,nil
+}
+func (d *CloudflareDatastore) Has(ctx context.Context,key datastore.Key)(bool,error){_,err:=d.Get(ctx,key);if errors.Is(err,datastore.ErrNotFound){return false,nil};return err==nil,err}
+func (d *CloudflareDatastore) GetSize(ctx context.Context,key datastore.Key)(int,error){v,e:=d.Get(ctx,key);if e!=nil{return -1,e};return len(v),nil}
+func (d *CloudflareDatastore) Put(ctx context.Context,key datastore.Key,value []byte)error{b,e:=d.Batch(ctx);if e!=nil{return e};if e=b.Put(ctx,key,value);e!=nil{return e};return b.Commit(ctx)}
+func (d *CloudflareDatastore) Delete(ctx context.Context,key datastore.Key)error{b,e:=d.Batch(ctx);if e!=nil{return e};if e=b.Delete(ctx,key);e!=nil{return e};return b.Commit(ctx)}
+func (d *CloudflareDatastore) Sync(ctx context.Context,_ datastore.Key)error{return ctx.Err()}
+func (d *CloudflareDatastore) Close()error{return nil}
+func (d *CloudflareDatastore) Batch(ctx context.Context)(datastore.Batch,error){if e:=ctx.Err();e!=nil{return nil,e};return &cloudflareDatastoreBatch{store:d},nil}
+type cloudflareDatastoreBatch struct{store *CloudflareDatastore;mu sync.Mutex;ops []cloudflareKVOperation;committed bool}
+func (b *cloudflareDatastoreBatch) Put(ctx context.Context,k datastore.Key,v []byte)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.ops=append(b.ops,cloudflareKVOperation{Type:"put",Key:k.String(),Value:append([]byte(nil),v...)});return nil}
+func (b *cloudflareDatastoreBatch) Delete(ctx context.Context,k datastore.Key)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.ops=append(b.ops,cloudflareKVOperation{Type:"delete",Key:k.String()});return nil}
+func (b *cloudflareDatastoreBatch) Commit(ctx context.Context)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.committed=true;if len(b.ops)==0{return nil};r,e:=b.store.request(ctx,http.MethodPost,"/batch",cloudflareKVRequest{Operations:b.ops});if e!=nil{return e};return b.store.decode(r,nil)}
+func (d *CloudflareDatastore) Query(ctx context.Context,q dsq.Query)(dsq.Results,error){
+ r,e:=d.request(ctx,http.MethodGet,"/query?prefix="+url.QueryEscape(q.Prefix),nil);if e!=nil{return nil,e}
+ var out cloudflareKVResponse;if e=d.decode(r,&out);e!=nil{return nil,e}
+ entries:=make([]dsq.Entry,0,len(out.Entries));for _,v:=range out.Entries{entries=append(entries,dsq.Entry{Key:v.Key,Value:v.Value,Size:len(v.Value)})}
+ return dsq.NaiveQueryApply(q,dsq.ResultsWithEntries(q,entries)),nil
+}
+var _ datastore.Batching=(*CloudflareDatastore)(nil)
+var _ datastore.Batch=(*cloudflareDatastoreBatch)(nil)
+
+type CloudflarePersistenceStore struct{*IPFSStore}
+func(s *CloudflarePersistenceStore)Capabilities()PersistenceCapabilities{return PersistenceCapabilities{
+ AtomicCommitScope:AtomicCommitStore,DurableWrites:true,ContentAddressedBlocks:true,CIDVerification:true,
+ EntityHistoryRecovery:true,OutboxLeasing:true,PrivateBlockIsolation:true,VerifiedBackupRestore:true,
+ AOSDefinitionBlocks:true,EvidenceBlockChecks:true,CapabilityRevocations:true,EntityDAGSync:true,
+ CrossRootAtomicity:true,MaxBlockBytes:4<<20,
+}}
+var _ PersistenceStore=(*CloudflarePersistenceStore)(nil)
