@@ -24,6 +24,8 @@ type ANSKademliaConfig struct {
 	// be Kubo's internal datastore or an implicit in-memory default.
 	Datastore      datastore.Batching
 	BootstrapPeers []peer.AddrInfo
+	// Mode defaults to ModeAuto. ModeServer is useful for controlled LAN deployments.
+	Mode dht.ModeOpt
 }
 
 type ANSKademliaRouter struct {
@@ -40,6 +42,7 @@ func NewANSKademliaRouter(ctx context.Context, cfg ANSKademliaConfig) (*ANSKadem
 		dht.ProtocolPrefix(ANSKademliaProtocolPrefix),
 		dht.NamespacedValidator("ans", validator),
 		dht.BootstrapPeers(cfg.BootstrapPeers...),
+		dht.Mode(cfg.Mode),
 		// PER's signed monotonic versions and tombstones, not wall-clock age,
 		// govern ANS validity. Operators own datastore retention and backups.
 		dht.MaxRecordAge(0),
