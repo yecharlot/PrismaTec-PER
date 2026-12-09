@@ -71,36 +71,39 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
 
-	newNode := func() (host.Host, *ANSKademliaRouter) {
-		t.Helper()
-		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = h.Close() })
-		router, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
-			Host:      h,
-			Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-			Mode:      dht.ModeServer,
-		})
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { _ = router.Close() })
-		return h, router
+	publisherHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer publisherHost.Close()
+	resolverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resolverHost.Close()
 
-	publisherHost, publisherRouter := newNode()
-	resolverHost, resolverRouter := newNode()
-	if err := resolverHost.Connect(ctx, peer.AddrInfo{
-		ID: publisherHost.ID(), Addrs: publisherHost.Addrs(),
-	}); err != nil {
+	publisherRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: publisherHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		Mode: dht.ModeServer,
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
-	if err := publisherHost.Connect(ctx, peer.AddrInfo{
-		ID: resolverHost.ID(), Addrs: resolverHost.Addrs(),
-	}); err != nil {
+	defer publisherRouter.Close()
+	resolverRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: resolverHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}},
+		Mode: dht.ModeServer,
+	})
+	if err != nil {
 		t.Fatal(err)
+	}
+	defer resolverRouter.Close()
+
+	// The resolver has no direct peer connection configured. It discovers
+	// the publisher exclusively through the operator-supplied bootstrap peer.
+	if err := resolverRouter.Bootstrap(ctx); err != nil {
+		t.Fatalf("bootstrap resolver: %v", err)
 	}
 
 	publisherRegistry, privateKey := newTestANSRegistry(t)
@@ -120,7 +123,7 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 	got, err := resolver.Resolve(ctx, record.Name)
 	if err != nil {
-		t.Fatalf("cold-start resolve through Kademlia: %v", err)
+		t.Fatalf("cold-start resolve through bootstrap Kademlia: %v", err)
 	}
 	if got.Version != record.Version || got.RootCID != record.RootCID || got.ContentCID != record.ContentCID {
 		t.Fatalf("resolved wrong checkpoint: got=%+v want=%+v", got, record)
