@@ -187,7 +187,7 @@ func readBackupEntries(ctx context.Context, db datastore.Datastore) ([]BackupEnt
 	return entries, nil
 }
 
-func writeBackupEntries(ctx context.Context, db datastore.Datastore, entries []BackupEntry) error {
+func writeBackupEntries(ctx context.Context, db datastore.Batching, entries []BackupEntry) error {
 	batch, err := db.Batch(ctx)
 	if err != nil {
 		return err
@@ -218,9 +218,6 @@ func verifyBackupEntries(entries []BackupEntry) error {
 			actual, err := ContentCID(entry.Value)
 			if err != nil || actual != contentCID {
 				return fmt.Errorf("%w: backup block %q failed CID verification", ErrCorruptRecord, contentCID)
-			}
-			if string(values[pinKey(contentCID).String()]) != contentCID {
-				// Pin entries may occur later in the archive; checked in the second pass.
 			}
 		}
 	}
