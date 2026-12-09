@@ -29,6 +29,14 @@ func verifyRecord(record Record) error {
 			return ErrCorruptRecord
 		}
 	}
+	if record.AOSDefinition != nil {
+		definitionCID, err := record.AOSDefinition.BlockCID()
+		if err != nil || record.AOSDefinition.RootCID != record.Identity.RootCID ||
+			record.AOSDefinition.EffectiveEntityVersion != record.Snapshot.Version ||
+			record.AOSDefinitionCID != definitionCID {
+			return ErrCorruptRecord
+		}
+	}
 	stateBytes, err := json.Marshal(record.Snapshot.Data())
 	if err != nil {
 		return err
@@ -106,5 +114,6 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	entity.previousEvidence = last.Evidence.Hash
 	entity.history = history
 	entity.cognitiveHistory = cognitiveHistory
+	entity.aosDefinitionCID = last.AOSDefinitionCID
 	return entity, nil
 }
