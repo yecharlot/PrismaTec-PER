@@ -65,7 +65,9 @@ func (d *CloudflareDatastore) Batch(ctx context.Context)(datastore.Batch,error){
 type cloudflareDatastoreBatch struct{store *CloudflareDatastore;mu sync.Mutex;ops []cloudflareKVOperation;committed bool}
 func (b *cloudflareDatastoreBatch) Put(ctx context.Context,k datastore.Key,v []byte)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.ops=append(b.ops,cloudflareKVOperation{Type:"put",Key:k.String(),Value:append([]byte(nil),v...)});return nil}
 func (b *cloudflareDatastoreBatch) Delete(ctx context.Context,k datastore.Key)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.ops=append(b.ops,cloudflareKVOperation{Type:"delete",Key:k.String()});return nil}
-func (b *cloudflareDatastoreBatch) Commit(ctx context.Context)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.committed=true;if len(b.ops)==0{return nil};r,e:=b.store.request(ctx,http.MethodPost,"/batch",cloudflareKVRequest{Operations:b.ops});if e!=nil{return e};return b.store.decode(r,nil)}
+func (b *cloudflareDatastoreBatch) Commit(ctx context.Context)error{return b.commit(ctx,nil)}
+func (b *cloudflareDatastoreBatch) CommitIf(ctx context.Context,checks []cloudflareKVCondition)error{return b.commit(ctx,checks)}
+func (b *cloudflareDatastoreBatch) commit(ctx context.Context,checks []cloudflareKVCondition)error{if e:=ctx.Err();e!=nil{return e};b.mu.Lock();defer b.mu.Unlock();if b.committed{return fmt.Errorf("per: Cloudflare batch already committed")};b.committed=true;if len(b.ops)==0&&len(checks)==0{return nil};r,e:=b.store.request(ctx,http.MethodPost,"/batch",cloudflareKVRequest{Operations:b.ops,Checks:checks});if e!=nil{return e};return b.store.decode(r,nil)}
 func (d *CloudflareDatastore) Query(ctx context.Context,q dsq.Query)(dsq.Results,error){
  r,e:=d.request(ctx,http.MethodGet,"/query?prefix="+url.QueryEscape(q.Prefix),nil);if e!=nil{return nil,e}
  var out cloudflareKVResponse;if e=d.decode(r,&out);e!=nil{return nil,e}
@@ -75,11 +77,11 @@ func (d *CloudflareDatastore) Query(ctx context.Context,q dsq.Query)(dsq.Results
 var _ datastore.Batching=(*CloudflareDatastore)(nil)
 var _ datastore.Batch=(*cloudflareDatastoreBatch)(nil)
 
-type CloudflarePersistenceStore struct{*IPFSStore}
+type CloudflarePersistenceStore struct{*IPFSStore; remote *CloudflareDatastore}\nfunc(s *CloudflarePersistenceStore)GetPublicBlock(ctx context.Context,cid string)([]byte,error){return s.remote.getPublicBlock(ctx,cid)}
 func(s *CloudflarePersistenceStore)Capabilities()PersistenceCapabilities{return PersistenceCapabilities{
  AtomicCommitScope:AtomicCommitStore,DurableWrites:true,ContentAddressedBlocks:true,CIDVerification:true,
  EntityHistoryRecovery:true,OutboxLeasing:true,PrivateBlockIsolation:true,VerifiedBackupRestore:true,
  AOSDefinitionBlocks:true,EvidenceBlockChecks:true,CapabilityRevocations:true,EntityDAGSync:true,
- CrossRootAtomicity:true,MaxBlockBytes:4<<20,
+ CrossRootAtomicity:true,
 }}
 var _ PersistenceStore=(*CloudflarePersistenceStore)(nil)
