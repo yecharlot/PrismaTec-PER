@@ -67,6 +67,9 @@ func (s *IPFSStore) ExportBackup(ctx context.Context, dst io.Writer) (BackupMani
 	if err := verifyBackupEntries(entries); err != nil {
 		return BackupManifest{}, err
 	}
+	if err := s.verifyContents(ctx); err != nil {
+		return BackupManifest{}, fmt.Errorf("per: refusing backup of invalid store: %w", err)
+	}
 	payload := backupPayload{FormatVersion: backupFormatVersion, StoreSchema: ipfsStoreSchema, Entries: entries}
 	digest, err := backupDigest(payload)
 	if err != nil {
