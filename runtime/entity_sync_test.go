@@ -479,7 +479,6 @@ func TestEntityManifestSupportsNonEd25519Libp2pIdentity(t *testing.T) {
 	}
 }
 
-
 func TestEntitySyncRequiresExplicitCustodyPolicy(t *testing.T) {
 	store, err := OpenIPFSStore(t.TempDir())
 	if err != nil {
