@@ -240,7 +240,9 @@ func (s *IPFSStore) PutPrivateBlock(ctx context.Context, root RootCID, namespace
 		return "", fmt.Errorf("per: stage private block metadata: %w", err)
 	}
 	var commitErr error
-	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
 		commitErr = conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: metadataKey.String(), Exists: metadataExists, Value: previousMetadata}})
 	} else {
 		commitErr = batch.Commit(ctx)
