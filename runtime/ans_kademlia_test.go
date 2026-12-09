@@ -127,7 +127,6 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 }
 
-
 // A publisher may go offline after its signed ANS value has been replicated.
 // The third node must resolve through the remaining DHT, not a cached local
 // registry entry or a direct connection to the original publisher.
@@ -169,16 +168,17 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 		nodes[i].router = router
 		t.Cleanup(func() { _ = router.Close() })
 	}
-	// Establish a full mesh so every node has a reachable bootstrap path.
-	for i := range nodes {
-		for j := i + 1; j < len(nodes); j++ {
-			if err := nodes[i].h.Connect(ctx, peer.AddrInfo{
-				ID: nodes[j].h.ID(), Addrs: nodes[j].h.Addrs(),
-			}); err != nil {
-				t.Fatalf("connect node %d to %d: %v", i, j, err)
-			}
+	// Build a deterministic chain (A-B-C). This avoids simultaneous
+	// bidirectional dials while ensuring C reaches A through B.
+	for _, edge := range [][2]int{{0, 1}, {1, 2}} {
+		i, j := edge[0], edge[1]
+		if err := nodes[i].h.Connect(ctx, peer.AddrInfo{
+			ID: nodes[j].h.ID(), Addrs: nodes[j].h.Addrs(),
+		}); err != nil {
+			t.Fatalf("connect node %d to %d: %v", i, j, err)
 		}
 	}
+
 	for i := range nodes {
 		if err := nodes[i].router.Bootstrap(ctx); err != nil {
 			t.Fatalf("bootstrap node %d: %v", i, err)
