@@ -30,12 +30,12 @@ const (
 // ContentRouting implementation (normally backed by Kademlia DHT).
 // The supplied host and routing service remain owned by the caller.
 type PeerBlockExchange struct {
-	store   *IPFSStore
+	store   ContentBlockStore
 	host    host.Host
 	routing routing.ContentRouting
 }
 
-func NewPeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*PeerBlockExchange, error) {
+func NewPeerBlockExchange(store ContentBlockStore, h host.Host, contentRouting routing.ContentRouting) (*PeerBlockExchange, error) {
 	if store == nil || h == nil || contentRouting == nil {
 		return nil, ErrInvalidConfig
 	}
@@ -245,13 +245,13 @@ type privateBlockRequest struct {
 // PrivatePeerBlockExchange serves only blocks marked private and requires a
 // scoped signed capability for the authenticated remote PeerID.
 type PrivatePeerBlockExchange struct {
-	store      *IPFSStore
+	store      PrivateBlockExchangeStore
 	host       host.Host
 	routing    routing.ContentRouting
 	authorizer BlockAccessAuthorizer
 }
 
-func NewPrivatePeerBlockExchange(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting, authorizer BlockAccessAuthorizer) (*PrivatePeerBlockExchange, error) {
+func NewPrivatePeerBlockExchange(store PrivateBlockExchangeStore, h host.Host, contentRouting routing.ContentRouting, authorizer BlockAccessAuthorizer) (*PrivatePeerBlockExchange, error) {
 	if store == nil || h == nil || contentRouting == nil || authorizer == nil {
 		return nil, ErrInvalidConfig
 	}
