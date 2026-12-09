@@ -19,9 +19,9 @@ type PublicBitswapFetcher interface {
 // wins; Bitswap is attempted only with a fresh capability snapshot and a ready
 // engine; the existing PER peer protocol remains the fallback.
 type AdaptivePublicBlockFetcher struct {
-	store         *IPFSStore
-	bitswap       PublicBitswapFetcher
-	peerExchange  *PeerBlockExchange
+	store        *IPFSStore
+	bitswap      PublicBitswapFetcher
+	peerExchange *PeerBlockExchange
 	capabilities func(context.Context, string) (CommunicationCapabilities, error)
 }
 
