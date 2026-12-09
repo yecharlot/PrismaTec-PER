@@ -97,8 +97,8 @@ func TestLispEvaluatorMemoryFormsOnlyProduceProposals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if formatted != "10" {
-		t.Fatalf("leer result=%#v (formatted %q), want committed snapshot value 10", got.Value, formatted)
+	if formatted != "15" {
+		t.Fatalf("leer result=%#v (formatted %q), want staged read-your-writes value 15", got.Value, formatted)
 	}
 }
 
@@ -503,6 +503,83 @@ func TestLispEvaluatorUsesOnlyClosedZyrionIntegerConditions(t *testing.T) {
 	for _, source := range []string{"(si 3 7 8)", "(si -1 7 8)"} {
 		if _, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{}); err == nil {
 			t.Errorf("EvaluateLisp(%q) accepted a value outside Zyrion's 0/1/2 domain", source)
+		}
+	}
+}
+
+
+func TestLispEvaluatorAlsetStateFormsUseOrderedStagedOverlay(t *testing.T) {
+	memory := map[string]string{"counter": "4", "drawerOpen": "false"}
+	source := `(secuencia
+		(set-state "counter" 0)
+		(incf-state "counter")
+		(incf-state "counter" 5)
+		(toggle-state "drawerOpen")
+		(when-state "route" "detail" (set-state "visited" true))
+		(get-state "counter"))`
+	got, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{Memory: memory})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Proposals) != 4 {
+		t.Fatalf("ordered state proposals=%#v, want 4", got.Proposals)
+	}
+	want := []LispProposal{
+		{Kind: LispProposalRemember, Key: "counter", Value: "0"},
+		{Kind: LispProposalRemember, Key: "counter", Value: "1"},
+		{Kind: LispProposalRemember, Key: "counter", Value: "6"},
+		{Kind: LispProposalRemember, Key: "drawerOpen", Value: "true"},
+	}
+	if !reflect.DeepEqual(got.Proposals, want) {
+		t.Fatalf("proposals=%#v, want %#v", got.Proposals, want)
+	}
+	value, err := FormatLispValue(got.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if value != "6" {
+		t.Fatalf("read-your-writes result=%s, want 6", value)
+	}
+	if memory["counter"] != "4" || memory["drawerOpen"] != "false" {
+		t.Fatalf("evaluation mutated committed snapshot: %#v", memory)
+	}
+}
+
+func TestLispEvaluatorWhenStateAndStatesAreDeterministic(t *testing.T) {
+	source := `(secuencia
+		(set-state "route" "detail")
+		(when-state "route" "detail" (set-state "visited" true))
+		(states))`
+	got, err := EvaluateLisp(context.Background(), mustLispForm(t, source), NewLispEnvironment(nil), LispEvalOptions{
+		Memory: map[string]string{"obsolete": "7"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	formatted, err := FormatLispValue(got.Value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `(("obsolete" 7) ("route" "detail") ("visited" true))`
+	if formatted != want {
+		t.Fatalf("states=%s, want %s", formatted, want)
+	}
+	if len(got.Proposals) != 2 {
+		t.Fatalf("when-state proposals=%#v, want set-state and visited", got.Proposals)
+	}
+}
+
+func TestLispEvaluatorToggleStateRejectsNonBooleanAndStateArithmeticOverflow(t *testing.T) {
+	for _, test := range []struct {
+		source string
+		memory map[string]string
+	}{
+		{source: `(toggle-state "name")`, memory: map[string]string{"name": `"Esteban"`}},
+		{source: `(incf-state "counter")`, memory: map[string]string{"counter": "9223372036854775807"}},
+		{source: `(incf-state "counter" -1)`, memory: map[string]string{"counter": "-9223372036854775808"}},
+	} {
+		if _, err := EvaluateLisp(context.Background(), mustLispForm(t, test.source), NewLispEnvironment(nil), LispEvalOptions{Memory: test.memory}); err == nil {
+			t.Errorf("EvaluateLisp(%q) unexpectedly succeeded", test.source)
 		}
 	}
 }
