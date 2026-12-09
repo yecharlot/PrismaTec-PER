@@ -20,7 +20,7 @@ type AOSDefinitionBlock struct {
 	SchemaVersion          uint8       `json:"schema_version"`
 	RootCID                RootCID     `json:"root_cid"`
 	DefinitionCID          string      `json:"definition_cid"`
-	PreviousBlockCID  string      `json:"previous_block_cid,omitempty"`
+	PreviousBlockCID       string      `json:"previous_block_cid,omitempty"`
 	EffectiveEntityVersion uint64      `json:"effective_entity_version"`
 	Manifest               AOSManifest `json:"manifest"`
 }
@@ -37,7 +37,7 @@ func NewAOSDefinitionBlock(manifest AOSManifest, previousBlockCID string, effect
 		SchemaVersion:          AOSDefinitionBlockSchemaVersion,
 		RootCID:                manifest.RootCID,
 		DefinitionCID:          definitionCID,
-		PreviousBlockCID:  previousBlockCID,
+		PreviousBlockCID:       previousBlockCID,
 		EffectiveEntityVersion: effectiveEntityVersion,
 		Manifest:               cloneAOSManifest(manifest),
 	}
