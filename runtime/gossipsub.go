@@ -74,7 +74,7 @@ type EntityEvent struct {
 // existing libp2p host. It does not create a host, DHT, or custody authority.
 type EntityEventBus struct {
 	host  host.Host
-	store *IPFSStore
+	store CapabilityRevocationRepository
 	topic *pubsub.Topic
 	sub   *pubsub.Subscription
 
@@ -93,7 +93,7 @@ type EntityEventBus struct {
 // Incoming revocations are persisted before the consumer advances to the next
 // message. Periodic replay converges after reconnects while a node retaining
 // the signed fact remains online.
-func NewEntityEventBus(parent context.Context, h host.Host, store *IPFSStore, networkID string) (*EntityEventBus, error) {
+func NewEntityEventBus(parent context.Context, h host.Host, store CapabilityRevocationRepository, networkID string) (*EntityEventBus, error) {
 	if parent == nil || h == nil || store == nil || networkID == "" || len(networkID) > 256 {
 		return nil, ErrInvalidConfig
 	}
