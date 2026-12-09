@@ -31,6 +31,17 @@ func TestAOSDefinitionBlockBindsManifestToEntityVersion(t *testing.T) {
 	if err != nil || actualCID != blockCID {
 		t.Fatalf("block CID=%q actual=%q err=%v", blockCID, actualCID, err)
 	}
+	otherVersion, err := NewAOSDefinitionBlock(manifest, previousCID, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherBlockCID, err := otherVersion.BlockCID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if otherVersion.DefinitionCID != block.DefinitionCID || otherBlockCID == blockCID {
+		t.Fatal("entity-version binding did not change the block CID independently of manifest DefinitionCID")
+	}
 	decoded, err := DecodeAOSDefinitionBlock(payload)
 	if err != nil {
 		t.Fatal(err)
