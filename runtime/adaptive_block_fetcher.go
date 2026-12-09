@@ -14,6 +14,11 @@ type PublicBitswapFetcher interface {
 	GetBlock(context.Context, string) ([]byte, error)
 }
 
+// PublicPeerBlockFetcher is PER's public peer-exchange fallback port.
+type PublicPeerBlockFetcher interface {
+	FetchBlock(context.Context, string) ([]byte, error)
+}
+
 // AdaptivePublicBlockFetcher chooses the available public data plane without
 // changing PER's authority or persistence rules. Local durable content always
 // wins; Bitswap is attempted only with a fresh capability snapshot and a ready
@@ -21,14 +26,14 @@ type PublicBitswapFetcher interface {
 type AdaptivePublicBlockFetcher struct {
 	store        *IPFSStore
 	bitswap      PublicBitswapFetcher
-	peerExchange *PeerBlockExchange
+	peerExchange PublicPeerBlockFetcher
 	capabilities func(context.Context, string) (CommunicationCapabilities, error)
 }
 
 func NewAdaptivePublicBlockFetcher(
 	store *IPFSStore,
 	bitswap PublicBitswapFetcher,
-	peerExchange *PeerBlockExchange,
+	peerExchange PublicPeerBlockFetcher,
 	capabilities func(context.Context, string) (CommunicationCapabilities, error),
 ) (*AdaptivePublicBlockFetcher, error) {
 	if store == nil || peerExchange == nil || capabilities == nil {
