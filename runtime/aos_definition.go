@@ -20,6 +20,7 @@ type AOSDefinitionBlock struct {
 	SchemaVersion          uint8       `json:"schema_version"`
 	RootCID                RootCID     `json:"root_cid"`
 	DefinitionCID          string      `json:"definition_cid"`
+	AssemblyCID            string      `json:"assembly_cid"`
 	PreviousBlockCID       string      `json:"previous_block_cid,omitempty"`
 	EffectiveEntityVersion uint64      `json:"effective_entity_version"`
 	Manifest               AOSManifest `json:"manifest"`
@@ -33,10 +34,15 @@ func NewAOSDefinitionBlock(manifest AOSManifest, previousBlockCID string, effect
 	if err != nil {
 		return AOSDefinitionBlock{}, err
 	}
+	assembly, err := AssembleAOSManifest(manifest)
+	if err != nil {
+		return AOSDefinitionBlock{}, err
+	}
 	block := AOSDefinitionBlock{
 		SchemaVersion:          AOSDefinitionBlockSchemaVersion,
 		RootCID:                manifest.RootCID,
 		DefinitionCID:          definitionCID,
+		AssemblyCID:            assembly.AssemblyCID,
 		PreviousBlockCID:       previousBlockCID,
 		EffectiveEntityVersion: effectiveEntityVersion,
 		Manifest:               cloneAOSManifest(manifest),
@@ -47,14 +53,14 @@ func NewAOSDefinitionBlock(manifest AOSManifest, previousBlockCID string, effect
 	return block, nil
 }
 
-const AOSDefinitionBlockSchemaVersion uint8 = 1
+const AOSDefinitionBlockSchemaVersion uint8 = 2
 
 // Validate checks identity, version linkage, predecessor encoding, and the
 // manifest's content address. It does not assert that a transition was authorized.
 func (block AOSDefinitionBlock) Validate() error {
 	if block.SchemaVersion != AOSDefinitionBlockSchemaVersion ||
 		block.RootCID == "" || block.EffectiveEntityVersion == 0 ||
-		block.DefinitionCID == "" || block.Manifest.RootCID != block.RootCID {
+		block.DefinitionCID == "" || block.AssemblyCID == "" || block.Manifest.RootCID != block.RootCID {
 		return fmt.Errorf("%w: invalid AOS definition block header", ErrCorruptRecord)
 	}
 	if block.PreviousBlockCID != "" {
@@ -67,6 +73,10 @@ func (block AOSDefinitionBlock) Validate() error {
 	actualDefinitionCID, err := block.Manifest.DefinitionCID()
 	if err != nil || actualDefinitionCID != block.DefinitionCID {
 		return fmt.Errorf("%w: AOS definition content address mismatch", ErrCorruptRecord)
+	}
+	assembly, err := AssembleAOSManifest(block.Manifest)
+	if err != nil || assembly.AssemblyCID != block.AssemblyCID {
+		return fmt.Errorf("%w: AOS assembly content address mismatch", ErrCorruptRecord)
 	}
 	return nil
 }
