@@ -12,8 +12,8 @@ import (
 )
 
 const (
-	defaultCommunicationProbeTimeout = 5 * time.Second
-	defaultCommunicationMaxProviders = 8
+	defaultCommunicationProbeTimeout  = 5 * time.Second
+	defaultCommunicationMaxProviders  = 8
 	defaultCommunicationCapabilityTTL = 30 * time.Second
 )
 
@@ -28,11 +28,11 @@ var bitswapProtocolIDs = []protocol.ID{
 type CommunicationTransport string
 
 const (
-	TransportLocal             CommunicationTransport = "local"
-	TransportBitswap           CommunicationTransport = "bitswap"
-	TransportPERPeer           CommunicationTransport = "per-peer"
-	TransportPERPrivate        CommunicationTransport = "per-private-peer"
-	TransportUnavailable       CommunicationTransport = "unavailable"
+	TransportLocal       CommunicationTransport = "local"
+	TransportBitswap     CommunicationTransport = "bitswap"
+	TransportPERPeer     CommunicationTransport = "per-peer"
+	TransportPERPrivate  CommunicationTransport = "per-private-peer"
+	TransportUnavailable CommunicationTransport = "unavailable"
 )
 
 // CommunicationCapabilities is an expiring observation for one public CID.
@@ -55,10 +55,10 @@ type CommunicationCapabilities struct {
 // CommunicationIntelligence inspects real provider discovery and negotiated
 // peer capabilities. The supplied host and routing service remain caller-owned.
 type CommunicationIntelligence struct {
-	host       host.Host
-	routing    routing.ContentRouting
-	probeTTL   time.Duration
-	maxPeers   int
+	host     host.Host
+	routing  routing.ContentRouting
+	probeTTL time.Duration
+	maxPeers int
 }
 
 func NewCommunicationIntelligence(h host.Host, contentRouting routing.ContentRouting) (*CommunicationIntelligence, error) {
@@ -89,7 +89,7 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 	result := CommunicationCapabilities{
 		ContentCID: contentCID,
 		ObservedAt: time.Now().UTC(),
-		ExpiresAt: time.Now().UTC().Add(i.probeTTL),
+		ExpiresAt:  time.Now().UTC().Add(i.probeTTL),
 	}
 	providers := i.routing.FindProvidersAsync(probeCtx, decoded, i.maxPeers)
 	seen := make(map[peer.ID]struct{})
