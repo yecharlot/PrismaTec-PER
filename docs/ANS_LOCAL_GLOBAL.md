@@ -61,11 +61,32 @@ record, err := registry.Resolve(ctx, per.ANSScopeLocal, "warehouse-lan", "sales.
 record, err = registry.Resolve(ctx, per.ANSScopeGlobal, "", "sales.app.ans")
 ```
 
-For network propagation, create an `ANSNetwork` with the existing libp2p host.
-Local ANS uses a network-ID-isolated GossipSub topic; global ANS uses the global
-topic. Received records are independently signature-checked and version-checked
-before being persisted. GossipSub notifications are not a durable queue; the
-registry is the durable source of truth.
+For network propagation, create one `ANSNetwork` per host. It joins both the
+local network-ID-isolated topic and the global topic. If the host already has
+an `EntityEventBus`, reuse its router so libp2p has only one GossipSub stream
+handler:
+
+```go
+events, err := per.NewEntityEventBus(ctx, host, revocationStore, networkID)
+if err != nil { return err }
+ans, err := per.NewANSNetworkWithRouter(ctx, events.GossipSubRouter(), registry, networkID)
+if err != nil { return err }
+defer ans.Close()
+defer events.Close()
+```
+
+Without an existing event bus, `NewANSNetwork(ctx, host, registry, networkID)`
+creates a dedicated router. Local ANS uses a network-ID-isolated GossipSub
+topic; global ANS uses the global topic. Received records are independently
+signature-checked and version-checked before being persisted. GossipSub
+notifications are not a durable queue; the registry is the durable source of
+truth.
+
+For HTTP application serving, `NewANSHTTPHandler` requires three explicit
+dependencies: the registry, a block reader and an `ANSRecordAuthorizer`.
+This prevents a valid ANS signature alone from bypassing PER's organism
+authority checks. Configure one handler for local scope and another for global
+scope; neither silently falls back to the other namespace.
 
 ## Relationship to global IPFS and autonomous retention
 
