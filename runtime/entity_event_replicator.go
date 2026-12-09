@@ -11,13 +11,13 @@ import (
 // outbox delivery with entity-head notifications.
 type EntityEventReplicator struct {
 	next  Replicator
-	store *IPFSStore
+	store EntityManifestReader
 	bus   *EntityEventBus
 }
 
 var _ Replicator = (*EntityEventReplicator)(nil)
 
-func NewEntityEventReplicator(next Replicator, store *IPFSStore, bus *EntityEventBus) (*EntityEventReplicator, error) {
+func NewEntityEventReplicator(next Replicator, store EntityManifestReader, bus *EntityEventBus) (*EntityEventReplicator, error) {
 	if next == nil || store == nil || bus == nil {
 		return nil, ErrInvalidConfig
 	}
