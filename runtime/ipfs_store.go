@@ -64,11 +64,12 @@ func OpenIPFSStore(path string) (*IPFSStore, error) {
 	return openIPFSStoreWithDatastore(context.Background(), db)
 }
 
-
 // openIPFSStoreWithDatastore attaches PER's complete persistence engine to a
 // transactional datastore. All semantic validation remains in this package.
 func openIPFSStoreWithDatastore(ctx context.Context, db datastore.Batching) (*IPFSStore, error) {
-	if db == nil { return nil, ErrInvalidConfig }
+	if db == nil {
+		return nil, ErrInvalidConfig
+	}
 	store := &IPFSStore{db: db}
 	if err := store.initialize(ctx); err != nil {
 		_ = db.Close()
@@ -818,7 +819,9 @@ func (s *IPFSStore) Claim(ctx context.Context, worker string, limit int, lease t
 		return nil, err
 	}
 	var commitErr error
-	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
 		commitErr = conditional.CommitIf(ctx, leaseChecks)
 	} else {
 		commitErr = batch.Commit(ctx)
@@ -859,7 +862,9 @@ func (s *IPFSStore) Ack(ctx context.Context, id, worker string) error {
 	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
 		return err
 	}
-	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
 		return conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: stateKey.String(), Exists: stateExists, Value: previousStateCID}})
 	}
 	return batch.Commit(ctx)
@@ -899,7 +904,9 @@ func (s *IPFSStore) Retry(ctx context.Context, id, worker string, next time.Time
 	if err := s.stageOutboxState(ctx, batch, id, state); err != nil {
 		return err
 	}
-	if conditional, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error }); ok {
+	if conditional, ok := batch.(interface {
+		CommitIf(context.Context, []cloudflareKVCondition) error
+	}); ok {
 		return conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: stateKey.String(), Exists: stateExists, Value: previousStateCID}})
 	}
 	return batch.Commit(ctx)
