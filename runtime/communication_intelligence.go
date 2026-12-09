@@ -48,6 +48,7 @@ type CommunicationCapabilities struct {
 	PrivatePERProviders    []peer.ID
 	GlobalDiscovery        bool
 	GlobalExchange         bool
+	BitswapEngineReady     bool
 	PublicBitswapAvailable bool
 }
 
@@ -102,12 +103,13 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 			// not a fatal error for the PER node.
 			result.GlobalDiscovery = result.IPFSProviderRecords > 0
 			result.GlobalExchange = result.ReachableProviders > 0
-			result.PublicBitswapAvailable = len(result.BitswapProviders) > 0
+			result.PublicBitswapAvailable = result.BitswapEngineReady && len(result.BitswapProviders) > 0
 			return result, nil
 		case provider, ok := <-providers:
 			if !ok {
 				result.GlobalDiscovery = result.IPFSProviderRecords > 0
-				result.PublicBitswapAvailable = len(result.BitswapProviders) > 0
+				result.GlobalExchange = result.ReachableProviders > 0
+				result.PublicBitswapAvailable = result.BitswapEngineReady && len(result.BitswapProviders) > 0
 				return result, nil
 			}
 			if provider.ID == "" || provider.ID == i.host.ID() {
@@ -166,7 +168,7 @@ func SelectCommunicationTransport(capabilities CommunicationCapabilities, privat
 	if time.Now().After(capabilities.ExpiresAt) {
 		return TransportUnavailable
 	}
-	if capabilities.PublicBitswapAvailable && len(capabilities.BitswapProviders) > 0 {
+	if capabilities.BitswapEngineReady && capabilities.PublicBitswapAvailable && len(capabilities.BitswapProviders) > 0 {
 		return TransportBitswap
 	}
 	if len(capabilities.PERProviders) > 0 {
@@ -185,7 +187,7 @@ func ValidateCommunicationCapabilities(capabilities CommunicationCapabilities) e
 	if _, err := decodeRawCID(capabilities.ContentCID); err != nil {
 		return err
 	}
-	if capabilities.PublicBitswapAvailable && len(capabilities.BitswapProviders) == 0 {
+	if capabilities.PublicBitswapAvailable && (!capabilities.BitswapEngineReady || len(capabilities.BitswapProviders) == 0) {
 		return fmt.Errorf("%w: Bitswap marked available without a compatible provider", ErrInvalidConfig)
 	}
 	return nil
