@@ -478,7 +478,6 @@ func TestLispAISymbolicDataOutputBudget(t *testing.T) {
 	}
 }
 
-
 func TestLispEvaluatorUsesOnlyClosedZyrionIntegerConditions(t *testing.T) {
 	tests := []struct {
 		source string
