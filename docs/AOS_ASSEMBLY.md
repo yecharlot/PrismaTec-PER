@@ -33,3 +33,15 @@ entity state, perform network I/O, or deploy UI/device artifacts. Existing
 Mind/Zyrion evaluation, explicit Gene operation registration, and
 `Entity.RequestTransition` remain separate gates. Zyrion value 2 remains
 indeterminate and cannot be converted into an executable assembly action.
+
+
+## Persistent assembly linkage
+
+Each version-bound `AOSDefinitionBlock` also stores the `AssemblyCID` produced
+from its manifest. The block schema is version 2. Validation recomputes the
+composition plan and rejects a missing or substituted assembly CID. Since the
+existing definition block is already a dependency of the entity commit DAG,
+recovery and peer synchronization verify the same assembly plan without
+introducing a second mutable head or a separate execution channel. The plan
+remains metadata only; commit authorization still belongs to
+`Entity.RequestTransition`.
