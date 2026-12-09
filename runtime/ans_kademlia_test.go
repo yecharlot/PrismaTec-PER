@@ -10,6 +10,7 @@ import (
 	datastore "github.com/ipfs/go-datastore"
 	dssync "github.com/ipfs/go-datastore/sync"
 	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 )
@@ -36,7 +37,7 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 	validator := ansKademliaValidator{}
 	selected, err := validator.Select("/ans/"+v1.Name, [][]byte{b1, b2})
 	if err != nil || selected != 1 { t.Fatalf("expected v2 selection, index=%d err=%v", selected, err) }
-	fork, err := SignANSRecord(ANSRecord{Scope: ANSScopeGlobal, Name: v2.Name, RootCID: v2.RootCID, Version: 2, UpdatedAt: time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC), ContentCID: v1.ContentCID}, ed25519PrivateKeyForANS(t, privateKey))
+	fork, err := SignANSRecord(ANSRecord{Scope: ANSScopeGlobal, Name: v2.Name, RootCID: v2.RootCID, Version: 2, UpdatedAt: time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC), ContentCID: v1.ContentCID}, privateKey)
 	if err != nil { t.Fatal(err) }
 	bFork, _ := json.Marshal(fork)
 	if _, err := validator.Select("/ans/"+v1.Name, [][]byte{b2, bFork}); !errors.Is(err, ErrANSConflict) { t.Fatalf("expected same-version fork conflict, got %v", err) }
