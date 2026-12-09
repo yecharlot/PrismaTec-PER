@@ -124,7 +124,7 @@ func TestAOSGeneRejectsOrganismOutsideSelectedAssembly(t *testing.T) {
 	}
 	if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
 		"alset:org:worker:1", "inventory.commit",
-		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "unassembled-worker"); err == nil {
+		approvedAOSGeneEvaluation(t, entity, manifest, beliefs), beliefs, "unassembled-worker"); err == nil {
 		t.Fatal("Gene prepared an operation for an organism outside the selected assembly")
 	}
 }
@@ -148,7 +148,7 @@ func TestAOSGeneRejectsForgedMindEvaluation(t *testing.T) {
 func TestAOSGeneRejectsMissingRegistrationAndWrongMindTarget(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
-	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+	evaluation := approvedAOSGeneEvaluation(t, entity, manifest, beliefs)
 
 	t.Run("missing registration", func(t *testing.T) {
 		if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, NewAOSGeneRegistry(),
@@ -195,7 +195,7 @@ func TestAOSGeneRejectsIndeterminateMindAndForeignRoot(t *testing.T) {
 	foreign := manifest
 	foreign.RootCID = RootCID("root:foreign")
 	if _, err := PrepareAOSGenePlan(context.Background(), entity, foreign, registry,
-		"alset:org:worker:1", "inventory.commit", approvedAOSGeneEvaluation(t, entity, beliefs),
+		"alset:org:worker:1", "inventory.commit", approvedAOSGeneEvaluation(t, entity, manifest, beliefs),
 		beliefs, "foreign-root"); err == nil {
 		t.Fatal("foreign RootCID manifest was accepted")
 	}
@@ -206,7 +206,7 @@ func TestAOSGeneTransitionStillRequiresPERAuthority(t *testing.T) {
 	defer store.Close()
 	plan, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
 		"alset:org:worker:1", "inventory.commit",
-		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "authority-gate")
+		approvedAOSGeneEvaluation(t, entity, manifest, beliefs), beliefs, "authority-gate")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestAOSGenePlanDoesNotMutateEntityDuringPreparation(t *testing.T) {
 	before := entity.Snapshot()
 	_, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
 		"alset:org:worker:1", "inventory.commit",
-		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "prepare-only")
+		approvedAOSGeneEvaluation(t, entity, manifest, beliefs), beliefs, "prepare-only")
 	if err != nil {
 		t.Fatal(err)
 	}
