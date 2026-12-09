@@ -124,7 +124,7 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 		options.MaxProposalBytes = defaults.MaxProposalBytes
 	}
 	memory := options.Memory
-	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes, decodedMemory: make(map[string]LispValue)}
+	state := &lispEvalState{ctx: ctx, env: env, memory: memory, maxSteps: options.MaxSteps, maxDepth: options.MaxDepth, maxStringBytes: options.MaxStringBytes, maxProposalBytes: options.MaxProposalBytes, decodedMemory: make(map[string]LispValue), overlay: make(map[string]lispMemoryEntry)}
 	result, err := state.eval(form, 0)
 	if err != nil {
 		return LispEvaluation{}, err
@@ -135,6 +135,11 @@ func EvaluateLisp(ctx context.Context, form LispValue, env *LispEnvironment, opt
 type lispEvalResult struct {
 	value     LispValue
 	proposals []LispProposal
+}
+
+type lispMemoryEntry struct {
+	value   LispValue
+	deleted bool
 }
 
 type lispEvalState struct {
@@ -149,6 +154,7 @@ type lispEvalState struct {
 	proposalBytes    int
 	readBytes        int
 	decodedMemory    map[string]LispValue
+	overlay          map[string]lispMemoryEntry
 }
 
 func (s *lispEvalState) tick(depth int) error {
@@ -260,9 +266,9 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 			return lispEvalResult{}, err
 		}
 		return value, nil
-	case "recordar":
+	case "recordar", "set-state":
 		if len(args) != 2 {
-			return lispEvalResult{}, fmt.Errorf("per: recordar requires key and value")
+			return lispEvalResult{}, fmt.Errorf("per: %s requires key and value", name)
 		}
 		key, err := s.literalKey(args[0])
 		if err != nil {
@@ -272,25 +278,7 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, err
 		}
-		// Preflight a conservative canonical-size bound before allocating the
-		// serialized value, then charge the actual retained proposal bytes.
-		remaining := s.maxProposalBytes - s.proposalBytes - len(key) - 1
-		encodedBound, err := lispCanonicalSizeBound(value.value, remaining)
-		if err != nil || encodedBound > remaining {
-			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
-		}
-		encoded, err := FormatLispValue(value.value)
-		if err != nil {
-			return lispEvalResult{}, err
-		}
-		proposalBytes := len(key) + 1 + len(encoded)
-		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
-			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
-		}
-		s.proposalBytes += proposalBytes
-		proposals := append([]LispProposal(nil), value.proposals...)
-		proposals = append(proposals, LispProposal{Kind: LispProposalRemember, Key: key, Value: encoded})
-		return lispEvalResult{value: value.value, proposals: proposals}, nil
+		return s.proposeRemember(key, value.value, value.proposals)
 	case "borrar":
 		if len(args) != 1 {
 			return lispEvalResult{}, fmt.Errorf("per: borrar requires a key")
@@ -299,12 +287,7 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, err
 		}
-		proposalBytes := len(key)
-		if proposalBytes > s.maxProposalBytes-s.proposalBytes {
-			return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
-		}
-		s.proposalBytes += proposalBytes
-		return lispEvalResult{value: LispNil{}, proposals: []LispProposal{{Kind: LispProposalDelete, Key: key}}}, nil
+		return s.proposeDelete(key, nil)
 	case "leer", "get-state":
 		if len(args) != 1 {
 			return lispEvalResult{}, fmt.Errorf("per: %s requires a key", name)
@@ -313,30 +296,22 @@ func (s *lispEvalState) evalForm(name string, args []LispValue, depth int) (lisp
 		if err != nil {
 			return lispEvalResult{}, err
 		}
-		value, exists := s.memory[key]
+		value, exists, err := s.readMemory(key)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
 		if !exists {
 			return lispEvalResult{value: LispNil{}}, nil
 		}
-		if decoded, cached := s.decodedMemory[key]; cached {
-			return lispEvalResult{value: decoded}, nil
-		}
-		// Bound total unique committed bytes decoded during one evaluation.
-		// Repeated reads reuse the immutable decoded value and are O(1).
-		if len(value) > s.maxProposalBytes-s.readBytes {
-			return lispEvalResult{}, fmt.Errorf("per: LispAI memory read byte budget exceeded (%d)", s.maxProposalBytes)
-		}
-		// Committed values may contain strings larger than the reader's
-		// standalone 64 KiB token default; allow them within the same budget.
-		parseOptions := DefaultLispParseOptions()
-		parseOptions.MaxInputBytes = s.maxProposalBytes
-		parseOptions.MaxTokenBytes = s.maxProposalBytes
-		decoded, err := ParseLispValue(value, parseOptions)
-		if err != nil {
-			return lispEvalResult{}, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
-		}
-		s.readBytes += len(value)
-		s.decodedMemory[key] = decoded
-		return lispEvalResult{value: decoded}, nil
+		return lispEvalResult{value: value}, nil
+	case "incf-state":
+		return s.evalIncrementState(args, depth)
+	case "toggle-state":
+		return s.evalToggleState(args)
+	case "when-state":
+		return s.evalWhenState(args, depth)
+	case "states":
+		return s.evalStates(args, depth)
 	case "igual":
 		if len(args) != 2 {
 			return lispEvalResult{}, fmt.Errorf("per: igual requires two values")
@@ -446,6 +421,224 @@ func (s *lispEvalState) literalKey(value LispValue) (string, error) {
 	default:
 		return "", fmt.Errorf("per: LispAI memory key must be a symbol or string")
 	}
+}
+
+func (s *lispEvalState) proposeRemember(key string, value LispValue, prior []LispProposal) (lispEvalResult, error) {
+	if key == "" || value == nil {
+		return lispEvalResult{}, fmt.Errorf("per: invalid LispAI state proposal")
+	}
+	remaining := s.maxProposalBytes - s.proposalBytes - len(key) - 1
+	encodedBound, err := lispCanonicalSizeBound(value, remaining)
+	if err != nil || encodedBound > remaining {
+		return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+	}
+	encoded, err := FormatLispValue(value)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	proposalBytes := len(key) + 1 + len(encoded)
+	if proposalBytes > s.maxProposalBytes-s.proposalBytes {
+		return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+	}
+	s.proposalBytes += proposalBytes
+	s.overlay[key] = lispMemoryEntry{value: value}
+	proposals := append([]LispProposal(nil), prior...)
+	proposals = append(proposals, LispProposal{Kind: LispProposalRemember, Key: key, Value: encoded})
+	return lispEvalResult{value: value, proposals: proposals}, nil
+}
+
+func (s *lispEvalState) proposeDelete(key string, prior []LispProposal) (lispEvalResult, error) {
+	if key == "" || len(key) > s.maxStringBytes {
+		return lispEvalResult{}, fmt.Errorf("per: invalid LispAI state key")
+	}
+	if len(key) > s.maxProposalBytes-s.proposalBytes {
+		return lispEvalResult{}, fmt.Errorf("per: LispAI proposal byte budget exceeded (%d)", s.maxProposalBytes)
+	}
+	s.proposalBytes += len(key)
+	s.overlay[key] = lispMemoryEntry{deleted: true}
+	proposals := append([]LispProposal(nil), prior...)
+	proposals = append(proposals, LispProposal{Kind: LispProposalDelete, Key: key})
+	return lispEvalResult{value: LispNil{}, proposals: proposals}, nil
+}
+
+// readMemory observes staged writes/deletes first, then the immutable entity snapshot.
+func (s *lispEvalState) readMemory(key string) (LispValue, bool, error) {
+	if staged, ok := s.overlay[key]; ok {
+		if staged.deleted {
+			return LispNil{}, false, nil
+		}
+		return staged.value, true, nil
+	}
+	encoded, exists := s.memory[key]
+	if !exists {
+		return LispNil{}, false, nil
+	}
+	if decoded, cached := s.decodedMemory[key]; cached {
+		return decoded, true, nil
+	}
+	if len(encoded) > s.maxProposalBytes-s.readBytes {
+		return nil, false, fmt.Errorf("per: LispAI memory read byte budget exceeded (%d)", s.maxProposalBytes)
+	}
+	parseOptions := DefaultLispParseOptions()
+	parseOptions.MaxInputBytes = s.maxProposalBytes
+	parseOptions.MaxTokenBytes = s.maxProposalBytes
+	decoded, err := ParseLispValue(encoded, parseOptions)
+	if err != nil {
+		return nil, false, fmt.Errorf("per: decode committed LispAI memory value for %q: %w", key, err)
+	}
+	s.readBytes += len(encoded)
+	s.decodedMemory[key] = decoded
+	return decoded, true, nil
+}
+
+func (s *lispEvalState) evalIncrementState(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 1 && len(args) != 2 {
+		return lispEvalResult{}, fmt.Errorf("per: incf-state requires a key and optional integer delta")
+	}
+	key, err := s.literalKey(args[0])
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	current, exists, err := s.readMemory(key)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	var total int64
+	if exists {
+		number, ok := current.(LispInteger)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: incf-state target %q is not an integer", key)
+		}
+		total = number.Value()
+	}
+	delta := int64(1)
+	var prior []LispProposal
+	if len(args) == 2 {
+		value, evalErr := s.eval(args[1], depth+1)
+		if evalErr != nil {
+			return lispEvalResult{}, evalErr
+		}
+		number, ok := value.value.(LispInteger)
+		if !ok {
+			return lispEvalResult{}, fmt.Errorf("per: incf-state delta must be an integer")
+		}
+		delta = number.Value()
+		prior = value.proposals
+	}
+	if (delta > 0 && total > int64(^uint64(0)>>1)-delta) ||
+		(delta < 0 && total < -int64(^uint64(0)>>1)-1-delta) {
+		return lispEvalResult{}, fmt.Errorf("per: incf-state integer overflow")
+	}
+	return s.proposeRemember(key, NewLispInteger(total+delta), prior)
+}
+
+func (s *lispEvalState) evalToggleState(args []LispValue) (lispEvalResult, error) {
+	if len(args) != 1 {
+		return lispEvalResult{}, fmt.Errorf("per: toggle-state requires one key")
+	}
+	key, err := s.literalKey(args[0])
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	current, exists, err := s.readMemory(key)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	next := "true"
+	if exists {
+		symbol, ok := current.(LispSymbol)
+		if !ok || (symbol.Name() != "true" && symbol.Name() != "false") {
+			return lispEvalResult{}, fmt.Errorf("per: toggle-state target %q is not boolean", key)
+		}
+		if symbol.Name() == "true" {
+			next = "false"
+		}
+	}
+	value, _ := NewLispSymbol(next)
+	return s.proposeRemember(key, value, nil)
+}
+
+func (s *lispEvalState) evalWhenState(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 3 {
+		return lispEvalResult{}, fmt.Errorf("per: when-state requires key, expected value, and action")
+	}
+	key, err := s.literalKey(args[0])
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	expected, err := s.eval(args[1], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	current, exists, err := s.readMemory(key)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if !exists {
+		return lispEvalResult{value: LispNil{}, proposals: expected.proposals}, nil
+	}
+	currentText, err := FormatLispValue(current)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	expectedText, err := FormatLispValue(expected.value)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if currentText != expectedText {
+		return lispEvalResult{value: LispNil{}, proposals: expected.proposals}, nil
+	}
+	action, err := s.eval(args[2], depth+1)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	proposals := append([]LispProposal(nil), expected.proposals...)
+	proposals = append(proposals, action.proposals...)
+	return lispEvalResult{value: action.value, proposals: proposals}, nil
+}
+
+func (s *lispEvalState) evalStates(args []LispValue, depth int) (lispEvalResult, error) {
+	if len(args) != 0 {
+		return lispEvalResult{}, fmt.Errorf("per: states takes no arguments")
+	}
+	keys := make(map[string]struct{}, len(s.memory)+len(s.overlay))
+	for key := range s.memory {
+		keys[key] = struct{}{}
+	}
+	for key := range s.overlay {
+		keys[key] = struct{}{}
+	}
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	if len(ordered) > s.maxSteps-s.steps {
+		return lispEvalResult{}, fmt.Errorf("per: states exceeds remaining evaluation step budget")
+	}
+	items := make([]LispValue, 0, len(ordered))
+	for _, key := range ordered {
+		if err := s.tick(depth + 1); err != nil {
+			return lispEvalResult{}, err
+		}
+		value, exists, err := s.readMemory(key)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		if !exists {
+			continue
+		}
+		entry, err := NewLispList(NewLispString(key), value)
+		if err != nil {
+			return lispEvalResult{}, err
+		}
+		items = append(items, entry)
+	}
+	result, err := NewLispList(items...)
+	if err != nil {
+		return lispEvalResult{}, err
+	}
+	return lispEvalResult{value: result}, nil
 }
 
 func (s *lispEvalState) evalAdd(args []LispValue, depth int) (lispEvalResult, error) {
