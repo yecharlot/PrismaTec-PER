@@ -15,12 +15,12 @@ PER contracts rather than replacing their semantics:
 - `OutboxStore`: durable claims, leases, acknowledgements, and retries.
 - `RecordLoader`: complete ordered history for recovery.
 - `ContentBlockStore`: immutable CID-addressed blocks with verification.
-- `PrivateBlockStore`: RootCID/namespace-scoped private block metadata.
+- `PrivateBlockPersistence`: RootCID/namespace-scoped private block metadata.
 - `VerifiedBackupStore`: semantic export and restore.
 - `AOSDefinitionBlockStore`: immutable LISPAI-AOS definition blocks.
 - `EvidenceBlockVerifier`: Core belief and cognitive evidence block validation.
 - `CapabilityRevocationRepository`: durable capability revocation state.
-- `EntityManifestStore`: entity manifest and verified DAG installation.
+- `EntitySyncPersistence`: content blocks, entity manifest reads, and atomic verified DAG installation.
 - `PersistenceCapabilityProvider`: explicit guarantees.
 - `io.Closer`: release local files, connections, and transport resources.
 
@@ -106,7 +106,7 @@ The native IPFS/Pebble implementation is the default adapter. Cloudflare,
 Supabase, PostgreSQL, S3-compatible stores, and other providers are separate
 modules that must satisfy this contract before production selection.
 
-## Migration boundary still pending
+## Provider substitution status
 
 The peer block exchange, private peer block exchange, entity event
 replicator, and GossipSub revocation bus now consume narrow persistence
@@ -114,10 +114,9 @@ interfaces instead of concrete `*IPFSStore` values. The native implementation
 satisfies these ports through the existing methods; no provider-specific SDK is
 imported into the runtime.
 
-`EntitySync` remains the principal migration boundary. Its current DAG
-installation path uses the native datastore batch directly to atomically install
-blocks and the RootCID locator. That operation must become an explicit
-provider-level atomic installation contract before a remote adapter can support
-entity recovery and publication end-to-end. The registry therefore validates
-the core persistence contract, but does not yet claim complete provider
-substitution across entity synchronization.
+`EntitySync` now depends on `EntitySyncPersistence`, whose
+`InstallEntityDAG` operation is the provider-level atomic boundary for verified
+entity recovery. Adapters must atomically persist all validated blocks, indexes,
+and the RootCID head before returning success. A provider that cannot guarantee
+this must not advertise `EntityDAGSync` or be registered as a complete PER
+runtime adapter.
