@@ -507,7 +507,6 @@ func TestLispEvaluatorUsesOnlyClosedZyrionIntegerConditions(t *testing.T) {
 	}
 }
 
-
 func TestLispEvaluatorAlsetStateFormsUseOrderedStagedOverlay(t *testing.T) {
 	memory := map[string]string{"counter": "4", "drawerOpen": "false"}
 	source := `(secuencia
