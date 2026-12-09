@@ -128,7 +128,10 @@ func TestRetentionReceiptsRequireDistinctAuthorizedNodes(t *testing.T) {
 	}
 	now := time.Date(2026, 12, 9, 13, 0, 0, 0, time.UTC)
 	receipts := make([]RetentionReceipt, 0, 2)
-	for _, identity := range []struct{ node NodeID; peer PeerID }{
+	for _, identity := range []struct {
+		node NodeID
+		peer PeerID
+	}{
 		{node: "node-a", peer: "peer-a"},
 		{node: "node-b", peer: "peer-b"},
 	} {
