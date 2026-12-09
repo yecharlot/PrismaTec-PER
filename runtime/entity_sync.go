@@ -709,7 +709,7 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 			definitionBytes, ok := blocks[commit.AOSDefinitionCID]
 			if !ok { return ErrCorruptRecord }
 			definition, err := DecodeAOSDefinitionBlock(definitionBytes)
-			if err != nil || definition.PreviousDefinitionCID != previousDefinitionCID || definition.EffectiveEntityVersion != commit.Version { return ErrCorruptRecord }
+			if err != nil || definition.PreviousBlockCID != previousDefinitionCID || definition.EffectiveEntityVersion != commit.Version { return ErrCorruptRecord }
 		}
 		previousDefinitionCID = commit.AOSDefinitionCID
 	}
