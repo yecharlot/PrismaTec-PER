@@ -683,15 +683,23 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		}
 		if commit.AOSDefinitionCID != "" {
 			definitionBytes, ok := blocks[commit.AOSDefinitionCID]
-			if !ok { return fmt.Errorf("%w: missing AOS definition block", ErrCorruptRecord) }
+			if !ok {
+				return fmt.Errorf("%w: missing AOS definition block", ErrCorruptRecord)
+			}
 			definition, decodeErr := DecodeAOSDefinitionBlock(definitionBytes)
 			actualCID, cidErr := ContentCID(definitionBytes)
-			if decodeErr != nil || cidErr != nil || actualCID != commit.AOSDefinitionCID || definition.RootCID != manifest.RootCID || definition.EffectiveEntityVersion > commit.Version { return ErrCorruptRecord }
+			if decodeErr != nil || cidErr != nil || actualCID != commit.AOSDefinitionCID || definition.RootCID != manifest.RootCID || definition.EffectiveEntityVersion > commit.Version {
+				return ErrCorruptRecord
+			}
 			if record.AOSDefinition != nil {
 				recordDefinitionCID, cidErr := record.AOSDefinition.BlockCID()
-				if cidErr != nil || recordDefinitionCID != commit.AOSDefinitionCID { return ErrCorruptRecord }
+				if cidErr != nil || recordDefinitionCID != commit.AOSDefinitionCID {
+					return ErrCorruptRecord
+				}
 			}
-		} else if record.AOSDefinition != nil { return ErrCorruptRecord }
+		} else if record.AOSDefinition != nil {
+			return ErrCorruptRecord
+		}
 		chainRecords = append(chainRecords, record)
 		chainCommits = append(chainCommits, commit)
 		if expected == 1 {
@@ -715,9 +723,13 @@ func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifes
 		commit := chainCommits[index]
 		if commit.AOSDefinitionCID != previousDefinitionCID {
 			definitionBytes, ok := blocks[commit.AOSDefinitionCID]
-			if !ok { return ErrCorruptRecord }
+			if !ok {
+				return ErrCorruptRecord
+			}
 			definition, err := DecodeAOSDefinitionBlock(definitionBytes)
-			if err != nil || definition.PreviousBlockCID != previousDefinitionCID || definition.EffectiveEntityVersion != commit.Version { return ErrCorruptRecord }
+			if err != nil || definition.PreviousBlockCID != previousDefinitionCID || definition.EffectiveEntityVersion != commit.Version {
+				return ErrCorruptRecord
+			}
 		}
 		previousDefinitionCID = commit.AOSDefinitionCID
 	}
