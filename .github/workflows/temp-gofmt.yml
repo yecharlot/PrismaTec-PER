@@ -16,7 +16,7 @@ jobs:
         with:
           go-version: "1.26.x"
       - name: Format changed files
-        run: gofmt -w runtime/cloudflare_datastore.go runtime/cloudflare_datastore_test.go runtime/ipfs_store.go
+        run: gofmt -w runtime/cloudflare_datastore.go runtime/cloudflare_datastore_test.go runtime/ipfs_store.go runtime/entity_sync.go
       - name: Commit formatting
         run: |
           if ! git diff --quiet; then
