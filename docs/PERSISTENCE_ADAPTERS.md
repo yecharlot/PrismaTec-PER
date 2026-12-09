@@ -17,6 +17,10 @@ PER contracts rather than replacing their semantics:
 - `ContentBlockStore`: immutable CID-addressed blocks with verification.
 - `PrivateBlockStore`: RootCID/namespace-scoped private block metadata.
 - `VerifiedBackupStore`: semantic export and restore.
+- `AOSDefinitionBlockStore`: immutable LISPAI-AOS definition blocks.
+- `EvidenceBlockVerifier`: Core belief and cognitive evidence block validation.
+- `CapabilityRevocationRepository`: durable capability revocation state.
+- `EntityManifestStore`: entity manifest and verified DAG installation.
 - `PersistenceCapabilityProvider`: explicit guarantees.
 - `io.Closer`: release local files, connections, and transport resources.
 
@@ -63,6 +67,9 @@ The registry refuses a store that does not declare all runtime requirements:
 5. Durable outbox leasing and lease-owner validation.
 6. Private block isolation.
 7. Verified backup and restore.
+8. LISPAI-AOS definition storage and cognitive evidence verification.
+9. Durable capability revocation state.
+10. Entity manifest and DAG installation.
 
 `CrossRootAtomicity` is reported separately. It is not required for a single
 entity transition and must never be inferred from per-store or per-RootCID
@@ -98,3 +105,14 @@ capabilities is not a substitute for these tests.
 The native IPFS/Pebble implementation is the default adapter. Cloudflare,
 Supabase, PostgreSQL, S3-compatible stores, and other providers are separate
 modules that must satisfy this contract before production selection.
+
+## Migration boundary still pending
+
+The current libp2p transport constructors (`EntitySync`, `PeerBlockExchange`,
+`PrivatePeerBlockExchange`, and the entity event bus) still accept concrete
+`*IPFSStore` values. The persistence contract now exposes the corresponding
+storage operations, but those transport components must be refactored to consume
+narrow interfaces before an external provider can replace IPFSStore across the
+entire networking/replication path. Until that follow-up is complete, the new
+registry is suitable for the core persistence composition, not a claim of
+end-to-end provider substitution for every PER subsystem.
