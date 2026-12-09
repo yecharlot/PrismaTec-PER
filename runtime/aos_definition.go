@@ -14,8 +14,8 @@ import (
 // DefinitionCID addresses the canonical manifest; the block CID also commits
 // the predecessor block and the entity version at which the definition takes effect.
 //
-// The block is metadata, not an authorization credential. A future commit-DAG
-// integration must bind its CID to an authenticated Entity transition.
+// The block is metadata, not an authorization credential. Its CID is bound to
+// the authenticated Entity transition and carried by the commit/content DAG.
 type AOSDefinitionBlock struct {
 	SchemaVersion          uint8       `json:"schema_version"`
 	RootCID                RootCID     `json:"root_cid"`
