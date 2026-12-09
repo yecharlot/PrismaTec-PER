@@ -259,7 +259,6 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 	}
 }
 
-
 func TestLispGeneOperationPrevalidatesWholeBatchBeforeDraftMutation(t *testing.T) {
 	draft := &MutableState{values: map[string]string{"stable": "before"}}
 	operation := LispGeneOperation{
