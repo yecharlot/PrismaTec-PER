@@ -2,20 +2,25 @@ package per
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 )
+
+func configureAOSGeneManifest(manifest *AOSManifest) {
+	manifest.Organisms[0].Rules = []AOSRule{{
+		ID: "approve-aos-gene",
+		When: []AOSCondition{{Path: "status", Op: "eq", Value: json.RawMessage("\"ready\"")}},
+		ThenPath: "decision",
+		ThenValue: json.RawMessage("\"committed\""),
+	}}
+}
 
 func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifest) {
 	t.Helper()
 	entity, beliefs, store := newLispGeneFixture(t)
 	manifest := validAOSManifestFixture()
 	manifest.RootCID = entity.Identity().RootCID
-	manifest.Organisms[0].Rules = []AOSRule{{
-		ID: "approve-aos-gene",
-		When: []AOSCondition{{Path: "status", Op: "eq", Value: []byte("\"ready\"")}},
-		ThenPath: "decision",
-		ThenValue: []byte("\"committed\""),
-	}}
+	configureAOSGeneManifest(&manifest)
 	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
 		ID: "aos-gene-definition", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
 		Operation:     testOperation(func(*MutableState) error { return nil }),
@@ -82,7 +87,7 @@ func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
 	registry := registerAOSGeneSet(t)
-	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+	evaluation := approvedAOSGeneEvaluation(t, entity, manifest, beliefs)
 
 	stale := manifest
 	stale.Version = "9.0.0"
@@ -95,6 +100,7 @@ func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
 	defer uncommittedStore.Close()
 	uncommittedManifest := validAOSManifestFixture()
 	uncommittedManifest.RootCID = uncommitted.Identity().RootCID
+	configureAOSGeneManifest(&uncommittedManifest)
 	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, uncommittedManifest, uncommittedBeliefs)
 	if _, err := PrepareAOSGenePlan(context.Background(), uncommitted, uncommittedManifest, registry,
 		"alset:org:worker:1", "inventory.commit", uncommittedEvaluation, uncommittedBeliefs, "missing-definition"); err == nil {
@@ -107,6 +113,7 @@ func TestAOSGeneRejectsOrganismOutsideSelectedAssembly(t *testing.T) {
 	defer store.Close()
 	manifest := validAOSManifestFixture()
 	manifest.RootCID = entity.Identity().RootCID
+	configureAOSGeneManifest(&manifest)
 	manifest.Assemble = []string{"alset:org:dashboard:1"}
 	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
 		ID: "aos-dashboard-only", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
@@ -119,6 +126,22 @@ func TestAOSGeneRejectsOrganismOutsideSelectedAssembly(t *testing.T) {
 		"alset:org:worker:1", "inventory.commit",
 		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "unassembled-worker"); err == nil {
 		t.Fatal("Gene prepared an operation for an organism outside the selected assembly")
+	}
+}
+
+func TestAOSGeneRejectsForgedMindEvaluation(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	evaluation := approvedAOSGeneEvaluation(t, entity, manifest, beliefs)
+	if len(evaluation.RuleResults) == 0 {
+		t.Fatal("fixture did not produce a Mind rule result")
+	}
+	forged := evaluation
+	forged.RuleResults = append([]ZyrionRuleResult(nil), evaluation.RuleResults...)
+	forged.RuleResults[0].Value = ZyrionFalse
+	if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
+		"alset:org:worker:1", "inventory.commit", forged, beliefs, "forged-mind"); err == nil {
+		t.Fatal("caller-modified Mind evaluation was accepted")
 	}
 }
 
