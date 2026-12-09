@@ -11,7 +11,7 @@ import (
 // AOSDefinitionBlock is the immutable, version-bound representation of one
 // declarative organism definition. Its block CID is distinct from DefinitionCID:
 // DefinitionCID addresses the canonical manifest; the block CID also commits
-// the predecessor and the entity version at which the definition takes effect.
+// the predecessor block and the entity version at which the definition takes effect.
 //
 // The block is metadata, not an authorization credential. A future commit-DAG
 // integration must bind its CID to an authenticated Entity transition.
@@ -19,14 +19,15 @@ type AOSDefinitionBlock struct {
 	SchemaVersion          uint8       `json:"schema_version"`
 	RootCID                RootCID     `json:"root_cid"`
 	DefinitionCID          string      `json:"definition_cid"`
-	PreviousDefinitionCID  string      `json:"previous_definition_cid,omitempty"`
+	PreviousBlockCID  string      `json:"previous_block_cid,omitempty"`
 	EffectiveEntityVersion uint64      `json:"effective_entity_version"`
 	Manifest               AOSManifest `json:"manifest"`
 }
 
 // NewAOSDefinitionBlock validates and snapshots a manifest for a specific
-// entity version. previousDefinitionCID is empty only for the first definition.
-func NewAOSDefinitionBlock(manifest AOSManifest, previousDefinitionCID string, effectiveEntityVersion uint64) (AOSDefinitionBlock, error) {
+// entity version. previousBlockCID is empty only for the first definition and
+// otherwise references the preceding version-bound AOS definition block.
+func NewAOSDefinitionBlock(manifest AOSManifest, previousBlockCID string, effectiveEntityVersion uint64) (AOSDefinitionBlock, error) {
 	definitionCID, err := manifest.DefinitionCID()
 	if err != nil {
 		return AOSDefinitionBlock{}, err
@@ -35,7 +36,7 @@ func NewAOSDefinitionBlock(manifest AOSManifest, previousDefinitionCID string, e
 		SchemaVersion:          AOSDefinitionBlockSchemaVersion,
 		RootCID:                manifest.RootCID,
 		DefinitionCID:          definitionCID,
-		PreviousDefinitionCID:  previousDefinitionCID,
+		PreviousBlockCID:  previousBlockCID,
 		EffectiveEntityVersion: effectiveEntityVersion,
 		Manifest:               cloneAOSManifest(manifest),
 	}
@@ -55,10 +56,10 @@ func (block AOSDefinitionBlock) Validate() error {
 		block.DefinitionCID == "" || block.Manifest.RootCID != block.RootCID {
 		return fmt.Errorf("%w: invalid AOS definition block header", ErrCorruptRecord)
 	}
-	if block.PreviousDefinitionCID != "" {
-		previous, err := cid.Decode(block.PreviousDefinitionCID)
+	if block.PreviousBlockCID != "" {
+		previous, err := cid.Decode(block.PreviousBlockCID)
 		if err != nil || previous.Version() != 1 || previous.Type() != cid.Raw ||
-			block.PreviousDefinitionCID == block.DefinitionCID {
+			block.PreviousBlockCID == block.DefinitionCID {
 			return fmt.Errorf("%w: invalid previous AOS definition CID", ErrCorruptRecord)
 		}
 	}
@@ -93,7 +94,14 @@ func (block AOSDefinitionBlock) BlockCID() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return ContentCID(payload)
+	blockCID, err := ContentCID(payload)
+	if err != nil {
+		return "", err
+	}
+	if block.PreviousBlockCID != "" && block.PreviousBlockCID == blockCID {
+		return "", fmt.Errorf("%w: cyclic AOS definition block", ErrCorruptRecord)
+	}
+	return blockCID, nil
 }
 
 // PutAOSDefinitionBlock stores and pins a validated immutable definition block.
