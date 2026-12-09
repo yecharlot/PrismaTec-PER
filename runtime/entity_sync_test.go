@@ -164,6 +164,19 @@ func TestEntitySyncTransfersAndRecoversCompleteHistory(t *testing.T) {
 	if recovered.AOSDefinitionCID() == "" || recovered.AOSDefinitionCID() != entity.AOSDefinitionCID() {
 		t.Fatalf("AOS definition did not survive peer sync and recovery: source=%q recovered=%q", entity.AOSDefinitionCID(), recovered.AOSDefinitionCID())
 	}
+	// The assembly is not a side-channel artifact: it is committed inside the
+	// immutable definition block transferred through the entity content DAG.
+	definition, err := consumerStore.GetAOSDefinitionBlock(ctx, recovered.AOSDefinitionCID())
+	if err != nil {
+		t.Fatalf("load synchronized AOS definition: %v", err)
+	}
+	assembly, err := AssembleAOSManifest(definition.Manifest)
+	if err != nil {
+		t.Fatalf("recompute synchronized AOS assembly: %v", err)
+	}
+	if definition.AssemblyCID == "" || definition.AssemblyCID != assembly.AssemblyCID {
+		t.Fatalf("synchronized assembly CID=%q, recomputed=%q", definition.AssemblyCID, assembly.AssemblyCID)
+	}
 	cognitiveHistory := recovered.CognitiveHistory()
 	if len(cognitiveHistory) != 1 || cognitiveHistory[0].TransitionID != "sync-cognitive-1" {
 		t.Fatalf("cognitive DAG was not replicated and recovered: %+v", cognitiveHistory)
