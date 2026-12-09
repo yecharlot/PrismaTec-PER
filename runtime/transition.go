@@ -32,6 +32,13 @@ type MindProposalOperation interface {
 	MindProposal() MindActionRequest
 }
 
+// MultiMindProposalOperation binds a single atomic Gene operation to every
+// independently approved Mind action it applies.
+type MultiMindProposalOperation interface {
+	TransitionOperation
+	MindProposals() []MindActionRequest
+}
+
 // TransitionRequest is a proposal, not a mutation or an authorization credential.
 // ES: El runtime valida actor, capacidad, versión e invariantes antes de aceptar cambios.
 // EN: The runtime validates actor, capability, version, and invariants before accepting changes.
@@ -103,11 +110,27 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		if err := request.Cognition.Validate(); err != nil {
 			return Evidence{}, fmt.Errorf("per: invalid cognitive commit: %w", err)
 		}
-		proposalOperation, ok := request.Operation.(MindProposalOperation)
-		if !ok || request.Cognition.RootCID != e.identity.RootCID ||
+		if request.Cognition.RootCID != e.identity.RootCID ||
 			request.Cognition.TransitionID != request.ID ||
-			request.Cognition.ObservedVersion != e.version ||
-			!equalMindAction(proposalOperation.MindProposal(), request.Cognition.AcceptedProposal) {
+			request.Cognition.ObservedVersion != e.version {
+			return Evidence{}, ErrInvalidProposal
+		}
+		accepted := request.Cognition.AcceptedProposals
+		if len(accepted) == 0 {
+			accepted = []MindActionRequest{request.Cognition.AcceptedProposal}
+		}
+		if multi, ok := request.Operation.(MultiMindProposalOperation); ok {
+			actions := multi.MindProposals()
+			if len(actions) != len(accepted) {
+				return Evidence{}, ErrInvalidProposal
+			}
+			for index := range actions {
+				if !equalMindAction(actions[index], accepted[index]) {
+					return Evidence{}, ErrInvalidProposal
+				}
+			}
+		} else if single, ok := request.Operation.(MindProposalOperation); !ok ||
+			len(accepted) != 1 || !equalMindAction(single.MindProposal(), accepted[0]) {
 			return Evidence{}, ErrInvalidProposal
 		}
 	}
