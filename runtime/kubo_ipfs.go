@@ -177,7 +177,7 @@ func (k *KuboIPFSClient) IsPinned(ctx context.Context, contentCID string) (bool,
 	}
 	response, err := k.request(ctx, "pin/ls", url.Values{"arg": {contentCID}, "type": {"all"}}, nil, "")
 	if err != nil {
-		if strings.Contains(err.Error(), "HTTP 500") {
+		if strings.Contains(strings.ToLower(err.Error()), "not pinned") {
 			return false, nil
 		}
 		return false, err
