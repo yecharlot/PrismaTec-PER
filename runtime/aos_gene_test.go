@@ -10,6 +10,13 @@ func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifes
 	entity, beliefs, store := newLispGeneFixture(t)
 	manifest := validAOSManifestFixture()
 	manifest.RootCID = entity.Identity().RootCID
+	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
+		ID: "aos-gene-definition", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
+		Operation: testOperation(func(*MutableState) error { return nil }),
+		AOSDefinition: &manifest,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	return entity, beliefs, store, manifest
 }
 
@@ -69,6 +76,30 @@ func TestAOSGeneRegistryExecutesOnlyResolvedMindApprovedOperation(t *testing.T) 
 	if history := entity.CognitiveHistory(); len(history) != 1 ||
 		history[0].TransitionID != "aos-gene-commit" {
 		t.Fatalf("AOS Gene cognition not committed: %+v", history)
+	}
+}
+
+func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
+	entity, beliefs, store, manifest := aosGeneFixture(t)
+	defer store.Close()
+	registry := registerAOSGeneSet(t)
+	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+
+	stale := manifest
+	stale.Version = "9.0.0"
+	if _, err := PrepareAOSGenePlan(context.Background(), entity, stale, registry,
+		"alset:org:worker:1", "inventory.commit", evaluation, beliefs, "stale-definition"); err == nil {
+		t.Fatal("same-RootCID but uncommitted AOS manifest was accepted")
+	}
+
+	uncommitted, _, uncommittedStore := newLispGeneFixture(t)
+	defer uncommittedStore.Close()
+	uncommittedManifest := validAOSManifestFixture()
+	uncommittedManifest.RootCID = uncommitted.Identity().RootCID
+	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, beliefs)
+	if _, err := PrepareAOSGenePlan(context.Background(), uncommitted, uncommittedManifest, registry,
+		"alset:org:worker:1", "inventory.commit", uncommittedEvaluation, beliefs, "missing-definition"); err == nil {
+		t.Fatal("AOS Gene ran without a committed definition")
 	}
 }
 
