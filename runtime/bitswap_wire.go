@@ -205,11 +205,27 @@ func WriteBitswapFrame(writer io.Writer, message BitswapWireMessage) error {
 	}
 	var prefix [binary.MaxVarintLen64]byte
 	n := binary.PutUvarint(prefix[:], uint64(len(payload)))
-	if _, err := writer.Write(prefix[:n]); err != nil {
+	if err := writeBitswapBytes(writer, prefix[:n]); err != nil {
 		return err
 	}
-	_, err = writer.Write(payload)
-	return err
+	return writeBitswapBytes(writer, payload)
+}
+
+func writeBitswapBytes(writer io.Writer, data []byte) error {
+	for len(data) > 0 {
+		n, err := writer.Write(data)
+		if n < 0 || n > len(data) {
+			return io.ErrShortWrite
+		}
+		data = data[n:]
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
 }
 
 // ReadBitswapFrame reads exactly one bounded unsigned-varint length-prefixed frame.
