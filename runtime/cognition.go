@@ -27,17 +27,17 @@ type CognitiveInferenceRecord struct {
 // transition. BeliefCIDs and InferenceCID form explicit DAG edges; the enclosing
 // immutable Record block commits those edges with the entity state and outbox.
 type CognitiveRecord struct {
-	SchemaVersion    uint8                    `json:"schema_version"`
-	RootCID          RootCID                  `json:"root_cid"`
-	TransitionID     string                   `json:"transition_id"`
-	ObservedVersion  uint64                   `json:"observed_version"`
-	CreatedAt        time.Time                `json:"created_at"`
-	Beliefs          []CoreBelief             `json:"beliefs"`
-	BeliefCIDs       []string                 `json:"belief_cids"`
-	InferenceCID     string                   `json:"inference_cid"`
-	Inference        CognitiveInferenceRecord `json:"inference"`
-	AcceptedProposal  MindActionRequest   `json:"accepted_proposal"`
-	AcceptedProposals []MindActionRequest `json:"accepted_proposals,omitempty"`
+	SchemaVersion     uint8                    `json:"schema_version"`
+	RootCID           RootCID                  `json:"root_cid"`
+	TransitionID      string                   `json:"transition_id"`
+	ObservedVersion   uint64                   `json:"observed_version"`
+	CreatedAt         time.Time                `json:"created_at"`
+	Beliefs           []CoreBelief             `json:"beliefs"`
+	BeliefCIDs        []string                 `json:"belief_cids"`
+	InferenceCID      string                   `json:"inference_cid"`
+	Inference         CognitiveInferenceRecord `json:"inference"`
+	AcceptedProposal  MindActionRequest        `json:"accepted_proposal"`
+	AcceptedProposals []MindActionRequest      `json:"accepted_proposals,omitempty"`
 }
 
 // NewCognitiveRecord creates a deterministic, defensive snapshot of a Mind pass
