@@ -242,23 +242,6 @@ func (record CognitiveRecord) Validate() error {
 			result.Resolution.Steps[len(result.Resolution.Steps)-1].Value != result.Resolution.Value {
 			return fmt.Errorf("%w: rule fractal terminal value mismatch", ErrCorruptRecord)
 		}
-		if result.Value == ZyrionTrue && result.Proposal != nil {
-			for _, action := range accepted {
-				if result.Proposal.RuleID == action.RuleID &&
-					result.Proposal.Path == action.TargetPath &&
-					result.Proposal.Value == action.Value {
-					foundTrueRule = true
-					break
-				}
-			}
-			if foundTrueRule {
-				// Every accepted action must have its own True rule; verify the full
-				// set below rather than allowing one rule to justify the whole batch.
-			}
-		}
-	}
-	if !foundTrueRule {
-		return fmt.Errorf("%w: accepted proposal has no true Zyrion rule result", ErrCorruptRecord)
 	}
 	for _, action := range accepted {
 		matched := false
