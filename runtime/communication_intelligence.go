@@ -127,7 +127,10 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 				continue
 			}
 			result.ReachableProviders++
-			negotiated := i.host.Peerstore().GetProtocols(provider.ID)
+			negotiated, protocolErr := i.host.Peerstore().GetProtocols(provider.ID)
+			if protocolErr != nil {
+				continue
+			}
 			if supportsAnyProtocol(negotiated, bitswapProtocolIDs) {
 				result.BitswapProviders = append(result.BitswapProviders, provider.ID)
 				continue
