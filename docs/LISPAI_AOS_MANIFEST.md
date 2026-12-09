@@ -43,7 +43,7 @@ Canonicalization sorts set-like declarations and preserves order-sensitive rules
 | `assemble`, `test`, `deploy` | Explicit manifest sections |
 | Legacy `gene`, `mind`, `pulse` annotations | Preserved metadata, not executable authority |
 
-Unknown declarations fail closed. Compilation performs no I/O, evaluation, entity mutation, UI rendering, or deployment. UI `emit` and `bind` labels remain data; they do not trigger events or access entity state.
+Unknown declarations fail closed. Compilation performs no I/O, evaluation, entity mutation, UI rendering, or deployment. The compiler recognizes the supported Alset Studio surface and connector vocabulary (including layout, input, card, metric, list/table/nav, REST/Pulse consumers, login/auth-gate, theme, view-agent, and MCP descriptors) and preserves attributes such as `on-click` and `action` as canonical symbolic data. UI `emit`, `bind`, and action labels do not trigger events or access entity state.
 
 ## Contract resolution and assembly
 
@@ -93,7 +93,7 @@ The definition block schema is currently version 2 because it includes `Assembly
 
 ## UI, REST, Pulse, and deployment boundary
 
-PER stores and validates UI trees, deployment descriptors, tests, and legacy Studio annotations as declarative data. It does not currently render those UI nodes, run browser state bindings, execute REST/API connectors, provide auth-gate/session UI behavior, launch Studio components, or deploy PWAs. Those features belong in explicit adapters that submit any entity mutation through PER authority and transition controls.
+PER stores and validates UI trees, Studio component/connector descriptors, deployment descriptors, tests, and legacy annotations as declarative data. It does not currently render those UI nodes, run browser state bindings, execute REST/API connectors, provide auth-gate/session UI behavior, launch Studio components, or deploy PWAs. Those features belong in explicit adapters that submit any entity mutation through PER authority and transition controls.
 
 Pulse in PER is generated from committed entity-head events and remains advisory. It does not replace the content-addressed DAG, outbox, or authorized peer synchronization.
 
