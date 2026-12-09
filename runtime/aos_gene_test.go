@@ -8,9 +8,9 @@ import (
 
 func configureAOSGeneManifest(manifest *AOSManifest) {
 	manifest.Organisms[0].Rules = []AOSRule{{
-		ID: "approve-aos-gene",
-		When: []AOSCondition{{Path: "status", Op: "eq", Value: json.RawMessage("\"ready\"")}},
-		ThenPath: "decision",
+		ID:        "approve-aos-gene",
+		When:      []AOSCondition{{Path: "status", Op: "eq", Value: json.RawMessage("\"ready\"")}},
+		ThenPath:  "decision",
 		ThenValue: json.RawMessage("\"committed\""),
 	}}
 }
