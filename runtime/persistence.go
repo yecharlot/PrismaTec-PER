@@ -51,7 +51,7 @@ type ContentBlockStore interface {
 }
 
 // PrivateBlockStore keeps encrypted blocks scoped to a RootCID and namespace.
-type PrivateBlockStore interface {
+type PrivateBlockPersistence interface {
 	PutPrivateBlock(context.Context, RootCID, string, []byte) (string, error)
 	PrivateBlockMetadata(context.Context, string) (PrivateBlockMetadata, error)
 	IsPrivateBlock(context.Context, string) (bool, error)
@@ -98,7 +98,7 @@ type PersistenceStore interface {
 	OutboxStore
 	RecordLoader
 	ContentBlockStore
-	PrivateBlockStore
+	PrivateBlockPersistence
 	VerifiedBackupStore
 	AOSDefinitionBlockStore
 	EvidenceBlockVerifier
