@@ -2,6 +2,8 @@ package per
 
 import (
 	"bytes"
+	"context"
+	"path/filepath"
 	"testing"
 )
 
@@ -94,5 +96,30 @@ func TestDecodeAOSDefinitionBlockRejectsTamperingAndNonCanonicalPayload(t *testi
 	nonCanonical := append([]byte(" "), payload...)
 	if _, err := DecodeAOSDefinitionBlock(nonCanonical); err == nil {
 		t.Fatal("non-canonical definition block was accepted")
+	}
+}
+
+func TestIPFSStorePersistsAndVerifiesAOSDefinitionBlock(t *testing.T) {
+	ctx := context.Background()
+	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "aos-definition-store"))
+	block, err := NewAOSDefinitionBlock(validAOSManifestFixture(), "", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blockCID, err := store.PutAOSDefinitionBlock(ctx, block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := store.GetAOSDefinitionBlock(ctx, blockCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.DefinitionCID != block.DefinitionCID ||
+		loaded.RootCID != block.RootCID ||
+		loaded.EffectiveEntityVersion != block.EffectiveEntityVersion {
+		t.Fatalf("loaded definition differs from stored block: %+v", loaded)
+	}
+	if _, err := store.GetAOSDefinitionBlock(ctx, "not-a-cid"); err == nil {
+		t.Fatal("invalid block CID was accepted")
 	}
 }
