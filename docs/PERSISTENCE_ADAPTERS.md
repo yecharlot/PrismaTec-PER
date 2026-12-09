@@ -108,11 +108,16 @@ modules that must satisfy this contract before production selection.
 
 ## Migration boundary still pending
 
-The current libp2p transport constructors (`EntitySync`, `PeerBlockExchange`,
-`PrivatePeerBlockExchange`, and the entity event bus) still accept concrete
-`*IPFSStore` values. The persistence contract now exposes the corresponding
-storage operations, but those transport components must be refactored to consume
-narrow interfaces before an external provider can replace IPFSStore across the
-entire networking/replication path. Until that follow-up is complete, the new
-registry is suitable for the core persistence composition, not a claim of
-end-to-end provider substitution for every PER subsystem.
+The peer block exchange, private peer block exchange, entity event
+replicator, and GossipSub revocation bus now consume narrow persistence
+interfaces instead of concrete `*IPFSStore` values. The native implementation
+satisfies these ports through the existing methods; no provider-specific SDK is
+imported into the runtime.
+
+`EntitySync` remains the principal migration boundary. Its current DAG
+installation path uses the native datastore batch directly to atomically install
+blocks and the RootCID locator. That operation must become an explicit
+provider-level atomic installation contract before a remote adapter can support
+entity recovery and publication end-to-end. The registry therefore validates
+the core persistence contract, but does not yet claim complete provider
+substitution across entity synchronization.
