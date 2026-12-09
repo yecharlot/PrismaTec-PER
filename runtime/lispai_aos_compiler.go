@@ -360,17 +360,18 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 					return nil, fmt.Errorf("%w: unsupported UI attribute %q on %s", ErrInvalidConfig, key, kind)
 				}
 				var encoded string
+				var formatErr error
 				if len(a) == 2 {
-					encoded, err = FormatLispValue(a[1])
+					encoded, formatErr = FormatLispValue(a[1])
 				} else {
 					attributeValue, listErr := NewLispList(a[1:]...)
 					if listErr != nil {
 						return nil, listErr
 					}
-					encoded, err = FormatLispValue(attributeValue)
+					encoded, formatErr = FormatLispValue(attributeValue)
 				}
-				if err != nil {
-					return nil, err
+				if formatErr != nil {
+					return nil, formatErr
 				}
 				if node.Props == nil {
 					node.Props = make(map[string]string)
