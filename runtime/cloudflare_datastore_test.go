@@ -298,3 +298,26 @@ func TestCloudflareProviderRegistryOpensCompletePERStore(t *testing.T) {
 		t.Fatalf("private block read error=%v", err)
 	}
 }
+
+func TestCloudflarePrivateScopeIsImmutableAndOutboxLeaseIsExclusive(t *testing.T) {
+ server:=newCloudflareTestServer();defer server.Close()
+ ctx:=context.Background()
+ open:=func(namespace string)*CloudflarePersistenceStore{
+  remote,err:=NewCloudflareDatastore(server.URL,"test-token",namespace);if err!=nil{t.Fatal(err)}
+  native,err:=openIPFSStoreWithDatastore(ctx,remote);if err!=nil{t.Fatal(err)}
+  return &CloudflarePersistenceStore{IPFSStore:native,remote:remote}
+ }
+ first,second:=open("lease"),open("lease");defer first.Close();defer second.Close()
+ entity,err:=NewEntity(ipfsConfig(first.IPFSStore));if err!=nil{t.Fatal(err)}
+ _,err=entity.RequestTransition(ctx,TransitionRequest{ID:"lease-transition",ActorID:"owner",Capability:"write",ExpectedVersion:0,Operation:testOperation(func(s *MutableState)error{s.Set("x","1");return nil})})
+ if err!=nil{t.Fatal(err)}
+ type claimResult struct{messages []OutboxMessage;err error}
+ start:=make(chan struct{});results:=make(chan claimResult,2);var wg sync.WaitGroup
+ for i,store:=range []*CloudflarePersistenceStore{first,second}{wg.Add(1);go func(i int,store *CloudflarePersistenceStore){defer wg.Done();<-start;messages,err:=store.Claim(ctx,[]string{"worker-a","worker-b"}[i],1,time.Minute);results<-claimResult{messages:messages,err:err}}(i,store)}
+ close(start);wg.Wait();close(results)
+ total:=0;for result:=range results{if result.err!=nil&&!errors.Is(result.err,ErrStaleVersion){t.Fatalf("claim error=%v",result.err)};total+=len(result.messages)}
+ if total!=1{t.Fatalf("total claims=%d, want exactly one",total)}
+ cid,err:=first.PutPrivateBlock(ctx,"root:scope-a","private",[]byte("same-ciphertext"));if err!=nil{t.Fatal(err)}
+ if _,err=first.PutPrivateBlock(ctx,"root:scope-b","private",[]byte("same-ciphertext"));!errors.Is(err,ErrPrivateContentAccessDenied){t.Fatalf("private scope replacement error=%v",err)}
+ if _,err=first.GetPublicBlock(ctx,cid);!errors.Is(err,ErrPrivateBlockRequired){t.Fatalf("public read of private block error=%v",err)}
+}
