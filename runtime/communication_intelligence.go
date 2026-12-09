@@ -45,7 +45,9 @@ type CommunicationCapabilities struct {
 	ReachableProviders     int
 	BitswapProviders       []peer.ID
 	PERProviders           []peer.ID
+	PrivatePERProviders    []peer.ID
 	GlobalDiscovery        bool
+	GlobalExchange         bool
 	PublicBitswapAvailable bool
 }
 
@@ -73,7 +75,7 @@ func NewCommunicationIntelligence(h host.Host, contentRouting routing.ContentRou
 // authenticated libp2p connection. Internet access, bootstrap connectivity, or
 // PER ANS discovery alone can never make this probe report IPFS global exchange.
 func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentCID string) (CommunicationCapabilities, error) {
-	if i == nil || i.host == nil || i.routing == nil {
+	if i == nil || i.host == nil || i.routing == nil || ctx == nil {
 		return CommunicationCapabilities{}, ErrInvalidConfig
 	}
 	decoded, err := decodeRawCID(contentCID)
@@ -99,6 +101,7 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 			// A bounded lookup timeout is an observation of degraded discovery,
 			// not a fatal error for the PER node.
 			result.GlobalDiscovery = result.IPFSProviderRecords > 0
+			result.GlobalExchange = result.ReachableProviders > 0
 			result.PublicBitswapAvailable = len(result.BitswapProviders) > 0
 			return result, nil
 		case provider, ok := <-providers:
@@ -130,6 +133,9 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 			if supportsAnyProtocol(negotiated, []protocol.ID{blockExchangeProtocol}) {
 				result.PERProviders = append(result.PERProviders, provider.ID)
 			}
+			if supportsAnyProtocol(negotiated, []protocol.ID{privateBlockExchangeProtocol}) {
+				result.PrivatePERProviders = append(result.PrivatePERProviders, provider.ID)
+			}
 		}
 	}
 }
@@ -152,7 +158,7 @@ func SelectCommunicationTransport(capabilities CommunicationCapabilities, privat
 		return TransportLocal
 	}
 	if private {
-		if len(capabilities.PERProviders) > 0 {
+		if len(capabilities.PrivatePERProviders) > 0 {
 			return TransportPERPrivate
 		}
 		return TransportUnavailable
