@@ -10,6 +10,12 @@ func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifes
 	entity, beliefs, store := newLispGeneFixture(t)
 	manifest := validAOSManifestFixture()
 	manifest.RootCID = entity.Identity().RootCID
+	manifest.Organisms[0].Rules = []AOSRule{{
+		ID: "approve-aos-gene",
+		When: []AOSCondition{{Path: "status", Op: "eq", Value: []byte("\"ready\"")}},
+		ThenPath: "decision",
+		ThenValue: []byte("\"committed\""),
+	}}
 	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
 		ID: "aos-gene-definition", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
 		Operation:     testOperation(func(*MutableState) error { return nil }),
@@ -20,16 +26,9 @@ func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifes
 	return entity, beliefs, store, manifest
 }
 
-func approvedAOSGeneEvaluation(t *testing.T, entity *Entity, beliefs []CoreBelief) MindEvaluation {
+func approvedAOSGeneEvaluation(t *testing.T, entity *Entity, manifest AOSManifest, beliefs []CoreBelief) MindEvaluation {
 	t.Helper()
-	evaluation, err := EvaluateMind(context.Background(), entity.Snapshot(), beliefs, []MindRule{{
-		Rule: ZyrionRule{
-			ID:         "approve-aos-gene",
-			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-			ThenValue:  "committed",
-		},
-		TargetPath: "decision",
-	}}, MindOptions{})
+	evaluation, err := EvaluateAOSManifestMind(context.Background(), entity.Snapshot(), manifest, beliefs, MindOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func registerAOSGeneSet(t *testing.T) *AOSGeneRegistry {
 func TestAOSGeneRegistryExecutesOnlyResolvedMindApprovedOperation(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
-	evaluation := approvedAOSGeneEvaluation(t, entity, beliefs)
+	evaluation := approvedAOSGeneEvaluation(t, entity, manifest, beliefs)
 	registry := registerAOSGeneSet(t)
 
 	plan, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registry,
@@ -96,7 +95,7 @@ func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
 	defer uncommittedStore.Close()
 	uncommittedManifest := validAOSManifestFixture()
 	uncommittedManifest.RootCID = uncommitted.Identity().RootCID
-	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, uncommittedBeliefs)
+	uncommittedEvaluation := approvedAOSGeneEvaluation(t, uncommitted, uncommittedManifest, uncommittedBeliefs)
 	if _, err := PrepareAOSGenePlan(context.Background(), uncommitted, uncommittedManifest, registry,
 		"alset:org:worker:1", "inventory.commit", uncommittedEvaluation, uncommittedBeliefs, "missing-definition"); err == nil {
 		t.Fatal("AOS Gene ran without a committed definition")
