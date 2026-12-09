@@ -204,5 +204,3 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 		t.Fatalf("node C resolved wrong checkpoint: got=%+v want=%+v", got, record)
 	}
 }
-
-
