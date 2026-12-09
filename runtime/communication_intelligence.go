@@ -162,13 +162,13 @@ func SelectCommunicationTransport(capabilities CommunicationCapabilities, privat
 	if localAvailable {
 		return TransportLocal
 	}
+	if time.Now().After(capabilities.ExpiresAt) {
+		return TransportUnavailable
+	}
 	if private {
 		if len(capabilities.PrivatePERProviders) > 0 {
 			return TransportPERPrivate
 		}
-		return TransportUnavailable
-	}
-	if time.Now().After(capabilities.ExpiresAt) {
 		return TransportUnavailable
 	}
 	if capabilities.BitswapEngineReady && capabilities.PublicBitswapAvailable && len(capabilities.BitswapProviders) > 0 {
