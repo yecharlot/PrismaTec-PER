@@ -183,13 +183,18 @@ func PrepareAOSGenePlan(
 		return nil, fmt.Errorf("%w: supplied AOS manifest is not the committed entity definition", ErrInvalidProposal)
 	}
 
-	bindings, err := ResolveAOSContracts(manifest)
-	if err != nil {
-		return nil, err
+	// Only bindings inside the persisted, selected assembly are executable.
+	// A declared-but-unassembled organism must not be activated through Gene.
+	assembled := make(map[string]struct{}, len(providedAssembly.Organisms))
+	for _, organism := range providedAssembly.Organisms {
+		assembled[organism.OID] = struct{}{}
+	}
+	if _, selected := assembled[consumerOID]; !selected {
+		return nil, fmt.Errorf("%w: consumer %s is not part of the committed AOS assembly", ErrInvalidProposal, consumerOID)
 	}
 	var registration AOSGeneRegistration
 	bindingCount := 0
-	for _, binding := range bindings {
+	for _, binding := range providedAssembly.Bindings {
 		if binding.ConsumerOID != consumerOID {
 			continue
 		}
