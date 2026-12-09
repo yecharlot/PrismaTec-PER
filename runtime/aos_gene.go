@@ -151,6 +151,38 @@ func PrepareAOSGenePlan(
 		return nil, ErrInvalidProposal
 	}
 
+	// A caller-supplied manifest is not authoritative merely because it shares
+	// RootCID. Gene may only execute against the exact immutable definition
+	// currently committed by this entity.
+	committedDefinitionCID := entity.AOSDefinitionCID()
+	if committedDefinitionCID == "" {
+		return nil, fmt.Errorf("%w: entity has no committed AOS definition", ErrInvalidProposal)
+	}
+	definitionStore, ok := entity.persister.(interface {
+		GetAOSDefinitionBlock(context.Context, string) (AOSDefinitionBlock, error)
+	})
+	if !ok {
+		return nil, ErrRecoveryUnavailable
+	}
+	committedDefinition, err := definitionStore.GetAOSDefinitionBlock(ctx, committedDefinitionCID)
+	if err != nil {
+		return nil, fmt.Errorf("per: load committed AOS definition: %w", err)
+	}
+	providedDefinitionCID, err := manifest.DefinitionCID()
+	if err != nil {
+		return nil, err
+	}
+	providedAssembly, err := AssembleAOSManifest(manifest)
+	if err != nil {
+		return nil, err
+	}
+	if committedDefinition.RootCID != root ||
+		committedDefinition.EffectiveEntityVersion > snapshot.Version ||
+		committedDefinition.DefinitionCID != providedDefinitionCID ||
+		committedDefinition.AssemblyCID != providedAssembly.AssemblyCID {
+		return nil, fmt.Errorf("%w: supplied AOS manifest is not the committed entity definition", ErrInvalidProposal)
+	}
+
 	bindings, err := ResolveAOSContracts(manifest)
 	if err != nil {
 		return nil, err
