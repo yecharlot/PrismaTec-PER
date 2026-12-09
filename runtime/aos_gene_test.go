@@ -133,9 +133,9 @@ func TestAOSGeneUsesBoundedFractalResolutionAtMindBoundary(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
 	manifest.Organisms[0].Rules = []AOSRule{{
-		ID: "fractal-approval",
-		When: []AOSCondition{{Path: "unobserved", Op: "eq", Value: json.RawMessage("\"ready\"")}},
-		ThenPath: "decision",
+		ID:        "fractal-approval",
+		When:      []AOSCondition{{Path: "unobserved", Op: "eq", Value: json.RawMessage("\"ready\"")}},
+		ThenPath:  "decision",
 		ThenValue: json.RawMessage("\"committed\""),
 	}}
 	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
