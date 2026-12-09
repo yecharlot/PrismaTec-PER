@@ -12,8 +12,8 @@ func TestBitswapWireMessageRoundTrip(t *testing.T) {
 			{CID: []byte{1, 2, 3}, Priority: 7, WantType: BitswapWantHave, SendDontHave: true},
 			{CID: []byte{4, 5}, Priority: 1, WantType: BitswapWantBlock, Cancel: true},
 		}},
-		Payload: []BitswapBlockPayload{{CIDPrefix: []byte{1, 0x55, 0x12, 0x20}, Data: []byte("block bytes")}},
-		Presences: []BitswapBlockPresence{{CID: []byte{1, 2, 3}, Type: BitswapHave}, {CID: []byte{4, 5}, Type: BitswapDontHave}},
+		Payload:      []BitswapBlockPayload{{CIDPrefix: []byte{1, 0x55, 0x12, 0x20}, Data: []byte("block bytes")}},
+		Presences:    []BitswapBlockPresence{{CID: []byte{1, 2, 3}, Type: BitswapHave}, {CID: []byte{4, 5}, Type: BitswapDontHave}},
 		PendingBytes: 4096,
 	}
 	encoded, err := MarshalBitswapMessage(want)
