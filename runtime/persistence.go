@@ -46,6 +46,7 @@ type PersistenceCapabilityProvider interface {
 type ContentBlockStore interface {
 	PutBlock(context.Context, []byte) (string, error)
 	GetBlock(context.Context, string) ([]byte, error)
+	GetPublicBlock(context.Context, string) ([]byte, error)
 	HasBlock(context.Context, string) (bool, error)
 	Pin(context.Context, string) error
 }
@@ -56,6 +57,17 @@ type PrivateBlockPersistence interface {
 	PrivateBlockMetadata(context.Context, string) (PrivateBlockMetadata, error)
 	IsPrivateBlock(context.Context, string) (bool, error)
 	GetPublicBlock(context.Context, string) ([]byte, error)
+}
+
+// PrivateBlockExchangeStore is the narrow persistence port used by private peer exchange.
+type PrivateBlockExchangeStore interface {
+	ContentBlockStore
+	PrivateBlockPersistence
+}
+
+// EntityManifestReader is the read-only entity-head port used by event replication.
+type EntityManifestReader interface {
+	EntityManifest(context.Context, RootCID) (EntityManifest, error)
 }
 
 // VerifiedBackupStore exports and restores a semantically verified PER store.
