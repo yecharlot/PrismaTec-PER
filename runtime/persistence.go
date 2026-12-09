@@ -28,6 +28,10 @@ type PersistenceCapabilities struct {
 	OutboxLeasing          bool
 	PrivateBlockIsolation  bool
 	VerifiedBackupRestore  bool
+	AOSDefinitionBlocks    bool
+	EvidenceBlockChecks    bool
+	CapabilityRevocations  bool
+	EntityDAGSync          bool
 	CrossRootAtomicity     bool
 	// MaxBlockBytes is zero when the backend has no adapter-imposed limit.
 	MaxBlockBytes int64
@@ -60,6 +64,33 @@ type VerifiedBackupStore interface {
 	RestoreBackup(context.Context, io.Reader) (BackupManifest, error)
 }
 
+// AOSDefinitionBlockStore persists and retrieves immutable declarative definitions.
+type AOSDefinitionBlockStore interface {
+	PutAOSDefinitionBlock(context.Context, AOSDefinitionBlock) (string, error)
+	GetAOSDefinitionBlock(context.Context, string) (AOSDefinitionBlock, error)
+}
+
+// EvidenceBlockVerifier validates content referenced by cognitive evidence.
+type EvidenceBlockVerifier interface {
+	VerifyCoreBeliefEvidence(context.Context, CoreBelief) error
+	VerifyCoreBeliefsEvidence(context.Context, []CoreBelief) error
+	VerifyCognitiveRecordBlocks(context.Context, CognitiveRecord) error
+}
+
+// CapabilityRevocationRepository durably records and queries signed revocations.
+type CapabilityRevocationRepository interface {
+	RevokeCapability(context.Context, string, string) error
+	RevokeCapabilitySigned(context.Context, CapabilityRevocation) error
+	ListCapabilityRevocations(context.Context) ([]CapabilityRevocation, error)
+	IsCapabilityRevoked(context.Context, string, string) (bool, error)
+}
+
+// EntityManifestStore supports authenticated entity DAG exchange.
+type EntityManifestStore interface {
+	EntityManifest(context.Context, RootCID) (EntityManifest, error)
+	InstallEntityDAG(context.Context, EntityManifest, map[string][]byte) error
+}
+
 // PersistenceStore is the complete durable boundary required by the PER runtime.
 // Providers implement this contract; the runtime retains identity and transition authority.
 type PersistenceStore interface {
@@ -69,6 +100,10 @@ type PersistenceStore interface {
 	ContentBlockStore
 	PrivateBlockStore
 	VerifiedBackupStore
+	AOSDefinitionBlockStore
+	EvidenceBlockVerifier
+	CapabilityRevocationRepository
+	EntityManifestStore
 	PersistenceCapabilityProvider
 	io.Closer
 }
@@ -196,6 +231,10 @@ func validatePersistenceCapabilities(capabilities PersistenceCapabilities) error
 		{"durable outbox leasing", capabilities.OutboxLeasing},
 		{"private block isolation", capabilities.PrivateBlockIsolation},
 		{"verified backup and restore", capabilities.VerifiedBackupRestore},
+		{"AOS definition block storage", capabilities.AOSDefinitionBlocks},
+		{"cognitive evidence block verification", capabilities.EvidenceBlockChecks},
+		{"capability revocation persistence", capabilities.CapabilityRevocations},
+		{"entity DAG synchronization storage", capabilities.EntityDAGSync},
 	}
 	for _, check := range checks {
 		if !check.ok {
@@ -216,6 +255,10 @@ func (s *IPFSStore) Capabilities() PersistenceCapabilities {
 		OutboxLeasing:          true,
 		PrivateBlockIsolation:  true,
 		VerifiedBackupRestore:  true,
+		AOSDefinitionBlocks:    true,
+		EvidenceBlockChecks:    true,
+		CapabilityRevocations:  true,
+		EntityDAGSync:          true,
 		CrossRootAtomicity:     false,
 	}
 }
