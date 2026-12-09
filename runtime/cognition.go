@@ -36,12 +36,22 @@ type CognitiveRecord struct {
 	BeliefCIDs       []string                 `json:"belief_cids"`
 	InferenceCID     string                   `json:"inference_cid"`
 	Inference        CognitiveInferenceRecord `json:"inference"`
-	AcceptedProposal MindActionRequest        `json:"accepted_proposal"`
+	AcceptedProposal  MindActionRequest   `json:"accepted_proposal"`
+	AcceptedProposals []MindActionRequest `json:"accepted_proposals,omitempty"`
 }
 
 // NewCognitiveRecord creates a deterministic, defensive snapshot of a Mind pass
 // and identifies exactly which proposal the caller intends Gene to execute.
 func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs []CoreBelief, accepted MindActionRequest, createdAt time.Time) (CognitiveRecord, error) {
+	return NewCognitiveRecordWithAcceptedProposals(transitionID, evaluation, beliefs, []MindActionRequest{accepted}, createdAt)
+}
+
+// NewCognitiveRecordWithAcceptedProposals binds every Gene effect in one atomic
+// transition to a distinct Mind proposal from the same cognitive evaluation.
+func NewCognitiveRecordWithAcceptedProposals(transitionID string, evaluation MindEvaluation, beliefs []CoreBelief, accepted []MindActionRequest, createdAt time.Time) (CognitiveRecord, error) {
+	if len(accepted) == 0 {
+		return CognitiveRecord{}, fmt.Errorf("%w: cognitive record requires accepted proposals", ErrInvalidProposal)
+	}
 	record := CognitiveRecord{
 		SchemaVersion:   CognitiveRecordSchemaVersion,
 		RootCID:         evaluation.RootCID,
@@ -57,7 +67,8 @@ func NewCognitiveRecord(transitionID string, evaluation MindEvaluation, beliefs 
 			Proposals:    cloneMindActions(evaluation.Actions),
 			EvidenceCIDs: append([]string(nil), evaluation.EvidenceCIDs...),
 		},
-		AcceptedProposal: cloneMindAction(accepted),
+		AcceptedProposal: cloneMindAction(accepted[0]),
+		AcceptedProposals: cloneMindActions(accepted),
 	}
 	for i := range beliefs {
 		record.Beliefs[i] = beliefs[i].Clone()
@@ -191,26 +202,33 @@ func (record CognitiveRecord) Validate() error {
 			return fmt.Errorf("%w: cognitive evidence index mismatch", ErrCorruptRecord)
 		}
 	}
-	foundAccepted := false
-	for _, proposal := range record.Inference.Proposals {
-		if proposal.RootCID != record.RootCID || proposal.ExpectedVersion != record.ObservedVersion ||
-			len(proposal.EvidenceCIDs) != len(expectedEvidence) {
-			return fmt.Errorf("%w: proposal identity/version mismatch", ErrCorruptRecord)
+	accepted := record.AcceptedProposals
+	if len(accepted) == 0 {
+		accepted = []MindActionRequest{record.AcceptedProposal}
+	}
+	if len(accepted) == 0 || !equalMindAction(accepted[0], record.AcceptedProposal) {
+		return fmt.Errorf("%w: primary accepted proposal does not match accepted proposal set", ErrCorruptRecord)
+	}
+	for i, action := range accepted {
+		if action.RootCID != record.RootCID || action.ExpectedVersion != record.ObservedVersion {
+			return fmt.Errorf("%w: accepted proposal identity/version mismatch", ErrCorruptRecord)
 		}
-		for i := range expectedEvidence {
-			if proposal.EvidenceCIDs[i] != expectedEvidence[i] {
-				return fmt.Errorf("%w: proposal evidence mismatch", ErrCorruptRecord)
+		for prior := 0; prior < i; prior++ {
+			if equalMindAction(accepted[prior], action) {
+				return fmt.Errorf("%w: duplicate accepted proposal", ErrCorruptRecord)
 			}
 		}
-		if equalMindAction(proposal, record.AcceptedProposal) {
-			foundAccepted = true
+		found := false
+		for _, proposal := range record.Inference.Proposals {
+			if equalMindAction(proposal, action) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return fmt.Errorf("%w: accepted proposal is not part of Mind evaluation", ErrCorruptRecord)
 		}
 	}
-	if !foundAccepted || record.AcceptedProposal.RootCID != record.RootCID ||
-		record.AcceptedProposal.ExpectedVersion != record.ObservedVersion {
-		return fmt.Errorf("%w: accepted proposal is not part of Mind evaluation", ErrCorruptRecord)
-	}
-	foundTrueRule := false
 	for _, result := range record.Inference.RuleResults {
 		if !result.Value.Valid() || !result.Resolution.Value.Valid() {
 			return fmt.Errorf("%w: invalid cognitive rule result", ErrCorruptRecord)
@@ -224,16 +242,38 @@ func (record CognitiveRecord) Validate() error {
 			result.Resolution.Steps[len(result.Resolution.Steps)-1].Value != result.Resolution.Value {
 			return fmt.Errorf("%w: rule fractal terminal value mismatch", ErrCorruptRecord)
 		}
-		if result.Value == ZyrionTrue && result.Proposal != nil &&
-			result.Proposal.RuleID == record.AcceptedProposal.RuleID &&
-			result.Proposal.Path == record.AcceptedProposal.TargetPath &&
-			result.Proposal.Value == record.AcceptedProposal.Value {
-			foundTrueRule = true
-			break
+		if result.Value == ZyrionTrue && result.Proposal != nil {
+			for _, action := range accepted {
+				if result.Proposal.RuleID == action.RuleID &&
+					result.Proposal.Path == action.TargetPath &&
+					result.Proposal.Value == action.Value {
+					foundTrueRule = true
+					break
+				}
+			}
+			if foundTrueRule {
+				// Every accepted action must have its own True rule; verify the full
+				// set below rather than allowing one rule to justify the whole batch.
+			}
 		}
 	}
 	if !foundTrueRule {
 		return fmt.Errorf("%w: accepted proposal has no true Zyrion rule result", ErrCorruptRecord)
+	}
+	for _, action := range accepted {
+		matched := false
+		for _, result := range record.Inference.RuleResults {
+			if result.Value == ZyrionTrue && result.Proposal != nil &&
+				result.Proposal.RuleID == action.RuleID &&
+				result.Proposal.Path == action.TargetPath &&
+				result.Proposal.Value == action.Value {
+				matched = true
+				break
+			}
+		}
+		if !matched {
+			return fmt.Errorf("%w: accepted proposal lacks its own True Zyrion rule", ErrCorruptRecord)
+		}
 	}
 	for _, step := range record.Inference.Fractal.Steps {
 		if !step.Value.Valid() || step.Level < 1 {
@@ -268,6 +308,7 @@ func cloneCognitiveRecord(record *CognitiveRecord) *CognitiveRecord {
 	cloned.Inference.Proposals = cloneMindActions(record.Inference.Proposals)
 	cloned.Inference.EvidenceCIDs = append([]string(nil), record.Inference.EvidenceCIDs...)
 	cloned.AcceptedProposal = cloneMindAction(record.AcceptedProposal)
+	cloned.AcceptedProposals = cloneMindActions(record.AcceptedProposals)
 	return &cloned
 }
 
