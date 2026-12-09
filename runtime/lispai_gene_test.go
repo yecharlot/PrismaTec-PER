@@ -172,9 +172,9 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 	beliefs = []CoreBelief{unknown}
 	rules := []MindRule{{
 		Rule: ZyrionRule{
-			ID: "approve-after-resolution",
+			ID:         "approve-after-resolution",
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-			ThenValue: "\"accepted\"",
+			ThenValue:  "\"accepted\"",
 		},
 		TargetPath: "decision",
 	}}
