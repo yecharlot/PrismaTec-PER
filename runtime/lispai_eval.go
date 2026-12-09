@@ -182,7 +182,7 @@ func (s *lispEvalState) eval(form LispValue, depth int) (lispEvalResult, error) 
 		if bound, ok := s.env.Lookup(value.Name()); ok {
 			return lispEvalResult{value: bound}, nil
 		}
-		if value.Name() == "si" || value.Name() == "no" || value.Name() == "incierto" {
+		if value.Name() == "si" || value.Name() == "no" || value.Name() == "incierto" || value.Name() == "true" || value.Name() == "false" {
 			return lispEvalResult{value: value}, nil
 		}
 		return lispEvalResult{}, fmt.Errorf("per: unbound LispAI symbol %q", value.Name())
