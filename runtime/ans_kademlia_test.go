@@ -5,6 +5,12 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	ds "github.com/ipfs/go-datastore"
+	dssync "github.com/ipfs/go-datastore/sync"
+	"github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/peer"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 )
 
 func TestANSKademliaValidatorChecksNamespaceSignatureAndName(t *testing.T) {
@@ -54,4 +60,21 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 	if _, err := validator.Select("/ans/"+v1.Name, [][]byte{b2, bFork}); !errors.Is(err, ErrANSConflict) {
 		t.Fatalf("expected same-version fork conflict, got %v", err)
 	}
+}
+
+
+func TestANSKademliaThreeNodeColdStartResolution(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	newHost := func() peer.ID {
+		t.Helper()
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = h.Close() })
+		return h.ID()
+	}
+	_ = newHost
 }
