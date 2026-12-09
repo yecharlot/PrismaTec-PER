@@ -584,7 +584,6 @@ func TestLispEvaluatorToggleStateRejectsNonBooleanAndStateArithmeticOverflow(t *
 	}
 }
 
-
 func TestLispEvaluatorToggleNilAndStatesOutputBudget(t *testing.T) {
 	toggled, err := EvaluateLisp(
 		context.Background(),
