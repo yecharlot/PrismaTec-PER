@@ -199,7 +199,7 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 	if err != nil {
 		t.Fatalf("bounded True resolution did not permit a proposal: %v", err)
 	}
-	if plan.Cognition().Mind.Value != ZyrionTrue {
+	if plan.Cognition().Inference.Value != ZyrionTrue {
 		t.Fatalf("cognitive record did not preserve resolved True: %+v", plan.Cognition())
 	}
 	request, err := plan.TransitionRequest("owner", "write")
