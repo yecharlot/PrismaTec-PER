@@ -55,6 +55,10 @@ func TestPersistenceCapabilitiesRequireFullRuntimeGuarantees(t *testing.T) {
 		OutboxLeasing:          true,
 		PrivateBlockIsolation:  true,
 		VerifiedBackupRestore:  true,
+		AOSDefinitionBlocks:    true,
+		EvidenceBlockChecks:    true,
+		CapabilityRevocations:  true,
+		EntityDAGSync:          true,
 	}
 	if err := validatePersistenceCapabilities(capabilities); err != nil {
 		t.Fatalf("complete capability set rejected: %v", err)
