@@ -195,6 +195,13 @@ func DecodeAOSDefinitionBlock(payload []byte) (AOSDefinitionBlock, error) {
 	if err := json.Unmarshal(payload, &block); err != nil {
 		return block, fmt.Errorf("%w: decode AOS definition block: %v", ErrCorruptRecord, err)
 	}
+	if block.SchemaVersion == 1 {
+		assembly, err := AssembleAOSManifest(block.Manifest)
+		if err != nil {
+			return block, fmt.Errorf("%w: recompute legacy AOS assembly: %v", ErrCorruptRecord, err)
+		}
+		block.AssemblyCID = assembly.AssemblyCID
+	}
 	canonical, err := block.CanonicalBytes()
 	if err != nil {
 		return block, err
