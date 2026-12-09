@@ -30,7 +30,7 @@ func TestANSHTTPHandlerServesOnlyAuthorizedScopedApplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	appFiles := map[string][]byte{
-		"index.html": []byte("<h1>Sales</h1>"),
+		"index.html":    []byte("<h1>Sales</h1>"),
 		"assets/app.js": []byte("console.log('sales')"),
 	}
 	encoded, err := json.Marshal(appFiles)
@@ -44,7 +44,7 @@ func TestANSHTTPHandlerServesOnlyAuthorizedScopedApplication(t *testing.T) {
 	record, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeLocal, NetworkID: "warehouse-lan", Name: "sales.app.ans",
 		RootCID: "root-sales", Version: 1, ContentCID: contentCID,
-		OwnerKey: privateKey.Public().(ed25519.PublicKey),
+		OwnerKey:  privateKey.Public().(ed25519.PublicKey),
 		UpdatedAt: testANSRecordTime(),
 	}, privateKey)
 	if err != nil {
