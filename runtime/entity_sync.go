@@ -102,6 +102,8 @@ type EntitySync struct {
 	authorizer CustodyAuthorizer
 }
 
+// NewEntitySync creates a transport that can publish entities. SyncEntity fails closed
+// until a separate CustodyAuthorizer is configured with NewEntitySyncWithCustodyAuthorizer.
 func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
 	return newEntitySync(store, h, contentRouting, nil)
 }
