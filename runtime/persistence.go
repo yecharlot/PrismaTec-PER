@@ -70,6 +70,19 @@ type EntityManifestReader interface {
 	EntityManifest(context.Context, RootCID) (EntityManifest, error)
 }
 
+ // EntityDAGInstaller atomically validates and installs a complete entity DAG.
+type EntityDAGInstaller interface {
+	InstallEntityDAG(context.Context, EntityManifest, map[string][]byte) error
+}
+
+// EntitySyncPersistence is the provider-neutral port required for entity
+// publication and recovery. InstallEntityDAG must not expose a partial head.
+type EntitySyncPersistence interface {
+	ContentBlockStore
+	EntityManifestReader
+	EntityDAGInstaller
+}
+
 // VerifiedBackupStore exports and restores a semantically verified PER store.
 type VerifiedBackupStore interface {
 	ExportBackup(context.Context, io.Writer) (BackupManifest, error)
