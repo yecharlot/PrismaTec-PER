@@ -52,4 +52,4 @@ The current evaluator is a bounded symbolic runtime, not a complete Common Lisp 
 
 ## AOS definition compatibility
 
-The immutable AOS definition block currently uses schema version 2 because it persists the canonical assembly CID. Schema-v1 migration is not implemented. Deployments with persisted schema-v1 AOS definition blocks must migrate explicitly before relying on schema-v2 recovery.
+New immutable AOS definition blocks are written as schema version 2 and persist the canonical assembly CID. Readers retain schema-v1 compatibility: a v1 block is decoded using its original canonical field shape, its assembly is recomputed in memory, and its original content CID remains unchanged. A v2 definition may continue a v1 predecessor chain. No bulk rewrite or historical CID migration is performed; old v1 blocks remain immutable.
