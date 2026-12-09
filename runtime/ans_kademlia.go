@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"strings"
 
+	datastore "github.com/ipfs/go-datastore"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
+	recordvalidator "github.com/libp2p/go-libp2p-record"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
-	datastore "github.com/ipfs/go-datastore"
-	recordvalidator "github.com/libp2p/go-libp2p-record"
 )
 
 const ANSKademliaProtocolPrefix protocol.ID = "/prismatec-per"
