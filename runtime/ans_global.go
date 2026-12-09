@@ -91,6 +91,9 @@ func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecor
 
 	cached, err := d.registry.store.db.Get(ctx, ansRecordKey(ANSScopeGlobal, "", name))
 	if err == nil {
+		if len(cached) == 0 || len(cached) > maxANSValueSize {
+			return ANSRecord{}, ErrCorruptRecord
+		}
 		var record ANSRecord
 		if err := decodeANSValue(cached, &record); err != nil || verifyANSRecord(record) != nil {
 			return ANSRecord{}, ErrCorruptRecord
