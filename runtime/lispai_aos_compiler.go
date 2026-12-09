@@ -275,46 +275,14 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 		form,ok:=raw.(LispList); if !ok{return nil,fmt.Errorf("%w: UI nodes must be lists",ErrInvalidConfig)}
 		parts:=form.Elements(); if len(parts)==0{return nil,fmt.Errorf("%w: empty UI node",ErrInvalidConfig)}
 		kind:=strings.ToLower(symbolName(parts[0]))
-		allowed := map[string]bool{
-			"column": true, "row": true, "label": true, "text": true, "button": true,
-			"badge": true, "panel": true, "card": true, "field": true, "input": true,
-			"drawer": true, "stack": true, "tabs": true, "top-tabs": true, "bottom-tabs": true,
-			"tab": true, "splash": true, "blob": true, "image": true, "qr": true,
-			"file": true, "file-picker": true, "gradient": true, "doclist": true,
-			"spacer": true, "metric": true, "list": true, "table": true, "nav": true,
-			"hero": true, "api": true, "api-post": true, "rest-consumer": true,
-			"pulse-consumer": true, "login-token": true, "auth-gate": true,
-			"role-badge": true, "theme": true, "set-prop": true, "gene": true,
-			"agent": true, "rootcid": true, "mind-note": true, "log": true,
-			"carousel": true, "loader": true, "load-indicator": true, "progress": true,
-			"file-browser": true, "image-browser": true, "view-agent": true,
-			"nav-link": true, "zyrion-filter": true, "mcp-agent": true,
-			"architecture": true, "persist": true, "ipfs": true,
-		}
-		if !allowed[kind] {
-			return nil, fmt.Errorf("%w: unknown AOS UI node %q", ErrInvalidConfig, kind)
-		}
-		dataAttributes := map[string]bool{
-			"on-click": true, "action": true, "state": true, "items": true,
-			"route": true, "detailstate": true, "routestate": true, "querystate": true,
-			"bodystate": true, "bindpath": true, "url": true, "method": true,
-			"headers": true, "role": true, "min-role": true, "primary": true,
-			"secondary": true, "title": true, "placeholder": true, "value": true,
-			"disabled": true, "required": true, "visible": true, "if": true,
-			"class": true, "id": true, "key": true, "name": true, "target": true,
-			"source": true, "token": true, "href": true, "path": true, "query": true,
-			"body": true, "keys": true, "default": true, "options": true, "min": true,
-			"max": true, "step": true, "format": true, "icon": true, "label": true,
-			"empty": true, "animated": true, "selectstate": true, "itemtitle": true,
-			"itemsubtitle": true, "itemmeta": true, "persist": true, "event": true,
-			"content": true, "accept": true, "type": true, "emit": true, "pulse": true,
-		}
+		allowed:=map[string]bool{"column":true,"row":true,"label":true,"button":true,"badge":true,"panel":true,"field":true,"drawer":true,"stack":true,"tabs":true,"top-tabs":true,"bottom-tabs":true,"tab":true,"splash":true,"blob":true,"image":true,"qr":true,"file":true,"file-picker":true,"gradient":true,"doclist":true}
+		if !allowed[kind]{return nil,fmt.Errorf("%w: unknown AOS UI node %q",ErrInvalidConfig,kind)}
 		node:=AOSUINode{Type:kind}
 		start:=1
 		if len(parts)>1 { if _,isList:=parts[1].(LispList);!isList { node.Text,_=aosAtom(parts[1]); start=2 } }
 		for _,rawAttr:=range parts[start:] {
 			attr,ok:=rawAttr.(LispList); if !ok{return nil,fmt.Errorf("%w: UI attributes must be lists",ErrInvalidConfig)}
-			a:=attr.Elements(); if len(a)==0{continue}; key:=strings.ToLower(symbolName(a[0]))
+			a:=attr.Elements(); if len(a)==0{continue}; key:=symbolName(a[0])
 			value:=""; if len(a)>1 { value,_=aosAtom(a[1]) }
 			switch key {
 			case "emit","pulse": node.Emit=value
@@ -348,35 +316,7 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 				if len(a)<2{return nil,fmt.Errorf("%w: UI property %s requires a value",ErrInvalidConfig,key)}
 				if node.Props==nil{node.Props=make(map[string]string)};node.Props[key]=value
 			default:
-				if allowed[key] {
-					children, childErr := compileAOSUINodes([]LispValue{rawAttr})
-					if childErr != nil {
-						return nil, childErr
-					}
-					node.Kids = append(node.Kids, children...)
-					continue
-				}
-				if !dataAttributes[key] || len(a) < 2 {
-					return nil, fmt.Errorf("%w: unsupported UI attribute %q on %s", ErrInvalidConfig, key, kind)
-				}
-				var encoded string
-				var formatErr error
-				if len(a) == 2 {
-					encoded, formatErr = FormatLispValue(a[1])
-				} else {
-					attributeValue, listErr := NewLispList(a[1:]...)
-					if listErr != nil {
-						return nil, listErr
-					}
-					encoded, formatErr = FormatLispValue(attributeValue)
-				}
-				if formatErr != nil {
-					return nil, formatErr
-				}
-				if node.Props == nil {
-					node.Props = make(map[string]string)
-				}
-				node.Props[key] = encoded
+				children,e:=compileAOSUINodes([]LispValue{rawAttr}); if e!=nil{return nil,e}; node.Kids=append(node.Kids,children...)
 			}
 		}
 		if kind=="file-picker"{node.Type="file"}
