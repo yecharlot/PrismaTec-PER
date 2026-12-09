@@ -153,4 +153,5 @@ func TestIPFSBackupRestoreRejectsNonEmptyDestination(t *testing.T) {
 		t.Fatalf("restore into non-empty destination error=%v, want ErrInvalidConfig", err)
 	}
 }
+
 // Backup tests intentionally exercise only public IPFSStore operations.
