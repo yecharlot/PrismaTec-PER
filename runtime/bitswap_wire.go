@@ -45,11 +45,11 @@ const (
 
 // BitswapWantEntry is a bounded, protocol-level request for one CID.
 type BitswapWantEntry struct {
-	CID           []byte
-	Priority      int32
-	Cancel        bool
-	WantType      BitswapWantType
-	SendDontHave  bool
+	CID          []byte
+	Priority     int32
+	Cancel       bool
+	WantType     BitswapWantType
+	SendDontHave bool
 }
 
 // BitswapWantlist is either a complete peer wantlist or a delta.
@@ -73,10 +73,10 @@ type BitswapBlockPresence struct {
 // BitswapWireMessage is the Bitswap 1.2.0 protobuf message model.
 // It is deliberately a wire DTO: it grants no PER identity or content authority.
 type BitswapWireMessage struct {
-	Wantlist      *BitswapWantlist
-	Payload       []BitswapBlockPayload
-	Presences     []BitswapBlockPresence
-	PendingBytes  int32
+	Wantlist     *BitswapWantlist
+	Payload      []BitswapBlockPayload
+	Presences    []BitswapBlockPresence
+	PendingBytes int32
 }
 
 // MarshalBitswapMessage encodes a Bitswap 1.2.0 message using the standard
