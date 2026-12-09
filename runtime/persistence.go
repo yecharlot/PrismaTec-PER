@@ -222,6 +222,21 @@ func NewDefaultPersistenceRegistry() *PersistenceRegistry {
 		}
 		return OpenIPFSStore(config.LocalPath)
 	})
+	_ = registry.Register("cloudflare-do", func(ctx context.Context, config PersistenceConfig) (PersistenceStore, error) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		namespace := strings.TrimSpace(config.Options["namespace"])
+		remote, err := NewCloudflareDatastore(config.Endpoint, config.Token, namespace)
+		if err != nil {
+			return nil, err
+		}
+		store, err := openIPFSStoreWithDatastore(ctx, remote)
+		if err != nil {
+			return nil, err
+		}
+		return &CloudflarePersistenceStore{IPFSStore: store}, nil
+	})
 	return registry
 }
 
