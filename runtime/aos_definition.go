@@ -32,12 +32,12 @@ func NewAOSDefinitionBlock(manifest AOSManifest, previousDefinitionCID string, e
 		return AOSDefinitionBlock{}, err
 	}
 	block := AOSDefinitionBlock{
-		SchemaVersion: AOSDefinitionBlockSchemaVersion,
-		RootCID: manifest.RootCID,
-		DefinitionCID: definitionCID,
-		PreviousDefinitionCID: previousDefinitionCID,
+		SchemaVersion:          AOSDefinitionBlockSchemaVersion,
+		RootCID:                manifest.RootCID,
+		DefinitionCID:          definitionCID,
+		PreviousDefinitionCID:  previousDefinitionCID,
 		EffectiveEntityVersion: effectiveEntityVersion,
-		Manifest: cloneAOSManifest(manifest),
+		Manifest:               cloneAOSManifest(manifest),
 	}
 	if err := block.Validate(); err != nil {
 		return AOSDefinitionBlock{}, err
