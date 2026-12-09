@@ -74,6 +74,17 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 8. Run `go test ./...`, `go test -race ./...`, `go vet ./...`, formatting, and static analysis.
 9. Run an integration test across independently started processes; an in-memory mock network alone is insufficient for the cold-start claim.
 
+## Implemented foundation (current branch)
+
+- `ANSGlobalDiscovery` defines bounded publish/resolve behavior over an `ANSValueRouter` transport contract.
+- Global records are verified with the existing Ed25519 ANS signature and exact scope/name checks before local registration.
+- A first-seen, owner-signed global checkpoint may have a version greater than one. This is only a naming checkpoint; it does not validate or authorize the organism's evolution history.
+- Existing local checkpoints are preferred over remote values, so stale remote records cannot downgrade a cached version.
+- Signed tombstones are cached and prevent an older remote live record from resurrecting a deleted name.
+- Unit tests cover cold-start against an isolated in-memory router, signed checkpoint caching, scope rejection, signature tampering, mismatched names, oversized values, and stale tombstone resurrection.
+
+The in-memory router tests validate the transport contract and record semantics only. They do NOT prove Kademlia routing, multi-process cold start, bootstrap discovery, or global availability. A real PER Kademlia adapter and process-level integration tests remain required.
+
 ## Implementation sequence
 
 1. Pin a Kademlia DHT release compatible with the repository's current libp2p dependency before adding imports. Avoid an unreviewed libp2p major/minor stack upgrade.
