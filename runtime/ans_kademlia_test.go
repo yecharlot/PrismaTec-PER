@@ -11,7 +11,9 @@ func TestANSKademliaValidatorChecksNamespaceSignatureAndName(t *testing.T) {
 	_, privateKey := newTestANSRegistry(t)
 	record := signedTestANSRecord(t, privateKey, ANSScopeGlobal, "", 1, []byte("content"))
 	value, err := json.Marshal(record)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	validator := ansKademliaValidator{}
 	if err := validator.Validate("/ans/"+record.Name, value); err != nil {
 		t.Fatalf("valid signed record rejected: %v", err)
