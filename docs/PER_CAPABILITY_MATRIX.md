@@ -18,8 +18,8 @@ This matrix separates what the repository implements from what is demonstrated b
 
 | Capability | Status | Source evidence | Test evidence / boundary |
 |---|---|---|---|
-| Persistent entity identity and versioned evolution | Implemented + tested | `runtime/entity.go`, `identity.go`, `transition.go`, `record.go` | `entity_test.go`, `record_test.go`, `version_overflow_test.go`; RootCID is stable identity, version/content CIDs evolve. |
-| Single authorized mutation path | Implemented + tested | `runtime/transition.go`, `authority.go`, `memory.go`, `evidence.go` | `transition_test.go` (where present in package suite), `entity_test.go`; transition validates actor, authority, capability, version, invariants and persists before in-memory commit. |
+| Persistent entity identity and versioned evolution | Implemented + tested | `runtime/entity.go`, `identity.go`, `transition.go`, `evidence.go` | `entity_test.go`, `record_test.go`, `version_overflow_test.go`; RootCID is stable identity, version/content CIDs evolve. |
+| Single authorized mutation path | Implemented + tested | `runtime/transition.go`, `authority.go`, `memory.go`, `evidence.go` | `entity_test.go`, `record_test.go`, and integration tests in the package suite; transition validates actor, authority, capability, version, invariants and persists before in-memory commit. |
 | Isolated state draft and atomic persistence boundary | Implemented + tested | `runtime/transition.go`, `runtime/ipfs_store.go` | `ipfs_store_test.go`, `record_test.go`; storage batch is atomic within one local Pebble datastore, not a distributed transaction. |
 | Content-addressed persistence and commit DAG | Implemented + tested | `runtime/ipfs_store.go`, `docs/IPFS_CONTENT_STORAGE.md` | `ipfs_store_test.go`, `incomplete_dag_recovery_test.go`; CID and dependency validation. |
 | Restart recovery and causal history reconstruction | Implemented + tested | `runtime/recovery.go`, `runtime/evidence.go` | `distributed_recovery_integration_test.go`, `incomplete_dag_recovery_test.go`; malformed/incomplete dependencies fail closed. |
