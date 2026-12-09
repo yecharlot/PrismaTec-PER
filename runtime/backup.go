@@ -33,7 +33,7 @@ type backupPayload struct {
 
 type backupArchive struct {
 	Payload backupPayload `json:"payload"`
-	SHA256  string         `json:"sha256"`
+	SHA256  string        `json:"sha256"`
 }
 
 // BackupManifest describes a verified export without exposing its contents.
