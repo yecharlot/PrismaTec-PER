@@ -12,7 +12,7 @@ func aosGeneFixture(t *testing.T) (*Entity, []CoreBelief, *IPFSStore, AOSManifes
 	manifest.RootCID = entity.Identity().RootCID
 	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
 		ID: "aos-gene-definition", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
-		Operation: testOperation(func(*MutableState) error { return nil }),
+		Operation:     testOperation(func(*MutableState) error { return nil }),
 		AOSDefinition: &manifest,
 	}); err != nil {
 		t.Fatal(err)
@@ -24,11 +24,11 @@ func approvedAOSGeneEvaluation(t *testing.T, entity *Entity, beliefs []CoreBelie
 	t.Helper()
 	evaluation, err := EvaluateMind(context.Background(), entity.Snapshot(), beliefs, []MindRule{{
 		Rule: ZyrionRule{
-			ID: "approve-aos-gene",
+			ID:         "approve-aos-gene",
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-			ThenValue: "committed",
+			ThenValue:  "committed",
 		},
-		TargetPath: "decision",
+		TargetPath:  "decision",
 	}}, MindOptions{})
 	if err != nil {
 		t.Fatal(err)
@@ -41,11 +41,11 @@ func registerAOSGeneSet(t *testing.T) *AOSGeneRegistry {
 	registry := NewAOSGeneRegistry()
 	if err := registry.Register(AOSGeneRegistration{
 		ProviderOID: "alset:org:inventory:1",
-		Contract: "inventory.v1",
-		Version: "1.0",
-		Name: "inventory.commit",
+		Contract:    "inventory.v1",
+		Version:     "1.0",
+		Name:        "inventory.commit",
 		TargetPath: "decision",
-		Effect: AOSGeneSet,
+		Effect:      AOSGeneSet,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestAOSGeneRejectsIndeterminateMindAndForeignRoot(t *testing.T) {
 
 	indeterminate, err := EvaluateMind(context.Background(), entity.Snapshot(), beliefs, []MindRule{{
 		Rule: ZyrionRule{
-			ID: "indeterminate-rule",
+			ID:         "indeterminate-rule",
 			Conditions: []ZyrionCondition{{Path: "missing", Operator: "eq", Expected: "ready"}},
 			ThenValue: "committed",
 		},
@@ -214,4 +214,3 @@ func TestAOSGenePlanDoesNotMutateEntityDuringPreparation(t *testing.T) {
 		t.Fatal("Gene preparation mutated persistent entity state")
 	}
 }
-
