@@ -174,12 +174,12 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 		Rule: ZyrionRule{
 			ID: "approve-after-resolution",
 			Conditions: []ZyrionCondition{{Path: "status", Operator: "eq", Expected: "ready"}},
-			ThenValue: "\\"accepted\\"",
+			ThenValue: "\"accepted\"",
 		},
 		TargetPath: "decision",
 	}}
 
-	if _, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \\"accepted\\")", beliefs,
+	if _, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \"accepted\")", beliefs,
 		rules, "lisp-gene-indeterminate", LispGeneOptions{}); err == nil {
 		t.Fatal("unresolved Core Unknown / Zyrion 2 produced a Gene plan")
 	}
@@ -194,7 +194,7 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 			return ZyrionTrue, "explicitly-resolved-test-evidence", nil
 		},
 	}}
-	plan, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \\"accepted\\")", beliefs,
+	plan, err := PrepareLispGenePlan(ctx, entity, "(recordar decision \"accepted\")", beliefs,
 		rules, "lisp-gene-fractal-resolved", options)
 	if err != nil {
 		t.Fatalf("bounded True resolution did not permit a proposal: %v", err)
@@ -209,7 +209,7 @@ func TestLispGenePlanKeepsIndeterminateAsSinkUntilBoundedFractalResolution(t *te
 	if _, err := entity.RequestTransition(ctx, request); err != nil {
 		t.Fatal(err)
 	}
-	if got, ok := entity.Snapshot().Value("decision"); !ok || got != "\\"accepted\\"" {
+	if got, ok := entity.Snapshot().Value("decision"); !ok || got != "\"accepted\"" {
 		t.Fatalf("resolved LISPAI Gene result=%q exists=%v", got, ok)
 	}
 }
