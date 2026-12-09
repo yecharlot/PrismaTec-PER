@@ -592,6 +592,11 @@ func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, bloc
 	return nil
 }
 
+// InstallEntityDAG installs a verified entity DAG through the persistence boundary.
+func (s *IPFSStore) InstallEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
+	return s.installEntityDAG(ctx, manifest, blocks)
+}
+
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
