@@ -22,7 +22,7 @@ type ANSKademliaConfig struct {
 	Host host.Host
 	// Datastore must be a dedicated durable PER-owned datastore. It must not
 	// be Kubo's internal datastore or an implicit in-memory default.
-	Datastore datastore.Batching
+	Datastore      datastore.Batching
 	BootstrapPeers []peer.AddrInfo
 }
 
