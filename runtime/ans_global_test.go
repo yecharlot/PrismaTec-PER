@@ -139,7 +139,18 @@ func TestANSGlobalDiscoveryRejectsWrongNameAndOversizedValue(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := signedTestANSRecord(t, privateKey, ANSScopeGlobal, "", 1, []byte("other"))
+	otherContent, err := ContentCID([]byte("other"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "other.app.ans", RootCID: RootCID("root-other"),
+		Version: 1, ContentCID: otherContent,
+		UpdatedAt: time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC),
+	}, privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := router.PutValue(ctx, "/ans/sales.app.ans", mustANSJSON(t, other)); err != nil {
 		t.Fatal(err)
 	}
