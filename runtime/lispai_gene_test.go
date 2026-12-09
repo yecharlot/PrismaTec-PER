@@ -143,6 +143,17 @@ func TestLispGenePlanRejectsUnapprovedAndMultipleEffects(t *testing.T) {
 	if entity.Snapshot().Version != 0 {
 		t.Fatal("planning modified entity state")
 	}
+	forgedRequest, err := plan.TransitionRequest("owner", "write")
+	if err != nil {
+		t.Fatal(err)
+	}
+	forgedRequest.Cognition.AcceptedProposals = forgedRequest.Cognition.AcceptedProposals[:1]
+	if _, err := entity.RequestTransition(ctx, forgedRequest); err == nil {
+		t.Fatal("transition accepted a truncated Mind approval set")
+	}
+	if entity.Snapshot().Version != 0 {
+		t.Fatal("rejected partial approval set changed committed state")
+	}
 	request, err := plan.TransitionRequest("owner", "write")
 	if err != nil {
 		t.Fatal(err)
