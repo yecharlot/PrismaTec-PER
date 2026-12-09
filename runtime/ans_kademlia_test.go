@@ -126,3 +126,96 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 		t.Fatalf("resolved wrong checkpoint: got=%+v want=%+v", got, record)
 	}
 }
+
+
+// A publisher may go offline after its signed ANS value has been replicated.
+// The third node must resolve through the remaining DHT, not a cached local
+// registry entry or a direct connection to the original publisher.
+func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	type node struct {
+		h      host.Host
+		router *ANSKademliaRouter
+	}
+	nodes := make([]node, 3)
+	for i := range nodes {
+		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes[i].h = h
+		t.Cleanup(func() { _ = h.Close() })
+	}
+	bootstrap := make([]peer.AddrInfo, 0, len(nodes)-1)
+	for i := range nodes {
+		bootstrap = append(bootstrap, peer.AddrInfo{ID: nodes[i].h.ID(), Addrs: nodes[i].h.Addrs()})
+	}
+	for i := range nodes {
+		peers := make([]peer.AddrInfo, 0, len(nodes)-1)
+		for j, info := range bootstrap {
+			if j != i {
+				peers = append(peers, info)
+			}
+		}
+		router, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
+			Host: nodes[i].h, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+			BootstrapPeers: peers, Mode: dht.ModeServer,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		nodes[i].router = router
+		t.Cleanup(func() { _ = router.Close() })
+	}
+	// Establish a full mesh so every node has a reachable bootstrap path.
+	for i := range nodes {
+		for j := i + 1; j < len(nodes); j++ {
+			if err := nodes[i].h.Connect(ctx, peer.AddrInfo{
+				ID: nodes[j].h.ID(), Addrs: nodes[j].h.Addrs(),
+			}); err != nil {
+				t.Fatalf("connect node %d to %d: %v", i, j, err)
+			}
+		}
+	}
+	for i := range nodes {
+		if err := nodes[i].router.Bootstrap(ctx); err != nil {
+			t.Fatalf("bootstrap node %d: %v", i, err)
+		}
+	}
+
+	publisherRegistry, privateKey := newTestANSRegistry(t)
+	publisher, err := NewANSGlobalDiscovery(publisherRegistry, nodes[0].router)
+	if err != nil {
+		t.Fatal(err)
+	}
+	record := signedTestANSRecord(t, privateKey, ANSScopeGlobal, "", 3, []byte("replicated checkpoint"))
+	if err := publisher.Publish(ctx, record); err != nil {
+		t.Fatalf("publish from node A: %v", err)
+	}
+
+	// Verify the intermediate node can obtain the value before A is removed.
+	if _, err := nodes[1].router.GetValue(ctx, "/ans/"+record.Name); err != nil {
+		t.Fatalf("intermediate node B did not receive replicated value: %v", err)
+	}
+	if err := nodes[0].router.Close(); err != nil {
+		t.Fatalf("close publisher DHT: %v", err)
+	}
+	if err := nodes[0].h.Close(); err != nil {
+		t.Fatalf("close publisher host: %v", err)
+	}
+
+	resolverRegistry, _ := newTestANSRegistry(t)
+	resolver, err := NewANSGlobalDiscovery(resolverRegistry, nodes[2].router)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := resolver.Resolve(ctx, record.Name)
+	if err != nil {
+		t.Fatalf("node C could not resolve after publisher went offline: %v", err)
+	}
+	if got.Version != record.Version || got.RootCID != record.RootCID || got.ContentCID != record.ContentCID {
+		t.Fatalf("node C resolved wrong checkpoint: got=%+v want=%+v", got, record)
+	}
+}
