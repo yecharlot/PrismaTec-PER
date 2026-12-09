@@ -289,7 +289,7 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 			"carousel": true, "loader": true, "load-indicator": true, "progress": true,
 			"file-browser": true, "image-browser": true, "view-agent": true,
 			"nav-link": true, "zyrion-filter": true, "mcp-agent": true,
-			"architecture": true, "state": true, "persist": true, "ipfs": true,
+			"architecture": true, "persist": true, "ipfs": true,
 		}
 		if !allowed[kind] {
 			return nil, fmt.Errorf("%w: unknown AOS UI node %q", ErrInvalidConfig, kind)
@@ -314,7 +314,7 @@ func compileAOSUINodes(items []LispValue)([]AOSUINode,error){
 		if len(parts)>1 { if _,isList:=parts[1].(LispList);!isList { node.Text,_=aosAtom(parts[1]); start=2 } }
 		for _,rawAttr:=range parts[start:] {
 			attr,ok:=rawAttr.(LispList); if !ok{return nil,fmt.Errorf("%w: UI attributes must be lists",ErrInvalidConfig)}
-			a:=attr.Elements(); if len(a)==0{continue}; key:=symbolName(a[0])
+			a:=attr.Elements(); if len(a)==0{continue}; key:=strings.ToLower(symbolName(a[0]))
 			value:=""; if len(a)>1 { value,_=aosAtom(a[1]) }
 			switch key {
 			case "emit","pulse": node.Emit=value
