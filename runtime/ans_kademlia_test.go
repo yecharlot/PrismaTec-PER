@@ -64,6 +64,22 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 	}
 }
 
+func waitForANSKademliaRoutingTable(t *testing.T, ctx context.Context, router *ANSKademliaRouter) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if router.dht.RoutingTable().Size() > 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for Kademlia routing table peer: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
 // The publisher and resolver use separate hosts, DHT instances, and durable
 // datastore instances. This exercises the actual libp2p Kademlia ValueStore,
 // not an in-memory ANSValueRouter substitute.
@@ -82,30 +98,42 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 	defer resolverHost.Close()
 
+	publisherInfo := peer.AddrInfo{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}
+	resolverInfo := peer.AddrInfo{ID: resolverHost.ID(), Addrs: resolverHost.Addrs()}
 	publisherRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
 		Host: publisherHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		Mode: dht.ModeServer,
+		BootstrapPeers: []peer.AddrInfo{resolverInfo}, Mode: dht.ModeServer,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer publisherRouter.Close()
 	resolverRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
-		Host:           resolverHost,
-		Datastore:      dssync.MutexWrap(datastore.NewMapDatastore()),
-		BootstrapPeers: []peer.AddrInfo{{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}},
-		Mode:           dht.ModeServer,
+		Host: resolverHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{publisherInfo}, Mode: dht.ModeServer,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer resolverRouter.Close()
 
-	// The resolver has no direct peer connection configured. It discovers
-	// the publisher exclusively through the operator-supplied bootstrap peer.
+	// Establish the configured bootstrap relationship in both directions.
+	// Bootstrap starts DHT maintenance; waiting for populated routing tables
+	// avoids a timing race where PutValue runs before either peer is usable.
+	if err := publisherHost.Connect(ctx, resolverInfo); err != nil {
+		t.Fatalf("connect publisher to resolver bootstrap peer: %v", err)
+	}
+	if err := resolverHost.Connect(ctx, publisherInfo); err != nil {
+		t.Fatalf("connect resolver to publisher bootstrap peer: %v", err)
+	}
+	if err := publisherRouter.Bootstrap(ctx); err != nil {
+		t.Fatalf("bootstrap publisher: %v", err)
+	}
 	if err := resolverRouter.Bootstrap(ctx); err != nil {
 		t.Fatalf("bootstrap resolver: %v", err)
 	}
+	waitForANSKademliaRoutingTable(t, ctx, publisherRouter)
+	waitForANSKademliaRoutingTable(t, ctx, resolverRouter)
 
 	publisherRegistry, privateKey := newTestANSRegistry(t)
 	publisher, err := NewANSGlobalDiscovery(publisherRegistry, publisherRouter)
