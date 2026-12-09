@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestIPFSDefinitionCommitSurvivesRecoveryAndCarriesForward(t *testing.T) {
+func TestIPFSDefinitionEvolutionLineageAndRecovery(t *testing.T) {
 	ctx := context.Background()
 	store := openIPFSStoreAt(t, filepath.Join(t.TempDir(), "aos-entity-store"))
 	entity, err := NewEntity(ipfsConfig(store))
