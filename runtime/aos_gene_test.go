@@ -103,6 +103,26 @@ func TestAOSGeneRejectsUncommittedOrStaleManifest(t *testing.T) {
 	}
 }
 
+func TestAOSGeneRejectsOrganismOutsideSelectedAssembly(t *testing.T) {
+	entity, beliefs, store := newLispGeneFixture(t)
+	defer store.Close()
+	manifest := validAOSManifestFixture()
+	manifest.RootCID = entity.Identity().RootCID
+	manifest.Assemble = []string{"alset:org:dashboard:1"}
+	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
+		ID: "aos-dashboard-only", ActorID: "owner", Capability: "aos:define", ExpectedVersion: 0,
+		Operation:     testOperation(func(*MutableState) error { return nil }),
+		AOSDefinition: &manifest,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrepareAOSGenePlan(context.Background(), entity, manifest, registerAOSGeneSet(t),
+		"alset:org:worker:1", "inventory.commit",
+		approvedAOSGeneEvaluation(t, entity, beliefs), beliefs, "unassembled-worker"); err == nil {
+		t.Fatal("Gene prepared an operation for an organism outside the selected assembly")
+	}
+}
+
 func TestAOSGeneRejectsMissingRegistrationAndWrongMindTarget(t *testing.T) {
 	entity, beliefs, store, manifest := aosGeneFixture(t)
 	defer store.Close()
