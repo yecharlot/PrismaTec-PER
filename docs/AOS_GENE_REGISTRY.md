@@ -28,15 +28,21 @@ code execution or plugin loader.
    `DefinitionCID` and recomputed `AssemblyCID`; sharing only the RootCID is
    insufficient. An entity without a committed definition cannot prepare an
    AOS Gene plan.
-3. Re-runs explicit contract resolution; it does not trust a caller-supplied
-   binding list.
-4. Finds exactly one registered operation attached to a binding for the
-   selected consumer.
-5. Requires Mind to report `MindProposedActions` with both epistemic and
+3. Recomputes the native AOS Mind/Zyrion evaluation from the committed manifest,
+   current snapshot, and supplied Core beliefs. The caller-supplied evaluation
+   must match the recomputed result; a fabricated or altered `MindEvaluation`
+   cannot authorize Gene. `PrepareAOSGenePlanWithMindOptions` supports bounded
+   fractal resolution; its resolver must be deterministic and side-effect-free
+   because the evaluation is independently repeated at the execution boundary.
+4. Uses only bindings present in the selected `AOSAssemblyPlan`; a declared
+   organism excluded from assembly cannot be activated by Gene.
+5. Finds exactly one registered operation attached to an assembly binding for
+   the selected consumer.
+6. Requires Mind to report `MindProposedActions` with both epistemic and
    final Zyrion values equal to True.
-6. Requires exactly one matching action for the registered target path and
+7. Requires exactly one matching action for the registered target path and
    current entity version.
-7. Records the accepted decision as a `CognitiveRecord` and returns a plan.
+8. Records the accepted decision as a `CognitiveRecord` and returns a plan.
 
 A Zyrion value of 2 that remains unresolved never produces a plan. The
 `AOSGeneOperation` receives only a draft `MutableState`; it cannot access
