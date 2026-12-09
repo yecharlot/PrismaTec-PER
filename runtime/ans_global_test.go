@@ -176,4 +176,3 @@ func mustANSJSON(t *testing.T, record ANSRecord) []byte {
 	}
 	return encoded
 }
-
