@@ -1,6 +1,6 @@
 # PER Global Discovery and ANS Resolution
 
-Status: architecture contract for the next implementation phase.
+Status: adapter implemented; multi-node and process-level validation pending.
 Base: `main` after the ANS local/global and Kubo retention merges.
 
 ## Objective
@@ -13,12 +13,12 @@ This is discovery and resolution, not consensus and not a transfer of organism a
 
 PER discovery MUST run on its own libp2p Kademlia namespace:
 
-- Protocol prefix: `/prismatec-per/ans`
-- Application record namespace: `ans`
+- Protocol prefix: `/prismatec-per` (Kademlia protocol isolation).
+- Application record namespace: `ans` (value keys use `/ans/<fully-qualified-name>`).
 - Record key: deterministic, normalized key derived from the fully-qualified lowercase ANS name.
 - Bootstrap peers: explicit PER-operated multiaddresses, configurable by node operators.
 - DHT mode: automatic reachability mode by default; only publicly reachable nodes should serve DHT queries.
-- Routing-table persistence: a durable PER-owned datastore, or explicitly documented ephemeral mode. It must not silently share Kubo's administrative or routing state.
+- DHT datastore: explicit `datastore.Batching` supplied by the operator and owned by PER; it must not silently use an in-memory default or Kubo's internal datastore.
 
 PER MUST NOT join the public Amino DHT using custom ANS validators. The public IPFS DHT requires the standard IPFS record validators and protocol behavior. Kubo remains a separately operated IPFS node for content routing and Bitswap; the PER discovery DHT carries PER name records and peer discovery only.
 
@@ -32,7 +32,7 @@ Before accepting a value, a PER node MUST:
 2. Require `Scope == global` and an empty `NetworkID`.
 3. Validate the canonical `.ans` name and record structure.
 4. Verify the Ed25519 owner signature using the existing ANS signing payload.
-5. Reject expired, malformed, or unsupported schema/version data according to explicit policy.
+5. Reject malformed, oversized, or unsupported schema/version data according to explicit policy.
 6. Compare owner key, RootCID, and monotonically increasing version against the local registry.
 7. Persist through `ANSRegistry.Register`; never overwrite local state with a stale or divergent record.
 
@@ -59,7 +59,7 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 - Bootstrap addresses are configuration, not hard-coded trust anchors.
 - A node behind NAT may operate as a DHT client; relay/AutoNAT support is a separate transport capability and must not be claimed until tested.
 - DHT records are signed but not confidential. Private application metadata, private CIDs, capability tokens, and encryption keys MUST NOT be published.
-- Rate limits, record size limits, record expiry, replay handling, and provider-address validation are required.
+- ANS values are configured with no DHT age expiry; signed monotonic versions and tombstones govern name evolution. Operators must manage datastore capacity, backups, and re-publication/replication. This does not guarantee global permanence.\n- Rate limits, record size limits, replay handling, and provider-address validation are required.
 - DHT availability is best-effort. Local ANS resolution and local organism operation must continue when global discovery is offline.
 
 ## Acceptance tests before merge
@@ -83,7 +83,7 @@ Failure at any validation step must fail closed. A successful DHT lookup alone M
 - Signed tombstones are cached and prevent an older remote live record from resurrecting a deleted name.
 - Unit tests cover cold-start against an isolated in-memory router, signed checkpoint caching, scope rejection, signature tampering, mismatched names, oversized values, and stale tombstone resurrection.
 
-The in-memory router tests validate the transport contract and record semantics only. They do NOT prove Kademlia routing, multi-process cold start, bootstrap discovery, or global availability. A real PER Kademlia adapter and process-level integration tests remain required.
+`runtime/ans_kademlia.go` now implements `ANSValueRouter` using `go-libp2p-kad-dht v0.41.0`, a PER-only protocol prefix, the `ans` validator, operator-supplied bootstrap peers, automatic reachability mode, and an explicitly supplied datastore. DHT value age expiry is disabled so the DHT does not discard a signed record solely because of age; this is not a global durability or replication guarantee.\n\n`runtime/ans_kademlia_test.go` covers validator scope/signature/name checks and highest-version selection with fork rejection. The in-memory router tests still validate only the transport contract and record semantics. They do NOT prove Kademlia routing, multi-process cold start, bootstrap discovery, publisher-offline replication, or global availability. Process-level integration remains required.
 
 ## Implementation sequence
 
