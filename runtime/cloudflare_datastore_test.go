@@ -98,3 +98,14 @@ func TestCloudflareConcurrentTransitionsCannotOverwriteEntityHead(t *testing.T){
  recovered,err:=RecoverEntity(ctx,ipfsConfig(recoveredStore));if err!=nil{t.Fatal(err)}
  if recovered.Snapshot().Version!=1||len(recovered.History())!=1{t.Fatalf("recovered version/history=%d/%d, want 1/1",recovered.Snapshot().Version,len(recovered.History()))}
 }
+
+func TestCloudflareProviderRegistryOpensCompletePERStore(t *testing.T) {
+ server:=newCloudflareTestServer();defer server.Close()
+ registry:=NewDefaultPersistenceRegistry()
+ store,err:=registry.Open(context.Background(),PersistenceConfig{Provider:"cloudflare-do",Endpoint:server.URL,Token:"test-token",Options:map[string]string{"namespace":"registry"}})
+ if err!=nil{t.Fatal(err)}
+ defer store.Close()
+ if err:=validatePersistenceCapabilities(store.Capabilities());err!=nil{t.Fatal(err)}
+ cid,err:=store.PutPrivateBlock(context.Background(),"root:registry","private",[]byte("sealed"));if err!=nil{t.Fatal(err)}
+ if _,err:=store.GetPublicBlock(context.Background(),cid);!errors.Is(err,ErrPrivateBlockRequired){t.Fatalf("private block read error=%v",err)}
+}
