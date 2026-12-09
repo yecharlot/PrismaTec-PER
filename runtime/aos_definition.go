@@ -96,6 +96,51 @@ func (block AOSDefinitionBlock) BlockCID() (string, error) {
 	return ContentCID(payload)
 }
 
+// PutAOSDefinitionBlock stores and pins a validated immutable definition block.
+// This primitive stores content only; entity-commit authorization and DAG linkage
+// are enforced by the transition persistence integration, not by this method.
+func (store *IPFSStore) PutAOSDefinitionBlock(ctx context.Context, block AOSDefinitionBlock) (string, error) {
+	if store == nil || store.db == nil {
+		return "", ErrInvalidConfig
+	}
+	payload, err := block.CanonicalBytes()
+	if err != nil {
+		return "", err
+	}
+	expectedCID, err := block.BlockCID()
+	if err != nil {
+		return "", err
+	}
+	actualCID, err := store.PutBlock(ctx, payload)
+	if err != nil {
+		return "", err
+	}
+	if actualCID != expectedCID {
+		return "", fmt.Errorf("%w: stored AOS definition CID mismatch", ErrCorruptRecord)
+	}
+	return actualCID, nil
+}
+
+// GetAOSDefinitionBlock loads, CID-verifies, and canonically decodes a definition.
+func (store *IPFSStore) GetAOSDefinitionBlock(ctx context.Context, blockCID string) (AOSDefinitionBlock, error) {
+	if store == nil || store.db == nil {
+		return AOSDefinitionBlock{}, ErrInvalidConfig
+	}
+	payload, err := store.GetBlock(ctx, blockCID)
+	if err != nil {
+		return AOSDefinitionBlock{}, err
+	}
+	block, err := DecodeAOSDefinitionBlock(payload)
+	if err != nil {
+		return AOSDefinitionBlock{}, err
+	}
+	actualCID, err := block.BlockCID()
+	if err != nil || actualCID != blockCID {
+		return AOSDefinitionBlock{}, fmt.Errorf("%w: AOS definition block CID mismatch", ErrCorruptRecord)
+	}
+	return block, nil
+}
+
 // DecodeAOSDefinitionBlock decodes and verifies an immutable definition payload.
 func DecodeAOSDefinitionBlock(payload []byte) (AOSDefinitionBlock, error) {
 	var block AOSDefinitionBlock
