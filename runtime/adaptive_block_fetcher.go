@@ -56,7 +56,7 @@ func (f *AdaptivePublicBlockFetcher) GetPublicBlock(ctx context.Context, content
 	}
 
 	capabilities, err := f.capabilities(ctx, contentCID)
-	if err == nil {
+	if err == nil && capabilities.ContentCID == contentCID {
 		if validationErr := ValidateCommunicationCapabilities(capabilities); validationErr == nil {
 			if SelectCommunicationTransport(capabilities, false, false) == TransportBitswap && f.bitswap != nil {
 				content, fetchErr := f.bitswap.GetBlock(ctx, contentCID)
