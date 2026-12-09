@@ -299,7 +299,27 @@ func TestANSKademliaDurableDatastoreSurvivesRouterRestart(t *testing.T) {
 	defer publisherRouter.Close()
 	defer publisherDB.Close()
 
-	// The resolver has no cached ANS record. It must obtain the checkpoint
+	// Recreate the resolver DHT with a fresh empty datastore so it cannot
+	// succeed from a value cached before the publisher restart.
+	if err := resolverRouter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	resolverRouter, err = NewANSKademliaRouter(ctx, ANSKademliaConfig{
+		Host: resolverHost,
+		Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}},
+		Mode: dht.ModeServer,
+	})
+	if err != nil {
+		t.Fatalf("recreate cold resolver DHT: %v", err)
+	}
+	if err := resolverHost.Connect(ctx, peer.AddrInfo{
+		ID: publisherHost.ID(), Addrs: publisherHost.Addrs(),
+	}); err != nil {
+		t.Fatalf("reconnect resolver to restarted publisher: %v", err)
+	}
+
+	// The resolver has an empty datastore. It must obtain the checkpoint
 	// from the restarted publisher's durable DHT datastore.
 	resolverRegistry, _ := newTestANSRegistry(t)
 	resolver, err := NewANSGlobalDiscovery(resolverRegistry, resolverRouter)
