@@ -89,7 +89,6 @@ func TestValidateCommunicationCapabilities(t *testing.T) {
 		t.Fatalf("valid capability snapshot rejected: %v", err)
 	}
 	capabilities.BitswapEngineReady = true
-	capabilities.BitswapEngineReady = true
 	capabilities.PublicBitswapAvailable = true
 	if err := ValidateCommunicationCapabilities(capabilities); err == nil {
 		t.Fatal("Bitswap availability without a compatible provider was accepted")
