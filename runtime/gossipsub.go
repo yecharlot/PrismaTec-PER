@@ -174,12 +174,13 @@ func (b *EntityEventBus) PublishEntityHead(ctx context.Context, manifest EntityM
 		Version: manifest.Version, HeadCommitCID: manifest.HeadCommitCID,
 		EvidenceHash: manifest.EvidenceHash, IssuedAt: time.Now().UTC(),
 	}
-	// The local Pulse is emitted after downstream outbox replication has called
-	// PublishEntityHead, but does not depend on network peer availability.
-	if err := b.pulses.Emit(pulseFromEntityHead(event, b.host.ID().String())); err != nil {
+	// Emit the local Pulse only after GossipSub accepts the head announcement.
+	// If publication fails, the outbox retries and no local observer sees a
+	// notification that has not crossed the event-bus boundary.
+	if err := b.publish(ctx, event); err != nil {
 		return err
 	}
-	return b.publish(ctx, event)
+	return b.pulses.Emit(pulseFromEntityHead(event, b.host.ID().String()))
 }
 
 // PublishCapabilityRevocation persists the local denial first, then gossips the
