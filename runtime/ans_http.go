@@ -78,9 +78,15 @@ func NewANSHTTPHandler(registry *ANSRegistry, blocks ANSBlockReader, authorizer 
 		}
 		fileName := "index.html"
 		if len(segments) == 2 && segments[1] != "" {
-			fileName = path.Clean("/" + segments[1])
-			fileName = strings.TrimPrefix(fileName, "/")
-			if fileName == "." || strings.HasPrefix(fileName, "../") || strings.Contains(fileName, "/../") {
+			requested := segments[1]
+			for _, part := range strings.Split(requested, "/") {
+				if part == "." || part == ".." {
+					http.NotFound(w, r)
+					return
+				}
+			}
+			fileName = strings.TrimPrefix(path.Clean("/"+requested), "/")
+			if fileName == "" || fileName == "." {
 				http.NotFound(w, r)
 				return
 			}
