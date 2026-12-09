@@ -1,41 +1,55 @@
 # LISPAI runtime parity and transition boundary
 
-## Reference scope
+## Reference inspected
 
-This comparison is against the source currently present in `yecharlot/AlsetOS` (main), not an assumed or aspirational language specification. The original `lispai/lispai.go` is a minimal interpreter for `(recordar clave valor)`; `lispai/aos_parse.go` supplies the original S-expression tokenizer/parser used by AOS declarations. Original `mind/mind.go`, `zyrion/zyrion.go`, `gene/gene.go`, and `pulso/pulso.go` define the initial gate, ternary value, capability registry, and pulse signal respectively.
+The compatibility baseline is the current `main` source of `yecharlot/AlsetOS`, specifically:
 
-## Parity and PER adaptation
+- `lispai/evaluador.go`: recursive evaluator and the six original core forms.
+- `lispai/lispai.go`: initial interpreter entry point.
+- `lispai/aos_parse.go`: S-expression tokenizer/parser used by AOS.
+- `mind/mind.go`, `zyrion/zyrion.go`, `gene/gene.go`, `pulso/pulso.go`: original Mind gate, ternary value, Gene registry and Pulse signal.
 
-| Original AlsetOS concept | PER implementation | Status / boundary |
+The original evaluator returns a textual value and a count of direct memory changes. Its mutation semantics are immediate against `organismo.Memoria`; PER intentionally does not reproduce that unsafe commit behavior.
+
+## Core form parity
+
+| Original AlsetOS form | Original behavior | PER behavior |
 | --- | --- | --- |
-| S-expression forms and comments | `ParseLispValue`, bounded reader | Preserved and hardened: UTF-8, depth, token, input limits, quoted data |
-| `recordar` | `LispProposalRemember` + `LispMemoryOperation` | Preserved as a staged memory write; only committed by `RequestTransition` |
-| `borrar` | `LispProposalDelete` + `LispMemoryOperation` | Staged deletion; authority, version, invariants, evidence and atomic persistence apply |
-| `leer` | read-only snapshot-backed evaluator form | Reads committed snapshot; never reads an entity's mutable map |
-| `igual`, `si`, `secuencia` | native evaluator forms | Preserved; `si` treats Zyrion 2 as indeterminate and evaluates neither branch |
-| Symbolic forms | `quote`, `list`, `cons`, `car`, `cdr`, `append`, `length`, `subst`, predicates, structural equality | Extended symbolic/metaprogramming surface with bounded traversal and output |
-| Mind gate | `EvaluateMind`, `EvaluateAOSManifestMind` | Native Mind/Zyrion coordination; proposals are not authority |
-| Zyrion ternary | `ZyrionFalse=0`, `ZyrionTrue=1`, `ZyrionIndeterminate=2` | 2 remains explicit; bounded fractal resolution retains scope and trace |
-| Gene | typed PER operations and `AOSGeneRegistry` | Explicitly installed bounded operation; declaration is not registration or permission |
-| Pulse | committed entity-head events and `PulseHub` | Emitted after committed transition/replication boundary; advisory, never source of truth |
+| `(recordar key value)` | Evaluates value and immediately writes organism memory | Produces a typed `LispProposalRemember`; `PrepareLispGenePlan` binds exactly one proposal to Mind/Zyrion and Gene |
+| `(borrar key)` | Immediately deletes a memory key | Produces `LispProposalDelete`; requires a matching Mind action and normal transition authorization |
+| `(leer key)` | Reads organism memory; absent key yields empty string | Reads a caller-supplied immutable snapshot; absent key yields LispAI nil |
+| `(igual a b)` | Compares evaluated textual values; returns `si` or `no` | Pure typed comparison; returns `si` or `no` |
+| `(si condition action)` | Executes action only when condition is `si` | Supports the original two-branch form plus an optional else; Zyrion 2/ `incierto` executes neither branch |
+| `(secuencia ...)` | Evaluates forms in order and accumulates immediate change count | Evaluates in order and accumulates ordered proposals; a Gene plan currently accepts exactly one effect per transition |
 
-## LISPAI memory commit path
+The bounded PER reader additionally supports comments, quoted strings with escapes, signed integers, symbols, nil, and quote shorthand. The evaluator adds lexical environments, `def`, `set!`, `progn`, `+`, `str`, `quote`, list construction/transforms, predicates, structural equality, and `subst`. These are PER extensions, not claims about the original six-form evaluator.
 
-1. Parse one form with `ParseLispValue`.
-2. Evaluate against a read-only `Snapshot.Data()` memory view using `EvaluateLisp`.
-3. Evaluation returns ordered `LispProposal` values; it does not mutate the entity.
-4. `NewLispMemoryOperation` validates proposal kinds, keys, canonical values, and aggregate size, then defensively copies them.
-5. The caller constructs a `TransitionRequest` with an explicit actor and capability.
-6. `Entity.RequestTransition` authenticates, checks authority and expected version, applies the operation to an isolated draft, checks invariants, creates causal evidence, and atomically persists the record plus outbox before changing local committed state.
+## The only effectful LISPAI route
 
-The adapter does not infer an actor, capability, RootCID, or permission from LISPAI source. A source declaration cannot register a Gene or authorize itself. Failed authentication, authority, version, invariant, or persistence checks leave committed memory unchanged.
+The supported effect pipeline is:
 
-## Intentional non-parity
+1. Parse source with `ParseLispValue`.
+2. Evaluate against one immutable `Entity.Snapshot()` using `EvaluateLisp`.
+3. Obtain ordered typed proposals. Evaluation itself never mutates committed memory.
+4. `PrepareLispGenePlan` currently requires exactly one proposal per plan. It evaluates Mind/Zyrion, requires one unambiguous True action matching RootCID, observed version, target key, and canonical value, and creates the cognitive record.
+5. The plan produces a `TransitionRequest` with an explicit actor and capability.
+6. `Entity.RequestTransition` authenticates the actor, checks authority/capability and expected version, applies Gene to an isolated draft, checks invariants, creates causal evidence, and atomically persists the record plus outbox before changing local committed state.
 
-PER does not reproduce the original direct writes to `organismo.Memoria`, `fmt.Printf` pulse side effects, or arbitrary mutation through a `Gene` pointer. Those behaviors are incompatible with persistent identity, custody, recovery, and a single auditable transition boundary. Their intended semantics are represented through staged proposals, typed operations, and post-commit advisory pulses.
+There is deliberately no second adapter that commits raw LISPAI proposals without Mind/Zyrion. A proposal is not an authorization credential. LISPAI source cannot select its own actor, capability, RootCID, custody, or permission. A failed or rejected transition leaves committed state unchanged.
 
-The current PER evaluator is a bounded symbolic runtime, not a complete Common Lisp implementation. It does not claim support for arbitrary macros, closures, recursion, dynamic loading, filesystem/network primitives, or host reflection. Such features require explicit language and capability design rather than implicit access.
+## Mind, Zyrion, Gene and Pulse boundaries
 
-## Compatibility note
+- Mind coordinates evidence-backed evaluation and proposes or abstains; it does not authorize.
+- PER's AlsetOS Zyrion profile is `0=False`, `1=True`, `2=Indeterminate`. State 2 remains explicit; bounded fractal resolution carries scope and trace, and unresolved 2 cannot produce an executable Gene action.
+- Gene executes only the exact accepted proposal inside the transition draft. It receives no Entity, persistence, network, or authority handle.
+- Pulse is derived from committed entity-head events and remains advisory. The entity DAG and authorized synchronization remain the source of truth.
 
-The immutable AOS definition block currently uses schema version 2 because it persists the canonical assembly CID. Schema-v1 migration is not implemented; deployments with persisted schema-v1 AOS definition blocks must migrate explicitly before relying on schema-v2 recovery.
+## Intentional semantic differences and remaining scope
+
+PER changes immediate memory writes into staged proposals and versioned commits. It also distinguishes a missing memory value as LispAI nil instead of the original evaluator's empty string. The original `secuencia` could commit multiple immediate writes in one interpreter call; the current Gene bridge rejects multi-effect programs rather than silently committing a partial sequence. Multi-effect atomic Gene plans remain an explicit future integration item.
+
+The current evaluator is a bounded symbolic runtime, not a complete Common Lisp implementation. It does not claim arbitrary macros, closures, unrestricted recursion, dynamic loading, filesystem/network primitives, UI rendering, REST execution, or host reflection. The Alset-LISPAI-Runtime / Studio surface forms require separate typed adapters; they must not be interpreted as implicit host powers.
+
+## AOS definition compatibility
+
+The immutable AOS definition block currently uses schema version 2 because it persists the canonical assembly CID. Schema-v1 migration is not implemented. Deployments with persisted schema-v1 AOS definition blocks must migrate explicitly before relying on schema-v2 recovery.
