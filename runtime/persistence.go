@@ -6,7 +6,6 @@ import (
 	"io"
 	"strings"
 	"sync"
-	"time"
 )
 
 // AtomicCommitScope describes the largest unit for which a backend guarantees
