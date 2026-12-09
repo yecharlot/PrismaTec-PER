@@ -1,0 +1,26 @@
+name: Cloudflare Worker verification
+on:
+  pull_request:
+    paths:
+      - "cloudflare/per-persistence/**"
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "cloudflare/per-persistence/**"
+permissions:
+  contents: read
+jobs:
+  typecheck:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/per-persistence
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: cloudflare/per-persistence/package-lock.json
+      - run: npm install --no-audit --no-fund
+      - run: npm run typecheck
