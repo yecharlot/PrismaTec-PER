@@ -95,7 +95,7 @@ func (x *EntitySync) verifyManifest(manifest EntityManifest, provider peer.ID) e
 }
 
 type EntitySync struct {
-	store      *IPFSStore
+	store      EntitySyncPersistence
 	host       host.Host
 	routing    routing.ContentRouting
 	exchange   *PeerBlockExchange
@@ -104,20 +104,20 @@ type EntitySync struct {
 
 // NewEntitySync creates a transport that can publish entities. SyncEntity fails closed
 // until a separate CustodyAuthorizer is configured with NewEntitySyncWithCustodyAuthorizer.
-func NewEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
+func NewEntitySync(store EntitySyncPersistence, h host.Host, contentRouting routing.ContentRouting) (*EntitySync, error) {
 	return newEntitySync(store, h, contentRouting, nil)
 }
 
 // NewEntitySyncWithCustodyAuthorizer requires an explicit policy before a
 // discovered provider can be used to recover an entity.
-func NewEntitySyncWithCustodyAuthorizer(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
+func NewEntitySyncWithCustodyAuthorizer(store EntitySyncPersistence, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
 	if authorizer == nil {
 		return nil, ErrInvalidConfig
 	}
 	return newEntitySync(store, h, contentRouting, authorizer)
 }
 
-func newEntitySync(store *IPFSStore, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
+func newEntitySync(store EntitySyncPersistence, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
 	if store == nil || h == nil || contentRouting == nil {
 		return nil, ErrInvalidConfig
 	}
@@ -439,7 +439,7 @@ func (x *EntitySync) SyncEntity(ctx context.Context, root RootCID) (EntityManife
 			lastErr = fetchErr
 			continue
 		}
-		if err := x.store.installEntityDAG(ctx, candidate.manifest, blocks); err != nil {
+		if err := x.store.InstallEntityDAG(ctx, candidate.manifest, blocks); err != nil {
 			lastErr = err
 			continue
 		}
