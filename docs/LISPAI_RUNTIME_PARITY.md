@@ -22,7 +22,7 @@ The original evaluator returns a textual value and a count of direct memory chan
 | `(si condition action)` | Executes action only when condition is `si` | Supports the original two-branch form plus an optional else; Zyrion 2/ `incierto` executes neither branch |
 | `(secuencia ...)` | Evaluates forms in order and accumulates immediate change count | Evaluates in order and accumulates ordered proposals; Gene prevalidates the full batch and applies it in one atomic transition |
 
-The bounded PER reader additionally supports comments, quoted strings with escapes, signed integers, symbols, nil, and quote shorthand. The evaluator adds lexical environments, `def`, `set!`, `progn`, `+`, `str`, `quote`, list construction/transforms, predicates, structural equality, and `subst`. These are PER extensions, not claims about the original six-form evaluator.
+The bounded PER reader additionally supports comments, quoted strings with escapes, signed integers, symbols, nil, and quote shorthand. The AlsetState-compatible forms now include `get-state`/`set-state`, `incf-state`, `toggle-state`, `when-state`, and `states`. State reads observe the immutable snapshot plus the current evaluation's ordered staged-write overlay, so `(progn (set-state ...) (get-state ...))` has read-your-writes semantics without mutating committed entity memory. `states` returns a deterministic key-sorted list. The evaluator adds lexical environments, `def`, `set!`, `progn`, `+`, `str`, `quote`, list construction/transforms, predicates, structural equality, and `subst`. These are PER extensions, not claims about the original six-form evaluator.
 
 ## The only effectful LISPAI route
 
