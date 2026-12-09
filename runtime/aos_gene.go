@@ -1,0 +1,222 @@
+package per
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+)
+
+// AOSGeneEffect is the deliberately small, typed effect set currently supported
+// by the PER AOS Gene adapter. New effects require an explicit runtime adapter.
+type AOSGeneEffect string
+
+const (
+	AOSGeneSet    AOSGeneEffect = "set"
+	AOSGeneDelete AOSGeneEffect = "delete"
+)
+
+// AOSGeneRegistration binds one provider contract endpoint to one concrete,
+// bounded PER state operation. It is not an authorization grant.
+type AOSGeneRegistration struct {
+	ProviderOID string
+	Contract    string
+	Version     string
+	Name        string
+	TargetPath  string
+	Effect      AOSGeneEffect
+}
+
+// AOSGeneRegistry is a concurrency-safe registry of explicitly installed
+// operation adapters. Manifest declarations cannot register operations.
+type AOSGeneRegistry struct {
+	mu            sync.RWMutex
+	registrations map[string]AOSGeneRegistration
+}
+
+func NewAOSGeneRegistry() *AOSGeneRegistry {
+	return &AOSGeneRegistry{registrations: make(map[string]AOSGeneRegistration)}
+}
+
+func aosGeneRegistrationKey(provider, contract, version, name string) string {
+	return provider + "\x00" + contract + "\x00" + version + "\x00" + name
+}
+
+// Register installs a concrete operation mapping. Duplicate keys fail closed.
+func (registry *AOSGeneRegistry) Register(registration AOSGeneRegistration) error {
+	if registry == nil || !validAOSText(registration.ProviderOID, 512) ||
+		!validAOSText(registration.Contract, 256) || !validAOSVersion(registration.Version) ||
+		!validAOSText(registration.Name, 256) || !validAOSText(registration.TargetPath, 512) ||
+		(registration.Effect != AOSGeneSet && registration.Effect != AOSGeneDelete) {
+		return ErrInvalidConfig
+	}
+	registry.mu.Lock()
+	defer registry.mu.Unlock()
+	if registry.registrations == nil {
+		registry.registrations = make(map[string]AOSGeneRegistration)
+	}
+	key := aosGeneRegistrationKey(registration.ProviderOID, registration.Contract, registration.Version, registration.Name)
+	if _, exists := registry.registrations[key]; exists {
+		return fmt.Errorf("%w: duplicate AOS Gene registration", ErrInvalidConfig)
+	}
+	registry.registrations[key] = registration
+	return nil
+}
+
+func (registry *AOSGeneRegistry) lookup(provider, contract, version, name string) (AOSGeneRegistration, bool) {
+	if registry == nil {
+		return AOSGeneRegistration{}, false
+	}
+	registry.mu.RLock()
+	defer registry.mu.RUnlock()
+	registration, exists := registry.registrations[aosGeneRegistrationKey(provider, contract, version, name)]
+	return registration, exists
+}
+
+// AOSGeneOperation implements only the effect installed in the registry.
+// It receives a draft, never Entity, persistence, network, or authority handles.
+type AOSGeneOperation struct {
+	registration AOSGeneRegistration
+	action       MindActionRequest
+}
+
+var _ MindProposalOperation = AOSGeneOperation{}
+
+func (operation AOSGeneOperation) MindProposal() MindActionRequest {
+	return cloneMindAction(operation.action)
+}
+
+func (operation AOSGeneOperation) Apply(state *MutableState) error {
+	if state == nil || operation.action.TargetPath != operation.registration.TargetPath {
+		return ErrInvalidProposal
+	}
+	switch operation.registration.Effect {
+	case AOSGeneSet:
+		if operation.action.Value == "" {
+			return ErrInvalidProposal
+		}
+		state.Set(operation.registration.TargetPath, operation.action.Value)
+	case AOSGeneDelete:
+		if operation.action.Value != "" {
+			return ErrInvalidProposal
+		}
+		state.Delete(operation.registration.TargetPath)
+	default:
+		return ErrInvalidProposal
+	}
+	return nil
+}
+
+// AOSGenePlan is a prepared operation. It cannot commit until converted to a
+// TransitionRequest and accepted by Entity.RequestTransition.
+type AOSGenePlan struct {
+	rootCID    RootCID
+	version    uint64
+	transitionID string
+	registration AOSGeneRegistration
+	action     MindActionRequest
+	cognition  CognitiveRecord
+}
+
+// PrepareAOSGenePlan resolves the consumer's explicit contract binding, finds
+// one installed provider operation, and binds it to exactly one Mind-approved
+// action. Zyrion 2 (including unresolved rule-level 2) never produces a plan.
+func PrepareAOSGenePlan(
+	ctx context.Context,
+	entity *Entity,
+	manifest AOSManifest,
+	registry *AOSGeneRegistry,
+	consumerOID string,
+	operationName string,
+	evaluation MindEvaluation,
+	beliefs []CoreBelief,
+	transitionID string,
+) (*AOSGenePlan, error) {
+	if ctx == nil || entity == nil || registry == nil || transitionID == "" ||
+		!validAOSText(consumerOID, 512) || !validAOSText(operationName, 256) {
+		return nil, ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if err := manifest.Validate(); err != nil {
+		return nil, err
+	}
+	root := entity.Identity().RootCID
+	snapshot := entity.Snapshot()
+	if manifest.RootCID != root || evaluation.RootCID != root ||
+		evaluation.ObservedVersion != snapshot.Version ||
+		evaluation.Value != ZyrionTrue || evaluation.BeliefValue != ZyrionTrue ||
+		evaluation.Disposition != MindProposedActions {
+		return nil, ErrInvalidProposal
+	}
+
+	bindings, err := ResolveAOSContracts(manifest)
+	if err != nil {
+		return nil, err
+	}
+	var registration AOSGeneRegistration
+	bindingCount := 0
+	for _, binding := range bindings {
+		if binding.ConsumerOID != consumerOID {
+			continue
+		}
+		candidate, exists := registry.lookup(binding.ProviderOID, binding.Contract, binding.Version, operationName)
+		if !exists {
+			continue
+		}
+		if registration.Name != "" {
+			return nil, fmt.Errorf("%w: ambiguous AOS Gene operation binding", ErrInvalidProposal)
+		}
+		registration = candidate
+		bindingCount++
+	}
+	if bindingCount != 1 {
+		return nil, fmt.Errorf("%w: no unique installed Gene operation for consumer %s and operation %s", ErrInvalidProposal, consumerOID, operationName)
+	}
+
+	var accepted *MindActionRequest
+	for index := range evaluation.Actions {
+		action := evaluation.Actions[index]
+		if action.RootCID != root || action.ExpectedVersion != snapshot.Version ||
+			action.TargetPath != registration.TargetPath {
+			continue
+		}
+		validEffect := (registration.Effect == AOSGeneSet && action.Value != "") ||
+			(registration.Effect == AOSGeneDelete && action.Value == "")
+		if !validEffect {
+			continue
+		}
+		if accepted != nil {
+			return nil, fmt.Errorf("%w: multiple Mind actions match AOS Gene operation", ErrInvalidProposal)
+		}
+		candidate := cloneMindAction(action)
+		accepted = &candidate
+	}
+	if accepted == nil {
+		return nil, fmt.Errorf("%w: no True Mind action matches registered AOS Gene operation", ErrInvalidProposal)
+	}
+	cognition, err := NewCognitiveRecord(transitionID, evaluation, beliefs, *accepted, time.Now().UTC())
+	if err != nil {
+		return nil, fmt.Errorf("per: record AOS Gene cognition: %w", err)
+	}
+	return &AOSGenePlan{
+		rootCID: root, version: snapshot.Version, transitionID: transitionID,
+		registration: registration, action: *accepted, cognition: cognition,
+	}, nil
+}
+
+// TransitionRequest leaves actor and capability explicit. They are never read
+// from AOS capabilities, contract declarations, or Gene registration metadata.
+func (plan *AOSGenePlan) TransitionRequest(actorID, capability string) (TransitionRequest, error) {
+	if plan == nil || actorID == "" || capability == "" || plan.rootCID == "" ||
+		plan.transitionID == "" || plan.registration.Name == "" {
+		return TransitionRequest{}, ErrInvalidProposal
+	}
+	return TransitionRequest{
+		ID: plan.transitionID, ActorID: actorID, Capability: capability,
+		ExpectedVersion: plan.version,
+		Operation: AOSGeneOperation{registration: plan.registration, action: cloneMindAction(plan.action)},
+		Cognition: cloneCognitiveRecord(&plan.cognition),
+	}, nil
+}
