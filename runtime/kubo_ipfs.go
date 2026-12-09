@@ -87,8 +87,8 @@ func (k *KuboIPFSClient) request(ctx context.Context, command string, values url
 }
 
 type kuboBlockPutResponse struct {
-	Key  string \`json:"Key"\`
-	Size int    \`json:"Size"\`
+	Key  string `json:"Key"`
+	Size int    `json:"Size"`
 }
 
 // PutAndPinBlock imports one CIDv1/raw/SHA-256 block and pins it in this node's
@@ -184,7 +184,7 @@ func (k *KuboIPFSClient) IsPinned(ctx context.Context, contentCID string) (bool,
 	}
 	defer response.Body.Close()
 	var result struct {
-		Keys map[string]json.RawMessage \`json:"Keys"\`
+		Keys map[string]json.RawMessage `json:"Keys"`
 	}
 	if err := json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&result); err != nil {
 		return false, err
