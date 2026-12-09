@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-const benchmarkLispSource = "(progn (+ 10 20 30 40) (str \"per\" \"-benchmark\") (equal 42 (+ 20 22)))"
+const benchmarkLispSource = "(progn (+ 10 20 30 40) (str \"per\" \"-benchmark\") (igual 42 (+ 20 22)))"
 
 type benchmarkAuthenticator struct{}
 
