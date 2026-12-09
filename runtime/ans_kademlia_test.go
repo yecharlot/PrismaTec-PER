@@ -149,20 +149,10 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 		nodes[i].h = h
 		t.Cleanup(func() { _ = h.Close() })
 	}
-	bootstrap := make([]peer.AddrInfo, 0, len(nodes)-1)
 	for i := range nodes {
-		bootstrap = append(bootstrap, peer.AddrInfo{ID: nodes[i].h.ID(), Addrs: nodes[i].h.Addrs()})
-	}
-	for i := range nodes {
-		peers := make([]peer.AddrInfo, 0, len(nodes)-1)
-		for j, info := range bootstrap {
-			if j != i {
-				peers = append(peers, info)
-			}
-		}
 		router, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
 			Host: nodes[i].h, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-			BootstrapPeers: peers, Mode: dht.ModeServer,
+			Mode: dht.ModeServer,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -181,11 +171,6 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 		}
 	}
 
-	for i := range nodes {
-		if err := nodes[i].router.Bootstrap(ctx); err != nil {
-			t.Fatalf("bootstrap node %d: %v", i, err)
-		}
-	}
 
 	publisherRegistry, privateKey := newTestANSRegistry(t)
 	publisher, err := NewANSGlobalDiscovery(publisherRegistry, nodes[0].router)
