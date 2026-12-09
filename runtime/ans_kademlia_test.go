@@ -169,7 +169,6 @@ func TestANSKademliaThreeNodeResolveAfterPublisherOffline(t *testing.T) {
 		}
 	}
 
-
 	publisherRegistry, privateKey := newTestANSRegistry(t)
 	publisher, err := NewANSGlobalDiscovery(publisherRegistry, nodes[0].router)
 	if err != nil {
