@@ -47,7 +47,9 @@ func TestANSKademliaSelectPrefersHighestVersionAndRejectsForks(t *testing.T) {
 		Version: 2, UpdatedAt: time.Date(2026, 12, 9, 14, 0, 0, 0, time.UTC),
 		ContentCID: v1.ContentCID,
 	}, privateKey)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	bFork, _ := json.Marshal(fork)
 	if _, err := validator.Select("/ans/"+v1.Name, [][]byte{b2, bFork}); !errors.Is(err, ErrANSConflict) {
 		t.Fatalf("expected same-version fork conflict, got %v", err)
