@@ -74,22 +74,22 @@ func (r *AutonomousRetention) RetainGlobalBlock(ctx context.Context, contentCID 
 // pinned in its own Kubo repository at VerifiedAt. The receipt is evidence,
 // not consensus and not proof of future uptime.
 type RetentionReceipt struct {
-	SchemaVersion int       \`json:"schema_version"\`
-	ContentCID    string    \`json:"content_cid"\`
-	NodeID        NodeID    \`json:"node_id"\`
-	PeerID        PeerID    \`json:"peer_id"\`
-	VerifiedAt    time.Time \`json:"verified_at"\`
-	OwnerKey      []byte    \`json:"owner_key"\`
-	Signature     []byte    \`json:"signature"\`
+	SchemaVersion int       `json:"schema_version"`
+	ContentCID    string    `json:"content_cid"`
+	NodeID        NodeID    `json:"node_id"`
+	PeerID        PeerID    `json:"peer_id"`
+	VerifiedAt    time.Time `json:"verified_at"`
+	OwnerKey      []byte    `json:"owner_key"`
+	Signature     []byte    `json:"signature"`
 }
 
 type retentionSigningPayload struct {
-	SchemaVersion int       \`json:"schema_version"\`
-	ContentCID    string    \`json:"content_cid"\`
-	NodeID        NodeID    \`json:"node_id"\`
-	PeerID        PeerID    \`json:"peer_id"\`
-	VerifiedAt    time.Time \`json:"verified_at"\`
-	OwnerKey      []byte    \`json:"owner_key"\`
+	SchemaVersion int       `json:"schema_version"`
+	ContentCID    string    `json:"content_cid"`
+	NodeID        NodeID    `json:"node_id"`
+	PeerID        PeerID    `json:"peer_id"`
+	VerifiedAt    time.Time `json:"verified_at"`
+	OwnerKey      []byte    `json:"owner_key"`
 }
 
 func (r RetentionReceipt) signingBytes() ([]byte, error) {
