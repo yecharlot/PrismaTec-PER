@@ -237,7 +237,7 @@ func (x *EntitySync) ProvideEntity(ctx context.Context, root RootCID) error {
 	}
 	current := manifest.HeadCommitCID
 	for current != "" {
-		payload, err := x.store.getBlock(ctx, current)
+		payload, err := x.store.GetBlock(ctx, current)
 		if err != nil {
 			return err
 		}
