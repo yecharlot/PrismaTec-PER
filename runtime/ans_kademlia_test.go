@@ -117,12 +117,8 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 	defer resolverRouter.Close()
 
-	// Establish the configured bootstrap relationship in both directions.
-	// Bootstrap starts DHT maintenance; waiting for populated routing tables
-	// avoids a timing race where PutValue runs before either peer is usable.
-	if err := publisherHost.Connect(ctx, resolverInfo); err != nil {
-		t.Fatalf("connect publisher to resolver bootstrap peer: %v", err)
-	}
+	// Dial in one direction only. Simultaneous reciprocal dials can race
+	// libp2p security negotiation under the race detector.
 	if err := resolverHost.Connect(ctx, publisherInfo); err != nil {
 		t.Fatalf("connect resolver to publisher bootstrap peer: %v", err)
 	}
