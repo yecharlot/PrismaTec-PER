@@ -583,3 +583,35 @@ func TestLispEvaluatorToggleStateRejectsNonBooleanAndStateArithmeticOverflow(t *
 		}
 	}
 }
+
+
+func TestLispEvaluatorToggleNilAndStatesOutputBudget(t *testing.T) {
+	toggled, err := EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, `(toggle-state "open")`),
+		NewLispEnvironment(nil),
+		LispEvalOptions{Memory: map[string]string{"open": "nil"}},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(toggled.Proposals) != 1 || toggled.Proposals[0].Value != "true" {
+		t.Fatalf("nil toggle proposals=%#v, want true", toggled.Proposals)
+	}
+
+	_, err = EvaluateLisp(
+		context.Background(),
+		mustLispForm(t, "(states)"),
+		NewLispEnvironment(nil),
+		LispEvalOptions{
+			MaxStringBytes: 8,
+			Memory: map[string]string{
+				"first":  `"123456"`,
+				"second": `"abcdef"`,
+			},
+		},
+	)
+	if err == nil {
+		t.Fatal("states escaped the symbolic output byte budget")
+	}
+}
