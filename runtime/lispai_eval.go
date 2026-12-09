@@ -779,7 +779,6 @@ func LispStateKeys(snapshot Snapshot) []string {
 	return keys
 }
 
-
 // evalList evaluates arguments left-to-right and returns their values as data.
 func (s *lispEvalState) evalList(args []LispValue, depth int) (lispEvalResult, error) {
 	values := make([]LispValue, 0, len(args))
@@ -1017,7 +1016,6 @@ func (s *lispEvalState) substitute(form, target, replacement LispValue, depth in
 	return NewLispList(updated...)
 }
 
-
 // valuesEqual compares symbolic values structurally without allocating canonical
 // strings. Every visited node consumes the evaluator's bounded step/depth budget.
 func (s *lispEvalState) valuesEqual(left, right LispValue, depth int) (bool, error) {
@@ -1053,7 +1051,6 @@ func (s *lispEvalState) valuesEqual(left, right LispValue, depth int) (bool, err
 		return false, fmt.Errorf("per: unsupported LispAI value %T in structural comparison", left)
 	}
 }
-
 
 // checkSymbolicDataBudget bounds canonical output size for generated data forms.
 // This prevents repeated references in append/subst from producing unbounded
