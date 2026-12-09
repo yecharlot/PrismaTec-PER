@@ -125,11 +125,17 @@ func BenchmarkTransitionInMemoryPersister(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
+		if i > 0 && i%128 == 0 {
+			entity, err = newBenchmarkEntity()
+			if err != nil {
+				b.Fatal(err)
+			}
+		}
 		request := TransitionRequest{
 			ID:              fmt.Sprintf("benchmark-transition-%d", i+1),
 			ActorID:         "benchmark-owner",
 			Capability:      "benchmark:write",
-			ExpectedVersion: uint64(i),
+			ExpectedVersion: uint64(i % 128),
 			Operation:       benchmarkOperation{key: "counter", value: fmt.Sprint(i + 1)},
 		}
 		if _, err := entity.RequestTransition(ctx, request); err != nil {
