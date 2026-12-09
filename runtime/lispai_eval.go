@@ -546,12 +546,18 @@ func (s *lispEvalState) evalToggleState(args []LispValue) (lispEvalResult, error
 	}
 	next := "true"
 	if exists {
-		symbol, ok := current.(LispSymbol)
-		if !ok || (symbol.Name() != "true" && symbol.Name() != "false") {
+		switch value := current.(type) {
+		case LispNil:
+			// nil is the false/default state for an unset UI toggle.
+		case LispSymbol:
+			if value.Name() != "true" && value.Name() != "false" {
+				return lispEvalResult{}, fmt.Errorf("per: toggle-state target %q is not boolean", key)
+			}
+			if value.Name() == "true" {
+				next = "false"
+			}
+		default:
 			return lispEvalResult{}, fmt.Errorf("per: toggle-state target %q is not boolean", key)
-		}
-		if symbol.Name() == "true" {
-			next = "false"
 		}
 	}
 	value, _ := NewLispSymbol(next)
@@ -636,6 +642,9 @@ func (s *lispEvalState) evalStates(args []LispValue, depth int) (lispEvalResult,
 	}
 	result, err := NewLispList(items...)
 	if err != nil {
+		return lispEvalResult{}, err
+	}
+	if err := s.checkSymbolicDataBudget(result); err != nil {
 		return lispEvalResult{}, err
 	}
 	return lispEvalResult{value: result}, nil
