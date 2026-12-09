@@ -1,0 +1,27 @@
+name: PER benchmarks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "runtime/**"
+      - ".github/workflows/per-benchmarks.yml"
+      - "go.mod"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    name: Runtime benchmark baseline
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run bounded benchmark sample
+        run: go test ./runtime -run '^$' -bench 'Benchmark(LispAI|Zyrion|Transition)' -benchmem -count=3 -benchtime=1s
