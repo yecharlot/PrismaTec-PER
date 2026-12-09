@@ -91,9 +91,10 @@ func TestANSKademliaTwoNodeColdStartResolution(t *testing.T) {
 	}
 	defer publisherRouter.Close()
 	resolverRouter, err := NewANSKademliaRouter(ctx, ANSKademliaConfig{
-		Host: resolverHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		Host:           resolverHost,
+		Datastore:      dssync.MutexWrap(datastore.NewMapDatastore()),
 		BootstrapPeers: []peer.AddrInfo{{ID: publisherHost.ID(), Addrs: publisherHost.Addrs()}},
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	})
 	if err != nil {
 		t.Fatal(err)
