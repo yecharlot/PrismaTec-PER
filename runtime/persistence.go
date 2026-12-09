@@ -20,7 +20,7 @@ const (
 // PersistenceCapabilities is a declaration made by an adapter and checked when
 // the runtime opens it. A provider must not claim guarantees it cannot enforce.
 type PersistenceCapabilities struct {
-	AtomicCommitScope     AtomicCommitScope
+	AtomicCommitScope      AtomicCommitScope
 	DurableWrites          bool
 	ContentAddressedBlocks bool
 	CIDVerification        bool
@@ -208,7 +208,7 @@ func validatePersistenceCapabilities(capabilities PersistenceCapabilities) error
 // Capabilities declares the guarantees of the native IPFS/Pebble store.
 func (s *IPFSStore) Capabilities() PersistenceCapabilities {
 	return PersistenceCapabilities{
-		AtomicCommitScope:     AtomicCommitStore,
+		AtomicCommitScope:      AtomicCommitStore,
 		DurableWrites:          true,
 		ContentAddressedBlocks: true,
 		CIDVerification:        true,
