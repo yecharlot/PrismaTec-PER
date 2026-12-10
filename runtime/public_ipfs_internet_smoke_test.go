@@ -64,8 +64,8 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 	// Enable libp2p NAT assistance. Optional operator-supplied Circuit Relay v2
 	// peers allow AutoRelay to reserve relay addresses for NAT-restricted nodes.
 	hostConfig := PublicNetworkHostConfig{
-		EnableAutoNATv2: true,
-		EnableHolePunching: true,
+		EnableAutoNATv2:      true,
+		EnableHolePunching:   true,
 		EnableNATPortMapping: true,
 	}
 	for _, raw := range strings.Split(os.Getenv("PER_PUBLIC_IPFS_RELAY_PEERS"), ";") {
