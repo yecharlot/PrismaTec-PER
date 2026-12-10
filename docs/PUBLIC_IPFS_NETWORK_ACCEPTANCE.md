@@ -102,9 +102,10 @@ Do not publish private keys, capability tokens, private payloads, or unredacted 
 
 The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the manually triggered GitHub Actions workflow `.github/workflows/public-ipfs-network-smoke.yml`.
 
-- The workflow accepts a provider multiaddress ending in `/p2p/<PeerID>` and a synthetic public CIDv1/raw block CID.
+- The workflow accepts a provider multiaddress ending in `/p2p/<PeerID>`, a synthetic public CIDv1/raw block CID, and optional semicolon-separated Circuit Relay v2 multiaddresses.
 - The GitHub-hosted runner joins the standard public Amino DHT using the library's default public bootstrap peers, verifies that the expected provider record is discovered, then retrieves the block through PER's native Bitswap 1.2.0 engine.
-- The consumer host enables libp2p AutoNAT v2, hole punching support, and UPnP/NAT-PMP port mapping where the local network supports it. These mechanisms are assistance, not guarantees: hole punching requires a cooperating relay/peer topology, and symmetric NAT or restrictive firewalls may still prevent direct connectivity.
+- `BuildPublicNetworkHostOptions` exposes opt-in AutoNAT v2, hole punching, UPnP/NAT-PMP port mapping, and operator-supplied Circuit Relay v2 peers for use when constructing the caller-owned PER libp2p host. The helper does not replace host identity, transports, listen addresses, or lifecycle.
+- The smoke consumer enables AutoNAT v2, hole punching, and port mapping. Optional relay multiaddresses can be supplied to the workflow; AutoRelay then attempts relay reservations and can advertise relay routes for NAT-restricted peers. These mechanisms are assistance, not guarantees: hole punching requires cooperating peers and relay topology, and symmetric NAT or restrictive firewalls may still prevent direct connectivity.
 - Provider addresses must be globally routable; loopback and private-only addresses are rejected. The test does not silently fall back to a local peer or a gateway.
 - The workflow preserves the test log as a 30-day artifact. Run it repeatedly from a separate network and retain the run URL/artifact with the acceptance evidence.
 
