@@ -120,6 +120,8 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 - Synthetic CID: `bafkreigrmgfnifawtwer477phiqvfukf5lyf6z56aff6wvvkbhskmxmfsu`
 - The GitHub-hosted runner (westus3) used a fresh consumer process and empty in-memory DHT datastore, joined public Amino DHT, discovered the Render provider, fetched the block using PER native Bitswap 1.2.0, and verified the returned bytes against the requested CID.
 - Result: `PUBLIC_IPFS_SMOKE_RESULT ... bytes=82 elapsed=605ms network_path=public_amino_dht+native_bitswap`.
+- The same independent smoke job was rerun after the Render service redeployed at 2026-12-10 06:08:40 UTC. Run attempt 2 also passed: `bytes=82 elapsed=130ms`; artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16372465715. The provider PeerID and public multiaddress remained unchanged across the redeploy.
+- A fresh delegated-routing query after that redeploy continued to return the same provider record for the CID.
 - An independent delegated-routing query also returned the same PeerID and WSS address for this CID.
 - The first smoke attempt failed because the consumer test treated asynchronous DHT Bootstrap as synchronous. Replacing it with `BootstrapAndWait` fixed the test; the passing run used that corrected path.
 
