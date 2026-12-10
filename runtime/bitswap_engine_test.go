@@ -1,14 +1,18 @@
 package per
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"testing"
 	"time"
 
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/protocol"
 )
 
 func TestNativeBitswapEngineExchangesPublicBlock(t *testing.T) {
@@ -85,5 +89,85 @@ func TestNativeBitswapDoesNotExposePrivateBlocks(t *testing.T) {
 	if _, err := clientStore.GetBlock(ctx, contentCID); !errors.Is(err, ErrCorruptRecord) {
 		// The block must not have been persisted in the requesting node.
 		if err == nil { t.Fatal("private block was persisted by public Bitswap") }
+	}
+}
+
+
+func TestNativeBitswapCloseCancelsOutboundStream(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverHost.Close()
+	clientHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientHost.Close()
+
+	serverStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "shutdown-server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverStore.Close()
+	clientStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "shutdown-client"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientStore.Close()
+
+	contentCID, err := serverStore.PutBlock(ctx, []byte("wait for shutdown"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestSeen := make(chan struct{})
+	serverHost.SetStreamHandler(protocol.ID(bitswapProtocolV12), func(stream network.Stream) {
+		defer stream.Close()
+		reader := bufio.NewReader(stream)
+		if _, readErr := ReadBitswapFrame(reader, reader); readErr != nil {
+			return
+		}
+		close(requestSeen)
+		_, _ = io.Copy(io.Discard, reader)
+	})
+	clientEngine, err := NewNativeBitswapEngine(clientHost, clientStore, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clientEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := clientHost.Connect(ctx, peer.AddrInfo{ID: serverHost.ID(), Addrs: serverHost.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+	fetchDone := make(chan error, 1)
+	go func() {
+		_, fetchErr := clientEngine.GetBlock(ctx, serverHost.ID(), contentCID)
+		fetchDone <- fetchErr
+	}()
+	select {
+	case <-requestSeen:
+	case <-ctx.Done():
+		t.Fatal("server did not receive Bitswap request")
+	}
+	closeDone := make(chan error, 1)
+	go func() { closeDone <- clientEngine.Close() }()
+	select {
+	case err := <-closeDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("engine Close did not cancel and drain outbound stream")
+	}
+	select {
+	case err := <-fetchDone:
+		if err == nil {
+			t.Fatal("expected canceled Bitswap request")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("outbound Bitswap request did not stop after Close")
 	}
 }
