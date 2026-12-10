@@ -12,9 +12,9 @@ import (
 // networks. These options do not replace the caller's identity, listen
 // addresses, transports, resource manager, or host lifecycle.
 type PublicNetworkHostConfig struct {
-	EnableAutoNATv2       bool
-	EnableHolePunching    bool
-	EnableNATPortMapping  bool
+	EnableAutoNATv2      bool
+	EnableHolePunching   bool
+	EnableNATPortMapping bool
 	// RelayPeers are operator-controlled or independently trusted Circuit Relay
 	// v2 peers. When supplied, PER enables AutoRelay to reserve relay addresses.
 	// No relay service or commercial provider is bundled or made mandatory.
