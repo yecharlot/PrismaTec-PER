@@ -295,7 +295,6 @@ func TestNativeBitswapRoutesConcurrentResponsesByCID(t *testing.T) {
 	}
 }
 
-
 // A malicious provider can send a payload with the requested CID prefix but
 // bytes that hash to a different CID. The engine must not dispatch it as the
 // requested block, persist it, or treat the peer as authoritative.
