@@ -1,0 +1,110 @@
+package per
+
+import (
+	"context"
+	"path/filepath"
+	"testing"
+
+	cid "github.com/ipfs/go-cid"
+	"time"
+
+	datastore "github.com/ipfs/go-datastore"
+	dssync "github.com/ipfs/go-datastore/sync"
+	"github.com/libp2p/go-libp2p"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
+	"github.com/libp2p/go-libp2p/core/peer"
+)
+
+func waitForPublicIPFSRoutingTable(t *testing.T, ctx context.Context, router *PublicIPFSKademliaRouter) {
+	t.Helper()
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if router.dht.RoutingTable().Size() > 0 {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("timed out waiting for public IPFS DHT routing table: %v", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+// This integration test uses two independent hosts, DHT instances, provider
+// stores, and PER block stores. It verifies actual Amino DHT provider records;
+// no mock ContentRouting implementation is involved.
+func TestPublicIPFSKademliaProviderDiscoveryAcrossHosts(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "provider-blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "consumer-blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerStore.Close()
+
+	providerCID, err := providerStore.PutBlock(ctx, []byte("public Amino DHT provider discovery"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := cid.Decode(providerCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	providerInfo := peer.AddrInfo{ID: providerHost.ID(), Addrs: providerHost.Addrs()}
+	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		Mode: dht.ModeServer,
+	}, providerStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerRouter.Close()
+	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{providerInfo}, Mode: dht.ModeServer,
+	}, consumerStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerRouter.Close()
+
+	if err := consumerRouter.Bootstrap(ctx); err != nil {
+		t.Fatalf("bootstrap consumer: %v", err)
+	}
+	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
+	waitForPublicIPFSRoutingTable(t, ctx, providerRouter)
+
+	if err := providerRouter.Provide(ctx, key, true); err != nil {
+		t.Fatalf("announce public block through Amino DHT: %v", err)
+	}
+
+	found := false
+	for provider := range consumerRouter.FindProvidersAsync(ctx, key, 4) {
+		if provider.ID == providerHost.ID() {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatal("consumer did not discover the provider through public IPFS Amino DHT")
+	}
+}
