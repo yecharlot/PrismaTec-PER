@@ -92,6 +92,9 @@ func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := consumerEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
 	defer consumerEngine.Close()
 
 	if err := consumerRouter.Bootstrap(ctx); err != nil {
