@@ -8,8 +8,8 @@ import (
 
 // These fuzz targets are also useful as deterministic seed-corpus tests in
 // ordinary CI. The decoder must never panic on attacker-controlled protobuf
-// or length-prefixed input, and every accepted message must survive a
-// canonical encode/decode cycle without changing its meaning.
+// or length-prefixed input, and every non-empty canonical message must survive
+// an encode/decode cycle without changing its meaning.
 func FuzzUnmarshalBitswapMessageNeverPanics(f *testing.F) {
 	seeds := [][]byte{
 		nil,
@@ -37,6 +37,16 @@ func FuzzUnmarshalBitswapMessageNeverPanics(f *testing.F) {
 		encoded, err := MarshalBitswapMessage(message)
 		if err != nil {
 			t.Fatalf("accepted message cannot be marshaled: %v", err)
+		}
+		// Unknown protobuf fields are intentionally discarded for forward
+		// compatibility. An unknown-only message therefore canonicalizes to
+		// an empty byte slice, which is not itself a valid Bitswap frame body.
+		if len(encoded) == 0 {
+			if message.Wantlist != nil || len(message.Payload) != 0 ||
+				len(message.Presences) != 0 || message.PendingBytes != 0 {
+				t.Fatal("non-empty decoded message canonicalized to empty bytes")
+			}
+			return
 		}
 		roundTrip, err := UnmarshalBitswapMessage(encoded)
 		if err != nil {
