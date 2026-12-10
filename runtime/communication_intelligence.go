@@ -17,10 +17,9 @@ const (
 	defaultCommunicationCapabilityTTL = 30 * time.Second
 )
 
+// The native codec currently implements only the Bitswap 1.2.0 wire format.
 var bitswapProtocolIDs = []protocol.ID{
 	"/ipfs/bitswap/1.2.0",
-	"/ipfs/bitswap/1.1.0",
-	"/ipfs/bitswap/1.0.0",
 }
 
 // CommunicationTransport is a per-operation choice. It never grants entity
@@ -127,22 +126,40 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 				continue
 			}
 			result.ReachableProviders++
-			negotiated, protocolErr := i.host.Peerstore().GetProtocols(provider.ID)
-			if protocolErr != nil {
-				continue
-			}
-			if supportsAnyProtocol(negotiated, bitswapProtocolIDs) {
+			if probePeerProtocol(probeCtx, i.host, provider.ID, bitswapProtocolIDs...) {
 				result.BitswapProviders = append(result.BitswapProviders, provider.ID)
-				continue
 			}
-			if supportsAnyProtocol(negotiated, []protocol.ID{blockExchangeProtocol}) {
+			if probePeerProtocol(probeCtx, i.host, provider.ID, blockExchangeProtocol) {
 				result.PERProviders = append(result.PERProviders, provider.ID)
 			}
-			if supportsAnyProtocol(negotiated, []protocol.ID{privateBlockExchangeProtocol}) {
+			if probePeerProtocol(probeCtx, i.host, provider.ID, privateBlockExchangeProtocol) {
 				result.PrivatePERProviders = append(result.PrivatePERProviders, provider.ID)
 			}
 		}
 	}
+}
+
+
+// probePeerProtocol performs an actual libp2p multistream negotiation. Peerstore
+// protocol advertisements are hints and are not sufficient evidence of support.
+func probePeerProtocol(ctx context.Context, h host.Host, id peer.ID, wanted ...protocol.ID) bool {
+	if ctx == nil || h == nil || id == "" || len(wanted) == 0 {
+		return false
+	}
+	probeCtx, cancel := context.WithTimeout(ctx, defaultCommunicationProbeTimeout)
+	defer cancel()
+	stream, err := h.NewStream(probeCtx, id, wanted...)
+	if err != nil {
+		return false
+	}
+	selected := stream.Protocol()
+	_ = stream.Reset()
+	for _, candidate := range wanted {
+		if selected == candidate {
+			return true
+		}
+	}
+	return false
 }
 
 func supportsAnyProtocol(available, wanted []protocol.ID) bool {
