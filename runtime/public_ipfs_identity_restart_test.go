@@ -18,6 +18,8 @@ import (
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
+	cid "github.com/ipfs/go-cid"
+	"strings"
 	ma "github.com/multiformats/go-multiaddr"
 )
 
@@ -56,8 +58,22 @@ func TestPublicIPFSProviderProcessRestartPreservesIdentityAndProviderRecord(t *t
 	announced := filepath.Join(dir, "provider.announced")
 	restarted := filepath.Join(dir, "provider.restarted")
 	success := filepath.Join(dir, "consumer.success")
+	consumerReady := filepath.Join(dir, "consumer.ready")
 	providerCmd, providerInput, providerOut := startRestartTestProvider(t, ctx, dir, keyPath, port, "first", providerInfo, announced, restarted)
 	waitForProcessFile(t, ctx, providerInfo)
+	consumerCmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPublicIPFSIdentityRestartHelper$")
+	consumerCmd.Env = append(os.Environ(),
+		"PER_IDENTITY_ROLE=consumer", "PER_IDENTITY_DIR="+dir,
+		"PER_IDENTITY_PROVIDER_INFO="+providerInfo, "PER_IDENTITY_SUCCESS="+success,
+		"PER_IDENTITY_READY="+consumerReady, "PER_IDENTITY_RESTARTED="+restarted,
+		"PER_IDENTITY_PORT="+strconv.Itoa(port),
+	)
+	var consumerStdout, consumerStderr bytes.Buffer
+	consumerCmd.Stdout, consumerCmd.Stderr = &consumerStdout, &consumerStderr
+	if err := consumerCmd.Start(); err != nil { t.Fatal(err) }
+	consumerWaited := false
+	t.Cleanup(func() { if !consumerWaited { _ = consumerCmd.Process.Kill(); _ = consumerCmd.Wait() } })
+	waitForProcessFile(t, ctx, consumerReady)
 	if _, err := fmt.Fprintln(providerInput, "announce"); err != nil {
 		t.Fatal(err)
 	}
@@ -71,18 +87,12 @@ func TestPublicIPFSProviderProcessRestartPreservesIdentityAndProviderRecord(t *t
 
 	restartedCmd, restartedInput, restartedOut := startRestartTestProvider(t, ctx, dir, keyPath, port, "restart", providerInfo, announced, restarted)
 	waitForProcessFile(t, ctx, restarted)
-	consumerCmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPublicIPFSIdentityRestartHelper$")
-	consumerCmd.Env = append(os.Environ(),
-		"PER_IDENTITY_ROLE=consumer",
-		"PER_IDENTITY_DIR="+dir,
-		"PER_IDENTITY_PROVIDER_INFO="+providerInfo,
-		"PER_IDENTITY_SUCCESS="+success,
-	)
-	var consumerStdout, consumerStderr bytes.Buffer
-	consumerCmd.Stdout, consumerCmd.Stderr = &consumerStdout, &consumerStderr
-	if err := consumerCmd.Run(); err != nil {
-		t.Fatalf("cold consumer failed: %v\n%s\nrestarted provider:\n%s", err, consumerStdout.String()+consumerStderr.String(), restartedOut())
+	waitForProcessFile(t, ctx, success)
+	if err := consumerCmd.Wait(); err != nil {
+		consumerWaited = true
+		t.Fatalf("consumer failed after provider process restart: %v\n%s\nrestarted provider:\n%s", err, consumerStdout.String()+consumerStderr.String(), restartedOut())
 	}
+	consumerWaited = true
 	if _, err := os.Stat(success); err != nil {
 		t.Fatalf("consumer did not confirm recovery: %v", err)
 	}
@@ -243,13 +253,10 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	info, err := os.ReadFile(os.Getenv("PER_IDENTITY_PROVIDER_INFO"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var providerIDText, contentCID string
-	if _, err := fmt.Sscanf(string(info), "%s\n%s", &providerIDText, &contentCID); err != nil {
-		t.Fatal(err)
-	}
+	if err != nil { t.Fatal(err) }
+	fields := strings.Fields(string(info))
+	if len(fields) != 2 { t.Fatalf("invalid provider info: %q", info) }
+	providerIDText, contentCID := fields[0], fields[1]
 	providerID, err := peer.Decode(providerIDText)
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +295,19 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	if err := router.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}
+	waitForPublicIPFSRoutingTable(t, ctx, router)
+	if err := os.WriteFile(os.Getenv("PER_IDENTITY_READY"), []byte("ready"), 0o600); err != nil { t.Fatal(err) }
+	waitForProcessFile(t, ctx, os.Getenv("PER_IDENTITY_RESTARTED"))
+	if err := router.Close(); err != nil { t.Fatal(err) }
+	if err := dhtStore.Close(); err != nil { t.Fatal(err) }
+	if err := os.RemoveAll(filepath.Join(os.Getenv("PER_IDENTITY_DIR"), "consumer-dht")); err != nil { t.Fatal(err) }
+	dhtStore, err = OpenPublicIPFSDHTDatastore(filepath.Join(os.Getenv("PER_IDENTITY_DIR"), "consumer-dht"))
+	if err != nil { t.Fatal(err) }
+	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
+	}, store)
+	if err != nil { t.Fatal(err) }
+	if err := router.Bootstrap(ctx); err != nil { t.Fatal(err) }
 	waitForPublicIPFSRoutingTable(t, ctx, router)
 	engine, err := NewNativeBitswapEngine(h, store, 4)
 	if err != nil {
