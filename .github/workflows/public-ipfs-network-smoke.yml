@@ -11,6 +11,10 @@ on:
         description: "CIDv1/raw public synthetic block already announced in the public Amino DHT"
         required: true
         type: string
+      relay_peers:
+        description: "Optional semicolon-separated Circuit Relay v2 multiaddresses ending in /p2p/<PeerID>"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -34,6 +38,7 @@ jobs:
         env:
           PER_PUBLIC_IPFS_TEST_PROVIDER: ${{ inputs.provider_multiaddr }}
           PER_PUBLIC_IPFS_TEST_CID: ${{ inputs.content_cid }}
+          PER_PUBLIC_IPFS_RELAY_PEERS: ${{ inputs.relay_peers }}
         run: |
           set -o pipefail
           go test ./runtime -run '^TestPublicIPFSInternetSmoke$' -count=1 -v 2>&1 | tee public-ipfs-smoke.log
