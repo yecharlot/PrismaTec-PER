@@ -2,6 +2,17 @@
 
 Status: **not yet accepted**. This document defines the evidence required before PR #34 can be considered merge-ready. A passing local integration test or green CI is not evidence of sustained public-network durability.
 
+## Current automated-test baseline (verified from source)
+
+The existing integration tests establish an important but narrower baseline:
+
+- `TestPublicIPFSDiscoveryToNativeBitswapFetch` runs two libp2p hosts bound to `127.0.0.1`, uses in-memory MapDatastore instances for both DHT routers, and verifies provider lookup followed by a native Bitswap fetch.
+- `TestPublicIPFSKademliaProviderDiscoveryAcrossHosts` also runs two loopback hosts and in-memory DHT datastores. It negotiates the standard Amino protocol and verifies provider discovery between those local DHT instances.
+- `TestPublicIPFSDHTDatastorePersistsAcrossRestart` verifies that a value survives reopening the Pebble DHT datastore. It does not yet prove that a real provider record survives DHT-router restart and is discoverable by an independent public-network node.
+- The Kubo and Helia workflows prove interoperability against their pinned test peers in CI; they are not sustained public Amino DHT availability tests.
+
+Therefore, the current automated evidence proves local protocol behavior and selected interoperability, not public-network participation, multi-network reachability, or durable provider-record republishing. The public-network acceptance scenarios below remain outstanding. This distinction is intentional and must remain visible in release claims.
+
 ## Scope and invariants
 
 The test exercises the native PER Amino DHT provider routing, native Bitswap engine, IPFSStore, and complete EntitySync recovery. Kubo is an optional interoperability participant, not a runtime prerequisite. The test must not introduce a gateway, commercial pinning service, or mandatory external daemon.
