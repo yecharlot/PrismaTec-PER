@@ -15,13 +15,14 @@ import (
 	"syscall"
 	"time"
 
-	per "github.com/yecharlot/PrismaTec-PER/runtime"
 	cid "github.com/ipfs/go-cid"
-	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libp2p "github.com/libp2p/go-libp2p"
+	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peerstore"
 	ma "github.com/multiformats/go-multiaddr"
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
+
 )
 
 const (
