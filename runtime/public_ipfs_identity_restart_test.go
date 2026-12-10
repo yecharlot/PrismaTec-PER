@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -104,7 +105,7 @@ func TestPublicIPFSProviderProcessRestartPreservesIdentityAndProviderRecord(t *t
 	}
 }
 
-func startRestartTestProvider(t *testing.T, ctx context.Context, dir, keyPath string, port int, mode, infoPath, announcedPath, restartedPath string) (*exec.Cmd, *os.File, func() string) {
+func startRestartTestProvider(t *testing.T, ctx context.Context, dir, keyPath string, port int, mode, infoPath, announcedPath, restartedPath string) (*exec.Cmd, io.WriteCloser, func() string) {
 	t.Helper()
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestPublicIPFSIdentityRestartHelper$")
 	cmd.Env = append(os.Environ(),
@@ -284,11 +285,12 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var router *PublicIPFSKademliaRouter
 	defer func() {
 		if router != nil { _ = router.Close() }
 		if dhtStore != nil { _ = dhtStore.Close() }
 	}()
-	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
 	if err != nil {
