@@ -138,10 +138,9 @@ func TestPublicIPFSKademliaProviderDiscoveryAcrossHosts(t *testing.T) {
 	}
 	defer consumerRouter.Close()
 
-	if err := consumerRouter.Bootstrap(ctx); err != nil {
-		t.Fatalf("bootstrap consumer: %v", err)
+	if err := consumerRouter.BootstrapAndWait(ctx); err != nil {
+		t.Fatalf("bootstrap consumer and wait for a validated routing peer: %v", err)
 	}
-	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
 	waitForPublicIPFSRoutingTable(t, ctx, providerRouter)
 
 	// The public IPFS Amino protocol must be negotiated on the shared host;
