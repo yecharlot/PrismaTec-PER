@@ -150,9 +150,11 @@ func run() error {
 		if err := router.Provide(announceCtx, mustCID(contentCID), true); err != nil {
 			// go-libp2p-kad-dht may finish its closest-peer lookup at the inner
 			// deadline, publish to the peers it found, and still return
-			// context.DeadlineExceeded. Distinguish that partial publication
-			// from expiration of our outer operation context.
-			if errors.Is(err, context.DeadlineExceeded) && announceCtx.Err() == nil && routingPeers > 0 {
+			// context.DeadlineExceeded. The library reserves only a short final
+			// window for those writes, so the outer context can expire while
+			// the partial provider announcements are finishing. A validated
+			// routing table makes this a partial attempt, not a clean success.
+			if errors.Is(err, context.DeadlineExceeded) && routingPeers > 0 {
 				return true, nil
 			}
 			return false, fmt.Errorf("announce public test block: %w", err)
