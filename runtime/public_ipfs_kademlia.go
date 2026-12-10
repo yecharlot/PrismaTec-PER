@@ -14,7 +14,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/routing"
 )
 
-
 // OpenPublicIPFSDHTDatastore opens a dedicated, synchronously persisted Pebble
 // datastore for public IPFS provider records and routing metadata. It is
 // separate from IPFSStore's immutable block data and remains caller-owned.
