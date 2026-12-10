@@ -48,7 +48,7 @@ func NewANSKademliaRouter(ctx context.Context, cfg ANSKademliaConfig) (*ANSKadem
 		// go-libp2p-kad-dht. Use the largest representable duration so signed
 		// monotonic versions and tombstones govern ANS validity; operators
 		// remain responsible for datastore retention and backups.
-		dht.MaxRecordAge(time.Duration(1<<63 - 1)),
+		dht.MaxRecordAge(time.Duration(1<<63-1)),
 	)
 	if err != nil {
 		return nil, err
