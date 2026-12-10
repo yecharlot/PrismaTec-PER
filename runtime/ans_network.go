@@ -201,15 +201,13 @@ func (n *ANSNetwork) consume(scope ANSScope) {
 }
 
 func (n *ANSNetwork) closeTopics() {
-	for scope, sub := range n.subs {
+	for _, sub := range n.subs {
 		sub.Cancel()
-		delete(n.subs, scope)
 	}
-	for scope, topic := range n.topics {
+	for _, topic := range n.topics {
 		if err := topic.Close(); err != nil && n.closeErr == nil {
 			n.closeErr = err
 		}
-		delete(n.topics, scope)
 	}
 }
 
