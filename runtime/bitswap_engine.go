@@ -35,7 +35,7 @@ type NativeBitswapEngine struct {
 	mu         sync.Mutex
 	closed     bool
 	active     map[network.Stream]struct{}
-	pending    map[peer.ID][]chan BitswapWireMessage
+	pending    map[peer.ID]map[string][]chan BitswapWireMessage
 	wg         sync.WaitGroup
 }
 
@@ -54,7 +54,7 @@ func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*
 		host: h, store: store,
 		sem: make(chan struct{}, maxConcurrent), requestSem: make(chan struct{}, maxConcurrent),
 		ctx: ctx, cancel: cancel, active: make(map[network.Stream]struct{}),
-		pending: make(map[peer.ID][]chan BitswapWireMessage),
+		pending: make(map[peer.ID]map[string][]chan BitswapWireMessage),
 	}, nil
 }
 
@@ -130,10 +130,10 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 	}
 
 	responseCh := make(chan BitswapWireMessage, 4)
-	if err := e.registerPending(id, responseCh); err != nil {
+	if err := e.registerPending(id, contentCID, responseCh); err != nil {
 		return nil, err
 	}
-	defer e.unregisterPending(id, responseCh)
+	defer e.unregisterPending(id, contentCID, responseCh)
 
 	request := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{
 		CID: decoded.Bytes(), Priority: 1, WantType: BitswapWantBlock, SendDontHave: true,
@@ -165,20 +165,24 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 	}
 }
 
-func (e *NativeBitswapEngine) registerPending(id peer.ID, response chan BitswapWireMessage) error {
+func (e *NativeBitswapEngine) registerPending(id peer.ID, contentCID string, response chan BitswapWireMessage) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if e.closed {
 		return ErrInvalidConfig
 	}
-	e.pending[id] = append(e.pending[id], response)
+	if e.pending[id] == nil {
+		e.pending[id] = make(map[string][]chan BitswapWireMessage)
+	}
+	e.pending[id][contentCID] = append(e.pending[id][contentCID], response)
 	return nil
 }
 
-func (e *NativeBitswapEngine) unregisterPending(id peer.ID, response chan BitswapWireMessage) {
+func (e *NativeBitswapEngine) unregisterPending(id peer.ID, contentCID string, response chan BitswapWireMessage) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	waiters := e.pending[id]
+	byCID := e.pending[id]
+	waiters := byCID[contentCID]
 	for i, waiter := range waiters {
 		if waiter == response {
 			waiters = append(waiters[:i], waiters[i+1:]...)
@@ -186,16 +190,42 @@ func (e *NativeBitswapEngine) unregisterPending(id peer.ID, response chan Bitswa
 		}
 	}
 	if len(waiters) == 0 {
-		delete(e.pending, id)
+		delete(byCID, contentCID)
 	} else {
-		e.pending[id] = waiters
+		byCID[contentCID] = waiters
+	}
+	if len(byCID) == 0 {
+		delete(e.pending, id)
 	}
 }
 
 func (e *NativeBitswapEngine) deliverResponse(id peer.ID, message BitswapWireMessage) {
+	keys := make(map[string]struct{})
+	for _, payload := range message.Payload {
+		if contentCID, err := ContentCID(payload.Data); err == nil {
+			keys[contentCID] = struct{}{}
+		}
+	}
+	for _, presence := range message.Presences {
+		if requested, err := cid.Cast(presence.CID); err == nil {
+			keys[requested.String()] = struct{}{}
+		}
+	}
+
 	e.mu.Lock()
-	waiters := append([]chan BitswapWireMessage(nil), e.pending[id]...)
+	var waiters []chan BitswapWireMessage
+	seen := make(map[chan BitswapWireMessage]struct{})
+	for contentCID := range keys {
+		for _, waiter := range e.pending[id][contentCID] {
+			if _, exists := seen[waiter]; exists {
+				continue
+			}
+			seen[waiter] = struct{}{}
+			waiters = append(waiters, waiter)
+		}
+	}
 	e.mu.Unlock()
+
 	for _, waiter := range waiters {
 		select {
 		case waiter <- message:
