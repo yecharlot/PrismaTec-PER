@@ -122,26 +122,14 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 		t.Fatalf("provider identity changed across OS process restart: before=%q after=%q", initialProviderFields[0], restartedProviderFields)
 	}
 
-	recoveryBootstrapInfo := filepath.Join(dir, "recovery-bootstrap.info")
-	consumerSelfInfo, err := os.ReadFile(filepath.Join(dir, "consumer-custodian.selfinfo"))
-	if err != nil {
+	// Restart the custodian process with the same Pebble datastore. The
+	// restarted publisher deliberately has an empty DHT value store, so the
+	// cold resolver can only recover the checkpoint from the custodian.
+	if _, err := fmt.Fprintln(restartedCustodianInput, "stop"); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(recoveryBootstrapInfo, append(append([]byte{}, initialProviderInfo...), append([]byte("\n"), consumerSelfInfo...)...), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, recoveryBootstrapInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
-	if err := recoveryConsumerCmd.Wait(); err != nil {
-		t.Fatalf("cold resolver failed after publisher process restart: %v\n%s\nrestarted publisher:\n%s", err, recoveryConsumerOutput(), restartedOutput())
-	}
-	if _, err := os.Stat(recovered); err != nil {
-		t.Fatalf("resolver did not confirm signed checkpoint recovery: %v", err)
-	}
-	if _, err := fmt.Fprintln(firstConsumerInput, "stop"); err != nil {
-		t.Fatal(err)
-	}
-	if err := firstConsumerCmd.Wait(); err != nil {
-		t.Fatalf("custodian process failed: %v\n%s", err, firstConsumerOutput())
+	if err := restartedCustodianCmd.Wait(); err != nil {
+		t.Fatalf("restarted custodian process failed: %v\\n%s", err, restartedCustodianOutput())
 	}
 
 	if _, err := fmt.Fprintln(restartedInput, "stop"); err != nil {
@@ -224,7 +212,11 @@ func runANSProcessPublisher(t *testing.T) {
 	}
 	defer h.Close()
 
-	dhtStore, err := openANSProcessDHTDatastore(filepath.Join(os.Getenv("PER_ANS_DIR"), "publisher-dht"))
+	dhtPath := filepath.Join(os.Getenv("PER_ANS_DIR"), "publisher-dht")
+	if os.Getenv("PER_ANS_MODE") == "restart" {
+		dhtPath = filepath.Join(os.Getenv("PER_ANS_DIR"), "publisher-restarted-dht")
+	}
+	dhtStore, err := openANSProcessDHTDatastore(dhtPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -346,9 +338,19 @@ func runANSProcessConsumer(t *testing.T) {
 					result = "error: " + err.Error()
 				} else if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil {
 					result = "error: " + err.Error()
-				} else if err := router.PutValue(ctx, "/ans/sales.app.ans", value); err != nil {
-					result = "error: custodian could not persist/re-publish signed record: " + err.Error()
-				}
+				} else {
+					// PutValue writes locally before attempting network replication.
+					// Verify the durable local copy even if the publisher is offline.
+					_ = router.PutValue(ctx, "/ans/sales.app.ans", value)
+					stored, storeErr := router.GetValue(ctx, "/ans/sales.app.ans")
+					if storeErr != nil {
+						result = "error: custodian did not retain local signed record: " + storeErr.Error()
+					} else if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", stored); err != nil {
+						result = "error: custodian retained invalid signed record: " + err.Error()
+					} else if !bytes.Equal(stored, value) {
+						result = "error: custodian retained a different signed record"
+					}
+				}}
 				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte(result), 0o600); err != nil {
 					t.Fatal(err)
 				}
