@@ -99,7 +99,6 @@ func TestValidateCommunicationCapabilities(t *testing.T) {
 	}
 }
 
-
 func TestProbePeerProtocolUsesNegotiatedStream(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -132,7 +131,6 @@ func TestProbePeerProtocolUsesNegotiatedStream(t *testing.T) {
 		t.Fatal("unregistered Bitswap 1.1.0 protocol was reported as supported")
 	}
 }
-
 
 func TestNativeBitswapCapabilityRequiresNegotiatedProvider(t *testing.T) {
 	capabilities := testCommunicationCapabilities()
