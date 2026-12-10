@@ -117,7 +117,6 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	}
 
 	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, providerInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
-	waitForANSProcessFile(t, ctx, recovered)
 	if err := recoveryConsumerCmd.Wait(); err != nil {
 		t.Fatalf("cold resolver failed after publisher process restart: %v\n%s\nrestarted publisher:\n%s", err, recoveryConsumerOutput(), restartedOutput())
 	}
