@@ -247,7 +247,7 @@ func TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap(t 
 		t.Fatal(err)
 	}
 	for version := uint64(1); version < 3; version++ {
-		value := string(rune('1' + version + 1))
+		value := string(rune('0' + version + 1))
 		_, err := entity.RequestTransition(ctx, TransitionRequest{
 			ID: "native-bitswap-version-" + value, ActorID: "owner", Capability: "write",
 			ExpectedVersion: version,
