@@ -98,11 +98,23 @@ For each scenario preserve machine-readable results containing:
 
 Do not publish private keys, capability tokens, private payloads, or unredacted operational secrets in artifacts.
 
+## Opt-in cross-network smoke probe
+
+The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the manually triggered GitHub Actions workflow `.github/workflows/public-ipfs-network-smoke.yml`.
+
+- The workflow accepts a provider multiaddress ending in `/p2p/<PeerID>` and a synthetic public CIDv1/raw block CID.
+- The GitHub-hosted runner joins the standard public Amino DHT using the library's default public bootstrap peers, verifies that the expected provider record is discovered, then retrieves the block through PER's native Bitswap 1.2.0 engine.
+- The consumer host enables libp2p AutoNAT v2, hole punching support, and UPnP/NAT-PMP port mapping where the local network supports it. These mechanisms are assistance, not guarantees: hole punching requires a cooperating relay/peer topology, and symmetric NAT or restrictive firewalls may still prevent direct connectivity.
+- Provider addresses must be globally routable; loopback and private-only addresses are rejected. The test does not silently fall back to a local peer or a gateway.
+- The workflow preserves the test log as a 30-day artifact. Run it repeatedly from a separate network and retain the run URL/artifact with the acceptance evidence.
+
+This is a first cross-network smoke gate, not full public-network acceptance. It tests a public-address provider reached from a GitHub-hosted runner. It does not yet prove two NAT-restricted nodes can hole-punch, relay failover, 3 independently operated custodians, 24-hour availability, 7-day availability, or complete entity DAG recovery. Those remain separate merge gates.
+
 ## Merge gate
 
 PR #34 remains Draft until all of the following are attached as reproducible evidence:
 
-- [ ] Public Amino DHT participation from independent networks.
+- [ ] Public Amino DHT participation from independent networks, including a successful run of the opt-in cross-network smoke workflow.
 - [ ] 24-hour sustained test and a 7-day follow-up availability observation.
 - [ ] Provider churn and failover with independently operated providers.
 - [ ] Adversarial test matrix above, including authorization and private-content isolation.
