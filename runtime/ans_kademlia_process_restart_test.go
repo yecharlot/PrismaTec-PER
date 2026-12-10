@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
@@ -56,7 +55,7 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 		t.Fatal(err)
 	}
 
-	registry, signingKey := newTestANSRegistry(t)
+	_, signingKey := newTestANSRegistry(t)
 	record := signedTestANSRecord(t, signingKey, ANSScopeGlobal, "", 7, []byte("signed global checkpoint"))
 	value, err := json.Marshal(record)
 	if err != nil {
@@ -66,7 +65,6 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	if err := os.WriteFile(recordPath, value, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_ = registry // The test registry supplies the signing key and is not the DHT value store.
 
 	providerInfo := filepath.Join(dir, "provider.info")
 	published := filepath.Join(dir, "provider.published")
@@ -309,15 +307,6 @@ func runANSProcessConsumer(t *testing.T) {
 	}
 	if record.Version != 7 || record.Scope != ANSScopeGlobal || record.Name != "sales.app.ans" {
 		t.Fatalf("recovered unexpected checkpoint: %+v", record)
-	}
-	if err := os.WriteFile(os.Getenv("PER_ANS_READY"), []byte("ready"), 0o600); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(os.Getenv("PER_ANS_PUBLISHED"), []byte("recovered"), 0o600); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(os.Getenv("PER_ANS_RESTARTED"), []byte("recovered"), 0o600); err != nil && !os.IsNotExist(err) {
-		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "consumer.recovered"), []byte("ok"), 0o600); err != nil {
 		t.Fatal(err)
