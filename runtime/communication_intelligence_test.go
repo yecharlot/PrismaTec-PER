@@ -1,10 +1,14 @@
 package per
 
 import (
+	"context"
 	"testing"
 	"time"
 
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 )
 
 func testCommunicationCapabilities() CommunicationCapabilities {
@@ -92,5 +96,39 @@ func TestValidateCommunicationCapabilities(t *testing.T) {
 	capabilities.PublicBitswapAvailable = true
 	if err := ValidateCommunicationCapabilities(capabilities); err == nil {
 		t.Fatal("Bitswap availability without a compatible provider was accepted")
+	}
+}
+
+
+func TestProbePeerProtocolUsesNegotiatedStream(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	client, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+
+	server, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+
+	supported := protocol.ID("/ipfs/bitswap/1.2.0")
+	unsupported := protocol.ID("/ipfs/bitswap/1.1.0")
+	server.SetStreamHandler(supported, func(stream network.Stream) {
+		_ = stream.Reset()
+	})
+
+	if err := client.Connect(ctx, peer.AddrInfo{ID: server.ID(), Addrs: server.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+	if !probePeerProtocol(ctx, client, server.ID(), supported) {
+		t.Fatal("expected actual negotiation to recognize registered Bitswap 1.2.0 handler")
+	}
+	if probePeerProtocol(ctx, client, server.ID(), unsupported) {
+		t.Fatal("unregistered Bitswap 1.1.0 protocol was reported as supported")
 	}
 }
