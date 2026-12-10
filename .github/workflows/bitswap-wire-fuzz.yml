@@ -1,0 +1,33 @@
+name: Bitswap wire fuzzing
+
+on:
+  pull_request:
+    branches: [main, 'feature/**']
+    paths:
+      - "runtime/bitswap_wire.go"
+      - "runtime/bitswap_wire_fuzz_test.go"
+      - "runtime/bitswap_adversarial_wire_test.go"
+      - ".github/workflows/bitswap-wire-fuzz.yml"
+      - "go.mod"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bitswap-wire-fuzz:
+    name: Bounded Bitswap wire fuzzing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: Fuzz protobuf decoder
+        run: go test ./runtime -run '^$' -fuzz '^FuzzUnmarshalBitswapMessageNeverPanics$' -fuzztime=20s -parallel=2
+      - name: Fuzz length-prefixed frame reader
+        run: go test ./runtime -run '^$' -fuzz '^FuzzReadBitswapFrameNeverPanics$' -fuzztime=20s -parallel=2
