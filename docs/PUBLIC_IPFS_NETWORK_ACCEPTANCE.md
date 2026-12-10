@@ -203,3 +203,23 @@ All five current-head CI workflows passed:
 - PER benchmarks: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756191
 
 **Boundary:** this validates atomicity at the local persistence boundary and recovery after a clean retry. It does not simulate a process kill at every instruction boundary, a network interruption during a public multi-custodian transfer, or independent backup/retention loss.
+
+
+## CI evidence: alternate-custodian block failover — 2026-12-10
+
+Added `TestEntitySyncRecoversMissingDependencyFromAlternateAuthorizedCustodian` in `runtime/custodian_block_failover_test.go`.
+
+The test creates three independent libp2p identities and three separate Pebble stores. Custodian B first synchronizes the complete two-version entity from A and then publishes the same signed head. A is deliberately made incomplete by deleting the older transition's outbox block while preserving its current manifest and newer head dependencies. The consumer discovers A first and B second, authorizes both, and must retrieve the missing immutable dependency from B. The recovered entity is checked for the original RootCID, version 2, final state, and both causal transitions.
+
+This demonstrates block-level failover across two authorized custodians when the preferred replica has lost a dependency. It is a local multi-process libp2p integration test with explicit peer discovery, not a public Internet or NAT traversal test.
+
+Current tested code head: `a930d000c699984ca2889ce401c400471403ebcd`.
+
+All five workflows passed:
+- Go verification (unit tests, race detector, static analysis): https://github.com/yecharlot/PrismaTec-PER/actions/runs/48527293994
+- Go verification (format, module graph, vet, provider command tests, full tests, race detector): https://github.com/yecharlot/PrismaTec-PER/actions/runs/48527293972
+- Helia 7.2.0 bidirectional Bitswap: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48527294004
+- Kubo v0.43.1 bidirectional Bitswap: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48527294010
+- PER benchmarks: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48527294060
+
+**Remaining boundary:** no claim is made yet for three independently operated public custodians, public-DHT manifest discovery across the full failover scenario, NAT/relay failover, long-duration availability, or retention/backup-loss recovery.
