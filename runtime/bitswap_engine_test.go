@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
+	cid "github.com/ipfs/go-cid"
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
-	cid "github.com/ipfs/go-cid"
 )
 
 func TestNativeBitswapEngineExchangesPublicBlock(t *testing.T) {
