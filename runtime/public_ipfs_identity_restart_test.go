@@ -14,13 +14,13 @@ import (
 	"strconv"
 	"testing"
 	"time"
+	"strings"
 
+	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p"
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
-	cid "github.com/ipfs/go-cid"
-	"strings"
 	ma "github.com/multiformats/go-multiaddr"
 )
 
@@ -71,9 +71,16 @@ func TestPublicIPFSProviderProcessRestartPreservesIdentityAndProviderRecord(t *t
 	)
 	var consumerStdout, consumerStderr bytes.Buffer
 	consumerCmd.Stdout, consumerCmd.Stderr = &consumerStdout, &consumerStderr
-	if err := consumerCmd.Start(); err != nil { t.Fatal(err) }
+	if err := consumerCmd.Start(); err != nil {
+		t.Fatal(err)
+	}
 	consumerWaited := false
-	t.Cleanup(func() { if !consumerWaited { _ = consumerCmd.Process.Kill(); _ = consumerCmd.Wait() } })
+	t.Cleanup(func() {
+		if !consumerWaited {
+			_ = consumerCmd.Process.Kill()
+			_ = consumerCmd.Wait()
+		}
+	})
 	waitForProcessFile(t, ctx, consumerReady)
 	if _, err := fmt.Fprintln(providerInput, "announce"); err != nil {
 		t.Fatal(err)
@@ -254,9 +261,13 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	info, err := os.ReadFile(os.Getenv("PER_IDENTITY_PROVIDER_INFO"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	fields := strings.Fields(string(info))
-	if len(fields) != 2 { t.Fatalf("invalid provider info: %q", info) }
+	if len(fields) != 2 {
+		t.Fatalf("invalid provider info: %q", info)
+	}
 	providerIDText, contentCID := fields[0], fields[1]
 	providerID, err := peer.Decode(providerIDText)
 	if err != nil {
@@ -287,8 +298,12 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	}
 	var router *PublicIPFSKademliaRouter
 	defer func() {
-		if router != nil { _ = router.Close() }
-		if dhtStore != nil { _ = dhtStore.Close() }
+		if router != nil {
+			_ = router.Close()
+		}
+		if dhtStore != nil {
+			_ = dhtStore.Close()
+		}
 	}()
 	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
@@ -300,18 +315,30 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForPublicIPFSRoutingTable(t, ctx, router)
-	if err := os.WriteFile(os.Getenv("PER_IDENTITY_READY"), []byte("ready"), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(os.Getenv("PER_IDENTITY_READY"), []byte("ready"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	waitForProcessFile(t, ctx, os.Getenv("PER_IDENTITY_RESTARTED"))
-	if err := router.Close(); err != nil { t.Fatal(err) }
-	if err := dhtStore.Close(); err != nil { t.Fatal(err) }
-	if err := os.RemoveAll(filepath.Join(os.Getenv("PER_IDENTITY_DIR"), "consumer-dht")); err != nil { t.Fatal(err) }
+	if err := router.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := dhtStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(os.Getenv("PER_IDENTITY_DIR"), "consumer-dht")); err != nil {
+		t.Fatal(err)
+	}
 	dhtStore, err = OpenPublicIPFSDHTDatastore(filepath.Join(os.Getenv("PER_IDENTITY_DIR"), "consumer-dht"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
 	if err != nil { t.Fatal(err) }
-	if err := router.Bootstrap(ctx); err != nil { t.Fatal(err) }
+	if err := router.Bootstrap(ctx); err != nil {
+		t.Fatal(err)
+	}
 	waitForPublicIPFSRoutingTable(t, ctx, router)
 	engine, err := NewNativeBitswapEngine(h, store, 4)
 	if err != nil {
