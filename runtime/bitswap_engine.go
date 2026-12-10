@@ -295,10 +295,10 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 	}()
 	ctx, cancel := context.WithTimeout(e.ctx, bitswapStreamTimeout)
 	defer cancel()
-	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
 	reader := bufio.NewReader(stream)
 	remote := stream.Conn().RemotePeer()
 	for {
+		_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
 		message, err := ReadBitswapFrame(reader, reader)
 		if err != nil {
 			if !errors.Is(err, io.EOF) && ctx.Err() == nil {
