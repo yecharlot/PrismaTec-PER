@@ -22,7 +22,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/peerstore"
 	ma "github.com/multiformats/go-multiaddr"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
-
 )
 
 const (
