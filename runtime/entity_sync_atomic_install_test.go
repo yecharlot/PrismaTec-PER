@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
-
 )
 
 // collectEntityDAGBlocksForTest materializes the exact immutable dependency
