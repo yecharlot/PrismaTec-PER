@@ -346,6 +346,8 @@ func runANSProcessConsumer(t *testing.T) {
 					result = "error: " + err.Error()
 				} else if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil {
 					result = "error: " + err.Error()
+				} else if err := router.PutValue(ctx, "/ans/sales.app.ans", value); err != nil {
+					result = "error: custodian could not persist/re-publish signed record: " + err.Error()
 				}
 				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte(result), 0o600); err != nil {
 					t.Fatal(err)
