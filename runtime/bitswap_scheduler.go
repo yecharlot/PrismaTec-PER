@@ -11,12 +11,12 @@ import (
 // fairness. Within each peer, higher-priority wantlist entries are dispatched
 // first while equal-priority messages retain FIFO order.
 type bitswapOutboundScheduler struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	send      func(context.Context, peer.ID, BitswapWireMessage) error
-	workers   int
-	maxQueue  int
-	wake      chan struct{}
+	ctx      context.Context
+	cancel   context.CancelFunc
+	send     func(context.Context, peer.ID, BitswapWireMessage) error
+	workers  int
+	maxQueue int
+	wake     chan struct{}
 
 	mu      sync.Mutex
 	queues  map[peer.ID][]*bitswapScheduledMessage
@@ -84,7 +84,7 @@ func (s *bitswapOutboundScheduler) Submit(ctx context.Context, id peer.ID, messa
 	item := &bitswapScheduledMessage{
 		ctx: ctx, peer: id, message: message,
 		priority: bitswapMessagePriority(message),
-		result: make(chan error, 1),
+		result:   make(chan error, 1),
 	}
 	s.mu.Lock()
 	if s.closed || !s.started {
