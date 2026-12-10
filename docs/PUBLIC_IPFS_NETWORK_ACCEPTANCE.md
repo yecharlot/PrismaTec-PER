@@ -111,7 +111,7 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 
 ### Recorded independent public-network smoke result — 2026-12-10
 
-**Status: passed once**
+**Status: passed repeatedly, including the latest Bitswap code**
 
 - GitHub Actions PR #34 run: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858
 - Preserved evidence artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16371619072
@@ -124,6 +124,8 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 - A fresh delegated-routing query after that redeploy continued to return the same provider record for the CID.
 - After the subsequent provider build `88775063ea88de4d6e7c2315a9217cec06fa408f` went Live, the independent smoke job was run again (run attempt 3) and passed: `bytes=82 elapsed=765ms`; artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16373056152.
 - That provider build emitted `PER_PUBLIC_IPFS_PROVIDER_ANNOUNCE_PARTIAL` with 141 validated routing-table peers and a 12-hour reprovide interval. The external smoke result confirms that the partial announcement was discoverable and the block remained retrievable from the independent runner.
+- Final smoke against the latest CID-prefix response-correlation code passed in PR run https://github.com/yecharlot/PrismaTec-PER/actions/runs/48486247666: `bytes=82 elapsed=548ms`; artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48486247666/artifacts/16372511844.
+- The native Bitswap regression test `TestNativeBitswapRejectsPayloadWithMismatchedCID` now exercises explicit rejection of a payload whose bytes do not match the requested CID. The full Go test, race-detector, and static-analysis job passed three consecutive verification cycles on the updated code; a further full verification passed with the final smoke job.
 - An independent delegated-routing query also returned the same PeerID and WSS address for this CID.
 - The first smoke attempt failed because the consumer test treated asynchronous DHT Bootstrap as synchronous. Replacing it with `BootstrapAndWait` fixed the test; the passing run used that corrected path.
 
