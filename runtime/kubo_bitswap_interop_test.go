@@ -31,7 +31,11 @@ func TestKuboBitswapInterop(t *testing.T) {
 	t.Run("native-client-fetches-from-kubo", func(t *testing.T) {
 		kubo := startKuboInteropNode(t, ctx, bin)
 		payload := []byte("Kubo v0.43.1 provider -> native PER Bitswap client")
-		cid, err := kubo.command(ctx, []string{"block", "put", "--cid-codec=raw"}, payload)
+		inputPath := filepath.Join(t.TempDir(), "kubo-provider-block.bin")
+		if err := os.WriteFile(inputPath, payload, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cid, err := kubo.command(ctx, []string{"block", "put", "--format=v1", "--cid-codec=raw", inputPath}, nil)
 		if err != nil {
 			t.Fatalf("Kubo block put: %v", err)
 		}
