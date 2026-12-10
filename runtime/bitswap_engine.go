@@ -195,3 +195,57 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 		_ = stream.Reset()
 	}
 }
+
+
+// NativeBitswapFetcher adapts the native engine to AdaptivePublicBlockFetcher.
+// Provider selection is refreshed per CID; stale or unverified capability
+// snapshots never authorize a public transfer.
+type NativeBitswapFetcher struct {
+	engine *NativeBitswapEngine
+	probe func(context.Context, string) (CommunicationCapabilities, error)
+}
+
+func NewNativeBitswapFetcher(
+	engine *NativeBitswapEngine,
+	probe func(context.Context, string) (CommunicationCapabilities, error),
+) (*NativeBitswapFetcher, error) {
+	if engine == nil || probe == nil {
+		return nil, ErrInvalidConfig
+	}
+	return &NativeBitswapFetcher{engine: engine, probe: probe}, nil
+}
+
+func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	if f == nil || f.engine == nil || f.probe == nil || ctx == nil {
+		return nil, ErrInvalidConfig
+	}
+	capabilities, err := f.probe(ctx, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	if capabilities.ContentCID != contentCID {
+		return nil, ErrInvalidConfig
+	}
+	capabilities.BitswapEngineReady = true
+	if err := ValidateCommunicationCapabilities(capabilities); err != nil {
+		return nil, err
+	}
+	if SelectCommunicationTransport(capabilities, false, false) != TransportBitswap {
+		return nil, errors.New("per: no reachable Bitswap provider for requested CID")
+	}
+	var lastErr error
+	for _, provider := range capabilities.BitswapProviders {
+		content, fetchErr := f.engine.GetBlock(ctx, provider, contentCID)
+		if fetchErr == nil {
+			return content, nil
+		}
+		lastErr = fetchErr
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	if lastErr == nil {
+		lastErr = errors.New("per: no Bitswap provider available")
+	}
+	return nil, lastErr
+}
