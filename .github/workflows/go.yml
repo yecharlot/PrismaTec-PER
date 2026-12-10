@@ -66,6 +66,9 @@ jobs:
       - name: Vet
         run: go vet ./...
 
+      - name: Test PER public provider command
+        run: go test ./cmd/per-public-ipfs-provider -count=1
+
       - name: Test
         run: go test ./...
 
