@@ -12,14 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
-	"strings"
 
 	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p"
-	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
+	crypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 )
@@ -335,7 +335,9 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := router.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}
