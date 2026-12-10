@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -192,7 +194,22 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		probeCtx, probeCancel := context.WithTimeout(parent, 500*time.Millisecond)
-		_, probeErr := node.command(probeCtx, []string{"swarm", "peers"}, nil)
+		request, requestErr := http.NewRequestWithContext(probeCtx, http.MethodPost, node.apiAddr+"/api/v0/id", nil)
+		var probeErr error
+		if requestErr != nil {
+			probeErr = requestErr
+		} else {
+			response, requestErr := http.DefaultClient.Do(request)
+			if requestErr != nil {
+				probeErr = requestErr
+			} else {
+				_, _ = io.Copy(io.Discard, response.Body)
+				_ = response.Body.Close()
+				if response.StatusCode < 200 || response.StatusCode >= 300 {
+					probeErr = fmt.Errorf("Kubo API readiness returned HTTP %d", response.StatusCode)
+				}
+			}
+		}
 		probeCancel()
 		if probeErr == nil {
 			return node
