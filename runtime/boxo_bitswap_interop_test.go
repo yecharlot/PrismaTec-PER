@@ -8,8 +8,8 @@ import (
 	"time"
 
 	boxobitswap "github.com/ipfs/boxo/bitswap"
-	boxoblockstore "github.com/ipfs/boxo/blockstore"
 	"github.com/ipfs/boxo/bitswap/network/bsnet"
+	boxoblockstore "github.com/ipfs/boxo/blockstore"
 	blocks "github.com/ipfs/go-block-format"
 	cid "github.com/ipfs/go-cid"
 	datastore "github.com/ipfs/go-datastore"
@@ -69,7 +69,7 @@ func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
 
 	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		Mode:           dht.ModeServer,
+		Mode: dht.ModeServer,
 	}, providerStore)
 	if err != nil {
 		t.Fatal(err)
