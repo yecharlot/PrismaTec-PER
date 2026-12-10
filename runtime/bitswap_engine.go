@@ -1,0 +1,195 @@
+package per
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"sync"
+	"time"
+
+	cid "github.com/ipfs/go-cid"
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+)
+
+const (
+	bitswapStreamTimeout = 20 * time.Second
+	bitswapMaxConcurrentStreams = 32
+)
+
+// NativeBitswapEngine serves and retrieves public PER raw/SHA-256 blocks over
+// the standard Bitswap 1.2.0 stream protocol. The caller owns the shared host
+// and IPFSStore; closing this engine never closes either resource.
+type NativeBitswapEngine struct {
+	host host.Host
+	store *IPFSStore
+	sem chan struct{}
+	mu sync.Mutex
+	closed bool
+	wg sync.WaitGroup
+}
+
+func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*NativeBitswapEngine, error) {
+	if h == nil || store == nil {
+		return nil, ErrInvalidConfig
+	}
+	if maxConcurrent <= 0 {
+		maxConcurrent = bitswapMaxConcurrentStreams
+	}
+	if maxConcurrent > bitswapMaxConcurrentStreams {
+		maxConcurrent = bitswapMaxConcurrentStreams
+	}
+	return &NativeBitswapEngine{host: h, store: store, sem: make(chan struct{}, maxConcurrent)}, nil
+}
+
+// Start registers the standard Bitswap 1.2.0 handler on the caller-owned host.
+func (e *NativeBitswapEngine) Start() error {
+	if e == nil || e.host == nil || e.store == nil {
+		return ErrInvalidConfig
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return ErrInvalidConfig
+	}
+	e.host.SetStreamHandler(protocol.ID(bitswapProtocolV12), e.handleStream)
+	return nil
+}
+
+// Close stops accepting new sessions and waits for active handlers. The host
+// and durable store remain caller-owned and must be closed after this returns.
+func (e *NativeBitswapEngine) Close() error {
+	if e == nil || e.host == nil {
+		return nil
+	}
+	e.mu.Lock()
+	if !e.closed {
+		e.closed = true
+		e.host.RemoveStreamHandler(protocol.ID(bitswapProtocolV12))
+	}
+	e.mu.Unlock()
+	e.wg.Wait()
+	return nil
+}
+
+// GetBlock requests one public raw/SHA-256 CID from a connected Bitswap peer.
+// The response is checked against both the CID prefix and the complete CID
+// before bytes are returned to the caller.
+func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentCID string) ([]byte, error) {
+	if e == nil || e.host == nil || ctx == nil || id == "" || contentCID == "" {
+		return nil, ErrInvalidConfig
+	}
+	decoded, err := cid.Decode(contentCID)
+	if err != nil || decoded.Version() != 1 || decoded.Prefix().Codec != cid.Raw {
+		return nil, fmt.Errorf("%w: unsupported Bitswap CID", ErrInvalidConfig)
+	}
+	e.mu.Lock()
+	closed := e.closed
+	e.mu.Unlock()
+	if closed {
+		return nil, ErrInvalidConfig
+	}
+	opCtx, cancel := context.WithTimeout(ctx, bitswapStreamTimeout)
+	defer cancel()
+	stream, err := e.host.NewStream(opCtx, id, protocol.ID(bitswapProtocolV12))
+	if err != nil {
+		return nil, err
+	}
+	defer stream.Close()
+	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
+	request := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{
+		CID: decoded.Bytes(), Priority: 1, WantType: BitswapWantBlock, SendDontHave: true,
+	}}}}
+	if err := WriteBitswapFrame(stream, request); err != nil {
+		return nil, err
+	}
+	response, err := ReadBitswapFrame(bufio.NewReader(stream), stream)
+	if err != nil {
+		return nil, err
+	}
+	for _, payload := range response.Payload {
+		if !bytes.Equal(payload.CIDPrefix, decoded.Prefix().Bytes()) {
+			continue
+		}
+		actual, cidErr := ContentCID(payload.Data)
+		if cidErr == nil && actual == contentCID {
+			return append([]byte(nil), payload.Data...), nil
+		}
+	}
+	for _, presence := range response.Presences {
+		if bytes.Equal(presence.CID, decoded.Bytes()) && presence.Type == BitswapDontHave {
+			return nil, errors.New("per: Bitswap peer does not have requested block")
+		}
+	}
+	return nil, ErrCorruptRecord
+}
+
+func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
+	if stream == nil {
+		return
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		_ = stream.Reset()
+		return
+	}
+	e.wg.Add(1)
+	e.mu.Unlock()
+	defer e.wg.Done()
+	select {
+	case e.sem <- struct{}{}:
+		defer func() { <-e.sem }()
+	case <-time.After(bitswapStreamTimeout):
+		_ = stream.Reset()
+		return
+	}
+	defer stream.Close()
+	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
+	message, err := ReadBitswapFrame(bufio.NewReader(stream), stream)
+	if err != nil || message.Wantlist == nil {
+		_ = stream.Reset()
+		return
+	}
+	response := BitswapWireMessage{}
+	ctx, cancel := context.WithTimeout(context.Background(), bitswapStreamTimeout)
+	defer cancel()
+	for _, want := range message.Wantlist.Entries {
+		if want.Cancel {
+			continue
+		}
+		requested, decodeErr := cid.Cast(want.CID)
+		if decodeErr != nil || requested.Version() != 1 || requested.Prefix().Codec != cid.Raw {
+			continue
+		}
+		content, getErr := e.store.GetPublicBlock(ctx, requested.String())
+		if errors.Is(getErr, ErrPrivateBlockRequired) {
+			// Never reveal private content, including through HAVE/DONT_HAVE.
+			continue
+		}
+		if getErr != nil {
+			if want.SendDontHave {
+				response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapDontHave})
+			}
+			continue
+		}
+		if want.WantType == BitswapWantHave {
+			response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapHave})
+			continue
+		}
+		response.Payload = append(response.Payload, BitswapBlockPayload{
+			CIDPrefix: requested.Prefix().Bytes(),
+			Data: content,
+		})
+	}
+	if len(response.Payload) == 0 && len(response.Presences) == 0 {
+		return
+	}
+	if err := WriteBitswapFrame(stream, response); err != nil {
+		_ = stream.Reset()
+	}
+}
