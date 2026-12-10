@@ -185,7 +185,6 @@ func waitForGossipPeer(t *testing.T, ctx context.Context, bus *EntityEventBus, t
 	}
 }
 
-
 func TestEntityEventReplicatorDoesNotEmitPulseWhenHeadPublishFails(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
