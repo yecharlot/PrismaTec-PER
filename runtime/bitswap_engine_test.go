@@ -214,7 +214,6 @@ func TestNativeBitswapCloseCancelsOutboundStream(t *testing.T) {
 	}
 }
 
-
 func TestNativeBitswapRoutesConcurrentResponsesByCID(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
