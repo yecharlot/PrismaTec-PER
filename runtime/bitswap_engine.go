@@ -118,7 +118,20 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 	if err != nil {
 		return nil, err
 	}
-	defer stream.Close()
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		_ = stream.Reset()
+		return nil, ErrInvalidConfig
+	}
+	e.active[stream] = struct{}{}
+	e.mu.Unlock()
+	defer func() {
+		e.mu.Lock()
+		delete(e.active, stream)
+		e.mu.Unlock()
+		_ = stream.Close()
+	}()
 	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
 	request := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{
 		CID: decoded.Bytes(), Priority: 1, WantType: BitswapWantBlock, SendDontHave: true,
