@@ -21,10 +21,10 @@ func TestBuildPublicNetworkHostOptions(t *testing.T) {
 	relay := peer.AddrInfo{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{relayAddr}}
 
 	options, err := BuildPublicNetworkHostOptions(PublicNetworkHostConfig{
-		EnableAutoNATv2: true,
-		EnableHolePunching: true,
+		EnableAutoNATv2:      true,
+		EnableHolePunching:   true,
 		EnableNATPortMapping: true,
-		RelayPeers: []peer.AddrInfo{relay},
+		RelayPeers:           []peer.AddrInfo{relay},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestBuildPublicNetworkHostOptions(t *testing.T) {
 
 func TestBuildPublicNetworkHostOptionsRejectsInvalidRelays(t *testing.T) {
 	tests := []struct {
-		name string
+		name   string
 		relays []peer.AddrInfo
 	}{
 		{name: "missing peer ID", relays: []peer.AddrInfo{{Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")}}}},
