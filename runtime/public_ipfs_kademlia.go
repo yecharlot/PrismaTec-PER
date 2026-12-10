@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	cid "github.com/ipfs/go-cid"
-
 	datastore "github.com/ipfs/go-datastore"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/host"
