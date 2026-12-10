@@ -162,17 +162,6 @@ func probePeerProtocol(ctx context.Context, h host.Host, id peer.ID, wanted ...p
 	return false
 }
 
-func supportsAnyProtocol(available, wanted []protocol.ID) bool {
-	for _, candidate := range available {
-		for _, expected := range wanted {
-			if candidate == expected {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // SelectCommunicationTransport is intentionally pure so policy can be tested
 // independently. Private content never selects a public IPFS transport.
 func SelectCommunicationTransport(capabilities CommunicationCapabilities, private bool, localAvailable bool) CommunicationTransport {
