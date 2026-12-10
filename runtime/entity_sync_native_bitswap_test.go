@@ -61,13 +61,20 @@ func TestEntitySyncRecoversCompleteDAGThroughNativePublicBitswap(t *testing.T) {
 	}
 	defer providerRouter.Close()
 	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
-		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}},
 		Mode: dht.ModeServer,
 	}, consumerStore)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer consumerRouter.Close()
+
+	if err := consumerRouter.Bootstrap(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
+	waitForPublicIPFSRoutingTable(t, ctx, providerRouter)
 
 	root := RootCID("root:entity-sync-native-public-bitswap")
 	providerConfig := ipfsConfig(providerStore)
@@ -94,14 +101,6 @@ func TestEntitySyncRecoversCompleteDAGThroughNativePublicBitswap(t *testing.T) {
 	}
 	// Remove the PER block-exchange protocol: only Bitswap can serve DAG blocks.
 	providerHost.RemoveStreamHandler(blockExchangeProtocol)
-
-	if err := consumerHost.Connect(ctx, peer.AddrInfo{ID: providerHost.ID(), Addrs: providerHost.Addrs()}); err != nil {
-		t.Fatal(err)
-	}
-	if err := consumerRouter.Bootstrap(ctx); err != nil {
-		t.Fatal(err)
-	}
-	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
 
 	consumerEngine, err := NewNativeBitswapEngine(consumerHost, consumerStore, 8)
 	if err != nil {
