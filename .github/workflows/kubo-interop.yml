@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           version="v0.43.1"
           archive="kubo_${version}_linux-amd64.tar.gz"
-          url="https://dist.ipfs.tech/kubo/${version}/${archive}"
+          url="https://github.com/ipfs/kubo/releases/download/${version}/${archive}"
           curl --fail --location --retry 3 --connect-timeout 15 --max-time 180 "${url}" --output kubo.tar.gz
           curl --fail --location --retry 3 --connect-timeout 15 --max-time 30 "${url}.sha512" --output kubo.tar.gz.sha512
           sha512sum --check <(sed "s#${archive}#kubo.tar.gz#" kubo.tar.gz.sha512)
