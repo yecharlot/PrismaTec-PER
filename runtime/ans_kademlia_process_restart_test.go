@@ -125,6 +125,31 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	// Restart the custodian process with the same Pebble datastore. The
 	// restarted publisher deliberately has an empty DHT value store, so the
 	// cold resolver can only recover the checkpoint from the custodian.
+	if _, err := fmt.Fprintln(firstConsumerInput, "stop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := firstConsumerCmd.Wait(); err != nil {
+		t.Fatalf("first custodian process failed: %v\\n%s", err, firstConsumerOutput())
+	}
+	restartedCustodianReady := filepath.Join(dir, "custodian-restarted.ready")
+	restartedCustodianCmd, restartedCustodianInput, restartedCustodianOutput := startANSProcess(t, ctx, dir, "consumer", "custodian", keyPath, port, providerInfo, recordPath, published, restarted, restartedCustodianReady, filepath.Join(dir, "first-consumer-dht"))
+	waitForANSProcessFile(t, ctx, restartedCustodianReady)
+
+	recoveryBootstrapInfo := filepath.Join(dir, "recovery-bootstrap.info")
+	consumerSelfInfo, err := os.ReadFile(filepath.Join(dir, "consumer-custodian.selfinfo"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recoveryBootstrapInfo, append(append([]byte{}, initialProviderInfo...), append([]byte("\n"), consumerSelfInfo...)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, recoveryBootstrapInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
+	if err := recoveryConsumerCmd.Wait(); err != nil {
+		t.Fatalf("cold resolver failed after publisher process restart: %v\n%s\nrestarted publisher:\n%s", err, recoveryConsumerOutput(), restartedOutput())
+	}
+	if _, err := os.Stat(recovered); err != nil {
+		t.Fatalf("resolver did not confirm signed checkpoint recovery: %v", err)
+	}
 	if _, err := fmt.Fprintln(restartedCustodianInput, "stop"); err != nil {
 		t.Fatal(err)
 	}
@@ -350,7 +375,7 @@ func runANSProcessConsumer(t *testing.T) {
 					} else if !bytes.Equal(stored, value) {
 						result = "error: custodian retained a different signed record"
 					}
-				}}
+				}
 				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte(result), 0o600); err != nil {
 					t.Fatal(err)
 				}
