@@ -161,7 +161,6 @@ func TestBitswapSchedulerBoundsQueueAndRemovesCanceledWork(t *testing.T) {
 	}
 }
 
-
 // BenchmarkBitswapOutboundSchedulerSubmit measures bounded queue dispatch
 // overhead with a live worker and a no-op transport. It intentionally excludes
 // libp2p stream setup, encoding, and network transfer.
