@@ -24,4 +24,4 @@ jobs:
           go-version-file: go.mod
           cache: true
       - name: Run bounded benchmark sample
-        run: go test ./runtime -run '^$' -bench 'Benchmark(LispAI|Zyrion|Transition)' -benchmem -count=3 -benchtime=1000x
+        run: go test ./runtime -run '^$' -bench 'Benchmark(LispAI|Zyrion|Transition|BitswapOutboundScheduler)' -benchmem -count=3 -benchtime=1000x
