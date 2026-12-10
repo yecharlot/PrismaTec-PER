@@ -30,6 +30,7 @@ type NativeBitswapEngine struct {
 	store      *IPFSStore
 	sem        chan struct{}
 	requestSem chan struct{}
+	scheduler  *bitswapOutboundScheduler
 	ctx        context.Context
 	cancel     context.CancelFunc
 	mu         sync.Mutex
@@ -50,12 +51,19 @@ func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*
 		maxConcurrent = bitswapMaxConcurrentStreams
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &NativeBitswapEngine{
+	engine := &NativeBitswapEngine{
 		host: h, store: store,
 		sem: make(chan struct{}, maxConcurrent), requestSem: make(chan struct{}, maxConcurrent),
 		ctx: ctx, cancel: cancel, active: make(map[network.Stream]struct{}),
 		pending: make(map[peer.ID]map[string][]chan BitswapWireMessage),
-	}, nil
+	}
+	scheduler, err := newBitswapOutboundScheduler(ctx, engine.sendMessageDirect, maxConcurrent, maxConcurrent*8)
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	engine.scheduler = scheduler
+	return engine, nil
 }
 
 // Start registers the standard Bitswap 1.2.0 handler on the caller-owned host.
@@ -67,6 +75,12 @@ func (e *NativeBitswapEngine) Start() error {
 	defer e.mu.Unlock()
 	if e.closed {
 		return ErrInvalidConfig
+	}
+	if e.scheduler == nil {
+		return ErrInvalidConfig
+	}
+	if err := e.scheduler.Start(); err != nil {
+		return err
 	}
 	e.host.SetStreamHandler(protocol.ID(bitswapProtocolV12), e.handleStream)
 	return nil
@@ -91,6 +105,9 @@ func (e *NativeBitswapEngine) Close() error {
 	e.mu.Unlock()
 	for _, stream := range streams {
 		_ = stream.Reset()
+	}
+	if e.scheduler != nil {
+		_ = e.scheduler.Close()
 	}
 	e.wg.Wait()
 	return nil
@@ -239,13 +256,29 @@ func (e *NativeBitswapEngine) sendMessage(ctx context.Context, id peer.ID, messa
 		return ErrInvalidConfig
 	}
 	e.mu.Lock()
-	if e.closed {
+	if e.closed || e.scheduler == nil {
 		e.mu.Unlock()
 		return ErrInvalidConfig
 	}
 	e.wg.Add(1)
 	e.mu.Unlock()
 	defer e.wg.Done()
+	return e.scheduler.Submit(ctx, id, message)
+}
+
+// sendMessageDirect is invoked only by the bounded outbound scheduler. The
+// scheduler owns worker concurrency and peer fairness; this method owns the
+// short-lived libp2p stream lifecycle and wire write.
+func (e *NativeBitswapEngine) sendMessageDirect(ctx context.Context, id peer.ID, message BitswapWireMessage) error {
+	if e == nil || ctx == nil || id == "" {
+		return ErrInvalidConfig
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return ErrInvalidConfig
+	}
+	e.mu.Unlock()
 
 	opCtx, cancel := context.WithTimeout(ctx, bitswapStreamTimeout)
 	stopEngineCancel := context.AfterFunc(e.ctx, cancel)
