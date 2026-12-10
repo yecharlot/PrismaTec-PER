@@ -118,4 +118,3 @@ func isSupportedPublicIPFSCID(key cid.Cid) bool {
 // Compile-time contract: this adapter can be supplied directly to
 // CommunicationIntelligence, without coupling PER to a specific DHT package.
 var _ routing.ContentRouting = (*PublicIPFSProviderRouting)(nil)
-
