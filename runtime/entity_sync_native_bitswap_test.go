@@ -63,7 +63,7 @@ func TestEntitySyncRecoversCompleteDAGThroughNativePublicBitswap(t *testing.T) {
 	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
 		BootstrapPeers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}},
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	}, consumerStore)
 	if err != nil {
 		t.Fatal(err)
