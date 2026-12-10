@@ -142,6 +142,9 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 	}
 	apiPort := freeTCPPort(t)
 	swarmPort := freeTCPPort(t)
+	for swarmPort == apiPort {
+		swarmPort = freeTCPPort(t)
+	}
 	configPath := filepath.Join(repo, "config")
 	configBytes, err := os.ReadFile(configPath)
 	if err != nil {
@@ -191,7 +194,7 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	t.Fatalf("Kubo daemon did not become ready within 20 seconds (API %s)", node.apiAddr)
+	t.Fatalf("Kubo daemon did not become ready within 20 seconds (API %s, swarm port %d)", node.apiAddr, swarmPort)
 	return nil
 }
 
