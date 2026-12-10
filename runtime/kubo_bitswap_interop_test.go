@@ -165,12 +165,20 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 		t.Fatal(err)
 	}
 
+	logPath := filepath.Join(repo, "daemon.log")
+	logFile, err := os.Create(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
 	nodeCtx, cancel := context.WithCancel(parent)
 	cmd := exec.CommandContext(nodeCtx, bin, "daemon")
 	cmd.Env = env
+	cmd.Stdout = logFile
+	cmd.Stderr = logFile
 	node := &kuboInteropNode{bin: bin, env: env, apiAddr: fmt.Sprintf("http://127.0.0.1:%d", apiPort)}
 	if err := cmd.Start(); err != nil {
 		cancel()
+		_ = logFile.Close()
 		t.Fatalf("start Kubo daemon: %v", err)
 	}
 	t.Cleanup(func() {
@@ -179,6 +187,7 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 			_ = cmd.Process.Kill()
 		}
 		_ = cmd.Wait()
+		_ = logFile.Close()
 	})
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
@@ -194,7 +203,14 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 		case <-time.After(100 * time.Millisecond):
 		}
 	}
-	t.Fatalf("Kubo daemon did not become ready within 20 seconds (API %s, swarm port %d)", node.apiAddr, swarmPort)
+	cancel()
+	if cmd.Process != nil {
+		_ = cmd.Process.Kill()
+	}
+	_ = cmd.Wait()
+	_ = logFile.Close()
+	daemonLog, _ := os.ReadFile(logPath)
+	t.Fatalf("Kubo daemon did not become ready within 20 seconds (API %s, swarm port %d): %s", node.apiAddr, swarmPort, strings.TrimSpace(string(daemonLog)))
 	return nil
 }
 
