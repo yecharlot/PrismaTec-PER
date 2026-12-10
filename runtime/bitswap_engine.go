@@ -88,11 +88,14 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 		return nil, fmt.Errorf("%w: unsupported Bitswap CID", ErrInvalidConfig)
 	}
 	e.mu.Lock()
-	closed := e.closed
-	e.mu.Unlock()
-	if closed {
+	if e.closed {
+		e.mu.Unlock()
 		return nil, ErrInvalidConfig
 	}
+	e.wg.Add(1)
+	e.mu.Unlock()
+	defer e.wg.Done()
+
 	opCtx, cancel := context.WithTimeout(ctx, bitswapStreamTimeout)
 	defer cancel()
 	stream, err := e.host.NewStream(opCtx, id, protocol.ID(bitswapProtocolV12))
