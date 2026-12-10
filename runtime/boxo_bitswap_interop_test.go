@@ -170,7 +170,7 @@ func TestBoxoBitswapClientFetchesFromNativePERProvider(t *testing.T) {
 
 	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		Mode:           dht.ModeServer,
+		Mode: dht.ModeServer,
 	}, providerStore)
 	if err != nil {
 		t.Fatal(err)
