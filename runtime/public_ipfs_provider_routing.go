@@ -2,8 +2,6 @@ package per
 
 import (
 	"context"
-	"errors"
-	"sync"
 
 	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -117,13 +115,3 @@ func isSupportedPublicIPFSCID(key cid.Cid) bool {
 // CommunicationIntelligence, without coupling PER to a specific DHT package.
 var _ routing.ContentRouting = (*PublicIPFSProviderRouting)(nil)
 
-// Close is intentionally absent: the router is caller-owned. The small
-// no-op guard below documents that this adapter has no background workers.
-var _ sync.Locker = (*providerRoutingNoopLock)(nil)
-
-type providerRoutingNoopLock struct{}
-
-func (*providerRoutingNoopLock) Lock()   {}
-func (*providerRoutingNoopLock) Unlock() {}
-
-var _ = errors.Is
