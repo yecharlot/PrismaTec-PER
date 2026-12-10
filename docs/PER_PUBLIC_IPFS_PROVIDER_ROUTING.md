@@ -6,7 +6,7 @@
 
 - The wrapped implementation is supplied by the caller and remains caller-owned.
 - It must be configured for the public IPFS content-routing namespace. PER ANS and private PER discovery are not valid substitutes.
-- Provider lookup is bounded, deduplicated, and filters the local peer. It does not treat a provider record as proof of possession or authority.
+- Provider lookup is bounded, deduplicated, and filters the local peer. It refuses to query public routing for a CID locally classified as private, and fails closed on other local-store errors. It does not treat a provider record as proof of possession or authority.
 - `CommunicationIntelligence` remains responsible for dialing providers and negotiating the exact Bitswap protocol before advertising a usable provider.
 - Provider publication first checks `IPFSStore.GetPublicBlock`. Missing, private, restricted, or unsupported CID content never reaches the wrapped router.
 - Only raw CIDv1 blocks are currently supported by the native Bitswap engine.
