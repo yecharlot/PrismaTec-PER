@@ -109,6 +109,22 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 - Provider addresses must be globally routable; loopback and private-only addresses are rejected. The test does not silently fall back to a local peer or a gateway.
 - The workflow preserves the test log as a 30-day artifact. Run it repeatedly from a separate network and retain the run URL/artifact with the acceptance evidence.
 
+### Recorded independent public-network smoke result — 2026-12-10
+
+<badge color="success">Passed once</badge>
+
+- GitHub Actions PR #34 run: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858
+- Preserved evidence artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16371619072
+- Provider PeerID: `12D3KooWG8Ugvjo7zxZuDRTbjjBSkTNpnvx3FpYeU4Y3471CADVu`
+- Provider address: `/dns4/per-public-ipfs-provider-0w04.onrender.com/tcp/443/wss/p2p/12D3KooWG8Ugvjo7zxZuDRTbjjBSkTNpnvx3FpYeU4Y3471CADVu`
+- Synthetic CID: `bafkreigrmgfnifawtwer477phiqvfukf5lyf6z56aff6wvvkbhskmxmfsu`
+- The GitHub-hosted runner (westus3) used a fresh consumer process and empty in-memory DHT datastore, joined public Amino DHT, discovered the Render provider, fetched the block using PER native Bitswap 1.2.0, and verified the returned bytes against the requested CID.
+- Result: `PUBLIC_IPFS_SMOKE_RESULT ... bytes=82 elapsed=605ms network_path=public_amino_dht+native_bitswap`.
+- An independent delegated-routing query also returned the same PeerID and WSS address for this CID.
+- The first smoke attempt failed because the consumer test treated asynchronous DHT Bootstrap as synchronous. Replacing it with `BootstrapAndWait` fixed the test; the passing run used that corrected path.
+
+This establishes one successful public DHT discovery and CID-verified native Bitswap transfer from an independent network. It does **not** establish three independent custodians, continuous availability, 24-hour/7-day retention, relay failover, adversarial resistance, or complete entity-DAG recovery. Render Free remains an ephemeral test provider.
+
 This is a first cross-network smoke gate, not full public-network acceptance. It tests a public-address provider reached from a GitHub-hosted runner. It does not yet prove two NAT-restricted nodes can hole-punch, relay failover, 3 independently operated custodians, 24-hour availability, 7-day availability, or complete entity DAG recovery. Those remain separate merge gates.
 
 ## No-VPS public provider: Render Free WebSocket probe
@@ -128,7 +144,7 @@ The Blueprint is configured for the Free plan and has auto-deploy disabled. Crea
 
 PR #34 remains Draft until all of the following are attached as reproducible evidence:
 
-- [ ] Public Amino DHT participation from independent networks, including a successful run of the opt-in cross-network smoke workflow.
+- [x] Initial public Amino DHT discovery and native Bitswap retrieval from an independent GitHub-hosted network (one successful smoke run; evidence recorded above).
 - [ ] 24-hour sustained test and a 7-day follow-up availability observation.
 - [ ] Provider churn and failover with independently operated providers.
 - [ ] Adversarial test matrix above, including authorization and private-content isolation.
