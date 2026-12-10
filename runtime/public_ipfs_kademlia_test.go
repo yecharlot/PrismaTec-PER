@@ -13,6 +13,7 @@ import (
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
 )
 
 
@@ -114,6 +115,17 @@ func TestPublicIPFSKademliaProviderDiscoveryAcrossHosts(t *testing.T) {
 	}
 	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
 	waitForPublicIPFSRoutingTable(t, ctx, providerRouter)
+
+	// The public IPFS Amino protocol must be negotiated on the shared host;
+	// a private PER DHT prefix is not an acceptable substitute.
+	stream, err := consumerHost.NewStream(ctx, providerHost.ID(), protocol.ID("/ipfs/kad/1.0.0"))
+	if err != nil {
+		t.Fatalf("negotiate standard IPFS Amino DHT protocol: %v", err)
+	}
+	if stream.Protocol() != protocol.ID("/ipfs/kad/1.0.0") {
+		t.Fatalf("negotiated DHT protocol = %q, want /ipfs/kad/1.0.0", stream.Protocol())
+	}
+	_ = stream.Reset()
 
 	if err := providerRouter.Provide(ctx, key, true); err != nil {
 		t.Fatalf("announce public block through Amino DHT: %v", err)
