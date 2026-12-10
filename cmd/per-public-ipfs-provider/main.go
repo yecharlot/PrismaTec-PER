@@ -140,11 +140,12 @@ func run() error {
 	// storage. The identity is stable from the generated secret; the synthetic
 	// block is recreated on each start and re-announced after each wake/restart.
 	announce := func() error {
-		announceCtx, cancel := context.WithTimeout(ctx, 75*time.Second)
+		announceCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
-		if err := router.Bootstrap(announceCtx); err != nil {
-			return fmt.Errorf("bootstrap public Amino DHT: %w", err)
+		if err := router.BootstrapAndWait(announceCtx); err != nil {
+			return fmt.Errorf("wait for public Amino DHT routing readiness: %w", err)
 		}
+		log.Printf("PER_PUBLIC_IPFS_PROVIDER_DHT_READY peer=%s routing_table_peers=%d", h.ID(), router.RoutingTableSize())
 		if err := router.Provide(announceCtx, mustCID(contentCID), true); err != nil {
 			return fmt.Errorf("announce public test block: %w", err)
 		}
