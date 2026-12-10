@@ -48,10 +48,10 @@ Bitswap transports public content-addressed blocks. It does not decide whether a
 ## Implementation status
 
 - `runtime/bitswap_wire.go`: bounded first-party Bitswap 1.2.0 protobuf codec and unsigned-varint framing.
-- `runtime/bitswap_engine.go`: bounded message-oriented client/server on the caller-owned libp2p host, using short-lived request/response streams and pending-response dispatch; public raw/SHA-256 CID validation; CID-checked block responses; bounded concurrent provider attempts; outbound and inbound streams are canceled/reset and drained during shutdown; private blocks are neither served nor advertised through HAVE/DONT_HAVE.
+- `runtime/bitswap_engine.go`: bounded message-oriented client/server on the caller-owned libp2p host, using short-lived request/response streams and per-peer pending-response dispatch keyed by CID; public raw/SHA-256 CID validation; CID-checked block responses; bounded concurrent provider attempts; outbound and inbound streams are canceled/reset and drained during shutdown; private blocks are neither served nor advertised through HAVE/DONT_HAVE.
 - `runtime/public_ipfs_kademlia.go` and `runtime/public_ipfs_provider_routing.go`: standard public Amino DHT provider routing, opt-in default bootstrap peers, dedicated synchronous Pebble DHT metadata store, and PER private-CID disclosure guards.
 - `NativeBitswapFetcher` adapts the engine to `AdaptivePublicBlockFetcher` and selects only providers from a fresh capability probe.
-- `runtime/bitswap_engine_test.go`: local two-host exchange, private-content isolation, and outbound-stream shutdown tests.
+- `runtime/bitswap_engine_test.go`: local two-host exchange, concurrent multi-CID response routing, private-content isolation, and request/shutdown cancellation tests.
 - This is an initial interoperable transport slice, not the complete target engine. It does not yet implement persistent per-peer sessions, a fair multi-peer scheduler, HAVE-first optimization, full retry/backpressure policy, or DAG recovery orchestration.
 - Independent Boxo v0.39.0 interoperability tests now cover both directions (native PER client to Boxo provider, and Boxo client to native PER provider). The latest changes are under CI validation; do not claim this acceptance gate complete until those tests and race/static checks pass. Live public-network participation and Kubo/JS-IPFS coverage remain separate gates.
 
