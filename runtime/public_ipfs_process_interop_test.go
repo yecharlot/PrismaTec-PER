@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"github.com/ipfs/go-cid"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	datastore "github.com/ipfs/go-datastore"
+	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -181,6 +180,7 @@ func runPublicIPFSProviderProcess(t *testing.T) {
 	for scanner.Scan() {
 		switch scanner.Text() {
 		case "announce":
+			waitForPublicIPFSRoutingTable(t, ctx, router)
 			key, err := cid.Decode(contentCID)
 			if err != nil {
 				t.Fatal(err)
@@ -242,7 +242,7 @@ func runPublicIPFSConsumerProcess(t *testing.T) {
 	}
 	defer dhtStore.Close()
 	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
-		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
+		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode:           dht.ModeServer,
 	}, store)
 	if err != nil {
 		t.Fatal(err)
