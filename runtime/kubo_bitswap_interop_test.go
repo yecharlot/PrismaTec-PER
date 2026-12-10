@@ -118,8 +118,6 @@ func TestKuboBitswapInterop(t *testing.T) {
 type kuboInteropNode struct {
 	bin     string
 	env     []string
-	cmd     *exec.Cmd
-	logs    bytes.Buffer
 	apiAddr string
 }
 
@@ -160,7 +158,7 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 	nodeCtx, cancel := context.WithCancel(parent)
 	cmd := exec.CommandContext(nodeCtx, bin, "daemon")
 	cmd.Env = env
-	node := &kuboInteropNode{bin: bin, env: env, cmd: cmd, apiAddr: fmt.Sprintf("http://127.0.0.1:%d", apiPort)}
+	node := &kuboInteropNode{bin: bin, env: env, apiAddr: fmt.Sprintf("http://127.0.0.1:%d", apiPort)}
 	if err := cmd.Start(); err != nil {
 		cancel()
 		t.Fatalf("start Kubo daemon: %v", err)
