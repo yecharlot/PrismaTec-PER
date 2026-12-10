@@ -27,7 +27,10 @@ import (
 const (
 	defaultPayload = "PrismaTec PER public-network connectivity probe. Synthetic, non-sensitive content."
 	reprovideEvery = 12 * time.Hour
-	retryEvery     = 2 * time.Minute
+	// DHT Bootstrap starts routing-table refresh asynchronously. Retry provider
+	// publication promptly while peers are being discovered; a two-minute
+	// delay unnecessarily prolonged the first successful announcement.
+	retryEvery = 15 * time.Second
 )
 
 func main() {
