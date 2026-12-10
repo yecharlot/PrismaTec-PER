@@ -75,7 +75,7 @@ func TestNativeBitswapEngineExchangesPublicBlock(t *testing.T) {
 }
 
 func TestNativeBitswapDoesNotExposePrivateBlocks(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
