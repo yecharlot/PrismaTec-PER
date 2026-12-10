@@ -7,11 +7,17 @@ import (
 	ma "github.com/multiformats/go-multiaddr"
 )
 
-func TestBuildPublicNetworkHostOptions(t *testing.T) {
-	relayAddr, err := ma.NewMultiaddr("/ip4/8.8.8.8/tcp/4001")
+func mustTestMultiaddr(t *testing.T, raw string) ma.Multiaddr {
+	t.Helper()
+	addr, err := ma.NewMultiaddr(raw)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return addr
+}
+
+func TestBuildPublicNetworkHostOptions(t *testing.T) {
+	relayAddr := mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")
 	relay := peer.AddrInfo{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{relayAddr}}
 
 	options, err := BuildPublicNetworkHostOptions(PublicNetworkHostConfig{
@@ -33,11 +39,11 @@ func TestBuildPublicNetworkHostOptionsRejectsInvalidRelays(t *testing.T) {
 		name string
 		relays []peer.AddrInfo
 	}{
-		{name: "missing peer ID", relays: []peer.AddrInfo{{Addrs: []ma.Multiaddr{ma.StringCast("/ip4/8.8.8.8/tcp/4001")}}}},
+		{name: "missing peer ID", relays: []peer.AddrInfo{{Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")}}}},
 		{name: "missing address", relays: []peer.AddrInfo{{ID: peer.ID("relay-peer")}}},
 		{name: "duplicate peer", relays: []peer.AddrInfo{
 			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{ma.StringCast("/ip4/8.8.8.8/tcp/4001")}},
-			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{ma.StringCast("/ip4/1.1.1.1/tcp/4001")}},
+			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/1.1.1.1/tcp/4001")}},
 		}},
 	}
 	for _, test := range tests {
@@ -50,7 +56,7 @@ func TestBuildPublicNetworkHostOptionsRejectsInvalidRelays(t *testing.T) {
 }
 
 func TestBuildPublicNetworkHostOptionsBoundsRelayCandidates(t *testing.T) {
-	relayAddr := ma.StringCast("/ip4/8.8.8.8/tcp/4001")
+	relayAddr := mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")
 	relays := []peer.AddrInfo{
 		{ID: peer.ID("relay-1"), Addrs: []ma.Multiaddr{relayAddr}},
 		{ID: peer.ID("relay-2"), Addrs: []ma.Multiaddr{relayAddr}},
