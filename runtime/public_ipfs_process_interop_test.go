@@ -151,18 +151,28 @@ func runPublicIPFSProviderProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	dhtStore, err := OpenPublicIPFSDHTDatastore(filepath.Join(dir, "provider-dht"))
+	dhtPath := filepath.Join(dir, "provider-dht")
+	dhtStore, err := OpenPublicIPFSDHTDatastore(dhtPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dhtStore.Close()
-	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+	var router *PublicIPFSKademliaRouter
+	defer func() {
+		if router != nil {
+			_ = router.Close()
+		}
+	}()
+	defer func() {
+		if dhtStore != nil {
+			_ = dhtStore.Close()
+		}
+	}()
+	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, Mode: dht.ModeServer,
 	}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer router.Close()
 	engine, err := NewNativeBitswapEngine(h, store, 4)
 	if err != nil {
 		t.Fatal(err)
@@ -199,6 +209,27 @@ func runPublicIPFSProviderProcess(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := router.Provide(ctx, key, true); err != nil {
+				t.Fatal(err)
+			}
+			// Restart the Amino DHT with the same durable provider datastore.
+			// The consumer will discard its own DHT cache before querying again,
+			// so success depends on the provider record surviving this restart.
+			if err := router.Close(); err != nil {
+				t.Fatal(err)
+			}
+			router = nil
+			if err := dhtStore.Close(); err != nil {
+				t.Fatal(err)
+			}
+			dhtStore = nil
+			dhtStore, err = OpenPublicIPFSDHTDatastore(dhtPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+				Host: h, Datastore: dhtStore, Mode: dht.ModeServer,
+			}, store)
+			if err != nil {
 				t.Fatal(err)
 			}
 			if err := os.WriteFile(os.Getenv("PER_PROCESS_ANNOUNCED"), []byte("ok"), 0o600); err != nil {
@@ -249,18 +280,28 @@ func runPublicIPFSConsumerProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	dhtStore, err := OpenPublicIPFSDHTDatastore(filepath.Join(dir, "consumer-dht"))
+	dhtPath := filepath.Join(dir, "consumer-dht")
+	dhtStore, err := OpenPublicIPFSDHTDatastore(dhtPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dhtStore.Close()
-	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+	var router *PublicIPFSKademliaRouter
+	defer func() {
+		if router != nil {
+			_ = router.Close()
+		}
+	}()
+	defer func() {
+		if dhtStore != nil {
+			_ = dhtStore.Close()
+		}
+	}()
+	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer router.Close()
 	if err := router.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -269,6 +310,34 @@ func runPublicIPFSConsumerProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForProcessFile(t, ctx, os.Getenv("PER_PROCESS_ANNOUNCED"))
+
+	// Drop all consumer-side provider records and restart its DHT as well.
+	// The provider record must now come from the provider's persisted DHT store.
+	if err := router.Close(); err != nil {
+		t.Fatal(err)
+	}
+	router = nil
+	if err := dhtStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+	dhtStore = nil
+	if err := os.RemoveAll(dhtPath); err != nil {
+		t.Fatal(err)
+	}
+	dhtStore, err = OpenPublicIPFSDHTDatastore(dhtPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err = NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
+	}, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := router.Bootstrap(ctx); err != nil {
+		t.Fatal(err)
+	}
+	waitForPublicIPFSRoutingTable(t, ctx, router)
 
 	engine, err := NewNativeBitswapEngine(h, store, 4)
 	if err != nil {
