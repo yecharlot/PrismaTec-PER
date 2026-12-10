@@ -226,7 +226,7 @@ func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) 
 	if capabilities.ContentCID != contentCID {
 		return nil, ErrInvalidConfig
 	}
-	capabilities.BitswapEngineReady = true
+	capabilities = enableNativeBitswapCapability(capabilities)
 	if err := ValidateCommunicationCapabilities(capabilities); err != nil {
 		return nil, err
 	}
@@ -248,4 +248,14 @@ func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) 
 		lastErr = errors.New("per: no Bitswap provider available")
 	}
 	return nil, lastErr
+}
+
+
+// enableNativeBitswapCapability marks the first-party engine as available only
+// when the fresh probe found at least one reachable peer that negotiated the
+// exact wire protocol implemented by this engine.
+func enableNativeBitswapCapability(capabilities CommunicationCapabilities) CommunicationCapabilities {
+	capabilities.BitswapEngineReady = true
+	capabilities.PublicBitswapAvailable = len(capabilities.BitswapProviders) > 0
+	return capabilities
 }
