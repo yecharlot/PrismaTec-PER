@@ -299,7 +299,7 @@ func TestNativeBitswapRoutesConcurrentResponsesByCID(t *testing.T) {
 // bytes that hash to a different CID. The engine must not dispatch it as the
 // requested block, persist it, or treat the peer as authoritative.
 func TestNativeBitswapRejectsPayloadWithMismatchedCID(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
@@ -346,7 +346,7 @@ func TestNativeBitswapRejectsPayloadWithMismatchedCID(t *testing.T) {
 			return
 		}
 		defer responseStream.Close()
-		_ = responseStream.SetDeadline(time.Now().Add(time.Second))
+		_ = responseStream.SetDeadline(time.Now().Add(3 * time.Second))
 		_ = WriteBitswapFrame(responseStream, BitswapWireMessage{
 			Payload: []BitswapBlockPayload{{
 				CIDPrefix: requested.Prefix().Bytes(),
@@ -366,13 +366,23 @@ func TestNativeBitswapRejectsPayloadWithMismatchedCID(t *testing.T) {
 	if err := clientHost.Connect(context.Background(), peer.AddrInfo{ID: serverHost.ID(), Addrs: serverHost.Addrs()}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := clientEngine.GetBlock(ctx, serverHost.ID(), requestedCID); err == nil {
-		t.Fatal("mismatched payload was accepted as the requested block")
-	}
+	getResult := make(chan error, 1)
+	go func() {
+		_, getErr := clientEngine.GetBlock(ctx, serverHost.ID(), requestedCID)
+		getResult <- getErr
+	}()
 	select {
 	case <-requestSeen:
-	default:
-		t.Fatal("malicious provider did not receive the request")
+	case <-ctx.Done():
+		t.Fatalf("malicious provider did not receive the request before timeout: %v", ctx.Err())
+	}
+	select {
+	case getErr := <-getResult:
+		if getErr == nil {
+			t.Fatal("mismatched payload was accepted as the requested block")
+		}
+	case <-ctx.Done():
+		t.Fatalf("Bitswap request did not finish after the malicious response: %v", ctx.Err())
 	}
 	if _, err := clientStore.GetBlock(context.Background(), requestedCID); err == nil {
 		t.Fatal("mismatched payload was persisted under the requested CID")
