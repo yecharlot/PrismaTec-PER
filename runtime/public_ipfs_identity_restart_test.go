@@ -284,14 +284,16 @@ func runPublicIPFSIdentityRestartConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dhtStore.Close()
+	defer func() {
+		if router != nil { _ = router.Close() }
+		if dhtStore != nil { _ = dhtStore.Close() }
+	}()
 	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer router.Close()
 	if err := router.Bootstrap(ctx); err != nil {
 		t.Fatal(err)
 	}
