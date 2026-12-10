@@ -26,8 +26,8 @@ const (
 // the standard Bitswap 1.2.0 stream protocol. The caller owns the shared host
 // and IPFSStore; closing this engine never closes either resource.
 type NativeBitswapEngine struct {
-	host   host.Host
-	store  *IPFSStore
+	host       host.Host
+	store      *IPFSStore
 	sem        chan struct{}
 	requestSem chan struct{}
 	ctx        context.Context
