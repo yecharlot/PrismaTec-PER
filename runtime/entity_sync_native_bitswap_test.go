@@ -134,7 +134,6 @@ func TestEntitySyncRecoversCompleteDAGThroughNativePublicBitswap(t *testing.T) {
 	}
 }
 
-
 // TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap
 // exercises the complete recovery boundary: several signed transitions, outbox
 // envelopes, cognitive evidence, and an AOS definition. The PER-specific block
@@ -186,7 +185,7 @@ func TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap(t 
 	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
 		BootstrapPeers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}},
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	}, consumerStore)
 	if err != nil {
 		t.Fatal(err)
@@ -221,9 +220,9 @@ func TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap(t 
 	beliefs := []CoreBelief{belief}
 	evaluation, err := EvaluateMind(ctx, entity.Snapshot(), beliefs, []MindRule{{
 		Rule: ZyrionRule{
-			ID: "native-bitswap-cognitive-proposal",
+			ID:         "native-bitswap-cognitive-proposal",
 			Conditions: []ZyrionCondition{{Path: "counter", Operator: "eq", Expected: "0"}},
-			ThenValue: "accepted",
+			ThenValue:  "accepted",
 		},
 		TargetPath: "decision",
 	}}, MindOptions{})
