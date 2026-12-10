@@ -1,3 +1,14 @@
+package per
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/peer"
+)
+
 // A DHT provider record can outlive the peer that advertised it. Discovery
 // must remain distinct from reachability and must never mark this peer as a
 // usable Bitswap provider after it has disappeared.
