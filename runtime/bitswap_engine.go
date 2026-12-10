@@ -233,13 +233,43 @@ func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) 
 	if SelectCommunicationTransport(capabilities, false, false) != TransportBitswap {
 		return nil, errors.New("per: no reachable Bitswap provider for requested CID")
 	}
+	providers := capabilities.BitswapProviders
+	if len(providers) > defaultCommunicationMaxProviders {
+		providers = providers[:defaultCommunicationMaxProviders]
+	}
+	if len(providers) == 0 {
+		return nil, errors.New("per: no Bitswap provider available")
+	}
+
+	fetchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	type fetchResult struct {
+		content []byte
+		err error
+	}
+	results := make(chan fetchResult, len(providers))
+	var workers sync.WaitGroup
+	for _, provider := range providers {
+		provider := provider
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			content, fetchErr := f.engine.GetBlock(fetchCtx, provider, contentCID)
+			results <- fetchResult{content: content, err: fetchErr}
+		}()
+	}
+	go func() {
+		workers.Wait()
+		close(results)
+	}()
+
 	var lastErr error
-	for _, provider := range capabilities.BitswapProviders {
-		content, fetchErr := f.engine.GetBlock(ctx, provider, contentCID)
-		if fetchErr == nil {
-			return content, nil
+	for result := range results {
+		if result.err == nil {
+			cancel()
+			return result.content, nil
 		}
-		lastErr = fetchErr
+		lastErr = result.err
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
