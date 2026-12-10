@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	datastore "github.com/ipfs/go-datastore"
 	cid "github.com/ipfs/go-cid"
+	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/routing"
 )
