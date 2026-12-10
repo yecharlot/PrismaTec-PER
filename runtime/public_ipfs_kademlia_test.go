@@ -1,6 +1,7 @@
 package per
 
 import (
+	"bytes"
 	"context"
 	"path/filepath"
 	"testing"
@@ -15,6 +16,36 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
 )
+
+
+func TestPublicIPFSDHTDatastorePersistsAcrossRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "public-ipfs-dht")
+	first, err := OpenPublicIPFSDHTDatastore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := datastore.NewKey("/provider-record/test")
+	want := []byte("durable provider metadata")
+	if err := first.Put(context.Background(), key, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := OpenPublicIPFSDHTDatastore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	got, err := second.Get(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("persisted DHT value = %q, want %q", got, want)
+	}
+}
 
 func TestPublicIPFSBootstrapPeerSelection(t *testing.T) {
 	peers, err := publicIPFSBootstrapPeers(PublicIPFSKademliaConfig{UseDefaultBootstrapPeers: true})
