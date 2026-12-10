@@ -243,7 +243,7 @@ func runPublicIPFSConsumerProcess(t *testing.T) {
 	}
 	defer dhtStore.Close()
 	router, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
-		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode:           dht.ModeServer,
+		Host: h, Datastore: dhtStore, BootstrapPeers: []peer.AddrInfo{provider}, Mode: dht.ModeServer,
 	}, store)
 	if err != nil {
 		t.Fatal(err)
