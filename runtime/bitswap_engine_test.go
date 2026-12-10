@@ -135,7 +135,7 @@ func TestNativeBitswapDoesNotExposePrivateBlocks(t *testing.T) {
 	}
 }
 
-func TestNativeBitswapCloseCancelsOutboundStream(t *testing.T) {
+func TestNativeBitswapCloseCancelsPendingRequest(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
