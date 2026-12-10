@@ -134,13 +134,30 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	restartedCustodianReady := filepath.Join(dir, "custodian-restarted.ready")
 	restartedCustodianCmd, restartedCustodianInput, restartedCustodianOutput := startANSProcess(t, ctx, dir, "consumer", "custodian", keyPath, port, providerInfo, recordPath, published, restarted, restartedCustodianReady, filepath.Join(dir, "first-consumer-dht"))
 	waitForANSProcessFile(t, ctx, restartedCustodianReady)
+	// Verify the value is still readable from the restarted custodian's local
+	// Pebble-backed DHT before testing remote cold-start resolution.
+	verificationPath = filepath.Join(dir, "first-consumer.verified")
+	if err := os.Remove(verificationPath); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if _, err := fmt.Fprintln(restartedCustodianInput, "verify"); err != nil {
+		t.Fatal(err)
+	}
+	waitForANSProcessFile(t, ctx, verificationPath)
+	verification, err = os.ReadFile(verificationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(verification) != "ok" {
+		t.Fatalf("restarted custodian did not recover its local signed value: %s", verification)
+	}
 
 	recoveryBootstrapInfo := filepath.Join(dir, "recovery-bootstrap.info")
 	consumerSelfInfo, err := os.ReadFile(filepath.Join(dir, "consumer-custodian.selfinfo"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(recoveryBootstrapInfo, append(append([]byte{}, initialProviderInfo...), append([]byte("\n"), consumerSelfInfo...)...), 0o600); err != nil {
+	if err := os.WriteFile(recoveryBootstrapInfo, consumerSelfInfo, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, recoveryBootstrapInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
