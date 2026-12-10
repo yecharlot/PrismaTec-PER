@@ -104,8 +104,8 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 		t.Fatalf("create public Amino DHT router: %v", err)
 	}
 	defer router.Close()
-	if err := router.Bootstrap(ctx); err != nil {
-		t.Fatalf("bootstrap public Amino DHT: %v", err)
+	if err := router.BootstrapAndWait(ctx); err != nil {
+		t.Fatalf("bootstrap public Amino DHT and wait for a validated routing peer: %v", err)
 	}
 
 	lookupCtx, lookupCancel := context.WithTimeout(ctx, 90*time.Second)
