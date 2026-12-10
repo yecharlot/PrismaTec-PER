@@ -20,6 +20,9 @@ type PublicIPFSKademliaConfig struct {
 	Host           host.Host
 	Datastore      datastore.Batching
 	BootstrapPeers []peer.AddrInfo
+	// UseDefaultBootstrapPeers opts into the standard libp2p public IPFS bootstrap set.
+	// Explicit BootstrapPeers and this flag are mutually exclusive.
+	UseDefaultBootstrapPeers bool
 	Mode           dht.ModeOpt
 }
 
@@ -43,9 +46,13 @@ func NewPublicIPFSKademliaRouter(
 	if ctx == nil || cfg.Host == nil || cfg.Datastore == nil || store == nil {
 		return nil, fmt.Errorf("%w: public IPFS DHT requires host, durable datastore, and PER block store", ErrInvalidConfig)
 	}
+	bootstrapPeers, err := publicIPFSBootstrapPeers(cfg)
+	if err != nil {
+		return nil, err
+	}
 	node, err := dht.New(ctx, cfg.Host,
 		dht.Datastore(cfg.Datastore),
-		dht.BootstrapPeers(cfg.BootstrapPeers...),
+		dht.BootstrapPeers(bootstrapPeers...),
 		dht.Mode(cfg.Mode),
 	)
 	if err != nil {
@@ -97,3 +104,17 @@ func (r *PublicIPFSKademliaRouter) Close() error {
 }
 
 var _ routing.ContentRouting = (*PublicIPFSKademliaRouter)(nil)
+
+func publicIPFSBootstrapPeers(cfg PublicIPFSKademliaConfig) ([]peer.AddrInfo, error) {
+	if cfg.UseDefaultBootstrapPeers {
+		if len(cfg.BootstrapPeers) != 0 {
+			return nil, fmt.Errorf("%w: choose explicit or default public IPFS bootstrap peers, not both", ErrInvalidConfig)
+		}
+		peers := dht.GetDefaultBootstrapPeerAddrInfos()
+		if len(peers) == 0 {
+			return nil, fmt.Errorf("%w: public IPFS bootstrap peer set is empty", ErrInvalidConfig)
+		}
+		return peers, nil
+	}
+	return append([]peer.AddrInfo(nil), cfg.BootstrapPeers...), nil
+}
