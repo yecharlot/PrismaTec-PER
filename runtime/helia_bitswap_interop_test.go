@@ -78,6 +78,8 @@ func TestHeliaBitswapInterop(t *testing.T) {
 	for !ready {
 		line, readErr := reader.ReadString('\n')
 		if readErr != nil {
+			_ = providerCmd.Wait()
+			providerWaited = true
 			t.Fatalf("read Helia provider readiness: %v; stderr: %s", readErr, providerStderr.String())
 		}
 		if !strings.HasPrefix(line, "HELIA_READY ") {
