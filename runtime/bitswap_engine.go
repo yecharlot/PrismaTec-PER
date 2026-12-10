@@ -164,15 +164,25 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 		case <-opCtx.Done():
 			return nil, opCtx.Err()
 		case response := <-responseCh:
+			mismatchedPayload := false
+			receivedCID := ""
 			for _, payload := range response.Payload {
 				if !bytes.Equal(payload.CIDPrefix, decoded.Prefix().Bytes()) {
 					continue
 				}
 				actual, cidErr := ContentCID(payload.Data)
-				if cidErr != nil || actual != contentCID {
-					return nil, fmt.Errorf("per: Bitswap block CID mismatch: requested %s, received %s", contentCID, actual)
+				if cidErr == nil && actual == contentCID {
+					return append([]byte(nil), payload.Data...), nil
 				}
-				return append([]byte(nil), payload.Data...), nil
+				mismatchedPayload = true
+				if cidErr == nil {
+					receivedCID = actual
+				} else {
+					receivedCID = "<invalid>"
+				}
+			}
+			if mismatchedPayload {
+				return nil, fmt.Errorf("per: Bitswap block CID mismatch: requested %s, received %s", contentCID, receivedCID)
 			}
 			for _, presence := range response.Presences {
 				if bytes.Equal(presence.CID, decoded.Bytes()) && presence.Type == BitswapDontHave {
