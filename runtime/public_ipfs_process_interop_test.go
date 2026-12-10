@@ -161,8 +161,6 @@ func runPublicIPFSProviderProcess(t *testing.T) {
 		if router != nil {
 			_ = router.Close()
 		}
-	}()
-	defer func() {
 		if dhtStore != nil {
 			_ = dhtStore.Close()
 		}
@@ -290,8 +288,6 @@ func runPublicIPFSConsumerProcess(t *testing.T) {
 		if router != nil {
 			_ = router.Close()
 		}
-	}()
-	defer func() {
 		if dhtStore != nil {
 			_ = dhtStore.Close()
 		}
