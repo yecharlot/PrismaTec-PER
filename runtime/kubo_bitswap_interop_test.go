@@ -180,7 +180,7 @@ func startKuboInteropNode(t *testing.T, parent context.Context, bin string) *kub
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		probeCtx, probeCancel := context.WithTimeout(parent, 500*time.Millisecond)
-		_, probeErr := node.command(probeCtx, []string{"id", "--format=<id>"}, nil)
+		_, probeErr := node.command(probeCtx, []string{"swarm", "peers"}, nil)
 		probeCancel()
 		if probeErr == nil {
 			return node
