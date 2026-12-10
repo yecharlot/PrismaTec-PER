@@ -83,6 +83,9 @@ func TestPublicIPFSIndependentProcessDiscoveryAndBitswap(t *testing.T) {
 		"PER_PROCESS_ANNOUNCED="+providerAnnouncedPath,
 		"PER_PROCESS_SUCCESS="+consumerSuccessPath,
 	)
+	var consumerStdout, consumerStderr bytes.Buffer
+	consumerCmd.Stdout = &consumerStdout
+	consumerCmd.Stderr = &consumerStderr
 	if err := consumerCmd.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +94,8 @@ func TestPublicIPFSIndependentProcessDiscoveryAndBitswap(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForProcessFile(t, ctx, providerAnnouncedPath)
-	consumerOutput, consumerErr := consumerCmd.CombinedOutput()
+	consumerErr := consumerCmd.Wait()
+	consumerOutput := consumerStdout.String() + consumerStderr.String()
 	if consumerErr != nil {
 		t.Fatalf("consumer process failed: %v\n%s\nprovider output:\n%s", consumerErr, consumerOutput, providerStdout.String()+providerStderr.String())
 	}
