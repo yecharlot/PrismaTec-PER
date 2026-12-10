@@ -2,6 +2,7 @@ package per
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
