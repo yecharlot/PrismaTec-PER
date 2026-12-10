@@ -272,7 +272,7 @@ func runANSProcessConsumer(t *testing.T) {
 	}
 	defer h.Close()
 
-	dhtStore, err := OpenPublicIPFSDHTDatastore(os.Getenv("PER_ANS_CONSUMER_STORE"))
+	dhtStore, err := openANSProcessDHTDatastore(os.Getenv("PER_ANS_CONSUMER_STORE"))
 	if err != nil {
 		t.Fatal(err)
 	}
