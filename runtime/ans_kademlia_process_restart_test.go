@@ -98,7 +98,9 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	if err := providerCmd.Wait(); err != nil {
 		t.Fatalf("first publisher process failed: %v\n%s", err, providerOutput())
 	}
-	if _, err := fmt.Fprintln(firstConsumerInput, "verify"); err != nil { t.Fatal(err) }
+	if _, err := fmt.Fprintln(firstConsumerInput, "verify"); err != nil {
+		t.Fatal(err)
+	}
 	waitForANSProcessFile(t, ctx, filepath.Join(dir, "first-consumer.verified"))
 
 	restartedCmd, restartedInput, restartedOutput := startANSProcess(t, ctx, dir, "provider", "restart", keyPath, port, providerInfo, recordPath, published, restarted, "", "")
@@ -114,8 +116,12 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 
 	recoveryBootstrapInfo := filepath.Join(dir, "recovery-bootstrap.info")
 	consumerSelfInfo, err := os.ReadFile(filepath.Join(dir, "consumer-custodian.selfinfo"))
-	if err != nil { t.Fatal(err) }
-	if err := os.WriteFile(recoveryBootstrapInfo, append(append([]byte{}, initialProviderInfo...), append([]byte("\n"), consumerSelfInfo...)...), 0o600); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(recoveryBootstrapInfo, append(append([]byte{}, initialProviderInfo...), append([]byte("\n"), consumerSelfInfo...)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, recoveryBootstrapInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
 	if err := recoveryConsumerCmd.Wait(); err != nil {
 		t.Fatalf("cold resolver failed after publisher process restart: %v\n%s\nrestarted publisher:\n%s", err, recoveryConsumerOutput(), restartedOutput())
@@ -123,8 +129,12 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	if _, err := os.Stat(recovered); err != nil {
 		t.Fatalf("resolver did not confirm signed checkpoint recovery: %v", err)
 	}
-	if _, err := fmt.Fprintln(firstConsumerInput, "stop"); err != nil { t.Fatal(err) }
-	if err := firstConsumerCmd.Wait(); err != nil { t.Fatalf("custodian process failed: %v\n%s", err, firstConsumerOutput()) }
+	if _, err := fmt.Fprintln(firstConsumerInput, "stop"); err != nil {
+		t.Fatal(err)
+	}
+	if err := firstConsumerCmd.Wait(); err != nil {
+		t.Fatalf("custodian process failed: %v\n%s", err, firstConsumerOutput())
+	}
 
 	if _, err := fmt.Fprintln(restartedInput, "stop"); err != nil {
 		t.Fatal(err)
@@ -274,10 +284,18 @@ func runANSProcessConsumer(t *testing.T) {
 	var bootstrapPeers []peer.AddrInfo
 	for _, line := range strings.Split(strings.TrimSpace(string(info)), "\n") {
 		parts := strings.Fields(line)
-		if len(parts) != 2 { t.Fatalf("invalid bootstrap peer info: %q", line) }
-		id, err := peer.Decode(parts[0]); if err != nil { t.Fatal(err) }
-		address, err := ma.NewMultiaddr(parts[1]); if err != nil { t.Fatal(err) }
-		bootstrapPeers = append(bootstrapPeers, peer.AddrInfo{ID:id, Addrs:[]ma.Multiaddr{address}})
+		if len(parts) != 2 {
+			t.Fatalf("invalid bootstrap peer info: %q", line)
+		}
+		id, err := peer.Decode(parts[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		address, err := ma.NewMultiaddr(parts[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		bootstrapPeers = append(bootstrapPeers, peer.AddrInfo{ID: id, Addrs: []ma.Multiaddr{address}})
 	}
 	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
@@ -285,7 +303,9 @@ func runANSProcessConsumer(t *testing.T) {
 	}
 	defer h.Close()
 	selfInfo := fmt.Sprintf("%s %s", h.ID().String(), h.Addrs()[0].String())
-	if err := os.WriteFile(os.Getenv("PER_ANS_SELF_INFO"), []byte(selfInfo), 0o600); err != nil { t.Fatal(err) }
+	if err := os.WriteFile(os.Getenv("PER_ANS_SELF_INFO"), []byte(selfInfo), 0o600); err != nil {
+		t.Fatal(err)
+	}
 
 	dhtStore, err := openANSProcessDHTDatastore(os.Getenv("PER_ANS_CONSUMER_STORE"))
 	if err != nil {
@@ -305,20 +325,34 @@ func runANSProcessConsumer(t *testing.T) {
 	waitForANSRouterPeer(t, ctx, router)
 
 	if os.Getenv("PER_ANS_MODE") == "bootstrap" || os.Getenv("PER_ANS_MODE") == "custodian" {
-		if err := os.WriteFile(os.Getenv("PER_ANS_READY"), []byte("ready"), 0o600); err != nil { t.Fatal(err) }
-		if os.Getenv("PER_ANS_MODE") == "bootstrap" { waitANSProcessStop(t); return }
+		if err := os.WriteFile(os.Getenv("PER_ANS_READY"), []byte("ready"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if os.Getenv("PER_ANS_MODE") == "bootstrap" {
+			waitANSProcessStop(t)
+			return
+		}
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
 			switch scanner.Text() {
 			case "verify":
 				value, err := router.GetValue(ctx, "/ans/sales.app.ans")
-				if err != nil { t.Fatalf("custodian did not retain signed ANS value: %v", err) }
-				if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil { t.Fatal(err) }
-				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte("ok"), 0o600); err != nil { t.Fatal(err) }
-			case "stop": return
+				if err != nil {
+					t.Fatalf("custodian did not retain signed ANS value: %v", err)
+				}
+				if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte("ok"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "stop":
+				return
 			}
 		}
-		if err := scanner.Err(); err != nil { t.Fatal(err) }
+		if err := scanner.Err(); err != nil {
+			t.Fatal(err)
+		}
 		return
 	}
 
