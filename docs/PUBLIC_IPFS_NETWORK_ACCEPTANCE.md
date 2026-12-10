@@ -160,3 +160,28 @@ PR #34 remains Draft until all of the following are attached as reproducible evi
 - [ ] CI green on the final head SHA and a human-reviewed test report.
 
 A missing provider, unavailable public network, or absence of independent custodians is a recorded limitation—not a reason to weaken the acceptance criteria. No consensus, global availability, or guaranteed future retention claim may be made from these tests.
+
+
+## CI evidence: multi-version complete Entity DAG recovery — 2026-12-10
+
+The current branch adds `TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap` in `runtime/entity_sync_native_bitswap_test.go`.
+
+The test creates a three-version entity and includes:
+- a signed transition chain under one stable RootCID;
+- an outbox envelope for every committed transition;
+- cognitive evidence and its referenced content blocks;
+- a versioned AOS definition dependency;
+- recovery into an empty IPFSStore through public Amino provider routing and native Bitswap.
+
+Before recovery, the provider's PER-specific block-exchange stream handler is removed. The consumer therefore cannot use that private block-transfer protocol for DAG blocks. The test then verifies the recovered transition history, final state, cognitive history, AOS definition CID, outbox count, and that the entity can be reopened through `RecoverEntity`.
+
+Current tested branch head: `2d9fbd2863dc2058b5846cab3a3fcaf5b5cdcbf6`.
+
+All current-head workflows passed:
+- Go verification (format, module graph, vet, provider command tests, full tests, race detector): https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492215923
+- Separate unit tests, race detector, and static analysis: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492216018
+- Kubo v0.43.1 bidirectional interoperability: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492215897
+- Helia 7.2.0 bidirectional interoperability: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492215997
+- PER benchmark sample: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492215865
+
+**Boundary:** this is an automated multi-version DAG recovery test using separate libp2p hosts in one CI environment. It does not prove independent public custodians, provider failover during a live transfer, NAT/relay behavior, 24-hour/7-day retention, or survival after all custodians lose their stores. Those remain open acceptance gates.
