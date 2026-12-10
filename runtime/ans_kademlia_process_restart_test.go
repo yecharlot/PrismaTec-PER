@@ -92,14 +92,14 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 		t.Fatal(err)
 	}
 	waitForANSProcessFile(t, ctx, published)
-	if _, err := fmt.Fprintln(firstConsumerInput, "verify"); err != nil { t.Fatal(err) }
-	waitForANSProcessFile(t, ctx, filepath.Join(dir, "first-consumer.verified"))
 	if _, err := fmt.Fprintln(providerInput, "stop"); err != nil {
 		t.Fatal(err)
 	}
 	if err := providerCmd.Wait(); err != nil {
 		t.Fatalf("first publisher process failed: %v\n%s", err, providerOutput())
 	}
+	if _, err := fmt.Fprintln(firstConsumerInput, "verify"); err != nil { t.Fatal(err) }
+	waitForANSProcessFile(t, ctx, filepath.Join(dir, "first-consumer.verified"))
 
 	restartedCmd, restartedInput, restartedOutput := startANSProcess(t, ctx, dir, "provider", "restart", keyPath, port, providerInfo, recordPath, published, restarted, "", "")
 	waitForANSProcessFile(t, ctx, restarted)
