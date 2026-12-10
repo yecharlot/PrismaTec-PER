@@ -122,7 +122,6 @@ func NewEntitySyncWithCustodyAuthorizer(store EntitySyncPersistence, h host.Host
 	return newEntitySync(store, h, contentRouting, authorizer)
 }
 
-
 // NewEntitySyncWithNativeBitswap wires the public IPFS DHT provider routing
 // and native Bitswap fetcher into atomic entity-DAG recovery. The supplied
 // engine is started here but remains caller-owned; close it after synchronization
@@ -134,7 +133,9 @@ func NewEntitySyncWithNativeBitswap(
 	authorizer CustodyAuthorizer,
 	engine *NativeBitswapEngine,
 ) (*EntitySync, error) {
-	if store == nil || h == nil || contentRouting == nil || authorizer == nil || engine == nil {
+	ipfsStore, ok := store.(*IPFSStore)
+	if !ok || h == nil || contentRouting == nil || authorizer == nil || engine == nil ||
+		engine.host == nil || engine.host.ID() != h.ID() || engine.store != ipfsStore {
 		return nil, ErrInvalidConfig
 	}
 	intelligence, err := NewCommunicationIntelligence(h, contentRouting)
