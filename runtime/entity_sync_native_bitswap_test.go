@@ -306,7 +306,9 @@ func TestEntitySyncRecoversMultiVersionCognitiveDAGThroughNativePublicBitswap(t 
 	if got := records[2].Snapshot.Data()["counter"]; got != "3" {
 		t.Fatalf("recovered final counter=%q, want 3", got)
 	}
-	recovered, err := RecoverEntity(ctx, ipfsConfig(consumerStore))
+	recoveredConfig := ipfsConfig(consumerStore)
+	recoveredConfig.Identity.RootCID = root
+	recovered, err := RecoverEntity(ctx, recoveredConfig)
 	if err != nil {
 		t.Fatalf("reopen recovered entity from its DAG: %v", err)
 	}
