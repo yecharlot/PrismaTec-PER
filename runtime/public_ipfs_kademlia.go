@@ -3,6 +3,7 @@ package per
 import (
 	"context"
 	"fmt"
+	"time"
 
 	pebble "github.com/cockroachdb/pebble/v2"
 	cid "github.com/ipfs/go-cid"
@@ -87,6 +88,40 @@ func (r *PublicIPFSKademliaRouter) Bootstrap(ctx context.Context) error {
 		return ErrInvalidConfig
 	}
 	return r.dht.Bootstrap(ctx)
+}
+
+// BootstrapAndWait starts the public Amino DHT bootstrap and waits until
+// at least one peer has passed DHT validation and entered the routing table.
+// Bootstrap itself is asynchronous; callers must not treat its nil return as
+// proof that provider routing is ready.
+func (r *PublicIPFSKademliaRouter) BootstrapAndWait(ctx context.Context) error {
+	if r == nil || r.dht == nil || ctx == nil {
+		return ErrInvalidConfig
+	}
+	if err := r.Bootstrap(ctx); err != nil {
+		return err
+	}
+	ticker := time.NewTicker(250 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		if r.dht.RoutingTable().Size() > 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("public Amino DHT routing table remained empty: %w", ctx.Err())
+		case <-ticker.C:
+		}
+	}
+}
+
+// RoutingTableSize reports the number of validated peers currently available
+// for public Amino DHT routing. It is diagnostic state, not a reachability claim.
+func (r *PublicIPFSKademliaRouter) RoutingTableSize() int {
+	if r == nil || r.dht == nil {
+		return 0
+	}
+	return r.dht.RoutingTable().Size()
 }
 
 // Provide announces only locally stored public blocks through the standard
