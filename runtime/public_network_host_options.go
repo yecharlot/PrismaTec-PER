@@ -47,14 +47,14 @@ func BuildPublicNetworkHostOptions(cfg PublicNetworkHostConfig) ([]libp2p.Option
 	if cfg.EnableAutoNATv2 {
 		options = append(options, libp2p.EnableAutoNATv2())
 	}
+	if cfg.EnableHolePunching || len(cfg.RelayPeers) > 0 {
+		options = append(options, libp2p.EnableRelay())
+	}
 	if cfg.EnableHolePunching {
-		options = append(options, libp2p.EnableRelay(), libp2p.EnableHolePunching())
+		options = append(options, libp2p.EnableHolePunching())
 	}
 	if len(cfg.RelayPeers) > 0 {
-		options = append(options,
-			libp2p.EnableRelay(),
-			libp2p.EnableAutoRelayWithStaticRelays(append([]peer.AddrInfo(nil), cfg.RelayPeers...)),
-		)
+		options = append(options, libp2p.EnableAutoRelayWithStaticRelays(append([]peer.AddrInfo(nil), cfg.RelayPeers...)))
 	}
 	return options, nil
 }
