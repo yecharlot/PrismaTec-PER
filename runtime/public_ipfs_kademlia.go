@@ -22,7 +22,7 @@ type PublicIPFSKademliaConfig struct {
 	// UseDefaultBootstrapPeers opts into the standard libp2p public IPFS bootstrap set.
 	// Explicit BootstrapPeers and this flag are mutually exclusive.
 	UseDefaultBootstrapPeers bool
-	Mode           dht.ModeOpt
+	Mode                     dht.ModeOpt
 }
 
 // PublicIPFSKademliaRouter combines the standard public IPFS Amino DHT with
