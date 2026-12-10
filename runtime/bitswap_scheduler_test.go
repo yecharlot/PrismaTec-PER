@@ -160,3 +160,31 @@ func TestBitswapSchedulerBoundsQueueAndRemovesCanceledWork(t *testing.T) {
 		t.Fatal("active scheduled message did not finish")
 	}
 }
+
+
+// BenchmarkBitswapOutboundSchedulerSubmit measures bounded queue dispatch
+// overhead with a live worker and a no-op transport. It intentionally excludes
+// libp2p stream setup, encoding, and network transfer.
+func BenchmarkBitswapOutboundSchedulerSubmit(b *testing.B) {
+	scheduler, err := newBitswapOutboundScheduler(context.Background(), func(context.Context, peer.ID, BitswapWireMessage) error {
+		return nil
+	}, 4, 32)
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := scheduler.Start(); err != nil {
+		b.Fatal(err)
+	}
+	defer scheduler.Close()
+
+	ctx := context.Background()
+	message := schedulerTestMessage(1)
+	id := peer.ID("benchmark-peer")
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if err := scheduler.Submit(ctx, id, message); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
