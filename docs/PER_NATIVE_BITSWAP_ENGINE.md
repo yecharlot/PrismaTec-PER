@@ -47,10 +47,12 @@ Bitswap transports public content-addressed blocks. It does not decide whether a
 
 ## Implementation status
 
-- runtime/bitswap_wire.go contains an initial first-party Bitswap 1.2.0 protobuf/frame codec.
-- runtime/bitswap_wire_test.go covers message round-trip, framing, unknown fields, malformed types, and size limits.
-- This is a wire-codec foundation, not yet a complete Bitswap client/server and not evidence of interoperability with public IPFS nodes.
-- AdaptivePublicBlockFetcher still uses an interface seam for the Bitswap fetcher. It must be wired to the first-party engine only after session, server/client, provider routing, and interoperability tests are complete.
+- `runtime/bitswap_wire.go`: bounded first-party Bitswap 1.2.0 protobuf codec and unsigned-varint framing.
+- `runtime/bitswap_engine.go`: bounded one-request-per-stream client/server on the caller-owned libp2p host; public raw/SHA-256 CID validation; CID-checked block responses; private blocks are neither served nor advertised through HAVE/DONT_HAVE.
+- `NativeBitswapFetcher` adapts the engine to `AdaptivePublicBlockFetcher` and selects only providers from a fresh capability probe.
+- `runtime/bitswap_engine_test.go`: local two-host exchange and private-content isolation tests.
+- This is an initial interoperable transport slice, not the complete target engine. It does not yet implement persistent per-peer sessions, a fair multi-peer scheduler, public IPFS provider routing integration, HAVE-first optimization, full retry/backpressure policy, or DAG recovery orchestration.
+- No independent Go/JS IPFS interoperability test has passed yet. Do not claim global IPFS participation or complete Bitswap interoperability from the local two-host test alone.
 
 ## Acceptance gates
 
