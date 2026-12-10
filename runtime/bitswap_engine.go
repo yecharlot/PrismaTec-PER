@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"sync"
 	"time"
 
@@ -27,13 +28,15 @@ const (
 type NativeBitswapEngine struct {
 	host   host.Host
 	store  *IPFSStore
-	sem    chan struct{}
-	ctx    context.Context
-	cancel context.CancelFunc
-	mu     sync.Mutex
-	closed bool
-	active map[network.Stream]struct{}
-	wg     sync.WaitGroup
+	sem        chan struct{}
+	requestSem chan struct{}
+	ctx        context.Context
+	cancel     context.CancelFunc
+	mu         sync.Mutex
+	closed     bool
+	active     map[network.Stream]struct{}
+	pending    map[peer.ID][]chan BitswapWireMessage
+	wg         sync.WaitGroup
 }
 
 func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*NativeBitswapEngine, error) {
@@ -47,7 +50,12 @@ func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*
 		maxConcurrent = bitswapMaxConcurrentStreams
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &NativeBitswapEngine{host: h, store: store, sem: make(chan struct{}, maxConcurrent), ctx: ctx, cancel: cancel, active: make(map[network.Stream]struct{})}, nil
+	return &NativeBitswapEngine{
+		host: h, store: store,
+		sem: make(chan struct{}, maxConcurrent), requestSem: make(chan struct{}, maxConcurrent),
+		ctx: ctx, cancel: cancel, active: make(map[network.Stream]struct{}),
+		pending: make(map[peer.ID][]chan BitswapWireMessage),
+	}, nil
 }
 
 // Start registers the standard Bitswap 1.2.0 handler on the caller-owned host.
@@ -114,24 +122,122 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 		stopEngineCancel()
 		cancel()
 	}()
-	// The same bounded semaphore governs inbound and outbound streams. This
-	// prevents concurrent CID fetches from multiplying resource use without
-	// limit across callers.
+	select {
+	case e.requestSem <- struct{}{}:
+		defer func() { <-e.requestSem }()
+	case <-opCtx.Done():
+		return nil, opCtx.Err()
+	}
+
+	responseCh := make(chan BitswapWireMessage, 4)
+	if err := e.registerPending(id, responseCh); err != nil {
+		return nil, err
+	}
+	defer e.unregisterPending(id, responseCh)
+
+	request := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{
+		CID: decoded.Bytes(), Priority: 1, WantType: BitswapWantBlock, SendDontHave: true,
+	}}}}
+	if err := e.sendMessage(opCtx, id, request); err != nil {
+		return nil, err
+	}
+
+	for {
+		select {
+		case <-opCtx.Done():
+			return nil, opCtx.Err()
+		case response := <-responseCh:
+			for _, payload := range response.Payload {
+				if !bytes.Equal(payload.CIDPrefix, decoded.Prefix().Bytes()) {
+					continue
+				}
+				actual, cidErr := ContentCID(payload.Data)
+				if cidErr == nil && actual == contentCID {
+					return append([]byte(nil), payload.Data...), nil
+				}
+			}
+			for _, presence := range response.Presences {
+				if bytes.Equal(presence.CID, decoded.Bytes()) && presence.Type == BitswapDontHave {
+					return nil, errors.New("per: Bitswap peer does not have requested block")
+				}
+			}
+		}
+	}
+}
+
+func (e *NativeBitswapEngine) registerPending(id peer.ID, response chan BitswapWireMessage) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed {
+		return ErrInvalidConfig
+	}
+	e.pending[id] = append(e.pending[id], response)
+	return nil
+}
+
+func (e *NativeBitswapEngine) unregisterPending(id peer.ID, response chan BitswapWireMessage) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	waiters := e.pending[id]
+	for i, waiter := range waiters {
+		if waiter == response {
+			waiters = append(waiters[:i], waiters[i+1:]...)
+			break
+		}
+	}
+	if len(waiters) == 0 {
+		delete(e.pending, id)
+	} else {
+		e.pending[id] = waiters
+	}
+}
+
+func (e *NativeBitswapEngine) deliverResponse(id peer.ID, message BitswapWireMessage) {
+	e.mu.Lock()
+	waiters := append([]chan BitswapWireMessage(nil), e.pending[id]...)
+	e.mu.Unlock()
+	for _, waiter := range waiters {
+		select {
+		case waiter <- message:
+		default:
+		}
+	}
+}
+
+func (e *NativeBitswapEngine) sendMessage(ctx context.Context, id peer.ID, message BitswapWireMessage) error {
+	if e == nil || ctx == nil || id == "" {
+		return ErrInvalidConfig
+	}
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return ErrInvalidConfig
+	}
+	e.wg.Add(1)
+	e.mu.Unlock()
+	defer e.wg.Done()
+
+	opCtx, cancel := context.WithTimeout(ctx, bitswapStreamTimeout)
+	stopEngineCancel := context.AfterFunc(e.ctx, cancel)
+	defer func() {
+		stopEngineCancel()
+		cancel()
+	}()
 	select {
 	case e.sem <- struct{}{}:
 		defer func() { <-e.sem }()
 	case <-opCtx.Done():
-		return nil, opCtx.Err()
+		return opCtx.Err()
 	}
 	stream, err := e.host.NewStream(opCtx, id, protocol.ID(bitswapProtocolV12))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	e.mu.Lock()
 	if e.closed {
 		e.mu.Unlock()
 		_ = stream.Reset()
-		return nil, ErrInvalidConfig
+		return ErrInvalidConfig
 	}
 	e.active[stream] = struct{}{}
 	e.mu.Unlock()
@@ -141,33 +247,16 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 		e.mu.Unlock()
 		_ = stream.Close()
 	}()
-	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
-	request := BitswapWireMessage{Wantlist: &BitswapWantlist{Entries: []BitswapWantEntry{{
-		CID: decoded.Bytes(), Priority: 1, WantType: BitswapWantBlock, SendDontHave: true,
-	}}}}
-	if err := WriteBitswapFrame(stream, request); err != nil {
-		return nil, err
+	if err := stream.SetDeadline(time.Now().Add(bitswapStreamTimeout)); err != nil {
+		return err
 	}
-	reader := bufio.NewReader(stream)
-	response, err := ReadBitswapFrame(reader, reader)
-	if err != nil {
-		return nil, err
+	if err := WriteBitswapFrame(stream, message); err != nil {
+		_ = stream.Reset()
+		return err
 	}
-	for _, payload := range response.Payload {
-		if !bytes.Equal(payload.CIDPrefix, decoded.Prefix().Bytes()) {
-			continue
-		}
-		actual, cidErr := ContentCID(payload.Data)
-		if cidErr == nil && actual == contentCID {
-			return append([]byte(nil), payload.Data...), nil
-		}
-	}
-	for _, presence := range response.Presences {
-		if bytes.Equal(presence.CID, decoded.Bytes()) && presence.Type == BitswapDontHave {
-			return nil, errors.New("per: Bitswap peer does not have requested block")
-		}
-	}
-	return nil, ErrCorruptRecord
+	// Bitswap messages are sent on short-lived, unidirectional streams. The
+	// response arrives on a separate stream and is dispatched by handleStream.
+	return stream.Close()
 }
 
 func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
@@ -191,55 +280,83 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 	}()
 	select {
 	case e.sem <- struct{}{}:
-		defer func() { <-e.sem }()
+	case <-e.ctx.Done():
+		_ = stream.Reset()
+		return
 	case <-time.After(bitswapStreamTimeout):
 		_ = stream.Reset()
 		return
 	}
-	defer stream.Close()
+	heldSlot := true
+	defer func() {
+		if heldSlot {
+			<-e.sem
+		}
+	}()
+	ctx, cancel := context.WithTimeout(e.ctx, bitswapStreamTimeout)
+	defer cancel()
 	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
 	reader := bufio.NewReader(stream)
-	message, err := ReadBitswapFrame(reader, reader)
-	if err != nil || message.Wantlist == nil {
-		_ = stream.Reset()
-		return
-	}
-	response := BitswapWireMessage{}
-	ctx, cancel := context.WithTimeout(context.Background(), bitswapStreamTimeout)
-	defer cancel()
-	for _, want := range message.Wantlist.Entries {
-		if want.Cancel {
-			continue
-		}
-		requested, decodeErr := cid.Cast(want.CID)
-		if decodeErr != nil || requested.Version() != 1 || requested.Prefix().Codec != cid.Raw {
-			continue
-		}
-		content, getErr := e.store.GetPublicBlock(ctx, requested.String())
-		if errors.Is(getErr, ErrPrivateBlockRequired) {
-			// Never reveal private content, including through HAVE/DONT_HAVE.
-			continue
-		}
-		if getErr != nil {
-			if want.SendDontHave {
-				response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapDontHave})
+	remote := stream.Conn().RemotePeer()
+	for {
+		message, err := ReadBitswapFrame(reader, reader)
+		if err != nil {
+			if !errors.Is(err, io.EOF) && ctx.Err() == nil {
+				_ = stream.Reset()
 			}
+			return
+		}
+		if len(message.Payload) > 0 || len(message.Presences) > 0 {
+			e.deliverResponse(remote, message)
+		}
+		if message.Wantlist == nil {
 			continue
 		}
-		if want.WantType == BitswapWantHave {
-			response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapHave})
+		response := BitswapWireMessage{}
+		for _, want := range message.Wantlist.Entries {
+			if want.Cancel {
+				continue
+			}
+			requested, decodeErr := cid.Cast(want.CID)
+			if decodeErr != nil || requested.Version() != 1 || requested.Prefix().Codec != cid.Raw {
+				continue
+			}
+			content, getErr := e.store.GetPublicBlock(ctx, requested.String())
+			if errors.Is(getErr, ErrPrivateBlockRequired) {
+				// Never reveal private content, including through HAVE/DONT_HAVE.
+				continue
+			}
+			if getErr != nil {
+				if want.SendDontHave {
+					response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapDontHave})
+				}
+				continue
+			}
+			if want.WantType == BitswapWantHave {
+				response.Presences = append(response.Presences, BitswapBlockPresence{CID: want.CID, Type: BitswapHave})
+				continue
+			}
+			response.Payload = append(response.Payload, BitswapBlockPayload{
+				CIDPrefix: requested.Prefix().Bytes(),
+				Data:      content,
+			})
+		}
+		if len(response.Payload) == 0 && len(response.Presences) == 0 {
 			continue
 		}
-		response.Payload = append(response.Payload, BitswapBlockPayload{
-			CIDPrefix: requested.Prefix().Bytes(),
-			Data:      content,
-		})
-	}
-	if len(response.Payload) == 0 && len(response.Presences) == 0 {
-		return
-	}
-	if err := WriteBitswapFrame(stream, response); err != nil {
-		_ = stream.Reset()
+		// Avoid holding an inbound slot while opening the outbound response
+		// stream. The same semaphore bounds both directions without deadlock.
+		<-e.sem
+		heldSlot = false
+		if err := e.sendMessage(ctx, remote, response); err != nil {
+			return
+		}
+		select {
+		case e.sem <- struct{}{}:
+			heldSlot = true
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
