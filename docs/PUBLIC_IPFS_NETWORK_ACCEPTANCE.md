@@ -185,3 +185,21 @@ All current-head workflows passed:
 - PER benchmark sample: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492215865
 
 **Boundary:** this is an automated multi-version DAG recovery test using separate libp2p hosts in one CI environment. It does not prove independent public custodians, provider failover during a live transfer, NAT/relay behavior, 24-hour/7-day retention, or survival after all custodians lose their stores. Those remain open acceptance gates.
+
+
+## CI evidence: atomic rejection of incomplete Entity DAG — 2026-12-10
+
+The branch also adds `TestInstallEntityDAGFailurePreservesPriorHeadAndIndexes` in `runtime/entity_sync_atomic_install_test.go`.
+
+The test installs version 1 into a fresh destination, then attempts to install version 2 with its latest outbox dependency deliberately omitted. It asserts that the incomplete install is rejected, the original RootCID head and version-1 history remain unchanged, and the new commit block is not partially persisted. It then retries with the complete DAG and verifies successful recovery of version 2.
+
+Current code head tested: `aed28c6b22c9e7d39a52a4e984865cae76bf47ba`.
+
+All five current-head CI workflows passed:
+- Go verification including full tests and race detector: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756297
+- Separate formatting/vet/full tests/race detector: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756290
+- Kubo v0.43.1 interoperability: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756242
+- Helia 7.2.0 interoperability: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756138
+- PER benchmarks: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48492756191
+
+**Boundary:** this validates atomicity at the local persistence boundary and recovery after a clean retry. It does not simulate a process kill at every instruction boundary, a network interruption during a public multi-custodian transfer, or independent backup/retention loss.
