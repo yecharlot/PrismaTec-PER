@@ -16,7 +16,6 @@ import (
 	"github.com/libp2p/go-libp2p/core/protocol"
 )
 
-
 func TestPublicIPFSBootstrapPeerSelection(t *testing.T) {
 	peers, err := publicIPFSBootstrapPeers(PublicIPFSKademliaConfig{UseDefaultBootstrapPeers: true})
 	if err != nil {
@@ -32,7 +31,7 @@ func TestPublicIPFSBootstrapPeerSelection(t *testing.T) {
 	}
 	if _, err := publicIPFSBootstrapPeers(PublicIPFSKademliaConfig{
 		UseDefaultBootstrapPeers: true,
-		BootstrapPeers: []peer.AddrInfo{{ID: peer.ID("explicit-peer")}},
+		BootstrapPeers:           []peer.AddrInfo{{ID: peer.ID("explicit-peer")}},
 	}); err == nil {
 		t.Fatal("mixed explicit and default bootstrap configuration was accepted")
 	}
