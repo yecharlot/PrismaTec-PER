@@ -1,0 +1,43 @@
+name: Public IPFS One-shot Internet Smoke
+
+on:
+  push:
+    branches:
+      - feature/per-native-ipfs-engine
+    paths:
+      - .github/workflows/public-ipfs-smoke-once.yml
+
+permissions:
+  contents: read
+
+jobs:
+  public-network-smoke:
+    name: Independent public Amino DHT + native Bitswap
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+          cache: true
+
+      - name: Run cross-network smoke test
+        env:
+          PER_PUBLIC_IPFS_TEST_PROVIDER: "/dns4/per-public-ipfs-provider-0w04.onrender.com/tcp/443/wss/p2p/12D3KooWG8Ugvjo7zxZuDRTbjjBSkTNpnvx3FpYeU4Y3471CADVu"
+          PER_PUBLIC_IPFS_TEST_CID: "bafkreigrmgfnifawtwer477phiqvfukf5lyf6z56aff6wvvkbhskmxmfsu"
+        run: |
+          set -o pipefail
+          go test ./runtime -run '^TestPublicIPFSInternetSmoke$' -count=1 -v 2>&1 | tee public-ipfs-smoke.log
+
+      - name: Preserve network evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-ipfs-one-shot-smoke
+          path: public-ipfs-smoke.log
+          if-no-files-found: ignore
+          retention-days: 30
