@@ -111,6 +111,19 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 
 This is a first cross-network smoke gate, not full public-network acceptance. It tests a public-address provider reached from a GitHub-hosted runner. It does not yet prove two NAT-restricted nodes can hole-punch, relay failover, 3 independently operated custodians, 24-hour availability, 7-day availability, or complete entity DAG recovery. Those remain separate merge gates.
 
+## No-VPS public provider: Render Free WebSocket probe
+
+The repository includes an optional test-only provider executable at `cmd/per-public-ipfs-provider` and a Render Blueprint at `render.yaml`.
+
+- The provider uses the standard libp2p WebSocket transport behind Render's public HTTPS/WebSocket ingress and advertises its public `/dns4/.../tcp/443/wss/p2p/<PeerID>` multiaddress.
+- It runs PER's native public Amino DHT router and Bitswap 1.2.0 engine. The published payload is synthetic and public; no production entity data is used.
+- The provider identity is derived deterministically from a Render-generated secret, so a restart does not silently create a new PeerID.
+- The block and local DHT datastore live on the Free service's ephemeral filesystem. The provider recreates the synthetic block and re-announces it at startup and every 12 hours while running.
+- Render Free services sleep after 15 minutes without inbound HTTP/WebSocket traffic, can restart at any time, and lose local filesystem changes on restart/sleep. The provider is therefore a temporary smoke-test endpoint, not a durable custodian and not evidence for the 24-hour/7-day availability gate.
+- The smoke consumer retries transient Bitswap failures to allow for a Render cold start. A successful result still requires public Amino DHT discovery and CID-verified native Bitswap retrieval.
+
+The Blueprint is configured for the Free plan and has auto-deploy disabled. Creating/planning the Blueprint does not deploy it; the Render plan must be reviewed and explicitly approved before resources are applied. No existing Render service is modified.
+
 ## Merge gate
 
 PR #34 remains Draft until all of the following are attached as reproducible evidence:
