@@ -15,6 +15,28 @@ import (
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
+
+func TestPublicIPFSBootstrapPeerSelection(t *testing.T) {
+	peers, err := publicIPFSBootstrapPeers(PublicIPFSKademliaConfig{UseDefaultBootstrapPeers: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(peers) == 0 {
+		t.Fatal("default public IPFS bootstrap peer set is empty")
+	}
+	for _, info := range peers {
+		if info.ID == "" || len(info.Addrs) == 0 {
+			t.Fatalf("invalid default bootstrap peer: %+v", info)
+		}
+	}
+	if _, err := publicIPFSBootstrapPeers(PublicIPFSKademliaConfig{
+		UseDefaultBootstrapPeers: true,
+		BootstrapPeers: []peer.AddrInfo{{ID: peer.ID("explicit-peer")}},
+	}); err == nil {
+		t.Fatal("mixed explicit and default bootstrap configuration was accepted")
+	}
+}
+
 func waitForPublicIPFSRoutingTable(t *testing.T, ctx context.Context, router *PublicIPFSKademliaRouter) {
 	t.Helper()
 	ticker := time.NewTicker(10 * time.Millisecond)
