@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	datastore "github.com/ipfs/go-datastore"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
@@ -43,9 +44,11 @@ func NewANSKademliaRouter(ctx context.Context, cfg ANSKademliaConfig) (*ANSKadem
 		dht.NamespacedValidator("ans", validator),
 		dht.BootstrapPeers(cfg.BootstrapPeers...),
 		dht.Mode(cfg.Mode),
-		// PER's signed monotonic versions and tombstones, not wall-clock age,
-		// govern ANS validity. Operators own datastore retention and backups.
-		dht.MaxRecordAge(0),
+		// A zero MaxRecordAge expires every received record immediately in
+		// go-libp2p-kad-dht. Use the largest representable duration so signed
+		// monotonic versions and tombstones govern ANS validity; operators
+		// remain responsible for datastore retention and backups.
+		dht.MaxRecordAge(time.Duration(1<<63 - 1)),
 	)
 	if err != nil {
 		return nil, err
