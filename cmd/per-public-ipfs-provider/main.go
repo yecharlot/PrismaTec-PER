@@ -139,17 +139,25 @@ func run() error {
 	// Render Free services may sleep after inactivity and have ephemeral local
 	// storage. The identity is stable from the generated secret; the synthetic
 	// block is recreated on each start and re-announced after each wake/restart.
-	announce := func() error {
+	announce := func() (bool, error) {
 		announceCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		if err := router.BootstrapAndWait(announceCtx); err != nil {
-			return fmt.Errorf("wait for public Amino DHT routing readiness: %w", err)
+			return false, fmt.Errorf("wait for public Amino DHT routing readiness: %w", err)
 		}
-		log.Printf("PER_PUBLIC_IPFS_PROVIDER_DHT_READY peer=%s routing_table_peers=%d", h.ID(), router.RoutingTableSize())
+		routingPeers := router.RoutingTableSize()
+		log.Printf("PER_PUBLIC_IPFS_PROVIDER_DHT_READY peer=%s routing_table_peers=%d", h.ID(), routingPeers)
 		if err := router.Provide(announceCtx, mustCID(contentCID), true); err != nil {
-			return fmt.Errorf("announce public test block: %w", err)
+			// go-libp2p-kad-dht may finish its closest-peer lookup at the inner
+			// deadline, publish to the peers it found, and still return
+			// context.DeadlineExceeded. Distinguish that partial publication
+			// from expiration of our outer operation context.
+			if errors.Is(err, context.DeadlineExceeded) && announceCtx.Err() == nil && routingPeers > 0 {
+				return true, nil
+			}
+			return false, fmt.Errorf("announce public test block: %w", err)
 		}
-		return nil
+		return false, nil
 	}
 
 	ticker := time.NewTicker(reprovideEvery)
@@ -159,11 +167,16 @@ func run() error {
 	announced := false
 	for {
 		if !announced {
-			if err := announce(); err != nil {
+			partial, err := announce()
+			if err != nil {
 				log.Printf("PER_PUBLIC_IPFS_PROVIDER_ANNOUNCE_RETRY peer=%s cid=%s error=%v", h.ID(), contentCID, err)
 			} else {
 				announced = true
-				log.Printf("PER_PUBLIC_IPFS_PROVIDER_READY peer=%s multiaddr=%s cid=%s payload_bytes=%d reprovide_interval=%s", h.ID(), providerAddress, contentCID, len(payload), reprovideEvery)
+				if partial {
+					log.Printf("PER_PUBLIC_IPFS_PROVIDER_ANNOUNCE_PARTIAL peer=%s multiaddr=%s cid=%s routing_table_peers=%d reprovide_interval=%s", h.ID(), providerAddress, contentCID, router.RoutingTableSize(), reprovideEvery)
+				} else {
+					log.Printf("PER_PUBLIC_IPFS_PROVIDER_READY peer=%s multiaddr=%s cid=%s payload_bytes=%d reprovide_interval=%s", h.ID(), providerAddress, contentCID, len(payload), reprovideEvery)
+				}
 			}
 		}
 		select {
@@ -175,8 +188,11 @@ func run() error {
 			// the slower reprovide interval controls provider-record renewal.
 		case <-ticker.C:
 			if announced {
-				if err := announce(); err != nil {
+				partial, err := announce()
+				if err != nil {
 					log.Printf("PER_PUBLIC_IPFS_PROVIDER_REPROVIDE_FAILED peer=%s cid=%s error=%v", h.ID(), contentCID, err)
+				} else if partial {
+					log.Printf("PER_PUBLIC_IPFS_PROVIDER_REPROVIDE_PARTIAL peer=%s cid=%s routing_table_peers=%d", h.ID(), contentCID, router.RoutingTableSize())
 				} else {
 					log.Printf("PER_PUBLIC_IPFS_PROVIDER_REPROVIDE_OK peer=%s cid=%s", h.ID(), contentCID)
 				}
