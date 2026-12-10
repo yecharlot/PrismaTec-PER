@@ -42,7 +42,7 @@ func TestBuildPublicNetworkHostOptionsRejectsInvalidRelays(t *testing.T) {
 		{name: "missing peer ID", relays: []peer.AddrInfo{{Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")}}}},
 		{name: "missing address", relays: []peer.AddrInfo{{ID: peer.ID("relay-peer")}}},
 		{name: "duplicate peer", relays: []peer.AddrInfo{
-			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{ma.StringCast("/ip4/8.8.8.8/tcp/4001")}},
+			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/8.8.8.8/tcp/4001")}},
 			{ID: peer.ID("relay-peer"), Addrs: []ma.Multiaddr{mustTestMultiaddr(t, "/ip4/1.1.1.1/tcp/4001")}},
 		}},
 	}
