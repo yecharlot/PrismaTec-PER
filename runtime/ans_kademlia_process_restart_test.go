@@ -129,7 +129,7 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 		t.Fatal(err)
 	}
 	if err := firstConsumerCmd.Wait(); err != nil {
-		t.Fatalf("first custodian process failed: %v\\n%s", err, firstConsumerOutput())
+		t.Fatalf("first custodian process failed: %v\n%s", err, firstConsumerOutput())
 	}
 	restartedCustodianReady := filepath.Join(dir, "custodian-restarted.ready")
 	restartedCustodianCmd, restartedCustodianInput, restartedCustodianOutput := startANSProcess(t, ctx, dir, "consumer", "custodian", keyPath, port, providerInfo, recordPath, published, restarted, restartedCustodianReady, filepath.Join(dir, "first-consumer-dht"))
@@ -154,7 +154,7 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 		t.Fatal(err)
 	}
 	if err := restartedCustodianCmd.Wait(); err != nil {
-		t.Fatalf("restarted custodian process failed: %v\\n%s", err, restartedCustodianOutput())
+		t.Fatalf("restarted custodian process failed: %v\n%s", err, restartedCustodianOutput())
 	}
 
 	if _, err := fmt.Fprintln(restartedInput, "stop"); err != nil {
