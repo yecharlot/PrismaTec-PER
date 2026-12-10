@@ -132,3 +132,25 @@ func TestProbePeerProtocolUsesNegotiatedStream(t *testing.T) {
 		t.Fatal("unregistered Bitswap 1.1.0 protocol was reported as supported")
 	}
 }
+
+
+func TestNativeBitswapCapabilityRequiresNegotiatedProvider(t *testing.T) {
+	capabilities := testCommunicationCapabilities()
+	capabilities.BitswapProviders = []peer.ID{peer.ID("negotiated-bitswap-peer")}
+	capabilities = enableNativeBitswapCapability(capabilities)
+	if !capabilities.BitswapEngineReady || !capabilities.PublicBitswapAvailable {
+		t.Fatal("freshly negotiated provider should enable native Bitswap")
+	}
+	if err := ValidateCommunicationCapabilities(capabilities); err != nil {
+		t.Fatalf("valid native Bitswap capability rejected: %v", err)
+	}
+
+	capabilities.BitswapProviders = nil
+	capabilities = enableNativeBitswapCapability(capabilities)
+	if !capabilities.BitswapEngineReady || capabilities.PublicBitswapAvailable {
+		t.Fatal("Bitswap must remain unavailable without a negotiated provider")
+	}
+	if got := SelectCommunicationTransport(capabilities, false, false); got == TransportBitswap {
+		t.Fatal("Bitswap selected without a negotiated provider")
+	}
+}
