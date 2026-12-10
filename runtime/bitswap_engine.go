@@ -28,6 +28,8 @@ type NativeBitswapEngine struct {
 	host host.Host
 	store *IPFSStore
 	sem chan struct{}
+	ctx context.Context
+	cancel context.CancelFunc
 	mu sync.Mutex
 	closed bool
 	wg sync.WaitGroup
@@ -43,7 +45,8 @@ func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*
 	if maxConcurrent > bitswapMaxConcurrentStreams {
 		maxConcurrent = bitswapMaxConcurrentStreams
 	}
-	return &NativeBitswapEngine{host: h, store: store, sem: make(chan struct{}, maxConcurrent)}, nil
+	ctx, cancel := context.WithCancel(context.Background())
+	return &NativeBitswapEngine{host: h, store: store, sem: make(chan struct{}, maxConcurrent), ctx: ctx, cancel: cancel}, nil
 }
 
 // Start registers the standard Bitswap 1.2.0 handler on the caller-owned host.
@@ -69,6 +72,7 @@ func (e *NativeBitswapEngine) Close() error {
 	e.mu.Lock()
 	if !e.closed {
 		e.closed = true
+		e.cancel()
 		e.host.RemoveStreamHandler(protocol.ID(bitswapProtocolV12))
 	}
 	e.mu.Unlock()
@@ -97,7 +101,11 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 	defer e.wg.Done()
 
 	opCtx, cancel := context.WithTimeout(ctx, bitswapStreamTimeout)
-	defer cancel()
+	stopEngineCancel := context.AfterFunc(e.ctx, cancel)
+	defer func() {
+		stopEngineCancel()
+		cancel()
+	}()
 	stream, err := e.host.NewStream(opCtx, id, protocol.ID(bitswapProtocolV12))
 	if err != nil {
 		return nil, err
