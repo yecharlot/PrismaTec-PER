@@ -114,6 +114,15 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 		stopEngineCancel()
 		cancel()
 	}()
+	// The same bounded semaphore governs inbound and outbound streams. This
+	// prevents concurrent CID fetches from multiplying resource use without
+	// limit across callers.
+	select {
+	case e.sem <- struct{}{}:
+		defer func() { <-e.sem }()
+	case <-opCtx.Done():
+		return nil, opCtx.Err()
+	}
 	stream, err := e.host.NewStream(opCtx, id, protocol.ID(bitswapProtocolV12))
 	if err != nil {
 		return nil, err
