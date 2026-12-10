@@ -122,6 +122,8 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 - Result: `PUBLIC_IPFS_SMOKE_RESULT ... bytes=82 elapsed=605ms network_path=public_amino_dht+native_bitswap`.
 - The same independent smoke job was rerun after the Render service redeployed at 2026-12-10 06:08:40 UTC. Run attempt 2 also passed: `bytes=82 elapsed=130ms`; artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16372465715. The provider PeerID and public multiaddress remained unchanged across the redeploy.
 - A fresh delegated-routing query after that redeploy continued to return the same provider record for the CID.
+- After the subsequent provider build `88775063ea88de4d6e7c2315a9217cec06fa408f` went Live, the independent smoke job was run again (run attempt 3) and passed: `bytes=82 elapsed=765ms`; artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16373056152.
+- That provider build emitted `PER_PUBLIC_IPFS_PROVIDER_ANNOUNCE_PARTIAL` with 141 validated routing-table peers and a 12-hour reprovide interval. The external smoke result confirms that the partial announcement was discoverable and the block remained retrievable from the independent runner.
 - An independent delegated-routing query also returned the same PeerID and WSS address for this CID.
 - The first smoke attempt failed because the consumer test treated asynchronous DHT Bootstrap as synchronous. Replacing it with `BootstrapAndWait` fixed the test; the passing run used that corrected path.
 
