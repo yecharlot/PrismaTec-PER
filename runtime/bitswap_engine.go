@@ -299,7 +299,7 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 		_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
 		message, err := ReadBitswapFrame(reader, reader)
 		if err != nil {
-			if !errors.Is(err, io.EOF) && ctx.Err() == nil {
+			if !errors.Is(err, io.EOF) && e.ctx.Err() == nil {
 				_ = stream.Reset()
 			}
 			return
