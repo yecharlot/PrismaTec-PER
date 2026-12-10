@@ -237,7 +237,7 @@ func runANSProcessPublisher(t *testing.T) {
 	}
 	defer router.Close()
 
-	if err := os.WriteFile(os.Getenv("PER_ANS_INFO"), []byte(h.ID().String()+"\n"+strconv.Itoa(port)), 0o600); err != nil {
+	if err := os.WriteFile(os.Getenv("PER_ANS_INFO"), []byte(fmt.Sprintf("%s %s", h.ID().String(), h.Addrs()[0].String())), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if os.Getenv("PER_ANS_MODE") == "restart" {
