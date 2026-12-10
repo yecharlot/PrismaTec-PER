@@ -647,11 +647,9 @@ func verifyCognitiveDAGBlocks(record *CognitiveRecord, commit entityCommit, bloc
 	return nil
 }
 
-// InstallEntityDAG installs a verified entity DAG through the persistence boundary.
-func (s *IPFSStore) InstallEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
-	return s.installEntityDAG(ctx, manifest, blocks)
-}
-
+// installEntityDAG is an internal persistence primitive. Callers must first pass
+// EntitySync.SyncEntity, which verifies the manifest signature and local custody
+// policy before any remote DAG can reach this atomic installation boundary.
 func (s *IPFSStore) installEntityDAG(ctx context.Context, manifest EntityManifest, blocks map[string][]byte) error {
 	if err := ctx.Err(); err != nil {
 		return err
