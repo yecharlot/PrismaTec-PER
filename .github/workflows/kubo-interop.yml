@@ -2,7 +2,7 @@ name: Kubo Bitswap interoperability
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main]
     paths:
       - "runtime/**"
       - ".github/workflows/kubo-interop.yml"
@@ -21,6 +21,7 @@ jobs:
   kubo-bitswap:
     name: Kubo v0.43.1 bidirectional Bitswap
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out source
         uses: actions/checkout@v4
