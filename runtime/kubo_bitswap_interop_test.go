@@ -35,7 +35,7 @@ func TestKuboBitswapInterop(t *testing.T) {
 		if err := os.WriteFile(inputPath, payload, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		cid, err := kubo.command(ctx, []string{"block", "put", "--format=v1", "--cid-codec=raw", inputPath}, nil)
+		cid, err := kubo.command(ctx, []string{"block", "put", "--cid-codec=raw", inputPath}, nil)
 		if err != nil {
 			t.Fatalf("Kubo block put: %v", err)
 		}
@@ -99,15 +99,18 @@ func TestKuboBitswapInterop(t *testing.T) {
 		defer engine.Close()
 
 		connected := false
+		var connectErrors []string
 		for _, address := range provider.Addrs() {
 			full := address.Encapsulate(ma.StringCast("/p2p/" + provider.ID().String()))
 			if _, err := kubo.command(ctx, []string{"swarm", "connect", full.String()}, nil); err == nil {
 				connected = true
 				break
+			} else {
+				connectErrors = append(connectErrors, err.Error())
 			}
 		}
 		if !connected {
-			t.Fatal("Kubo could not connect to the native PER provider")
+			t.Fatalf("Kubo could not connect to native PER provider: %s", strings.Join(connectErrors, " | "))
 		}
 		got, err := kubo.command(ctx, []string{"block", "get", cid}, nil)
 		if err != nil {
