@@ -8,8 +8,7 @@ import (
 	datastore "github.com/ipfs/go-datastore"
 )
 
-// PublicBitswapFetcher is the narrow runtime port implemented by the Boxo
-// Bitswap adapter. It deliberately exposes no private-content operation.
+// PublicBitswapFetcher is the narrow runtime port implemented by NativeBitswapFetcher. It deliberately exposes no private-content operation.
 type PublicBitswapFetcher interface {
 	GetBlock(context.Context, string) ([]byte, error)
 }
