@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	datastore "github.com/ipfs/go-datastore"
 )
 
 // collectEntityDAGBlocksForTest materializes the exact immutable dependency
@@ -123,22 +122,18 @@ func TestInstallEntityDAGFailurePreservesPriorHeadAndIndexes(t *testing.T) {
 	if len(records) != 1 || records[0].Evidence.TransitionID != "atomic-dag-v1" {
 		t.Fatalf("failed install changed local records: %+v", records)
 	}
-	if _, err := consumerStore.GetBlock(ctx, versionTwo.HeadCommitCID); err == nil || err == datastore.ErrNotFound {
-		// The failed batch must not leave the new head commit in the destination.
-		if err == nil {
-			t.Fatal("failed install persisted a partial commit block")
-		}
+	// The failed batch must not leave the new head commit in the destination.
+	if _, err := consumerStore.GetBlock(ctx, versionTwo.HeadCommitCID); err == nil {
+		t.Fatal("failed install persisted a partial commit block")
 	}
 
 	if err := consumerStore.InstallEntityDAG(ctx, versionTwo,
 		collectEntityDAGBlocksForTest(t, ctx, providerStore, versionTwo)); err != nil {
 		t.Fatalf("complete DAG could not be installed after rejected partial transfer: %v", err)
 	}
-	recovered, err := RecoverEntity(ctx, func() Config {
-		cfg := ipfsConfig(consumerStore)
-		cfg.Identity.RootCID = root
-		return cfg
-	}())
+	recoveryConfig := ipfsConfig(consumerStore)
+	recoveryConfig.Identity.RootCID = root
+	recovered, err := RecoverEntity(ctx, recoveryConfig)
 	if err != nil {
 		t.Fatalf("recover after complete retry: %v", err)
 	}
