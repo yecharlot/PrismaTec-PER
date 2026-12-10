@@ -3,7 +3,7 @@
 ## What is implemented
 
 - `runtime/public_ipfs_kademlia.go` now creates the real public IPFS Amino Kademlia DHT over the caller-owned libp2p host and an explicit durable DHT datastore. It deliberately retains the standard `/ipfs/kad/1.0.0` protocol and default IPFS validators; it does not reuse PER's `/prismatec-per` ANS namespace.
-- The router exposes standard provider publication and lookup through PER's public-only policy adapter, plus explicit bootstrap and DHT shutdown.
+- The router exposes standard provider publication and lookup through PER's public-only policy adapter, plus explicit bootstrap and DHT shutdown. Operators may supply their own bootstrap peers or opt into the library's standard public IPFS bootstrap set with `UseDefaultBootstrapPeers`; the two settings cannot be mixed.
 - `runtime/public_ipfs_kademlia_test.go` exercises provider announcement and discovery between two separate libp2p hosts and DHT instances using the actual Amino DHT implementation.
 
 `runtime/public_ipfs_provider_routing.go` adds `PublicIPFSProviderRouting`, a PER policy adapter over libp2p's `routing.ContentRouting` interface.
