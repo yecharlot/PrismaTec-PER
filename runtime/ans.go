@@ -46,17 +46,17 @@ type ANSProvider struct {
 // one immutable application content version. Local records require NetworkID;
 // global records use the global namespace. The owner signs every mutation.
 type ANSRecord struct {
-	Scope       ANSScope      `json:"scope"`
-	NetworkID   string        `json:"network_id,omitempty"`
-	Name        string        `json:"name"`
-	RootCID     RootCID       `json:"root_cid"`
-	Version     uint64        `json:"version"`
-	ContentCID  string        `json:"content_cid"`
-	Providers   []ANSProvider `json:"providers,omitempty"`
-	OwnerKey    []byte        `json:"owner_key"`
-	UpdatedAt   time.Time     `json:"updated_at"`
-	Tombstone   bool          `json:"tombstone,omitempty"`
-	Signature   []byte        `json:"signature"`
+	Scope      ANSScope      `json:"scope"`
+	NetworkID  string        `json:"network_id,omitempty"`
+	Name       string        `json:"name"`
+	RootCID    RootCID       `json:"root_cid"`
+	Version    uint64        `json:"version"`
+	ContentCID string        `json:"content_cid"`
+	Providers  []ANSProvider `json:"providers,omitempty"`
+	OwnerKey   []byte        `json:"owner_key"`
+	UpdatedAt  time.Time     `json:"updated_at"`
+	Tombstone  bool          `json:"tombstone,omitempty"`
+	Signature  []byte        `json:"signature"`
 }
 
 type ansSigningPayload struct {
@@ -198,6 +198,21 @@ func verifyANSRecord(record ANSRecord) error {
 // overwrite a record with a stale version. The operation is serialized within
 // the owning PER process; it is not a distributed consensus primitive.
 func (r *ANSRegistry) Register(ctx context.Context, record ANSRecord) error {
+	return r.register(ctx, record, false)
+}
+
+// RegisterDiscovered accepts an owner-signed global record as a first-seen
+// checkpoint, even when its version is greater than one. It does not validate
+// the organism's evolution chain or authorize serving content; those checks
+// remain mandatory in the entity manifest/custody layer before use.
+func (r *ANSRegistry) RegisterDiscovered(ctx context.Context, record ANSRecord) error {
+	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
+		return ErrANSInvalidRecord
+	}
+	return r.register(ctx, record, true)
+}
+
+func (r *ANSRegistry) register(ctx context.Context, record ANSRecord, allowInitialCheckpoint bool) error {
 	if r == nil || r.store == nil || r.store.db == nil {
 		return ErrInvalidConfig
 	}
@@ -232,7 +247,7 @@ func (r *ANSRegistry) Register(ctx context.Context, record ANSRecord) error {
 		}
 	} else if !errors.Is(err, datastore.ErrNotFound) {
 		return err
-	} else if record.Version != 1 {
+	} else if record.Version != 1 && !allowInitialCheckpoint {
 		return ErrANSConflict
 	}
 
