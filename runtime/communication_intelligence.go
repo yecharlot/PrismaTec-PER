@@ -139,7 +139,6 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 	}
 }
 
-
 // probePeerProtocol performs an actual libp2p multistream negotiation. Peerstore
 // protocol advertisements are hints and are not sufficient evidence of support.
 func probePeerProtocol(ctx context.Context, h host.Host, id peer.ID, wanted ...protocol.ID) bool {
