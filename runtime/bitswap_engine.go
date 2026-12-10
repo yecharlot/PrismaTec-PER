@@ -107,7 +107,8 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 	if err := WriteBitswapFrame(stream, request); err != nil {
 		return nil, err
 	}
-	response, err := ReadBitswapFrame(bufio.NewReader(stream), stream)
+	reader := bufio.NewReader(stream)
+	response, err := ReadBitswapFrame(reader, reader)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +151,8 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 	}
 	defer stream.Close()
 	_ = stream.SetDeadline(time.Now().Add(bitswapStreamTimeout))
-	message, err := ReadBitswapFrame(bufio.NewReader(stream), stream)
+	reader := bufio.NewReader(stream)
+	message, err := ReadBitswapFrame(reader, reader)
 	if err != nil || message.Wantlist == nil {
 		_ = stream.Reset()
 		return
