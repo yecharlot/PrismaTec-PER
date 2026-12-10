@@ -13,8 +13,9 @@ import (
 
 type testPublicContentRouter struct {
 	providers  []peer.AddrInfo
-	provided   int
-	provideErr error
+	provided     int
+	lookupCalls  int
+	provideErr   error
 }
 
 func (r *testPublicContentRouter) Provide(ctx context.Context, key cid.Cid, announce bool) error {
@@ -23,6 +24,7 @@ func (r *testPublicContentRouter) Provide(ctx context.Context, key cid.Cid, anno
 }
 
 func (r *testPublicContentRouter) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
+	r.lookupCalls++
 	out := make(chan peer.AddrInfo, len(r.providers))
 	go func() {
 		defer close(out)
@@ -78,6 +80,12 @@ func TestPublicIPFSProviderRoutingPublishesOnlyStoredPublicBlocks(t *testing.T) 
 	}
 	if router.provided != 1 {
 		t.Fatalf("private block reached router; Provide calls = %d", router.provided)
+	}
+	for range adapter.FindProvidersAsync(ctx, decodedPrivate, 0) {
+		t.Fatal("private CID was returned from public provider routing")
+	}
+	if router.lookupCalls != 0 {
+		t.Fatalf("private CID reached public provider lookup %d times", router.lookupCalls)
 	}
 }
 
