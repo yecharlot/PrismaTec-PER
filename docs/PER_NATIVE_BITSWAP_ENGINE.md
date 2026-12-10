@@ -48,18 +48,19 @@ Bitswap transports public content-addressed blocks. It does not decide whether a
 ## Implementation status
 
 - `runtime/bitswap_wire.go`: bounded first-party Bitswap 1.2.0 protobuf codec and unsigned-varint framing.
-- `runtime/bitswap_engine.go`: bounded one-request-per-stream client/server on the caller-owned libp2p host; public raw/SHA-256 CID validation; CID-checked block responses; bounded concurrent provider attempts; outbound and inbound streams are canceled/reset and drained during shutdown; private blocks are neither served nor advertised through HAVE/DONT_HAVE.
+- `runtime/bitswap_engine.go`: bounded message-oriented client/server on the caller-owned libp2p host, using short-lived request/response streams and pending-response dispatch; public raw/SHA-256 CID validation; CID-checked block responses; bounded concurrent provider attempts; outbound and inbound streams are canceled/reset and drained during shutdown; private blocks are neither served nor advertised through HAVE/DONT_HAVE.
+- `runtime/public_ipfs_kademlia.go` and `runtime/public_ipfs_provider_routing.go`: standard public Amino DHT provider routing, opt-in default bootstrap peers, dedicated synchronous Pebble DHT metadata store, and PER private-CID disclosure guards.
 - `NativeBitswapFetcher` adapts the engine to `AdaptivePublicBlockFetcher` and selects only providers from a fresh capability probe.
 - `runtime/bitswap_engine_test.go`: local two-host exchange, private-content isolation, and outbound-stream shutdown tests.
-- This is an initial interoperable transport slice, not the complete target engine. It does not yet implement persistent per-peer sessions, a fair multi-peer scheduler, public IPFS provider routing integration, HAVE-first optimization, full retry/backpressure policy, or DAG recovery orchestration.
-- No independent Go/JS IPFS interoperability test has passed yet. Do not claim global IPFS participation or complete Bitswap interoperability from the local two-host test alone.
+- This is an initial interoperable transport slice, not the complete target engine. It does not yet implement persistent per-peer sessions, a fair multi-peer scheduler, HAVE-first optimization, full retry/backpressure policy, or DAG recovery orchestration.
+- Independent Boxo v0.39.0 interoperability tests now cover both directions (native PER client to Boxo provider, and Boxo client to native PER provider). The latest changes are under CI validation; do not claim this acceptance gate complete until those tests and race/static checks pass. Live public-network participation and Kubo/JS-IPFS coverage remain separate gates.
 
 ## Acceptance gates
 
 1. Unit, fuzz, and race tests for all wire encoders/decoders and stream framing.
 2. Protocol conformance against the published Bitswap 1.2.0 schema and real Go/JS IPFS peers.
 3. Two independent PER nodes exchange a public block without Kubo running.
-4. PER interoperates with an independent IPFS node using standard Bitswap.
+4. PER interoperates bidirectionally with independent Boxo and Kubo/JS-IPFS nodes using standard Bitswap.
 5. Private blocks cannot be discovered, announced, requested, or served through public Bitswap.
 6. Malicious peers (wrong CID, oversized payload, malformed protobuf, unsolicited blocks, repeated requests) cannot corrupt state or exhaust bounded resources.
 7. Complete DAG recovery validates signed PER commits and RootCID transitions across process restart.
