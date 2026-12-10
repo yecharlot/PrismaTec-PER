@@ -20,4 +20,5 @@ var (
 	ErrInvalidCapability          = errors.New("per: invalid content capability")
 	ErrPrivateContentAccessDenied = errors.New("per: private content access denied")
 	ErrPrivateBlockRequired       = errors.New("per: private block requires capability exchange")
+	ErrCommunicationQueueFull     = errors.New("per: Bitswap outbound queue is full")
 )
