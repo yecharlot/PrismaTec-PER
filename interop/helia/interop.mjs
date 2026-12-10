@@ -45,12 +45,16 @@ async function fetchBlock (address, cidString) {
   try {
     await helia.libp2p.dial(multiaddr(address))
     const cid = CID.parse(cidString)
-    const content = await helia.blockstore.get(cid, {
+    const chunks = []
+    for await (const chunk of helia.blockstore.get(cid, {
       signal: AbortSignal.timeout(25_000)
-    })
+    })) {
+      chunks.push(Buffer.from(chunk))
+    }
+    const content = Buffer.concat(chunks)
     process.stdout.write(JSON.stringify({
       cid: cid.toString(),
-      hex: Buffer.from(content).toString('hex')
+      hex: content.toString('hex')
     }) + '\n')
   } finally {
     await helia.stop()
