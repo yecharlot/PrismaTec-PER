@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	boxoblockstore "github.com/ipfs/boxo/blockstore"
 	boxobitswap "github.com/ipfs/boxo/bitswap"
+	boxoblockstore "github.com/ipfs/boxo/blockstore"
 	"github.com/ipfs/boxo/bitswap/network/bsnet"
 	blocks "github.com/ipfs/go-block-format"
 	cid "github.com/ipfs/go-cid"
@@ -69,7 +69,7 @@ func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
 
 	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	}, providerStore)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +170,7 @@ func TestBoxoBitswapClientFetchesFromNativePERProvider(t *testing.T) {
 
 	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	}, providerStore)
 	if err != nil {
 		t.Fatal(err)
@@ -179,7 +179,7 @@ func TestBoxoBitswapClientFetchesFromNativePERProvider(t *testing.T) {
 	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
 		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
 		BootstrapPeers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}},
-		Mode: dht.ModeServer,
+		Mode:           dht.ModeServer,
 	}, consumerStore)
 	if err != nil {
 		t.Fatal(err)
