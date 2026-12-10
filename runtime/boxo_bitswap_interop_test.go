@@ -122,3 +122,90 @@ func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
 		t.Fatalf("retrieved payload %q, want %q", got, payload)
 	}
 }
+
+
+func TestBoxoBitswapClientFetchesFromNativePERProvider(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerHost.Close()
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerHost.Close()
+
+	providerStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "provider-per-blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerStore.Close()
+	consumerStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "consumer-per-blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerStore.Close()
+
+	payload := []byte("independent Boxo Bitswap client interoperability")
+	contentCID, err := providerStore.PutBlock(ctx, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := cid.Decode(contentCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	providerEngine, err := NewNativeBitswapEngine(providerHost, providerStore, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := providerEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer providerEngine.Close()
+
+	providerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: providerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		Mode: dht.ModeServer,
+	}, providerStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer providerRouter.Close()
+	consumerRouter, err := NewPublicIPFSKademliaRouter(ctx, PublicIPFSKademliaConfig{
+		Host: consumerHost, Datastore: dssync.MutexWrap(datastore.NewMapDatastore()),
+		BootstrapPeers: []peer.AddrInfo{{ID: providerHost.ID(), Addrs: providerHost.Addrs()}},
+		Mode: dht.ModeServer,
+	}, consumerStore)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerRouter.Close()
+
+	boxoDS := dssync.MutexWrap(datastore.NewMapDatastore())
+	boxoStore := boxoblockstore.NewBlockstore(boxoDS)
+	boxoExchange := boxobitswap.New(ctx, bsnet.NewFromIpfsHost(consumerHost), consumerRouter, boxoStore)
+	defer boxoExchange.Close()
+
+	if err := consumerRouter.Bootstrap(ctx); err != nil {
+		t.Fatalf("bootstrap consumer DHT: %v", err)
+	}
+	waitForPublicIPFSRoutingTable(t, ctx, consumerRouter)
+	waitForPublicIPFSRoutingTable(t, ctx, providerRouter)
+	if err := providerRouter.Provide(ctx, key, true); err != nil {
+		t.Fatalf("announce public CID: %v", err)
+	}
+
+	got, err := boxoExchange.GetBlock(ctx, key)
+	if err != nil {
+		t.Fatalf("Boxo Bitswap client could not fetch from native PER provider: %v", err)
+	}
+	if !bytes.Equal(got.RawData(), payload) {
+		t.Fatalf("retrieved payload %q, want %q", got.RawData(), payload)
+	}
+}
