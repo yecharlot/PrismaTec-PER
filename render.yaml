@@ -1,12 +1,12 @@
 services:
   - type: web
     name: per-public-ipfs-provider
-    runtime: go
+    runtime: docker
     plan: free
     region: oregon
     branch: feature/per-native-ipfs-engine
-    buildCommand: go build -o bin/per-public-ipfs-provider ./cmd/per-public-ipfs-provider
-    startCommand: ./bin/per-public-ipfs-provider
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
     autoDeploy: false
     envVars:
       - key: PER_PROVIDER_IDENTITY_SEED
