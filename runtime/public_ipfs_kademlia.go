@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
+	pebble "github.com/cockroachdb/pebble/v2"
 	cid "github.com/ipfs/go-cid"
-	datastore "github.com/cockroachdb/pebble/v2"
-	"github.com/ipfs/go-datastore"
+	datastore "github.com/ipfs/go-datastore"
 	pebbleds "github.com/ipfs/go-ds-pebble"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/host"
@@ -15,19 +15,19 @@ import (
 )
 
 
- // OpenPublicIPFSDHTDatastore opens a dedicated, synchronously persisted Pebble
- // datastore for public IPFS provider records and routing metadata. It is
- // separate from IPFSStore's immutable block data and remains caller-owned.
- func OpenPublicIPFSDHTDatastore(path string) (datastore.Batching, error) {
- 	if path == "" {
- 		return nil, ErrInvalidConfig
- 	}
- 	store, err := pebbleds.NewDatastore(path, pebbleds.WithPebbleWriteOptions(pebble.Sync))
- 	if err != nil {
- 		return nil, fmt.Errorf("per: open public IPFS DHT datastore: %w", err)
- 	}
- 	return store, nil
- }
+// OpenPublicIPFSDHTDatastore opens a dedicated, synchronously persisted Pebble
+// datastore for public IPFS provider records and routing metadata. It is
+// separate from IPFSStore's immutable block data and remains caller-owned.
+func OpenPublicIPFSDHTDatastore(path string) (datastore.Batching, error) {
+	if path == "" {
+		return nil, ErrInvalidConfig
+	}
+	store, err := pebbleds.NewDatastore(path, pebbleds.WithPebbleWriteOptions(pebble.Sync))
+	if err != nil {
+		return nil, fmt.Errorf("per: open public IPFS DHT datastore: %w", err)
+	}
+	return store, nil
+}
 
 // PublicIPFSKademliaConfig configures the standard public Amino IPFS DHT.
 // The host and datastore are supplied by the node owner and are not closed by
