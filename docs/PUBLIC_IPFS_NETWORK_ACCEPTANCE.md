@@ -111,7 +111,7 @@ The repository now includes `runtime/public_ipfs_internet_smoke_test.go` and the
 
 ### Recorded independent public-network smoke result — 2026-12-10
 
-<badge color="success">Passed once</badge>
+**Status: passed once**
 
 - GitHub Actions PR #34 run: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858
 - Preserved evidence artifact: https://github.com/yecharlot/PrismaTec-PER/actions/runs/48484610858/artifacts/16371619072
