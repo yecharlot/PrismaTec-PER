@@ -1,7 +1,6 @@
 package per
 
 import (
-	"bytes"
 	"context"
 	"os"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/peerstore"
+	ma "github.com/multiformats/go-multiaddr"
 	manet "github.com/multiformats/go-multiaddr/net"
 )
 
@@ -36,9 +36,13 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 	if err != nil || !isSupportedPublicIPFSCID(key) {
 		t.Fatalf("test CID must be a supported CIDv1/raw public block: %q", contentCID)
 	}
-	addr, err := peer.AddrInfoFromString(providerAddress)
+	multiaddr, err := ma.NewMultiaddr(providerAddress)
 	if err != nil {
 		t.Fatalf("parse provider multiaddress: %v", err)
+	}
+	addr, err := peer.AddrInfoFromP2pAddr(multiaddr)
+	if err != nil {
+		t.Fatalf("provider multiaddress must end with /p2p/<PeerID>: %v", err)
 	}
 	if addr.ID == "" || len(addr.Addrs) == 0 {
 		t.Fatal("provider multiaddress must include a PeerID and at least one dial address")
@@ -126,5 +130,4 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 	}
 	t.Logf("PUBLIC_IPFS_SMOKE_RESULT peer=%s cid=%s bytes=%d elapsed=%s network_path=public_amino_dht+native_bitswap",
 		addr.ID, contentCID, len(payload), time.Since(started))
-	_ = bytes.Equal(payload, payload) // keep payload handling explicit for future fixture assertions
 }
