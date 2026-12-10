@@ -12,10 +12,10 @@ import (
 )
 
 type testPublicContentRouter struct {
-	providers  []peer.AddrInfo
-	provided     int
-	lookupCalls  int
-	provideErr   error
+	providers   []peer.AddrInfo
+	provided    int
+	lookupCalls int
+	provideErr  error
 }
 
 func (r *testPublicContentRouter) Provide(ctx context.Context, key cid.Cid, announce bool) error {
