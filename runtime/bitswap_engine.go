@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	bitswapStreamTimeout = 20 * time.Second
+	bitswapStreamTimeout        = 20 * time.Second
 	bitswapMaxConcurrentStreams = 32
 )
 
@@ -25,15 +25,15 @@ const (
 // the standard Bitswap 1.2.0 stream protocol. The caller owns the shared host
 // and IPFSStore; closing this engine never closes either resource.
 type NativeBitswapEngine struct {
-	host host.Host
-	store *IPFSStore
-	sem chan struct{}
-	ctx context.Context
+	host   host.Host
+	store  *IPFSStore
+	sem    chan struct{}
+	ctx    context.Context
 	cancel context.CancelFunc
-	mu sync.Mutex
+	mu     sync.Mutex
 	closed bool
 	active map[network.Stream]struct{}
-	wg sync.WaitGroup
+	wg     sync.WaitGroup
 }
 
 func NewNativeBitswapEngine(h host.Host, store *IPFSStore, maxConcurrent int) (*NativeBitswapEngine, error) {
@@ -223,7 +223,7 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 		}
 		response.Payload = append(response.Payload, BitswapBlockPayload{
 			CIDPrefix: requested.Prefix().Bytes(),
-			Data: content,
+			Data:      content,
 		})
 	}
 	if len(response.Payload) == 0 && len(response.Presences) == 0 {
@@ -234,13 +234,12 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 	}
 }
 
-
 // NativeBitswapFetcher adapts the native engine to AdaptivePublicBlockFetcher.
 // Provider selection is refreshed per CID; stale or unverified capability
 // snapshots never authorize a public transfer.
 type NativeBitswapFetcher struct {
 	engine *NativeBitswapEngine
-	probe func(context.Context, string) (CommunicationCapabilities, error)
+	probe  func(context.Context, string) (CommunicationCapabilities, error)
 }
 
 func NewNativeBitswapFetcher(
@@ -283,7 +282,7 @@ func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) 
 	defer cancel()
 	type fetchResult struct {
 		content []byte
-		err error
+		err     error
 	}
 	results := make(chan fetchResult, len(providers))
 	var workers sync.WaitGroup
@@ -317,7 +316,6 @@ func (f *NativeBitswapFetcher) GetBlock(ctx context.Context, contentCID string) 
 	}
 	return nil, lastErr
 }
-
 
 // enableNativeBitswapCapability marks the first-party engine as available only
 // when the fresh probe found at least one reachable peer that negotiated the
