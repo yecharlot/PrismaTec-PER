@@ -1,0 +1,103 @@
+# Public IPFS Network Acceptance — PER
+
+Status: **not yet accepted**. This document defines the evidence required before PR #34 can be considered merge-ready. A passing local integration test or green CI is not evidence of sustained public-network durability.
+
+## Scope and invariants
+
+The test exercises the native PER Amino DHT provider routing, native Bitswap engine, IPFSStore, and complete EntitySync recovery. Kubo is an optional interoperability participant, not a runtime prerequisite. The test must not introduce a gateway, commercial pinning service, or mandatory external daemon.
+
+The following invariants are non-negotiable:
+
+- RootCID remains the stable conceptual identity; version and CommitCID advance independently.
+- Every fetched block is CID-verified before it can be persisted or activated.
+- A provider's transport identity is not custody authority. Recovery uses an explicit CustodyAuthorizer policy.
+- Public routing never announces or serves private blocks, including through HAVE/DONT_HAVE.
+- Failed or incomplete DAG recovery leaves the prior local head and durable indexes unchanged.
+- Discovery, provider reachability, block availability, and custody authorization are measured separately.
+
+## Test topology
+
+Use at least three independently operated PER nodes on separate hosts and networks. Record the software versions, PeerIDs, public multiaddresses, bootstrap configuration, network/region, and clock source for each run. Do not use multiple processes on one machine as a substitute for independent network paths.
+
+1. **Publisher/custodian A** creates and commits a test entity and publishes the complete public DAG.
+2. **Custodian B** independently discovers A and retrieves the full DAG.
+3. **Recovery node C** starts with an empty store and no cached provider records, discovers an eligible custodian, and reconstructs the entity.
+4. At least one run must use a second eligible provider so the test can distinguish provider discovery from actual block availability.
+
+Use synthetic, non-sensitive payloads only. Do not publish private content or production entity data.
+
+## Acceptance scenarios
+
+### A. Public DHT participation
+
+- Join the configured public IPFS Amino DHT using the documented bootstrap policy.
+- Verify provider records are published and discoverable from an independent network.
+- Repeat lookup after clearing the consumer's local routing cache.
+- Record lookup latency, discovered provider count, reachable provider count, and successful Bitswap fetch count separately.
+- Verify the node remains useful after reconnect/restart without manually re-announcing records when the DHT's persistence/republishing contract says the record should remain available.
+
+### B. Sustained availability and churn
+
+- Keep the test DAG available for a minimum 24-hour observation window; repeat over a longer 7-day window before declaring operational durability.
+- During the window, restart one custodian, remove another provider after discovery, and make a third provider unavailable.
+- Verify recovery from a different authorized provider where one exists.
+- Record intervals where no provider is reachable. Do not interpret a successful earlier fetch as proof of continuous availability.
+- Measure provider record expiry/republishing behavior rather than assuming it.
+
+### C. Adversarial providers
+
+Exercise distinct failure classes, not only CID mismatch:
+
+- Correct CID prefix but incorrect payload digest.
+- Malformed or truncated Bitswap messages and invalid protobuf fields.
+- Provider advertises a block but does not serve it, times out, or resets the stream.
+- Provider returns a valid block for a different requested CID.
+- Provider advertises a stale or conflicting entity manifest.
+- Provider has a valid PeerID signature but is not authorized by the custody policy.
+- Provider attempts to expose a private CID or private block through public routing/protocol paths.
+
+For every case, assert bounded resource use, deterministic error classification, no unauthorized activation, no private-data disclosure, and no corruption of the previously committed local head.
+
+### D. Complete entity DAG recovery
+
+- Create an entity with multiple versions, causal evidence, outbox envelopes, and cognitive dependencies where enabled.
+- Recover from a fresh independent node using DHT discovery and native Bitswap, without the PER-specific block-exchange fallback.
+- Validate every block CID, commit-chain link, RootCID, version sequence, evidence hash, outbox index, and cognitive dependency.
+- Interrupt transfer at several points, restart the consumer, and verify it either resumes safely or retries from a clean state.
+- Assert that an incomplete DAG never installs a new head and never leaves partially indexed remote state.
+
+### E. Retention and backup recovery
+
+- Distinguish a local retention marker/pin from an independently reachable replica. A receipt proves only the point-in-time check it actually records.
+- Destroy one custodian's process and local store; verify the entity can still be recovered from another independent authorized replica.
+- Export a backup, restore into a fresh store, and compare RootCID heads, commit chains, block CIDs, pins, and outbox state.
+- Repeat restore validation after an interrupted/invalid archive and assert the destination remains unchanged.
+
+## Metrics and evidence
+
+For each scenario preserve machine-readable results containing:
+
+- test ID, UTC start/end, software versions, network topology, and node PeerIDs;
+- DHT lookup latency and result counts;
+- provider reachability and Bitswap success/failure by provider;
+- block and DAG byte counts, transfer throughput, and recovery duration;
+- churn/restart events and time to successful failover;
+- adversarial case, expected rejection, observed rejection, and resource bounds;
+- pre/post RootCID head, version, CommitCID, and store integrity checks.
+
+Do not publish private keys, capability tokens, private payloads, or unredacted operational secrets in artifacts.
+
+## Merge gate
+
+PR #34 remains Draft until all of the following are attached as reproducible evidence:
+
+- [ ] Public Amino DHT participation from independent networks.
+- [ ] 24-hour sustained test and a 7-day follow-up availability observation.
+- [ ] Provider churn and failover with independently operated providers.
+- [ ] Adversarial test matrix above, including authorization and private-content isolation.
+- [ ] Complete DAG recovery from an empty independent node.
+- [ ] Retention-loss and backup/restore recovery across independent stores.
+- [ ] Performance measurements for DHT lookup, provider churn, block transfer, and full DAG recovery.
+- [ ] CI green on the final head SHA and a human-reviewed test report.
+
+A missing provider, unavailable public network, or absence of independent custodians is a recorded limitation—not a reason to weaken the acceptance criteria. No consensus, global availability, or guaranteed future retention claim may be made from these tests.
