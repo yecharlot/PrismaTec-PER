@@ -293,8 +293,6 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 			<-e.sem
 		}
 	}()
-	ctx, cancel := context.WithTimeout(e.ctx, bitswapStreamTimeout)
-	defer cancel()
 	reader := bufio.NewReader(stream)
 	remote := stream.Conn().RemotePeer()
 	for {
@@ -312,6 +310,7 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 		if message.Wantlist == nil {
 			continue
 		}
+		opCtx, cancel := context.WithTimeout(e.ctx, bitswapStreamTimeout)
 		response := BitswapWireMessage{}
 		for _, want := range message.Wantlist.Entries {
 			if want.Cancel {
@@ -321,7 +320,7 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 			if decodeErr != nil || requested.Version() != 1 || requested.Prefix().Codec != cid.Raw {
 				continue
 			}
-			content, getErr := e.store.GetPublicBlock(ctx, requested.String())
+			content, getErr := e.store.GetPublicBlock(opCtx, requested.String())
 			if errors.Is(getErr, ErrPrivateBlockRequired) {
 				// Never reveal private content, including through HAVE/DONT_HAVE.
 				continue
@@ -342,19 +341,22 @@ func (e *NativeBitswapEngine) handleStream(stream network.Stream) {
 			})
 		}
 		if len(response.Payload) == 0 && len(response.Presences) == 0 {
+			cancel()
 			continue
 		}
 		// Avoid holding an inbound slot while opening the outbound response
 		// stream. The same semaphore bounds both directions without deadlock.
 		<-e.sem
 		heldSlot = false
-		if err := e.sendMessage(ctx, remote, response); err != nil {
+		sendErr := e.sendMessage(opCtx, remote, response)
+		cancel()
+		if sendErr != nil {
 			return
 		}
 		select {
 		case e.sem <- struct{}{}:
 			heldSlot = true
-		case <-ctx.Done():
+		case <-e.ctx.Done():
 			return
 		}
 	}
