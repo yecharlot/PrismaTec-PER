@@ -2,7 +2,9 @@ package per
 
 import (
 	"context"
+	"errors"
 
+	datastore "github.com/ipfs/go-datastore"
 	cid "github.com/ipfs/go-cid"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/routing"
@@ -64,7 +66,15 @@ func (r *PublicIPFSProviderRouting) Provide(ctx context.Context, key cid.Cid, an
 // not dial peers: CommunicationIntelligence performs authenticated connection
 // and Bitswap protocol negotiation before a provider is considered usable.
 func (r *PublicIPFSProviderRouting) FindProvidersAsync(ctx context.Context, key cid.Cid, count int) <-chan peer.AddrInfo {
-	if r == nil || r.router == nil || ctx == nil || !key.Defined() || !isSupportedPublicIPFSCID(key) {
+	if r == nil || r.router == nil || r.store == nil || ctx == nil || !key.Defined() || !isSupportedPublicIPFSCID(key) {
+		out := make(chan peer.AddrInfo)
+		close(out)
+		return out
+	}
+	// Do not even disclose a locally known private CID to public routing.
+	// A missing local block is expected during remote retrieval; other store
+	// errors fail closed.
+	if _, err := r.store.GetPublicBlock(ctx, key.String()); err != nil && !errors.Is(err, datastore.ErrNotFound) {
 		out := make(chan peer.AddrInfo)
 		close(out)
 		return out
