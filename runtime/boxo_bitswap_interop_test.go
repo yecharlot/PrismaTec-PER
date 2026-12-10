@@ -23,7 +23,7 @@ import (
 // PER discovers it through the public Amino DHT and retrieves the block with
 // the first-party native client. No PER Bitswap server runs on the provider.
 func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
@@ -124,7 +124,7 @@ func TestNativePERBitswapClientFetchesFromBoxoProvider(t *testing.T) {
 }
 
 func TestBoxoBitswapClientFetchesFromNativePERProvider(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
 	providerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
