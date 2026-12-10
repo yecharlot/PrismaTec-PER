@@ -101,10 +101,11 @@ func TestPublicIPFSIndependentProcessDiscoveryAndBitswap(t *testing.T) {
 	if _, err := fmt.Fprintln(providerInput, "stop"); err != nil {
 		t.Fatal(err)
 	}
-	if err := providerCmd.Wait(); err != nil {
-		t.Fatalf("provider process failed: %v\n%s", err, providerOutput.String())
-	}
+	providerErr := providerCmd.Wait()
 	providerWaited = true
+	if providerErr != nil {
+		t.Fatalf("provider process failed: %v\n%s", providerErr, providerStdout.String()+providerStderr.String())
+	}
 }
 
 func TestPublicIPFSProcessHelper(t *testing.T) {
