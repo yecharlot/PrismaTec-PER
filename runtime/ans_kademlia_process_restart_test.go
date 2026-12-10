@@ -285,10 +285,6 @@ func runANSProcessConsumer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fields := strings.Fields(string(info))
-	if len(fields) != 2 {
-		t.Fatalf("invalid publisher info: %q", info)
-	}
 	var bootstrapPeers []peer.AddrInfo
 	for _, line := range strings.Split(strings.TrimSpace(string(info)), "\n") {
 		parts := strings.Fields(line)
