@@ -12,8 +12,8 @@ import (
 )
 
 type testPublicContentRouter struct {
-	providers []peer.AddrInfo
-	provided  int
+	providers  []peer.AddrInfo
+	provided   int
 	provideErr error
 }
 
