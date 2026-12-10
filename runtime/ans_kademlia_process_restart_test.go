@@ -101,7 +101,15 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 	if _, err := fmt.Fprintln(firstConsumerInput, "verify"); err != nil {
 		t.Fatal(err)
 	}
-	waitForANSProcessFile(t, ctx, filepath.Join(dir, "first-consumer.verified"))
+	verificationPath := filepath.Join(dir, "first-consumer.verified")
+	waitForANSProcessFile(t, ctx, verificationPath)
+	verification, err := os.ReadFile(verificationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(verification) != "ok" {
+		t.Fatalf("independent custodian did not retain the signed record: %s", verification)
+	}
 
 	restartedCmd, restartedInput, restartedOutput := startANSProcess(t, ctx, dir, "provider", "restart", keyPath, port, providerInfo, recordPath, published, restarted, "", "")
 	waitForANSProcessFile(t, ctx, restarted)
@@ -337,13 +345,13 @@ func runANSProcessConsumer(t *testing.T) {
 			switch scanner.Text() {
 			case "verify":
 				value, err := router.GetValue(ctx, "/ans/sales.app.ans")
+				result := "ok"
 				if err != nil {
-					t.Fatalf("custodian did not retain signed ANS value: %v", err)
+					result = "error: " + err.Error()
+				} else if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil {
+					result = "error: " + err.Error()
 				}
-				if err := (ansKademliaValidator{}).Validate("/ans/sales.app.ans", value); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte("ok"), 0o600); err != nil {
+				if err := os.WriteFile(filepath.Join(filepath.Dir(os.Getenv("PER_ANS_CONSUMER_STORE")), "first-consumer.verified"), []byte(result), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			case "stop":
