@@ -169,9 +169,10 @@ func (e *NativeBitswapEngine) GetBlock(ctx context.Context, id peer.ID, contentC
 					continue
 				}
 				actual, cidErr := ContentCID(payload.Data)
-				if cidErr == nil && actual == contentCID {
-					return append([]byte(nil), payload.Data...), nil
+				if cidErr != nil || actual != contentCID {
+					return nil, fmt.Errorf("per: Bitswap block CID mismatch: requested %s, received %s", contentCID, actual)
 				}
+				return append([]byte(nil), payload.Data...), nil
 			}
 			for _, presence := range response.Presences {
 				if bytes.Equal(presence.CID, decoded.Bytes()) && presence.Type == BitswapDontHave {
@@ -217,28 +218,40 @@ func (e *NativeBitswapEngine) unregisterPending(id peer.ID, contentCID string, r
 }
 
 func (e *NativeBitswapEngine) deliverResponse(id peer.ID, message BitswapWireMessage) {
-	keys := make(map[string]struct{})
-	for _, payload := range message.Payload {
-		if contentCID, err := ContentCID(payload.Data); err == nil {
-			keys[contentCID] = struct{}{}
-		}
-	}
-	for _, presence := range message.Presences {
-		if requested, err := cid.Cast(presence.CID); err == nil {
-			keys[requested.String()] = struct{}{}
-		}
-	}
-
 	e.mu.Lock()
 	var waiters []chan BitswapWireMessage
 	seen := make(map[chan BitswapWireMessage]struct{})
-	for contentCID := range keys {
+	addWaiters := func(contentCID string) {
 		for _, waiter := range e.pending[id][contentCID] {
 			if _, exists := seen[waiter]; exists {
 				continue
 			}
 			seen[waiter] = struct{}{}
 			waiters = append(waiters, waiter)
+		}
+	}
+
+	for _, payload := range message.Payload {
+		actualCID, err := ContentCID(payload.Data)
+		if err == nil && len(e.pending[id][actualCID]) > 0 {
+			// Prefer an exact CID match when the payload can be identified.
+			addWaiters(actualCID)
+			continue
+		}
+		// Bitswap block payloads carry a CID prefix, not the full CID. If
+		// the bytes hash to no pending CID, route the payload to pending
+		// requests with the same prefix so GetBlock can reject a mismatch
+		// instead of silently timing out.
+		for pendingCID := range e.pending[id] {
+			decoded, decodeErr := cid.Decode(pendingCID)
+			if decodeErr == nil && bytes.Equal(decoded.Prefix().Bytes(), payload.CIDPrefix) {
+				addWaiters(pendingCID)
+			}
+		}
+	}
+	for _, presence := range message.Presences {
+		if requested, err := cid.Cast(presence.CID); err == nil {
+			addWaiters(requested.String())
 		}
 	}
 	e.mu.Unlock()
