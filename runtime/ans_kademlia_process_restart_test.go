@@ -77,6 +77,14 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 
 	providerCmd, providerInput, providerOutput := startANSProcess(t, ctx, dir, "provider", "publish", keyPath, port, providerInfo, recordPath, published, restarted, "", "")
 	waitForANSProcessFile(t, ctx, providerInfo)
+	initialProviderInfo, err := os.ReadFile(providerInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	initialProviderFields := strings.Fields(string(initialProviderInfo))
+	if len(initialProviderFields) != 2 {
+		t.Fatalf("invalid initial provider info: %q", initialProviderInfo)
+	}
 
 	firstConsumerCmd, firstConsumerInput, firstConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "bootstrap", keyPath, port, providerInfo, recordPath, published, restarted, firstReady, filepath.Join(dir, "first-consumer-dht"))
 	waitForANSProcessFile(t, ctx, firstReady)
@@ -99,6 +107,14 @@ func TestANSKademliaIndependentProcessRestartPreservesSignedValue(t *testing.T) 
 
 	restartedCmd, restartedInput, restartedOutput := startANSProcess(t, ctx, dir, "provider", "restart", keyPath, port, providerInfo, recordPath, published, restarted, "", "")
 	waitForANSProcessFile(t, ctx, restarted)
+	restartedProviderInfo, err := os.ReadFile(providerInfo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restartedProviderFields := strings.Fields(string(restartedProviderInfo))
+	if len(restartedProviderFields) != 2 || restartedProviderFields[0] != initialProviderFields[0] {
+		t.Fatalf("provider identity changed across OS process restart: before=%q after=%q", initialProviderFields[0], restartedProviderFields)
+	}
 
 	recoveryConsumerCmd, _, recoveryConsumerOutput := startANSProcess(t, ctx, dir, "consumer", "resolve", keyPath, port, providerInfo, recordPath, published, restarted, "", filepath.Join(dir, "recovery-consumer-dht"))
 	waitForANSProcessFile(t, ctx, recovered)
