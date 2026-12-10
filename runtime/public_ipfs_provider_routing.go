@@ -74,17 +74,20 @@ func (r *PublicIPFSProviderRouting) FindProvidersAsync(ctx context.Context, key 
 		limit = count
 	}
 	out := make(chan peer.AddrInfo, limit)
-	upstream := r.router.FindProvidersAsync(ctx, key, limit)
+	lookupCtx, cancel := context.WithCancel(ctx)
+	upstream := r.router.FindProvidersAsync(lookupCtx, key, limit*2)
 	if upstream == nil {
+		cancel()
 		close(out)
 		return out
 	}
 	go func() {
 		defer close(out)
+		defer cancel()
 		seen := make(map[peer.ID]struct{}, limit)
 		for {
 			select {
-			case <-ctx.Done():
+			case <-lookupCtx.Done():
 				return
 			case info, ok := <-upstream:
 				if !ok {
@@ -98,7 +101,7 @@ func (r *PublicIPFSProviderRouting) FindProvidersAsync(ctx context.Context, key 
 				}
 				seen[info.ID] = struct{}{}
 				select {
-				case <-ctx.Done():
+				case <-lookupCtx.Done():
 					return
 				case out <- info:
 				}
