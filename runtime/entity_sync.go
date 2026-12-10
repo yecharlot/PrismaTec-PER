@@ -94,12 +94,17 @@ func (x *EntitySync) verifyManifest(manifest EntityManifest, provider peer.ID) e
 	return nil
 }
 
+type PublicBlockFetcher interface {
+	GetBlock(context.Context, string) ([]byte, error)
+}
+
 type EntitySync struct {
-	store      EntitySyncPersistence
-	host       host.Host
-	routing    routing.ContentRouting
-	exchange   *PeerBlockExchange
-	authorizer CustodyAuthorizer
+	store              EntitySyncPersistence
+	host               host.Host
+	routing            routing.ContentRouting
+	exchange           *PeerBlockExchange
+	authorizer         CustodyAuthorizer
+	publicBlockFetcher PublicBlockFetcher
 }
 
 // NewEntitySync creates a transport that can publish entities. SyncEntity fails closed
@@ -115,6 +120,41 @@ func NewEntitySyncWithCustodyAuthorizer(store EntitySyncPersistence, h host.Host
 		return nil, ErrInvalidConfig
 	}
 	return newEntitySync(store, h, contentRouting, authorizer)
+}
+
+
+// NewEntitySyncWithNativeBitswap wires the public IPFS DHT provider routing
+// and native Bitswap fetcher into atomic entity-DAG recovery. The supplied
+// engine is started here but remains caller-owned; close it after synchronization
+// has stopped. PER peer block exchange remains the fallback path.
+func NewEntitySyncWithNativeBitswap(
+	store EntitySyncPersistence,
+	h host.Host,
+	contentRouting routing.ContentRouting,
+	authorizer CustodyAuthorizer,
+	engine *NativeBitswapEngine,
+) (*EntitySync, error) {
+	if store == nil || h == nil || contentRouting == nil || authorizer == nil || engine == nil {
+		return nil, ErrInvalidConfig
+	}
+	intelligence, err := NewCommunicationIntelligence(h, contentRouting)
+	if err != nil {
+		return nil, err
+	}
+	fetcher, err := NewNativeBitswapFetcher(engine, intelligence.ProbePublicCID)
+	if err != nil {
+		return nil, err
+	}
+	if err := engine.Start(); err != nil {
+		return nil, err
+	}
+	syncer, err := newEntitySync(store, h, contentRouting, authorizer)
+	if err != nil {
+		_ = engine.Close()
+		return nil, err
+	}
+	syncer.publicBlockFetcher = fetcher
+	return syncer, nil
 }
 
 func newEntitySync(store EntitySyncPersistence, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
@@ -501,18 +541,32 @@ func (x *EntitySync) fetchEntityDAG(ctx context.Context, manifest EntityManifest
 }
 
 func (x *EntitySync) fetchBlockFromProvider(ctx context.Context, provider peer.AddrInfo, contentCID string) ([]byte, error) {
-	content, err := x.exchange.fetchFromPeer(ctx, provider, contentCID)
-	if err == nil {
-		return content, nil
-	}
-	// A provider may have an incomplete local replica. Reuse a verified local
-	// block or try other providers, but keep every fetched byte in memory until
-	// the complete entity DAG has passed validation and can be installed atomically.
+	// Local verified content is cheapest. Otherwise prefer standard public
+	// Bitswap, then fall back to PER's own authenticated block-exchange protocol.
 	if local, localErr := x.store.GetPublicBlock(ctx, contentCID); localErr == nil {
 		return local, nil
 	} else if !errors.Is(localErr, datastore.ErrNotFound) {
 		return nil, localErr
 	}
+	if x.publicBlockFetcher != nil {
+		content, fetchErr := x.publicBlockFetcher.GetBlock(ctx, contentCID)
+		if fetchErr == nil {
+			actualCID, cidErr := ContentCID(content)
+			if cidErr != nil || actualCID != contentCID {
+				return nil, fmt.Errorf("%w: Bitswap returned an invalid block", ErrCorruptRecord)
+			}
+			return content, nil
+		}
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+	}
+	content, err := x.exchange.fetchFromPeer(ctx, provider, contentCID)
+	if err == nil {
+		return content, nil
+	}
+	// A provider may have an incomplete local replica. Keep every fetched byte
+	// in memory until the complete entity DAG validates and installs atomically.
 	return x.fetchBlock(ctx, contentCID)
 }
 
