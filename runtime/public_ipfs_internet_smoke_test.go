@@ -108,16 +108,15 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 		t.Fatalf("bootstrap public Amino DHT: %v", err)
 	}
 
+	lookupCtx, lookupCancel := context.WithTimeout(ctx, 90*time.Second)
 	discovered := false
-	for provider := range router.FindProvidersAsync(ctx, key, 32) {
+	for provider := range router.FindProvidersAsync(lookupCtx, key, 32) {
 		if provider.ID == addr.ID {
 			discovered = true
 			break
 		}
-		if ctx.Err() != nil {
-			break
-		}
 	}
+	lookupCancel()
 	if !discovered {
 		t.Fatalf("provider %s was not discovered through public Amino DHT for %s", addr.ID, contentCID)
 	}
