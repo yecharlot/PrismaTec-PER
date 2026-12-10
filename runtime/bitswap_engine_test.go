@@ -14,6 +14,7 @@ import (
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/protocol"
+	cid "github.com/ipfs/go-cid"
 )
 
 func TestNativeBitswapEngineExchangesPublicBlock(t *testing.T) {
@@ -291,5 +292,90 @@ func TestNativeBitswapRoutesConcurrentResponsesByCID(t *testing.T) {
 		if !bytes.Equal(got.content, payloads[got.index]) {
 			t.Fatalf("CID %d received %q, want %q", got.index, got.content, payloads[got.index])
 		}
+	}
+}
+
+
+// A malicious provider can send a payload with the requested CID prefix but
+// bytes that hash to a different CID. The engine must not dispatch it as the
+// requested block, persist it, or treat the peer as authoritative.
+func TestNativeBitswapRejectsPayloadWithMismatchedCID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+	defer cancel()
+	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverHost.Close()
+	clientHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientHost.Close()
+
+	serverStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "malicious-server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverStore.Close()
+	clientStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "malicious-client"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientStore.Close()
+
+	requestedCID, err := serverStore.PutBlock(context.Background(), []byte("legitimate requested bytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	maliciousData := []byte("different bytes from a malicious provider")
+	requestSeen := make(chan struct{})
+	serverHost.SetStreamHandler(protocol.ID(bitswapProtocolV12), func(stream network.Stream) {
+		defer stream.Close()
+		reader := bufio.NewReader(stream)
+		request, readErr := ReadBitswapFrame(reader, reader)
+		if readErr != nil || request.Wantlist == nil || len(request.Wantlist.Entries) == 0 {
+			return
+		}
+		requested, decodeErr := cid.Cast(request.Wantlist.Entries[0].CID)
+		if decodeErr != nil {
+			return
+		}
+		close(requestSeen)
+		responseStream, streamErr := serverHost.NewStream(context.Background(), clientHost.ID(), protocol.ID(bitswapProtocolV12))
+		if streamErr != nil {
+			return
+		}
+		defer responseStream.Close()
+		_ = responseStream.SetDeadline(time.Now().Add(time.Second))
+		_ = WriteBitswapFrame(responseStream, BitswapWireMessage{
+			Payload: []BitswapBlockPayload{{
+				CIDPrefix: requested.Prefix().Bytes(),
+				Data:      maliciousData,
+			}},
+		})
+	})
+
+	clientEngine, err := NewNativeBitswapEngine(clientHost, clientStore, 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clientEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer clientEngine.Close()
+	if err := clientHost.Connect(context.Background(), peer.AddrInfo{ID: serverHost.ID(), Addrs: serverHost.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clientEngine.GetBlock(ctx, serverHost.ID(), requestedCID); err == nil {
+		t.Fatal("mismatched payload was accepted as the requested block")
+	}
+	select {
+	case <-requestSeen:
+	default:
+		t.Fatal("malicious provider did not receive the request")
+	}
+	if _, err := clientStore.GetBlock(context.Background(), requestedCID); err == nil {
+		t.Fatal("mismatched payload was persisted under the requested CID")
 	}
 }
