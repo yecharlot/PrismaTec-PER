@@ -212,3 +212,84 @@ func TestNativeBitswapCloseCancelsOutboundStream(t *testing.T) {
 		t.Fatal("outbound Bitswap request did not stop after Close")
 	}
 }
+
+
+func TestNativeBitswapRoutesConcurrentResponsesByCID(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	serverHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverHost.Close()
+	clientHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientHost.Close()
+
+	serverStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "multi-server"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serverStore.Close()
+	clientStore, err := OpenIPFSStore(filepath.Join(t.TempDir(), "multi-client"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer clientStore.Close()
+
+	payloads := [][]byte{
+		[]byte("first concurrent CID response"),
+		[]byte("second concurrent CID response"),
+	}
+	cids := make([]string, len(payloads))
+	for i, payload := range payloads {
+		cids[i], err = serverStore.PutBlock(ctx, payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	serverEngine, err := NewNativeBitswapEngine(serverHost, serverStore, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := serverEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer serverEngine.Close()
+	clientEngine, err := NewNativeBitswapEngine(clientHost, clientStore, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := clientEngine.Start(); err != nil {
+		t.Fatal(err)
+	}
+	defer clientEngine.Close()
+	if err := clientHost.Connect(ctx, peer.AddrInfo{ID: serverHost.ID(), Addrs: serverHost.Addrs()}); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		index   int
+		content []byte
+		err     error
+	}
+	results := make(chan result, len(cids))
+	for i, contentCID := range cids {
+		i, contentCID := i, contentCID
+		go func() {
+			content, fetchErr := clientEngine.GetBlock(ctx, serverHost.ID(), contentCID)
+			results <- result{index: i, content: content, err: fetchErr}
+		}()
+	}
+	for range cids {
+		got := <-results
+		if got.err != nil {
+			t.Fatal(got.err)
+		}
+		if !bytes.Equal(got.content, payloads[got.index]) {
+			t.Fatalf("CID %d received %q, want %q", got.index, got.content, payloads[got.index])
+		}
+	}
+}
