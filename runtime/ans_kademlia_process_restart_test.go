@@ -17,9 +17,12 @@ import (
 	"testing"
 	"time"
 
+	pebble "github.com/cockroachdb/pebble/v2"
+	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	crypto "github.com/libp2p/go-libp2p/core/crypto"
+	pebbleds "github.com/ipfs/go-ds-pebble"
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
 )
@@ -185,7 +188,7 @@ func runANSProcessPublisher(t *testing.T) {
 	}
 	defer h.Close()
 
-	dhtStore, err := OpenPublicIPFSDHTDatastore(filepath.Join(os.Getenv("PER_ANS_DIR"), "publisher-dht"))
+	dhtStore, err := openANSProcessDHTDatastore(filepath.Join(os.Getenv("PER_ANS_DIR"), "publisher-dht"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,4 +361,8 @@ func waitForANSProcessFile(t *testing.T, ctx context.Context, path string) {
 		case <-ticker.C:
 		}
 	}
+}
+
+func openANSProcessDHTDatastore(path string) (datastore.Batching, error) {
+	return pebbleds.NewDatastore(path, pebbleds.WithPebbleWriteOptions(pebble.Sync))
 }
