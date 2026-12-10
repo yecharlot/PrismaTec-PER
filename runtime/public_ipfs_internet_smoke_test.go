@@ -131,9 +131,30 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 	defer engine.Close()
 
 	started := time.Now()
-	payload, err := engine.GetBlock(ctx, addr.ID, contentCID)
-	if err != nil {
-		t.Fatalf("native Bitswap fetch from independently operated provider %s failed: %v", addr.ID, err)
+	// Free WebSocket hosts may need a cold start after inactivity. Retry only
+	// transient transport failures within a strict overall budget; every
+	// successful response is still CID-verified by the native engine below.
+	fetchCtx, fetchCancel := context.WithTimeout(ctx, 150*time.Second)
+	defer fetchCancel()
+	var payload []byte
+	var fetchErr error
+	for attempt := 1; attempt <= 8; attempt++ {
+		payload, fetchErr = engine.GetBlock(fetchCtx, addr.ID, contentCID)
+		if fetchErr == nil {
+			break
+		}
+		if fetchCtx.Err() != nil {
+			break
+		}
+		t.Logf("Bitswap provider attempt %d/8 failed; retrying for possible cold start: %v", attempt, fetchErr)
+		select {
+		case <-fetchCtx.Done():
+			attempt = 8
+		case <-time.After(5 * time.Second):
+		}
+	}
+	if fetchErr != nil {
+		t.Fatalf("native Bitswap fetch from independently operated provider %s failed after retries: %v", addr.ID, fetchErr)
 	}
 	actualCID, err := ContentCID(payload)
 	if err != nil || actualCID != contentCID {
