@@ -8,6 +8,7 @@ import (
 
 	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
+	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -18,13 +19,13 @@ func TestEntitySyncRecoversMissingDependencyFromAlternateAuthorizedCustodian(t *
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	newHost := func() *libp2p.BasicHost {
+	newHost := func() host.Host {
 		h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(func() { _ = h.Close() })
-		return h.(*libp2p.BasicHost)
+		return h
 	}
 
 	// Use three independent transport identities and three independent Pebble
