@@ -61,14 +61,29 @@ func TestPublicIPFSInternetSmoke(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 
-	// Enable the available libp2p NAT assistance on the consumer. Hole punching
-	// still requires a cooperating relay/peer topology; this probe does not
-	// claim that every symmetric NAT can be traversed.
-	h, err := libp2p.New(
-		libp2p.EnableAutoNATv2(),
-		libp2p.EnableHolePunching(),
-		libp2p.NATPortMap(),
-	)
+	// Enable libp2p NAT assistance. Optional operator-supplied Circuit Relay v2
+	// peers allow AutoRelay to reserve relay addresses for NAT-restricted nodes.
+	hostConfig := PublicNetworkHostConfig{
+		EnableAutoNATv2: true,
+		EnableHolePunching: true,
+		EnableNATPortMapping: true,
+	}
+	for _, raw := range strings.Split(os.Getenv("PER_PUBLIC_IPFS_RELAY_PEERS"), ";") {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			continue
+		}
+		relay, parseErr := peer.AddrInfoFromString(raw)
+		if parseErr != nil {
+			t.Fatalf("parse configured Circuit Relay v2 peer %q: %v", raw, parseErr)
+		}
+		hostConfig.RelayPeers = append(hostConfig.RelayPeers, *relay)
+	}
+	hostOptions, err := BuildPublicNetworkHostOptions(hostConfig)
+	if err != nil {
+		t.Fatalf("build public-network host options: %v", err)
+	}
+	h, err := libp2p.New(hostOptions...)
 	if err != nil {
 		t.Fatalf("create libp2p consumer host: %v", err)
 	}
