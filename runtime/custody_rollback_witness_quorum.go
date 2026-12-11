@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"fmt"
+	"strings"
+	"encoding/base64"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -16,6 +18,7 @@ type RollbackWitness interface {
 	WitnessID() string
 	WitnessFailureDomain() string
 	WitnessPublicKey() ed25519.PublicKey
+	WitnessConfigID() string
 	PublishCheckpoint(context.Context, RootCID, peer.ID, CustodyLedgerHead, ed25519.PrivateKey) error
 	ReadCheckpoint(context.Context, RootCID, peer.ID) (RollbackWitnessCheckpoint, error)
 }
@@ -74,6 +77,20 @@ func (q *QuorumRollbackWitness) WitnessID() string {
 func (q *QuorumRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
 	return nil // A quorum has no single signing key; each member is pinned separately.
 }
+func (q *QuorumRollbackWitness) WitnessConfigID() string {
+	if q == nil {
+		return ""
+	}
+	parts := make([]string, 0, len(q.Witnesses))
+	for _, witness := range q.Witnesses {
+		if witness == nil {
+			return ""
+		}
+		parts = append(parts, witness.WitnessConfigID())
+	}
+	return "quorum:" + strings.Join(parts, "|")
+}
+
 
 func (q *QuorumRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCID, authority peer.ID, head CustodyLedgerHead, authorityKey ed25519.PrivateKey) error {
 	if err := q.Validate(); err != nil {
