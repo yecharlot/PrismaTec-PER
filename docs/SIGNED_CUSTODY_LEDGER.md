@@ -81,13 +81,12 @@ Cross-node revocation propagation, backup rollback witnesses, authority-key
 rotation, and delegated sub-authorities remain separate protocol work; none is
 implied by a successful local signature check.
 
-
 ## Cross-node synchronization and freshness
 
 The runtime provides a separate libp2p synchronization protocol:
 
 - The authority endpoint is registered with
-  `RegisterCustodyLedgerSync(authorityHost, authorityPolicy, authorityPrivateKey)`.
+  `RegisterCustodyLedgerSync(authorityHost, authorityPolicy, authorityPrivateKey, allowedReaderPeerIDs...)`. The endpoint rejects peers not explicitly provisioned as readers.
   The host PeerID and private key must match the public key pinned by consumers.
 - A consumer calls `SyncCustodyLedger(ctx, consumerHost, authorityAddrInfo, localPolicy)`.
   The request carries its RootCID, current sequence/head and a fresh random nonce.
