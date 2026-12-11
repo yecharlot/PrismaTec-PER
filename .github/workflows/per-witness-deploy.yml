@@ -2,6 +2,7 @@ name: Deploy and verify independent PER rollback witnesses
 
 on:
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -161,6 +162,8 @@ jobs:
       ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feature/per-external-rollback-witness
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -199,6 +202,8 @@ jobs:
       EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feature/per-external-rollback-witness
       - uses: actions/setup-node@v4
         with:
           node-version: 22
