@@ -51,8 +51,9 @@ Configure these repository Actions variables:
 3. Establish the bootstrap tuple from independently verified custody evidence. Review it with a second operator before entering it in both bootstrap maps.
 4. Add the secrets and variables above in GitHub repository Settings → Secrets and variables → Actions.
 5. In Actions, run **Deploy and verify independent PER rollback witnesses** manually.
-6. Confirm preflight passes, both matrix deployments finish, and each smoke result verifies the service ID, nonce-bound signature, expected high-water tuple, rollback rejection and same-sequence fork rejection.
-7. Immediately set `PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP=false` unless it was already false. Re-run the workflow and verify that it does not reinitialize or advance either witness.
+6. Confirm preflight passes, both matrix deployments finish, and each per-witness smoke result verifies the service ID, nonce-bound signature, expected high-water tuple, rollback rejection and same-sequence fork rejection.
+7. Confirm the final `quorum-smoke` job reads both deployed endpoints independently, verifies both Ed25519 signatures and request nonces, and requires an identical RootCID/authority/sequence/head tuple. A missing endpoint, invalid receipt or divergence fails the workflow closed.
+8. Immediately set `PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP=false` unless it was already false. Re-run the workflow and verify that it does not reinitialize or advance either witness.
 
 The workflow is not a substitute for the restore drill below. A green deployment/smoke run proves only the checks explicitly reported by that run.
 
