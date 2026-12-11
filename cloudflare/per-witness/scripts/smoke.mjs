@@ -97,7 +97,7 @@ if (checkpoint.sequence < bootstrapSequence ||
 if (checkpoint.sequence !== sequence || checkpoint.head_cid !== headCID) {
   throw new Error("deployed witness does not match the expected current checkpoint; refusing to advance or repair it during acceptance");
 }
-if (sequence > 0) await publish(sequence - 1, "bafkrollbackprobe", [409]);
+if (sequence > 0) await publish(sequence - 1, sequence === 1 ? "" : "bafkrollbackprobe", [409]);
 if (sequence > 0) await publish(sequence, "bafkforkprobe", [409]);
 console.log(JSON.stringify({
   service_id: serviceID, root_cid: root, authority_peer_id: authority,
