@@ -32,8 +32,10 @@ backed up with, or restored from the PER authority's Pebble store. A second
 Pebble directory on the same host, an in-memory adapter, a test fake, or a
 sidecar sharing the same backup lifecycle is not an external witness.
 
-Consumers pin each witness Ed25519 public key, distinct service ID and failure
-domain through trusted deployment configuration. Production for this phase
+Consumers pin each witness Ed25519 public key, distinct service ID and declared
+failure domain through trusted deployment configuration. The live Cloudflare
+deployment preflight additionally requires distinct account IDs, API tokens,
+service IDs, endpoints and signing keys. Production for this phase
 uses at least two independently administered Cloudflare witness instances in
 two separately controlled Cloudflare accounts, with distinct signing keys,
 service IDs, namespaces and backup/restore procedures. The two accounts
@@ -118,20 +120,22 @@ authority sync endpoint must use the same witness-set configuration. Consumers
 must use `NewFreshSignedCustodyAuthorizerWithWitness`.
 ## Signed receipt
 
-The witness receipt must bind at least:
+The implemented witness receipt binds:
 
 - schema version;
+- configured witness service ID;
 - RootCID;
 - authority PeerID;
-- sequence and head CID;
-- witness PeerID;
-- issue time;
-- request nonce for online verification challenges.
+- sequence and exact head CID;
+- request nonce;
+- receipt status (`accepted`, `idempotent`, or `read`).
 
-The witness signs a deterministic canonical encoding of these fields with
-Ed25519. Consumers verify the signature, pinned witness identity, exact
-checkpoint tuple, and nonce. Time alone is not freshness evidence; the nonce
-prevents replay of an old response to a new challenge. A signed receipt is not
+The Worker signs a deterministic canonical encoding of these fields with
+Ed25519. The client verifies the signature against the independently pinned
+witness public key, the expected service ID, exact checkpoint tuple, status,
+and request nonce. The current protocol deliberately uses nonce-bound online
+freshness rather than an issue-time field; time alone would not prove that a
+receipt reflects the current durable high-water state. A signed receipt is not
 a substitute for durable witness state.
 
 ## Recovery behavior
