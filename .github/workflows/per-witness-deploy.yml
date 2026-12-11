@@ -29,11 +29,11 @@ jobs:
           AUTHORITY_SMOKE_KEY: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
           ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
           AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
-          BOOTSTRAP_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
-          BOOTSTRAP_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+          EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+          EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
         run: |
           set -euo pipefail
-          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID BOOTSTRAP_SEQUENCE; do
+          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID EXPECTED_SEQUENCE; do
             if [[ -z "${!name}" ]]; then echo "Missing required configuration: $name"; exit 1; fi
           done
           if [[ "$A_ACCOUNT" == "$B_ACCOUNT" ]]; then
@@ -44,7 +44,7 @@ jobs:
             echo "Witnesses must have different service identities and endpoints."
             exit 1
           fi
-          if [[ "$BOOTSTRAP_SEQUENCE" -eq 0 && -n "$BOOTSTRAP_HEAD_CID" ]] || [[ "$BOOTSTRAP_SEQUENCE" -gt 0 && -z "$BOOTSTRAP_HEAD_CID" ]]; then
+          if [[ "$EXPECTED_SEQUENCE" -eq 0 && -n "$EXPECTED_HEAD_CID" ]] || [[ "$EXPECTED_SEQUENCE" -gt 0 && -z "$EXPECTED_HEAD_CID" ]]; then
             echo "Bootstrap sequence/head tuple is inconsistent."
             exit 1
           fi
@@ -52,17 +52,28 @@ jobs:
           const crypto = require("node:crypto");
           const root = process.env.ROOT_CID;
           const authority = process.env.AUTHORITY_PEER_ID;
-          const sequence = Number(process.env.BOOTSTRAP_SEQUENCE);
-          const head = process.env.BOOTSTRAP_HEAD_CID;
+          const expectedSequence = Number(process.env.EXPECTED_SEQUENCE);
+          const expectedHead = process.env.EXPECTED_HEAD_CID;
+          let sharedAnchor = null;
           for (const label of ["A", "B"]) {
             const bootstrap = JSON.parse(process.env[label + "_BOOTSTRAP"]);
             const anchor = bootstrap[root + "|" + authority];
-            if (!anchor || Number(anchor.sequence) !== sequence || anchor.head_cid !== head) {
-              throw new Error(label + " witness bootstrap does not match the independently verified tuple");
+            if (!anchor || !Number.isSafeInteger(Number(anchor.sequence)) || Number(anchor.sequence) < 0 ||
+                typeof anchor.head_cid !== "string" ||
+                (Number(anchor.sequence) === 0) !== (anchor.head_cid === "")) {
+              throw new Error(label + " witness lacks a valid independently verified bootstrap tuple");
             }
+            if (sharedAnchor && (Number(anchor.sequence) !== Number(sharedAnchor.sequence) || anchor.head_cid !== sharedAnchor.head_cid)) {
+              throw new Error("the two witness bootstrap anchors differ");
+            }
+            sharedAnchor = anchor;
             const keys = JSON.parse(process.env[label + "_AUTHORITY_KEYS"]);
             const rawPublic = keys[authority];
             if (typeof rawPublic !== "string") throw new Error(label + " authority allowlist lacks the pinned PeerID");
+          }
+          if (expectedSequence < Number(sharedAnchor.sequence) ||
+              (expectedSequence === Number(sharedAnchor.sequence) && expectedHead !== sharedAnchor.head_cid)) {
+            throw new Error("expected live checkpoint is behind or conflicts with the bootstrap anchor");
           }
           const privateKey = crypto.createPrivateKey({
             key: Buffer.from(process.env.AUTHORITY_SMOKE_KEY, "base64"),
@@ -113,8 +124,8 @@ jobs:
       AUTHORITY_PRIVATE_KEY_PKCS8: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
       ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
       AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
-      BOOTSTRAP_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
-      BOOTSTRAP_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+      EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+      EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
