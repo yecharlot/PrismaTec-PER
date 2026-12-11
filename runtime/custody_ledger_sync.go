@@ -1,6 +1,7 @@
 package per
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -236,7 +237,7 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	if err := json.Unmarshal(responseBytes, &response); err != nil {
 		return CustodyLedgerHead{}, ErrCorruptRecord
 	}
-	if response.RootCID != policy.root || !bytesEqual(response.Nonce, nonce) ||
+	if response.RootCID != policy.root || !bytes.Equal(response.Nonce, nonce) ||
 		response.Version < localHead.Version ||
 		(response.Version == 0) != (response.HeadCID == "") ||
 		uint64(len(response.Statements)) != response.Version-localHead.Version {
@@ -355,14 +356,3 @@ func (a *FreshSignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, roo
 	return a.policy.AuthorizeCustody(ctx, root, custodian)
 }
 
-func bytesEqual(left, right []byte) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
-}
