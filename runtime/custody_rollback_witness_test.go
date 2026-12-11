@@ -262,6 +262,12 @@ func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
 	if err := witness.PublishCheckpoint(ctx, root, authorityPeer, liveHead, authorityPrivate); err != nil {
 		t.Fatalf("publish live revocation checkpoint: %v", err)
 	}
+	witnessedRestored, err := NewWitnessedSignedCustodyAuthorizer(
+		restoredStore, root, authorityPublic, authorityPrivate, witness,
+	)
+	if err != nil {
+		t.Fatalf("construct witnessed restored authority: %v", err)
+	}
 	if err := witness.PublishCheckpoint(ctx, root, authorityPeer, restoredHead, authorityPrivate); err == nil {
 		t.Fatal("witness accepted a restored authority snapshot below its high-water mark")
 	}
@@ -289,7 +295,7 @@ func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
 	}
 	defer consumerHost.Close()
 	if err := RegisterCustodyLedgerSyncWithWitness(
-		authorityHost, restored, authorityPrivate, witness, consumerHost.ID(),
+		authorityHost, witnessedRestored, authorityPrivate, witness, consumerHost.ID(),
 	); err != nil {
 		t.Fatalf("register restored authority endpoint: %v", err)
 	}
