@@ -103,7 +103,7 @@ func TestWitnessedCustodyAppendRequiresWitnessBeforeLocalCommit(t *testing.T) {
 			encoded, _ := witnessJSON(payload)
 			_ = json.NewEncoder(w).Encode(rollbackWitnessReceipt{
 				rollbackWitnessReceiptPayload: payload,
-				WitnessSignature: ed25519.Sign(witnessPrivate, encoded),
+				WitnessSignature:              ed25519.Sign(witnessPrivate, encoded),
 			})
 		default:
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
