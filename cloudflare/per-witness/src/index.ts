@@ -89,16 +89,16 @@ export class PERWitness {
       schema_version: number; root_cid: string; authority_peer_id: string;
       sequence: number; head_cid: string; nonce: string; service_id: string;
     };
-    let status: "accepted" | "idempotent" | "rollback" | "fork" = "accepted";
+    const outcome: { status: "accepted" | "idempotent" | "rollback" | "fork" } = { status: "accepted" };
     try {
       this.ctx.storage.transactionSync(() => {
         const current = this.sql.exec<{ sequence: number; head_cid: string }>(
           "SELECT sequence,head_cid FROM high_water WHERE singleton=1"
         ).toArray()[0];
-        if (current && input.sequence < current.sequence) { status = "rollback"; return; }
+        if (current && input.sequence < current.sequence) { outcome.status = "rollback"; return; }
         if (current && input.sequence === current.sequence) {
-          if (input.head_cid !== current.head_cid) status = "fork";
-          else status = "idempotent";
+          if (input.head_cid !== current.head_cid) outcome.status = "fork";
+          else outcome.status = "idempotent";
           return;
         }
         this.sql.exec(
@@ -106,12 +106,12 @@ export class PERWitness {
           input.root_cid, input.authority_peer_id, input.sequence, input.head_cid
         );
       });
-      if (status === "rollback") return new Response("checkpoint rollback", { status: 409 });
-      if (status === "fork") return new Response("same-sequence checkpoint fork", { status: 409 });
+      if (outcome.status === "rollback") return new Response("checkpoint rollback", { status: 409 });
+      if (outcome.status === "fork") return new Response("same-sequence checkpoint fork", { status: 409 });
       const receiptPayload = {
         schema_version: 1, service_id: input.service_id, root_cid: input.root_cid,
         authority_peer_id: input.authority_peer_id, sequence: input.sequence,
-        head_cid: input.head_cid, nonce: input.nonce, status,
+        head_cid: input.head_cid, nonce: input.nonce, status: outcome.status,
       };
       const privateKey = await crypto.subtle.importKey(
         "pkcs8", decodeBase64(this.env.WITNESS_PRIVATE_KEY_PKCS8),
