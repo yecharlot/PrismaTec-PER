@@ -109,6 +109,36 @@ func TestSyncCustodyLedgerRejectsWrongAuthorityAndPreservesEmptyHead(t *testing.
 	}
 }
 
+func TestFreshCustodyAuthorizerRejectsCachedGrantWhenAuthorityOffline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	authorityKey, err := libp2pcrypto.UnmarshalEd25519PrivateKey(privateKey)
+	if err != nil { t.Fatal(err) }
+	authorityHost, err := libp2p.New(libp2p.Identity(authorityKey), libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil { t.Fatal(err) }
+	defer consumerHost.Close()
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	const root RootCID = "root:fresh-custody-offline"
+	policy, err := NewSignedCustodyAuthorizer(store, root, publicKey)
+	if err != nil { t.Fatal(err) }
+	custodian := custodyTestPeerID(t)
+	grant, err := SignCustodyStatement(privateKey, root, 1, "", custodian, CustodyGrant, time.Now().UTC())
+	if err != nil { t.Fatal(err) }
+	if _, err := policy.Append(ctx, grant); err != nil { t.Fatal(err) }
+	fresh, err := NewFreshSignedCustodyAuthorizer(consumerHost, peer.AddrInfo{ID: authorityHost.ID(), Addrs: authorityHost.Addrs()}, policy)
+	if err != nil { t.Fatal(err) }
+	if err := authorityHost.Close(); err != nil { t.Fatal(err) }
+	if err := fresh.AuthorizeCustody(ctx, root, custodian); !errors.Is(err, ErrCustodyUnauthorized) {
+		t.Fatalf("cached grant authorized while authority was offline: %v", err)
+	}
+}
+
 func mustCustodyPolicy(t *testing.T, store *IPFSStore, root RootCID, key ed25519.PublicKey) *SignedCustodyAuthorizer {
 	t.Helper()
 	policy, err := NewSignedCustodyAuthorizer(store, root, key)
