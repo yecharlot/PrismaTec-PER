@@ -79,7 +79,6 @@ func TestNewDiscoveryStaticRequiresAddressForConsumer(t *testing.T) {
 	}
 }
 
-
 func TestNetworkAssistFlagsParseRelayPeerAndBuildOptions(t *testing.T) {
 	relay, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
