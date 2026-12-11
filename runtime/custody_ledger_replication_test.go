@@ -126,6 +126,11 @@ func TestSyncCustodyLedgerRejectsWrongAuthorityAndPreservesEmptyHead(t *testing.
 		t.Fatal(err)
 	}
 	defer consumerHost.Close()
+	unauthorizedHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unauthorizedHost.Close()
 
 	authorityStore, err := OpenIPFSStore(t.TempDir())
 	if err != nil {
@@ -152,6 +157,9 @@ func TestSyncCustodyLedgerRejectsWrongAuthorityAndPreservesEmptyHead(t *testing.
 		t.Fatalf("wrong pinned authority error=%v, want ErrInvalidConfig", err)
 	}
 	policy := mustCustodyPolicy(t, consumerStore, root, publicKey)
+	if _, err := SyncCustodyLedger(ctx, unauthorizedHost, authorityInfo, policy); err == nil {
+		t.Fatal("unprovisioned peer synchronized the private custody ledger")
+	}
 	head, err := SyncCustodyLedger(ctx, consumerHost, authorityInfo, policy)
 	if err != nil || head.Version != 0 || head.HeadCID != "" {
 		t.Fatalf("empty ledger synchronization head=%+v err=%v", head, err)
