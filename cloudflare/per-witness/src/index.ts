@@ -78,7 +78,7 @@ export default {
     } catch { return new Response("invalid JSON", { status: 400 }); }
     if (checkpoint.schema_version !== 1 || !validText(checkpoint.root_cid, 256) ||
       !validText(checkpoint.authority_peer_id, 256) || !Number.isSafeInteger(checkpoint.sequence) ||
-      checkpoint.sequence < 0 || !validText(checkpoint.head_cid, 256) ||
+      checkpoint.sequence < 0 || typeof checkpoint.head_cid !== "string" || checkpoint.head_cid.length > 256 ||
       !validText(checkpoint.nonce, 256) || !validText(checkpoint.authority_signature, 256) ||
       (checkpoint.sequence === 0 && checkpoint.head_cid !== "") ||
       (checkpoint.sequence > 0 && checkpoint.head_cid === "")) {
@@ -127,7 +127,7 @@ export class PERWitness {
         schema_version: 1, service_id: this.env.WITNESS_SERVICE_ID,
         root_cid: current?.root_cid ?? root, authority_peer_id: current?.authority_peer_id ?? authority,
         sequence: current?.sequence ?? 0, head_cid: current?.head_cid ?? "",
-        nonce, status: "read" as const,
+        nonce, status: current ? "read" as const : "uninitialized" as const,
       };
       const privateKey = await crypto.subtle.importKey(
         "pkcs8", decodeBase64(this.env.WITNESS_PRIVATE_KEY_PKCS8),
@@ -154,8 +154,12 @@ export class PERWitness {
       !validText(input.root_cid, 256) || !validText(input.authority_peer_id, 256) ||
       !Number.isSafeInteger(input.sequence) || input.sequence < 0 ||
       !validText(input.nonce, 256) || !Number.isSafeInteger(input.bootstrap_sequence) ||
-      input.bootstrap_sequence < 0 || typeof input.head_cid !== "string" ||
-      typeof input.bootstrap_head_cid !== "string") {
+      input.bootstrap_sequence < 0 || typeof input.head_cid !== "string" || input.head_cid.length > 256 ||
+      typeof input.bootstrap_head_cid !== "string" || input.bootstrap_head_cid.length > 256 ||
+      (input.sequence === 0 && input.head_cid !== "") ||
+      (input.sequence > 0 && input.head_cid === "") ||
+      (input.bootstrap_sequence === 0 && input.bootstrap_head_cid !== "") ||
+      (input.bootstrap_sequence > 0 && input.bootstrap_head_cid === "")) {
       return new Response("invalid internal checkpoint", { status: 400 });
     }
     const outcome: { status: "accepted" | "idempotent" | "rollback" | "fork" | "bootstrap_mismatch" } = { status: "accepted" };
