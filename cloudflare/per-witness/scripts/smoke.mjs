@@ -11,6 +11,8 @@ for (const key of required) {
 if (process.env.EXPECTED_HEAD_CID === undefined) {
   throw new Error("missing required environment variable: EXPECTED_HEAD_CID");
 }
+const parsedURL = new URL(process.env.WITNESS_URL);
+if (parsedURL.protocol !== "https:") throw new Error("witness endpoint must use HTTPS");
 const url = process.env.WITNESS_URL.replace(/\/$/, "");
 const serviceID = process.env.WITNESS_SERVICE_ID;
 const root = process.env.ROOT_CID;
