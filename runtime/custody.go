@@ -57,7 +57,7 @@ func (a *PeerIDAllowlist) AuthorizeCustody(ctx context.Context, root RootCID, cu
 	return nil
 }
 
- 
+
 // RootScopedCustodyAllowlist authorizes custodians independently for each
 // RootCID. Unlike PeerIDAllowlist, membership for one entity never grants
 // custody authority over another entity. The policy is immutable after creation.
