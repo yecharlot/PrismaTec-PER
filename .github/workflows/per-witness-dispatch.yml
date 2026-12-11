@@ -1,6 +1,9 @@
 name: PER rollback witnesses — controlled deployment entrypoint
 
 on:
+  push:
+    branches:
+      - ops/per-witness-dispatch-entry
   workflow_dispatch:
     inputs:
       confirmation:
@@ -12,7 +15,16 @@ permissions:
   contents: read
 
 jobs:
+  validate:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflow definitions
+        uses: rhysd/actionlint@v1.7.7
+
   approval:
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Require explicit Cloudflare-only deployment confirmation
@@ -26,6 +38,7 @@ jobs:
           fi
 
   deploy:
+    if: github.event_name == 'workflow_dispatch'
     needs: approval
     uses: yecharlot/PrismaTec-PER/.github/workflows/per-witness-deploy.yml@feature/per-external-rollback-witness
     secrets: inherit
