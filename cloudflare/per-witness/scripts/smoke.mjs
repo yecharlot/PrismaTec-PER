@@ -64,7 +64,12 @@ async function getCheckpoint() {
   const response = await fetch(`${url}/v1/checkpoint?${query}`);
   if (!response.ok) throw new Error(`witness read failed: HTTP ${response.status}`);
   const receipt = await response.json();
-  verifyReceipt(receipt, { sequence: receipt.sequence, head_cid: receipt.head_cid, nonce, status: "read" });
+  if (!["read", "uninitialized"].includes(receipt.status)) {
+    throw new Error("witness returned an unknown read status");
+  }
+  verifyReceipt(receipt, {
+    sequence: receipt.sequence, head_cid: receipt.head_cid, nonce, status: receipt.status,
+  });
   return receipt;
 }
 async function publish(seq, head, expectedStatuses) {
@@ -85,12 +90,17 @@ async function publish(seq, head, expectedStatuses) {
 }
 
 let checkpoint = await getCheckpoint();
-if (checkpoint.sequence < bootstrapSequence) {
+if (checkpoint.status === "uninitialized") {
   if (process.env.ALLOW_INITIAL_BOOTSTRAP !== "true") {
-    throw new Error("witness is below its bootstrap anchor; refusing automatic reinitialization");
+    throw new Error("witness has no persisted checkpoint; refusing implicit initialization");
   }
   await publish(bootstrapSequence, bootstrapHeadCID, [200]);
   checkpoint = await getCheckpoint();
+  if (checkpoint.status !== "read") {
+    throw new Error("witness did not persist its independently verified bootstrap checkpoint");
+  }
+} else if (checkpoint.status !== "read") {
+  throw new Error("witness did not return an initialized checkpoint");
 }
 if (checkpoint.sequence < bootstrapSequence ||
     (checkpoint.sequence === bootstrapSequence && checkpoint.head_cid !== bootstrapHeadCID)) {
