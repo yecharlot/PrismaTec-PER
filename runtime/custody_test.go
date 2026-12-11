@@ -41,7 +41,6 @@ func TestPeerIDAllowlistRejectsInvalidAndCanceledRequests(t *testing.T) {
 	}
 }
 
-
 func TestRootScopedCustodyAllowlistDoesNotCrossAuthorizeEntities(t *testing.T) {
 	peerA := peer.ID("12D3KooWPeerA")
 	peerB := peer.ID("12D3KooWPeerB")
