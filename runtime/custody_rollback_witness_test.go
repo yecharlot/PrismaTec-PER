@@ -247,7 +247,7 @@ func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
 		encoded, _ := witnessJSON(payload)
 		receipt := rollbackWitnessReceipt{
 			rollbackWitnessReceiptPayload: payload,
-			WitnessSignature: ed25519.Sign(witnessPrivate, encoded),
+			WitnessSignature:              ed25519.Sign(witnessPrivate, encoded),
 		}
 		_ = json.NewEncoder(w).Encode(receipt)
 	}))
