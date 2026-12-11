@@ -251,7 +251,6 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	return syncedHead, nil
 }
 
-
 func (a *SignedCustodyAuthorizer) appendCustodySuffixAtomically(ctx context.Context, statements []CustodyStatement) error {
 	if a == nil || a.store == nil || a.store.db == nil {
 		return ErrInvalidConfig
