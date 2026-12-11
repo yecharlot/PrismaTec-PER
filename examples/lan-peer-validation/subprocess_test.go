@@ -61,7 +61,7 @@ func TestPERSubprocessHelper(t *testing.T) {
 	}
 }
 
-func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (*helperProcess, string, string, error) {
+func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (*helperProcess, string, string, string, error) {
 	cmd := helperCommand(ctx, "serve",
 		"--discovery", "static",
 		"--store", storeDir,
@@ -72,7 +72,7 @@ func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (
 	)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", "", err
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
@@ -96,15 +96,15 @@ func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (
 		}
 	}()
 
-	var peerID, address string
+	var peerID, address, version string
 	var output []string
 	timer := time.NewTimer(20 * time.Second)
 	defer timer.Stop()
-	for peerID == "" || address == "" {
+	for peerID == "" || address == "" || version == "" {
 		select {
 		case line, ok := <-lines:
 			if !ok {
-				return process, "", "", fmt.Errorf("provider exited before ready; output=%s stderr=%s", strings.Join(output, " | "), stderr.String())
+				return process, "", "", "", fmt.Errorf("provider exited before ready; output=%s stderr=%s", strings.Join(output, " | "), stderr.String())
 			}
 			output = append(output, line)
 			if strings.HasPrefix(line, "PEERID=") {
@@ -113,19 +113,22 @@ func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (
 			if strings.HasPrefix(line, "MULTIADDR=") {
 				address = strings.TrimPrefix(line, "MULTIADDR=")
 			}
+			if strings.HasPrefix(line, "VERSION=") {
+				version = strings.TrimPrefix(line, "VERSION=")
+			}
 		case <-timer.C:
 			_ = stdin.Close()
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
-			return process, "", "", fmt.Errorf("provider readiness timed out; output=%s stderr=%s", strings.Join(output, " | "), stderr.String())
+			return process, "", "", "", fmt.Errorf("provider readiness timed out; output=%s stderr=%s", strings.Join(output, " | "), stderr.String())
 		case <-ctx.Done():
 			_ = stdin.Close()
 			_ = cmd.Process.Kill()
 			_ = cmd.Wait()
-			return process, "", "", ctx.Err()
+			return process, "", "", "", ctx.Err()
 		}
 	}
-	return process, peerID, address, nil
+	return process, peerID, address, version, nil
 }
 
 func (p *helperProcess) waitForLine(t *testing.T, prefix string, timeout time.Duration) string {
@@ -216,9 +219,12 @@ func TestTwoProcessSyncCatchUpAndProviderRestart(t *testing.T) {
 	providerKey := filepath.Join(t.TempDir(), "provider.key")
 	consumerStore := filepath.Join(t.TempDir(), "consumer-store")
 
-	provider, peerID, address, err := startProviderProcess(ctx, providerStore, providerKey, root)
+	provider, peerID, address, providerVersion, err := startProviderProcess(ctx, providerStore, providerKey, root)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if providerVersion != "1" {
+		t.Fatalf("initial provider version=%s, want 1", providerVersion)
 	}
 	defer func() {
 		if provider.cmd.ProcessState == nil {
@@ -245,7 +251,7 @@ func TestTwoProcessSyncCatchUpAndProviderRestart(t *testing.T) {
 	assertSyncOutput(t, catchUp, 3)
 
 	provider.stop(t)
-	restarted, restartedPeerID, restartedAddress, err := startProviderProcess(ctx, providerStore, providerKey, root)
+	restarted, restartedPeerID, restartedAddress, restartedVersion, err := startProviderProcess(ctx, providerStore, providerKey, root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,9 +262,8 @@ func TestTwoProcessSyncCatchUpAndProviderRestart(t *testing.T) {
 	if restartedAddress == "" {
 		t.Fatal("restarted provider did not publish a dialable address")
 	}
-	statusLine := restarted.waitForLine(t, "VERSION=", 5*time.Second)
-	if !strings.Contains(statusLine, "VERSION=3") {
-		t.Fatalf("restarted provider state=%q, want VERSION=3", statusLine)
+	if restartedVersion != "3" {
+		t.Fatalf("restarted provider version=%s, want 3", restartedVersion)
 	}
 
 	afterRestart, err := runConsumerProcess(ctx, consumerStore, root, peerID, restartedAddress)
