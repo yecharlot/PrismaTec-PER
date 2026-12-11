@@ -80,3 +80,42 @@ node must receive and verify the current ledger before relying on a revocation.
 Cross-node revocation propagation, backup rollback witnesses, authority-key
 rotation, and delegated sub-authorities remain separate protocol work; none is
 implied by a successful local signature check.
+
+
+## Cross-node synchronization and freshness
+
+The runtime provides a separate libp2p synchronization protocol:
+
+- The authority endpoint is registered with
+  `RegisterCustodyLedgerSync(authorityHost, authorityPolicy, authorityPrivateKey)`.
+  The host PeerID and private key must match the public key pinned by consumers.
+- A consumer calls `SyncCustodyLedger(ctx, consumerHost, authorityAddrInfo, localPolicy)`.
+  The request carries its RootCID, current sequence/head and a fresh random nonce.
+- The authority returns only a contiguous suffix and signs the RootCID, current
+  sequence/head and nonce. The consumer verifies the authenticated remote
+  PeerID, pinned authority signature, nonce, chain links and final checkpoint.
+  Each event is appended through the same local verification and atomic
+  persistence path as an authority-created event.
+- A stale local head, wrong authority, altered response, nonce mismatch,
+  truncated suffix, invalid event, unavailable authority or cancelled request
+  cannot be treated as a successful synchronization.
+
+For network recovery that requires current revocation state, use
+`NewFreshSignedCustodyAuthorizer` as the `CustodyAuthorizer` supplied to
+`NewEntitySyncWithCustodyAuthorizer`. It performs an authority synchronization
+before each remote custody decision and fails closed if the authority cannot
+be reached. Passing `SignedCustodyAuthorizer` directly checks the locally
+verified ledger only; that mode is suitable for explicitly offline/local
+policy, not for proving that a remote custodian has not since been revoked.
+
+The protocol is authority-pull, not consensus. It does not elect authorities,
+merge forks, or make an authority available during a partition. A signed nonce
+response proves the authority's head at the time of that challenge; it cannot
+prevent a revocation issued immediately after the response. Deployments must
+keep the freshness challenge adjacent to the protected recovery operation and
+treat authority unavailability as denial for remote recovery.
+
+This synchronization phase still does not provide an independent rollback
+witness. Restoring the authority's entire datastore from an old snapshot can
+restore an old signed head. Detecting that failure requires a separately
+operated monotonic witness outside the datastore's backup/failure domain.
