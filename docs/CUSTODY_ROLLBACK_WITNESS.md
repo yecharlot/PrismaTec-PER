@@ -97,8 +97,8 @@ before its external monotonic checkpoint exists:
    before signing its nonce-bound receipt.
 3. Verify every receipt against that witness's pinned service identity, key,
    nonce and exact tuple. The production quorum requires at least two distinct
-   service IDs, signing keys, provider/account identities and backup failure
-   domains; every member must acknowledge.
+   service IDs, signing keys, Cloudflare account identities and independently
+   managed backup/restore procedures; every member must acknowledge.
 4. Only after all receipts verify, atomically commit the event block, event
    index and local head in one datastore batch. Return success only after that
    local commit succeeds.
