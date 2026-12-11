@@ -58,13 +58,13 @@ type CustodyLedgerHead struct {
 }
 
 type SignedCustodyAuthorizer struct {
-	store                *IPFSStore
-	root                 RootCID
-	authorityKey         ed25519.PublicKey
-	authorityPeer        peer.ID
-	witness              *HTTPRollbackWitness
-	authorityPrivateKey  ed25519.PrivateKey
-	mu                   sync.Mutex
+	store               *IPFSStore
+	root                RootCID
+	authorityKey        ed25519.PublicKey
+	authorityPeer       peer.ID
+	witness             *HTTPRollbackWitness
+	authorityPrivateKey ed25519.PrivateKey
+	mu                  sync.Mutex
 }
 
 // NewSignedCustodyAuthorizer pins the authority public key for one RootCID.
