@@ -11,6 +11,7 @@ import (
 
 type testRollbackWitness struct {
 	id         string
+	domain     string
 	key        ed25519.PublicKey
 	checkpoint RollbackWitnessCheckpoint
 	publishErr error
@@ -24,6 +25,7 @@ func (w *testRollbackWitness) Validate() error {
 	return nil
 }
 func (w *testRollbackWitness) WitnessID() string { return w.id }
+func (w *testRollbackWitness) WitnessFailureDomain() string { return w.domain }
 func (w *testRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
 	return append(ed25519.PublicKey(nil), w.key...)
 }
@@ -45,8 +47,8 @@ func TestQuorumRollbackWitnessRequiresIndependentAgreement(t *testing.T) {
 	keyA := make(ed25519.PublicKey, ed25519.PublicKeySize)
 	keyB := make(ed25519.PublicKey, ed25519.PublicKeySize)
 	keyB[0] = 1
-	a := &testRollbackWitness{id: "provider-a/account-a", key: keyA}
-	b := &testRollbackWitness{id: "provider-b/account-b", key: keyB}
+	a := &testRollbackWitness{id: "provider-a-witness", domain: "provider-a/account-a", key: keyA}
+	b := &testRollbackWitness{id: "provider-b-witness", domain: "provider-b/account-b", key: keyB}
 	quorum := &QuorumRollbackWitness{Witnesses: []RollbackWitness{a, b}}
 	if err := quorum.Validate(); err != nil {
 		t.Fatalf("validate independent witness set: %v", err)
@@ -80,7 +82,7 @@ func TestQuorumRollbackWitnessRequiresIndependentAgreement(t *testing.T) {
 
 func TestQuorumRollbackWitnessRejectsDuplicateIdentityOrKey(t *testing.T) {
 	key := make(ed25519.PublicKey, ed25519.PublicKeySize)
-	a := &testRollbackWitness{id: "same", key: key}
+	a := &testRollbackWitness{id: "same", domain: "same-domain", key: key}
 	b := &testRollbackWitness{id: "same", key: append(ed25519.PublicKey(nil), key...)}
 	if err := (&QuorumRollbackWitness{Witnesses: []RollbackWitness{a, b}}).Validate(); err == nil {
 		t.Fatal("quorum accepted duplicate witness identity and key")
