@@ -67,9 +67,15 @@ export default {
       return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint?root_cid=" + encodeURIComponent(root) + "&authority_peer_id=" + encodeURIComponent(authority) + "&nonce=" + encodeURIComponent(nonce), { method: "GET" });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    const declaredLength = request.headers.get("content-length");
+    if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
+      return new Response("checkpoint request too large", { status: 413 });
     let checkpoint: Checkpoint;
-    try { checkpoint = await request.json() as Checkpoint; }
-    catch { return new Response("invalid JSON", { status: 400 }); }
+    try {
+      const body = await request.arrayBuffer();
+      if (body.byteLength > 16384) return new Response("checkpoint request too large", { status: 413 });
+      checkpoint = JSON.parse(new TextDecoder().decode(body)) as Checkpoint;
+    } catch { return new Response("invalid JSON", { status: 400 }); }
     if (checkpoint.schema_version !== 1 || !validText(checkpoint.root_cid, 256) ||
       !validText(checkpoint.authority_peer_id, 256) || !Number.isSafeInteger(checkpoint.sequence) ||
       checkpoint.sequence < 0 || !validText(checkpoint.head_cid, 256) ||
@@ -131,13 +137,19 @@ export class PERWitness {
       return Response.json({ ...receiptPayload, witness_signature: encodeBase64(new Uint8Array(signature)) });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    const declaredLength = request.headers.get("content-length");
+    if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
+      return new Response("internal checkpoint request too large", { status: 413 });
     let input: {
       schema_version: number; root_cid: string; authority_peer_id: string;
       sequence: number; head_cid: string; nonce: string; service_id: string;
       bootstrap_sequence: number; bootstrap_head_cid: string;
     };
-    try { input = await request.json() as typeof input; }
-    catch { return new Response("invalid internal request", { status: 400 }); }
+    try {
+      const body = await request.arrayBuffer();
+      if (body.byteLength > 16384) return new Response("internal checkpoint request too large", { status: 413 });
+      input = JSON.parse(new TextDecoder().decode(body)) as typeof input;
+    } catch { return new Response("invalid internal request", { status: 400 }); }
     if (input.service_id !== this.env.WITNESS_SERVICE_ID ||
       !validText(input.root_cid, 256) || !validText(input.authority_peer_id, 256) ||
       !Number.isSafeInteger(input.sequence) || input.sequence < 0 ||
