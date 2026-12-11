@@ -26,16 +26,37 @@ A checkpoint for one RootCID or authority must never affect another.
 
 ## Trust and deployment boundary
 
-The witness must run as an independently operated process on an independent
-host and durable datastore. Its signing key and high-water database must not be
-stored in, backed up with, or restored from the PER authority's Pebble store.
-A second Pebble directory on the same host, an in-memory adapter, a test fake,
-or a sidecar sharing the same backup lifecycle is not an external witness.
+The witness must run as an independently operated service on an independent
+host/platform and durable datastore. Its signing key and high-water database
+must not be stored in, backed up with, or restored from the PER authority's
+Pebble store. A second Pebble directory on the same host, an in-memory adapter,
+a test fake, or a sidecar sharing the same backup lifecycle is not an external
+witness.
 
-Consumers pin the witness Ed25519 public key and derive/check its libp2p
-PeerID from that key. They must not trust a key supplied by the authority or
-the witness response itself. The witness authenticates the configured
-authority PeerID before accepting checkpoint publication.
+Consumers pin the witness Ed25519 public key and a stable witness service ID
+through trusted deployment configuration. They must not trust a key supplied
+by the authority or by an unverified witness response. The witness
+ authenticates the configured authority PeerID before accepting checkpoint
+publication. The witness transport may be HTTPS; it does not need to join the
+PER libp2p peer network as long as the pinned key, authenticated authority,
+nonce-bound receipts, and independent durability requirements are met.
+
+### No-VPS deployment candidate
+
+The repository already contains `cloudflare/per-persistence`, a Worker backed
+by a Durable Object with SQLite storage and transactional updates. That is a
+credible implementation candidate for an external HTTPS witness without
+requiring a user-managed VPS, provided the witness uses a dedicated Durable
+Object class/namespace and dedicated endpoints rather than reusing PER's
+ordinary key-value namespace. The witness signing key and authority
+verification configuration must be separate secrets; the monotonic tuple
+must be updated in a Durable Object transaction before a receipt is signed.
+
+This is only a code-level candidate. PR #30's controlled Cloudflare deployment
+workflow is still not evidence of a live deployment, and no witness endpoint,
+independent account, secret provisioning, or end-to-end test has yet been
+verified. Prefer a separately controlled Cloudflare account/worker for the
+witness so an authority-host compromise does not also control the witness.
 
 ## Monotonic state machine
 
@@ -119,9 +140,9 @@ a substitute for durable witness state.
 
 ## Required implementation and test gates
 
-1. A production witness daemon with its own libp2p identity, pinned Ed25519
-   key, independent durable datastore, bounded protocol messages, deadlines,
-   authenticated authority allowlist, and graceful shutdown.
+1. A production witness service with a pinned Ed25519 signing key, independent
+   durable datastore, bounded protocol messages, deadlines, authenticated
+   authority allowlist, and graceful shutdown.
 2. Atomic durable high-water updates and signed nonce-bound receipts.
 3. Witness-aware authority append/commit semantics; no custody decision can
    use an unacknowledged checkpoint.
