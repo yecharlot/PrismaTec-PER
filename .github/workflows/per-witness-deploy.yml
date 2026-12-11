@@ -139,6 +139,7 @@ jobs:
       AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
       EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
       EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+      ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
