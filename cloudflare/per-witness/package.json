@@ -1,0 +1,10 @@
+{
+  "name": "per-rollback-witness",
+  "private": true,
+  "scripts": { "typecheck": "tsc --noEmit", "deploy": "wrangler deploy" },
+  "devDependencies": {
+    "@cloudflare/workers-types": "latest",
+    "typescript": "^5.9.3",
+    "wrangler": "^4.50.0"
+  }
+}
