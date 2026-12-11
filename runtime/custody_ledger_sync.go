@@ -40,12 +40,12 @@ type custodyLedgerFreshnessPayload struct {
 }
 
 type custodyLedgerSyncResponse struct {
-	RootCID    RootCID             `json:"root_cid"`
-	Version    uint64              `json:"version"`
-	HeadCID    string              `json:"head_cid,omitempty"`
-	Nonce      []byte              `json:"nonce"`
-	Statements []CustodyStatement  `json:"statements"`
-	Signature  []byte              `json:"signature"`
+	RootCID    RootCID            `json:"root_cid"`
+	Version    uint64             `json:"version"`
+	HeadCID    string             `json:"head_cid,omitempty"`
+	Nonce      []byte             `json:"nonce"`
+	Statements []CustodyStatement `json:"statements"`
+	Signature  []byte             `json:"signature"`
 }
 
 func custodyLedgerFreshnessBytes(payload custodyLedgerFreshnessPayload) ([]byte, error) {
@@ -122,7 +122,7 @@ func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, 
 		}
 		response := custodyLedgerSyncResponse{
 			RootCID: authority.root, Version: head.Version, HeadCID: head.HeadCID,
-			Nonce: append([]byte(nil), request.Nonce...),
+			Nonce:      append([]byte(nil), request.Nonce...),
 			Statements: suffix,
 		}
 		signingBytes, err := custodyLedgerFreshnessBytes(custodyLedgerFreshnessPayload{
@@ -251,7 +251,6 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	return syncedHead, nil
 }
 
- 
 
 func (a *SignedCustodyAuthorizer) appendCustodySuffixAtomically(ctx context.Context, statements []CustodyStatement) error {
 	if a == nil || a.store == nil || a.store.db == nil {
@@ -357,4 +356,3 @@ func bytesEqual(left, right []byte) bool {
 	}
 	return true
 }
-
