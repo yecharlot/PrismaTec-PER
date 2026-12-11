@@ -35,6 +35,28 @@ func (a *SignedCustodyAuthorizer) appendWitnessed(ctx context.Context, statement
 	if _, err := a.loadStatements(ctx); err != nil {
 		return CustodyLedgerHead{}, err
 	}
+	// A caller may lose the response after the local batch commits. Treat an
+	// exact retry as success only when the current durable head is that event
+	// and the witness independently confirms the same tuple.
+	if statement.Sequence == head.Version && head.Version > 0 {
+		retryCID, _, err := custodyStatementCID(statement)
+		if err != nil {
+			return CustodyLedgerHead{}, err
+		}
+		if retryCID != head.HeadCID {
+			return CustodyLedgerHead{}, ErrCorruptRecord
+		}
+		if err := a.verifyStatement(statement, head.Version, statement.PreviousCID); err != nil {
+			return CustodyLedgerHead{}, err
+		}
+		if err := a.witness.PublishCheckpoint(ctx, a.root, a.authorityPeer, head, a.authorityPrivateKey); err != nil {
+			return CustodyLedgerHead{}, fmt.Errorf("per: retry custody checkpoint acknowledgement: %w", err)
+		}
+		return head, nil
+	}
+	if statement.Sequence <= head.Version {
+		return CustodyLedgerHead{}, ErrCorruptRecord
+	}
 	if head.Version == ^uint64(0) {
 		return CustodyLedgerHead{}, ErrVersionExhausted
 	}
