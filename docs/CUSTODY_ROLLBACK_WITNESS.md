@@ -1,0 +1,147 @@
+# Independent custody rollback witness
+
+## Status
+
+Protocol contract and implementation gate. This document is not evidence that an
+independent witness service exists or is deployed. The current custody ledger
+remains protected against local process restart and chain tampering, but a full
+restore of an older Pebble snapshot can roll its local high-water mark back.
+
+## Security objective
+
+For each RootCID, detect restoration of an authority ledger to a checkpoint
+older than one already acknowledged outside the authority's storage and backup
+failure domain. The witness is a monotonic checkpoint service, not a consensus
+participant and not a second custody authority.
+
+The checkpoint identity is the tuple:
+
+- schema version;
+- RootCID;
+- pinned authority PeerID;
+- monotonically increasing ledger sequence;
+- exact custody statement head CID (empty only at sequence zero).
+
+A checkpoint for one RootCID or authority must never affect another.
+
+## Trust and deployment boundary
+
+The witness must run as an independently operated process on an independent
+host and durable datastore. Its signing key and high-water database must not be
+stored in, backed up with, or restored from the PER authority's Pebble store.
+A second Pebble directory on the same host, an in-memory adapter, a test fake,
+or a sidecar sharing the same backup lifecycle is not an external witness.
+
+Consumers pin the witness Ed25519 public key and derive/check its libp2p
+PeerID from that key. They must not trust a key supplied by the authority or
+the witness response itself. The witness authenticates the configured
+authority PeerID before accepting checkpoint publication.
+
+## Monotonic state machine
+
+For a given (RootCID, authority PeerID), the witness stores one durable
+high-water tuple (sequence, head CID).
+
+- No prior checkpoint: accept a correctly authenticated initial checkpoint
+  (sequence zero with empty head, or the first valid ledger checkpoint).
+- Incoming sequence greater than stored sequence: accept only when the caller
+  is the pinned authority and the request is a valid checkpoint publication.
+- Incoming sequence lower than stored sequence: reject as rollback.
+- Same sequence and same head CID: return an idempotent signed receipt.
+- Same sequence and different head CID: reject as a fork/conflict.
+- Storage failure, invalid authority, malformed checkpoint, or unavailable
+  witness: fail closed; never return a success-shaped receipt.
+
+The witness must commit its high-water update durably before signing/returning
+the receipt. A response lost after commit is safe: retrying the same tuple is
+idempotent. A response must never be signed before durable commit.
+
+## Required authority write sequence
+
+The current `SignedCustodyAuthorizer.Append` writes only to the authority's
+local datastore. A separate call after Append leaves a crash window. Therefore
+production integration must introduce a witness-aware append/commit path:
+
+1. Validate and locally persist the next signed custody event and head.
+2. Publish that exact RootCID/authority/sequence/head tuple to the independent
+   witness.
+3. Treat the event as committed/usable for custody decisions only after a
+   valid witness receipt is verified against the pinned witness key and exact
+   tuple.
+4. If publication or receipt verification fails, fail closed for custody
+   decisions and expose a recoverable "checkpoint pending" condition. A retry
+   may publish the same tuple idempotently; it must not append a different
+   event at the same sequence.
+5. A successful custody authorization must verify that the authority's current
+   head exactly matches the witness high-water checkpoint. A witness that is
+   behind, ahead, unavailable, or reports a conflicting head denies the
+   operation.
+
+A successful local Append without a witness receipt is not a witnessed commit.
+Do not silently fall back to `SignedCustodyAuthorizer` or the current
+`FreshSignedCustodyAuthorizer` when witness verification is required.
+
+## Signed receipt
+
+The witness receipt must bind at least:
+
+- schema version;
+- RootCID;
+- authority PeerID;
+- sequence and head CID;
+- witness PeerID;
+- issue time;
+- request nonce for online verification challenges.
+
+The witness signs a deterministic canonical encoding of these fields with
+Ed25519. Consumers verify the signature, pinned witness identity, exact
+checkpoint tuple, and nonce. Time alone is not freshness evidence; the nonce
+prevents replay of an old response to a new challenge. A signed receipt is not
+a substitute for durable witness state.
+
+## Recovery behavior
+
+- Restoring an authority snapshot older than the witness high-water mark must
+  be rejected before any remote custody decision or publication of the old
+  state.
+- Restoring a consumer snapshot older than the witness checkpoint must force
+  synchronization from the pinned authority and witness verification before
+  authorization.
+- If the authority has a valid newer chain but its local snapshot is behind,
+  it may recover the missing signed suffix from a trusted source, then prove
+  the exact resulting head to the witness.
+- If the witness is unreachable, stale, reset, or cannot prove its durable
+  state, witnessed remote recovery is denied. No cached local grant may bypass
+  this rule.
+- A witness backup restore must itself be protected by an independent
+  monotonic mechanism or an operationally documented non-rollback storage
+  guarantee. Otherwise the witness merely moves the rollback vulnerability.
+
+## Required implementation and test gates
+
+1. A production witness daemon with its own libp2p identity, pinned Ed25519
+   key, independent durable datastore, bounded protocol messages, deadlines,
+   authenticated authority allowlist, and graceful shutdown.
+2. Atomic durable high-water updates and signed nonce-bound receipts.
+3. Witness-aware authority append/commit semantics; no custody decision can
+   use an unacknowledged checkpoint.
+4. Exact tuple checks on every witnessed authorization.
+5. Unit tests: initial checkpoint, monotonic advance, idempotent retry,
+   lower-sequence rollback, same-sequence fork, cross-RootCID isolation,
+   wrong authority, wrong witness key, bad signature, nonce replay, malformed
+   and oversized messages, storage failure, context cancellation.
+6. Integration tests with two independent datastore instances and separate
+   processes: append grant, append revocation, restore authority snapshot from
+   before revocation, and prove the restored authority cannot authorize.
+7. Crash-window tests before local commit, after local commit/before witness
+   acknowledgement, after witness commit/before response, and after receipt.
+8. Backup/restore test for the witness itself, documenting its independent
+   durability and rollback assumptions.
+9. Race detector, full Go tests, static analysis, protocol fuzzing, and
+   machine-readable evidence of witness identity, checkpoint, receipt
+   verification, and rejection reason.
+
+A memory fake may be used only to test the client state machine. It must never
+be described as production rollback protection. Until the independent daemon,
+durable state, witness-aware append path, and restore tests all pass, the
+rollback-witness gate remains open and PR #34 remains non-merge-ready.
