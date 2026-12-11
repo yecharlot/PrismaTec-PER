@@ -67,10 +67,11 @@ type RollbackWitnessCheckpoint struct {
 // HTTPRollbackWitness talks to the independently operated PER witness.
 // Pin PublicKey and ServiceID in deployment configuration, never from a response.
 type HTTPRollbackWitness struct {
-	Endpoint  string
-	ServiceID string
-	PublicKey ed25519.PublicKey
-	Client    *http.Client
+	Endpoint      string
+	ServiceID     string
+	FailureDomain string
+	PublicKey     ed25519.PublicKey
+	Client        *http.Client
 }
 
 func (w *HTTPRollbackWitness) validate() (*url.URL, error) {
@@ -94,6 +95,9 @@ func (w *HTTPRollbackWitness) Validate() error {
 
 // WitnessID returns the operator-pinned identity of this witness service.
 func (w *HTTPRollbackWitness) WitnessID() string { return w.ServiceID }
+
+// WitnessFailureDomain is an operator-declared provider/account/backup domain.
+func (w *HTTPRollbackWitness) WitnessFailureDomain() string { return w.FailureDomain }
 
 // WitnessPublicKey returns a defensive copy of the pinned witness key.
 func (w *HTTPRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
