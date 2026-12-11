@@ -1,7 +1,7 @@
 {
   "name": "per-rollback-witness",
   "private": true,
-  "scripts": { "typecheck": "tsc --noEmit", "deploy": "wrangler deploy" },
+  "scripts": { "typecheck": "tsc --noEmit", "deploy": "wrangler deploy", "smoke": "node scripts/smoke.mjs" },
   "devDependencies": {
     "@cloudflare/workers-types": "latest",
     "typescript": "^5.9.3",
