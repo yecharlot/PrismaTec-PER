@@ -30,5 +30,4 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - name: Validate manual deployment workflow YAML
-        working-directory: .
         run: ruby -e 'require "yaml"; YAML.load_file("../../.github/workflows/per-witness-deploy.yml")'
