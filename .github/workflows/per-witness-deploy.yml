@@ -31,9 +31,11 @@ jobs:
           AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
           EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
           EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+      ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
+          ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
         run: |
           set -euo pipefail
-          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID EXPECTED_SEQUENCE; do
+          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID EXPECTED_SEQUENCE ALLOW_INITIAL_BOOTSTRAP; do
             if [[ -z "${!name}" ]]; then echo "Missing required configuration: $name"; exit 1; fi
           done
           if [[ "$A_ACCOUNT" == "$B_ACCOUNT" ]]; then
@@ -50,6 +52,10 @@ jobs:
           fi
           if [[ "$EXPECTED_SEQUENCE" -eq 0 && -n "$EXPECTED_HEAD_CID" ]] || [[ "$EXPECTED_SEQUENCE" -gt 0 && -z "$EXPECTED_HEAD_CID" ]]; then
             echo "Bootstrap sequence/head tuple is inconsistent."
+            exit 1
+          fi
+          if [[ "$ALLOW_INITIAL_BOOTSTRAP" != "true" && "$ALLOW_INITIAL_BOOTSTRAP" != "false" ]]; then
+            echo "PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP must be true or false."
             exit 1
           fi
           node <<'NODE'
