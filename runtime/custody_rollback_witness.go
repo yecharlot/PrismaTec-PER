@@ -86,6 +86,20 @@ func (w *HTTPRollbackWitness) validate() (*url.URL, error) {
 	return u, nil
 }
 
+// Validate checks the pinned witness endpoint and cryptographic identity.
+func (w *HTTPRollbackWitness) Validate() error {
+	_, err := w.validate()
+	return err
+}
+
+// WitnessID returns the operator-pinned identity of this witness service.
+func (w *HTTPRollbackWitness) WitnessID() string { return w.ServiceID }
+
+// WitnessPublicKey returns a defensive copy of the pinned witness key.
+func (w *HTTPRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
+	return append(ed25519.PublicKey(nil), w.PublicKey...)
+}
+
 func (w *HTTPRollbackWitness) httpClient() *http.Client {
 	client := &http.Client{Timeout: 10 * time.Second}
 	if w.Client != nil {
