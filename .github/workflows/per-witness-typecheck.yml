@@ -5,6 +5,7 @@ on:
     paths:
       - "cloudflare/per-witness/**"
       - ".github/workflows/per-witness-typecheck.yml"
+      - ".github/workflows/per-witness-deploy.yml"
   push:
     branches:
       - feature/per-external-rollback-witness
