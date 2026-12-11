@@ -174,3 +174,31 @@ jobs:
           printf '%s' "$WITNESS_BOOTSTRAP_CHECKPOINTS" | npx wrangler secret put WITNESS_BOOTSTRAP_CHECKPOINTS
       - name: Verify live persistence, signatures, rollback and fork rejection
         run: npm run smoke
+
+
+  quorum-smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/per-witness
+    env:
+      A_URL: ${{ vars.PER_WITNESS_A_URL }}
+      B_URL: ${{ vars.PER_WITNESS_B_URL }}
+      A_SERVICE_ID: ${{ secrets.PER_WITNESS_A_SERVICE_ID }}
+      B_SERVICE_ID: ${{ secrets.PER_WITNESS_B_SERVICE_ID }}
+      A_SIGNING_KEY: ${{ secrets.PER_WITNESS_A_PRIVATE_KEY_PKCS8 }}
+      B_SIGNING_KEY: ${{ secrets.PER_WITNESS_B_PRIVATE_KEY_PKCS8 }}
+      ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+      AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+      EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+      EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate quorum smoke script syntax
+        run: node --check scripts/quorum-smoke.mjs
+      - name: Verify both deployed witnesses agree on a fresh signed checkpoint
+        run: npm run smoke:quorum
