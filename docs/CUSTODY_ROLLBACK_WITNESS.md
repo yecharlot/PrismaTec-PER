@@ -156,8 +156,8 @@ a substitute for durable witness state.
 ## Required implementation and test gates
 
 1. At least two production witness services with pinned, distinct Ed25519
-   signing keys, distinct service IDs, independently administered provider/account
-   and backup failure domains, durable datastores, bounded messages, deadlines,
+   signing keys, distinct service IDs, independently administered Cloudflare accounts
+   and independently managed backup procedures, durable datastores, bounded messages, deadlines,
    authenticated authority allowlists, and graceful shutdown.
 2. Atomic durable high-water updates and signed nonce-bound receipts from every
    witness; consumers reject missing or divergent witness state.
@@ -175,7 +175,7 @@ a substitute for durable witness state.
    acknowledgement, after witness commit/before response, and after receipt.
 8. Independently restore each witness from an older backup while the other
    retains the current checkpoint; prove that the quorum rejects divergence.
-   Document backup/restore and provider-level rollback assumptions for both.
+   Document backup/restore and shared-Cloudflare-provider rollback assumptions for both.
 9. Race detector, full Go tests, static analysis, protocol fuzzing, and
    machine-readable evidence of witness identity, checkpoint, receipt
    verification, and rejection reason.
