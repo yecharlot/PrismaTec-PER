@@ -33,9 +33,11 @@ Pebble store. A second Pebble directory on the same host, an in-memory adapter,
 a test fake, or a sidecar sharing the same backup lifecycle is not an external
 witness.
 
-Consumers pin the witness Ed25519 public key and a stable witness service ID
-through trusted deployment configuration. They must not trust a key supplied
-by the authority or by an unverified witness response. The witness
+Consumers pin each witness Ed25519 public key, distinct service ID and failure
+domain through trusted deployment configuration. Production requires at least
+two independently administered witness instances with distinct provider/account,
+signing-key and backup failure domains. They must not trust a key supplied by
+the authority or by an unverified witness response. The witness
  authenticates the configured authority PeerID before accepting checkpoint
 publication. The witness transport may be HTTPS; it does not need to join the
 PER libp2p peer network as long as the pinned key, authenticated authority,
@@ -63,8 +65,9 @@ witness so an authority-host compromise does not also control the witness.
 For a given (RootCID, authority PeerID), the witness stores one durable
 high-water tuple (sequence, head CID).
 
-- No prior checkpoint: accept a correctly authenticated initial checkpoint
-  (sequence zero with empty head, or the first valid ledger checkpoint).
+- No prior checkpoint: accept only the exact initial tuple configured as an
+  independently verified bootstrap anchor by the operator. Never initialize
+  from an untrusted or restored authority snapshot.
 - Incoming sequence greater than stored sequence: accept only when the caller
   is the pinned authority and the request is a valid checkpoint publication.
 - Incoming sequence lower than stored sequence: reject as rollback.
@@ -79,29 +82,38 @@ idempotent. A response must never be signed before durable commit.
 
 ## Required authority write sequence
 
-The current `SignedCustodyAuthorizer.Append` writes only to the authority's
-local datastore. A separate call after Append leaves a crash window. Therefore
-production integration must introduce a witness-aware append/commit path:
+Production authorities must use a witness-aware append/commit path. The order
+is deliberately witness-first so a revocation is never acknowledged locally
+before its external monotonic checkpoint exists:
 
-1. Validate and locally persist the next signed custody event and head.
-2. Publish that exact RootCID/authority/sequence/head tuple to the independent
-   witness.
-3. Treat the event as committed/usable for custody decisions only after a
-   valid witness receipt is verified against the pinned witness key and exact
-   tuple.
-4. If publication or receipt verification fails, fail closed for custody
-   decisions and expose a recoverable "checkpoint pending" condition. A retry
-   may publish the same tuple idempotently; it must not append a different
-   event at the same sequence.
-5. A successful custody authorization must verify that the authority's current
-   head exactly matches the witness high-water checkpoint. A witness that is
-   behind, ahead, unavailable, or reports a conflicting head denies the
-   operation.
+1. Serialize the append against other writers. Validate the signed next event,
+   verify the complete local chain, and compute its exact candidate head without
+   committing it locally.
+2. Publish that exact RootCID/authority/sequence/head tuple to every configured
+   independent witness. Each witness must durably commit its high-water update
+   before signing its nonce-bound receipt.
+3. Verify every receipt against that witness's pinned service identity, key,
+   nonce and exact tuple. The production quorum requires at least two distinct
+   service IDs, signing keys, provider/account identities and backup failure
+   domains; every member must acknowledge.
+4. Only after all receipts verify, atomically commit the event block, event
+   index and local head in one datastore batch. Return success only after that
+   local commit succeeds.
+5. If one witness is unavailable after another has committed, or the local
+   batch fails after all witnesses commit, leave the authority operation
+   unacknowledged and fail closed. Retry the exact same signed statement:
+   witness publication is idempotent, and no different event may reuse that
+   sequence. The witnesses being ahead of local state intentionally blocks
+   authorization until recovery completes.
+6. Every authority and consumer custody decision must compare the local head
+   with all witness high-water reads. Any unavailable, behind, ahead or
+   divergent witness denies the operation.
 
-A successful local Append without a witness receipt is not a witnessed commit.
-Do not silently fall back to `SignedCustodyAuthorizer` or the current
-`FreshSignedCustodyAuthorizer` when witness verification is required.
-
+A local Append through the legacy `NewSignedCustodyAuthorizer` is not a
+witnessed commit. Production authorities must use
+`NewWitnessedSignedCustodyAuthorizer` with a `QuorumRollbackWitness`; the
+authority sync endpoint must use the same witness-set configuration. Consumers
+must use `NewFreshSignedCustodyAuthorizerWithWitness`.
 ## Signed receipt
 
 The witness receipt must bind at least:
@@ -140,10 +152,12 @@ a substitute for durable witness state.
 
 ## Required implementation and test gates
 
-1. A production witness service with a pinned Ed25519 signing key, independent
-   durable datastore, bounded protocol messages, deadlines, authenticated
-   authority allowlist, and graceful shutdown.
-2. Atomic durable high-water updates and signed nonce-bound receipts.
+1. At least two production witness services with pinned, distinct Ed25519
+   signing keys, distinct service IDs, independently administered provider/account
+   and backup failure domains, durable datastores, bounded messages, deadlines,
+   authenticated authority allowlists, and graceful shutdown.
+2. Atomic durable high-water updates and signed nonce-bound receipts from every
+   witness; consumers reject missing or divergent witness state.
 3. Witness-aware authority append/commit semantics; no custody decision can
    use an unacknowledged checkpoint.
 4. Exact tuple checks on every witnessed authorization.
@@ -156,8 +170,9 @@ a substitute for durable witness state.
    before revocation, and prove the restored authority cannot authorize.
 7. Crash-window tests before local commit, after local commit/before witness
    acknowledgement, after witness commit/before response, and after receipt.
-8. Backup/restore test for the witness itself, documenting its independent
-   durability and rollback assumptions.
+8. Independently restore each witness from an older backup while the other
+   retains the current checkpoint; prove that the quorum rejects divergence.
+   Document backup/restore and provider-level rollback assumptions for both.
 9. Race detector, full Go tests, static analysis, protocol fuzzing, and
    machine-readable evidence of witness identity, checkpoint, receipt
    verification, and rejection reason.
