@@ -7,13 +7,17 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"github.com/ipfs/go-datastore"
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
-const custodyStatementSchema = 1
+const (
+	custodyStatementSchema = 1
+	maxCustodyLedgerEvents = 1 << 20
+)
 
 type CustodyAction string
 
@@ -208,6 +212,12 @@ func (a *SignedCustodyAuthorizer) Append(ctx context.Context, statement CustodyS
 	if err != nil {
 		return CustodyLedgerHead{}, err
 	}
+	if head.Version > maxCustodyLedgerEvents {
+		return CustodyLedgerHead{}, ErrCorruptRecord
+	}
+	if _, err := a.loadStatements(ctx); err != nil {
+		return CustodyLedgerHead{}, err
+	}
 	if head.Version == ^uint64(0) {
 		return CustodyLedgerHead{}, ErrVersionExhausted
 	}
@@ -267,7 +277,10 @@ func (a *SignedCustodyAuthorizer) loadStatements(ctx context.Context) ([]Custody
 	if err != nil {
 		return nil, err
 	}
-	statements := make([]CustodyStatement, 0, head.Version)
+	if head.Version > maxCustodyLedgerEvents {
+		return nil, ErrCorruptRecord
+	}
+	statements := make([]CustodyStatement, 0, int(head.Version))
 	previousCID := ""
 	for sequence := uint64(1); sequence <= head.Version; sequence++ {
 		cidBytes, err := a.store.db.Get(ctx, custodyLedgerEventKey(a.root, sequence))
