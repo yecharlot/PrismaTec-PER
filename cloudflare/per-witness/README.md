@@ -28,12 +28,15 @@ Use the same verified bootstrap tuple on both services. Do not deploy both membe
 
 - Deploy this Worker separately from `cloudflare/per-persistence`, with its own Durable Object namespace.
 - For a genuinely independent failure domain, use a separately administered Cloudflare account or another provider, with separate backups and key custody.
-- `WITNESS_SERVICE_ID` is a stable public identity configured in `wrangler.toml`.
+- Provision `WITNESS_SERVICE_ID` as a Worker secret; each independent witness must have a different value.
+- Provision `WITNESS_BOOTSTRAP_CHECKPOINTS` as a Worker secret containing the independently verified RootCID/authority anchor map.
 - `WITNESS_BOOTSTRAP_CHECKPOINTS` must contain an operator-verified initial checkpoint for every RootCID/authority pair, keyed as `RootCID|AuthorityPeerID` and containing exact `sequence` and `head_cid` values. The Worker refuses the first write for a pair unless it exactly matches this anchor. Verify the anchor against the independently recovered, complete signed ledger before provisioning it; never seed it from an untrusted/restored authority snapshot.
 - Set `WITNESS_AUTHORITY_KEYS` to a JSON object mapping each trusted authority PeerID to its raw Ed25519 public key encoded as base64.
 - Set `WITNESS_PRIVATE_KEY_PKCS8` to the witness-only Ed25519 private key in base64 PKCS#8 form.
 - Pin the corresponding raw Ed25519 public key and service ID in every Go consumer. Never trust a key or service identity supplied by the authority or an HTTP response.
 - Set secrets with Wrangler; never commit secrets or paste them into chat.
+- `HTTPRollbackWitness.FailureDomain` must identify the real provider/account/backup domain (for example, `cloudflare/account-a` and `render/postgres-b`). The Go quorum rejects duplicate service IDs, signing keys, or declared failure-domain labels. The labels are operator assertions and must be independently audited.
+- The manual deployment and live acceptance workflow is `.github/workflows/per-witness-deploy.yml`. It expects two distinct Cloudflare account IDs, separate tokens, signing keys, service IDs, bootstrap maps and public URLs. It runs live signature/read, rollback and fork probes after deployment. Configure the required GitHub Actions secrets and variables before dispatching it.
 
 ## Operational limitations
 
