@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"fmt"
 	"strings"
-	"encoding/base64"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 )
