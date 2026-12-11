@@ -104,6 +104,11 @@ func (w *HTTPRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
 	return append(ed25519.PublicKey(nil), w.PublicKey...)
 }
 
+// WitnessConfigID fingerprints the pinned endpoint, service, failure domain and key.
+func (w *HTTPRollbackWitness) WitnessConfigID() string {
+	return w.Endpoint + "|" + w.ServiceID + "|" + w.FailureDomain + "|" + base64.RawStdEncoding.EncodeToString(w.PublicKey)
+}
+
 func (w *HTTPRollbackWitness) httpClient() *http.Client {
 	client := &http.Client{Timeout: 10 * time.Second}
 	if w.Client != nil {
