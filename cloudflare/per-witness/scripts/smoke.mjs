@@ -3,7 +3,7 @@ import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from "no
 const required = [
   "WITNESS_URL", "WITNESS_SERVICE_ID", "WITNESS_PRIVATE_KEY_PKCS8",
   "WITNESS_BOOTSTRAP_CHECKPOINTS", "AUTHORITY_PRIVATE_KEY_PKCS8", "ROOT_CID", "AUTHORITY_PEER_ID",
-  "EXPECTED_SEQUENCE",
+  "EXPECTED_SEQUENCE", "ALLOW_INITIAL_BOOTSTRAP",
 ];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`missing required environment variable: ${key}`);
@@ -83,7 +83,10 @@ async function publish(seq, head, expectedStatuses) {
 }
 
 let checkpoint = await getCheckpoint();
-if (checkpoint.sequence === 0 && bootstrapSequence > 0) {
+if (checkpoint.sequence < bootstrapSequence) {
+  if (process.env.ALLOW_INITIAL_BOOTSTRAP !== "true") {
+    throw new Error("witness is below its bootstrap anchor; refusing automatic reinitialization");
+  }
   await publish(bootstrapSequence, bootstrapHeadCID, [200]);
   checkpoint = await getCheckpoint();
 }
