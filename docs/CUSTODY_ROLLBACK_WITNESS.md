@@ -41,8 +41,7 @@ separate administrative credentials and account-level control, but remain on
 the same provider and therefore do not protect against a Cloudflare-wide
 outage or provider-level failure. Do not add a Render or other-provider witness
 to this design. Witnesses must not trust a key supplied by the authority or
-by an unverified witness response. The witness
- authenticates the configured authority PeerID before accepting checkpoint
+by an unverified witness response. The witness authenticates the configured authority PeerID before accepting checkpoint
 publication. The witness transport may be HTTPS; it does not need to join the
 PER libp2p peer network as long as the pinned key, authenticated authority,
 nonce-bound receipts, and independent durability requirements are met.
@@ -191,3 +190,26 @@ rollback-witness gate remains open and PR #34 remains non-merge-ready.
 The production topology for this phase is Cloudflare-only. SQLite-backed Durable Objects support point-in-time recovery to a bookmark within the previous 30 days. The storage API exposes `getCurrentBookmark()` and `onNextSessionRestoreBookmark(bookmark)`; the latter schedules restoration on the next object restart. Cloudflare also provides a Durable Object SQLite export command. These capabilities make a controlled rollback drill possible without adding another infrastructure provider.
 
 The PER deployment must still implement and audit a separately authenticated operator procedure for bookmark capture and restoration; the public checkpoint API must never expose restore controls. Acceptance requires recording both witness bookmarks, advancing both to a new tuple, restoring one witness to its older bookmark, proving quorum authorization fails closed against the still-current witness, then recovering and repeating with the other witness. Preserve machine-readable receipts, account/service identities, bookmarks, timestamps, and restore outcomes. PITR's 30-day window and shared Cloudflare provider failure domain must be included in the operational risk statement.
+
+
+## Live two-witness quorum acceptance
+
+The Cloudflare deployment workflow includes a final quorum smoke after both
+Workers have passed their individual live checks. This final step must:
+
+1. Read the exact RootCID and authority PeerID from each HTTPS endpoint using
+   independent fresh random nonces.
+2. Verify each response's Ed25519 signature against the public key derived
+   from that witness's separately configured private key, and verify the
+   pinned service ID, schema version, nonce, status and exact expected
+   sequence/head tuple.
+3. Reject redirects, non-HTTPS endpoints, oversized responses, unavailable
+   endpoints, invalid signatures, replayed/non-matching nonces, and any
+   checkpoint disagreement.
+4. Require both independently identified witnesses to return the same
+   RootCID/authority/sequence/head checkpoint before reporting quorum success.
+
+The CI typecheck and script syntax checks do not execute this live quorum
+acceptance. Only a manually executed deployment workflow against the two
+separately controlled Cloudflare accounts can provide that evidence. A green
+CI result alone must not be represented as live witness acceptance.
