@@ -88,6 +88,21 @@ jobs:
               (expectedSequence === Number(sharedAnchor.sequence) && expectedHead !== sharedAnchor.head_cid)) {
             throw new Error("expected live checkpoint is behind or conflicts with the bootstrap anchor");
           }
+          const witnessPublicKeys = [];
+          for (const label of ["A", "B"]) {
+            const witnessPrivate = crypto.createPrivateKey({
+              key: Buffer.from(process.env[label + "_SIGNING_KEY"], "base64"),
+              format: "der", type: "pkcs8",
+            });
+            if (witnessPrivate.asymmetricKeyType !== "ed25519") {
+              throw new Error(label + " witness signing key must be Ed25519");
+            }
+            const witnessSPKI = crypto.createPublicKey(witnessPrivate).export({ format: "der", type: "spki" });
+            witnessPublicKeys.push(witnessSPKI.subarray(witnessSPKI.length - 32).toString("hex"));
+          }
+          if (witnessPublicKeys[0] === witnessPublicKeys[1]) {
+            throw new Error("the two witnesses must use cryptographically distinct Ed25519 signing keys");
+          }
           const privateKey = crypto.createPrivateKey({
             key: Buffer.from(process.env.AUTHORITY_SMOKE_KEY, "base64"),
             format: "der", type: "pkcs8",
