@@ -6,12 +6,14 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 	"time"
 
+	libp2p "github.com/libp2p/go-libp2p"
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
@@ -262,6 +264,57 @@ func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
 	}
 	if err := witness.PublishCheckpoint(ctx, root, authorityPeer, restoredHead, authorityPrivate); err == nil {
 		t.Fatal("witness accepted a restored authority snapshot below its high-water mark")
+	}
+	// Exercise the actual consumer -> restored authority -> witness path.
+	// The authority host reuses the compromised authority key and therefore
+	// retains the pinned PeerID, but serves only the restored seq=1 snapshot.
+	authorityLibp2pKey, err := libp2pcrypto.UnmarshalEd25519PrivateKey(authorityPrivate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityHost, err := libp2p.New(
+		libp2p.Identity(authorityLibp2pKey),
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer authorityHost.Close()
+	if authorityHost.ID() != authorityPeer {
+		t.Fatalf("restored authority identity changed: got %s want %s", authorityHost.ID(), authorityPeer)
+	}
+	consumerHost, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerHost.Close()
+	if err := RegisterCustodyLedgerSyncWithWitness(
+		authorityHost, restored, authorityPrivate, witness, consumerHost.ID(),
+	); err != nil {
+		t.Fatalf("register restored authority endpoint: %v", err)
+	}
+	consumerStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer consumerStore.Close()
+	consumerPolicy, err := NewSignedCustodyAuthorizer(consumerStore, root, authorityPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewFreshSignedCustodyAuthorizerWithWitness(
+		consumerHost,
+		peer.AddrInfo{ID: authorityHost.ID(), Addrs: authorityHost.Addrs()},
+		consumerPolicy,
+		witness,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorizeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := fresh.AuthorizeCustody(authorizeCtx, root, custodian); !errors.Is(err, ErrCustodyUnauthorized) {
+		t.Fatalf("consumer accepted custody from restored authority snapshot: %v", err)
 	}
 	if highWater.Sequence != liveHead.Version || highWater.HeadCID != liveHead.HeadCID {
 		t.Fatalf("witness high-water mark regressed: %+v", highWater)
