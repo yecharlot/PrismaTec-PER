@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -161,7 +162,7 @@ func (w *HTTPRollbackWitness) ReadCheckpoint(ctx context.Context, root RootCID, 
 	query := endpoint.Query()
 	query.Set("root_cid", string(root))
 	query.Set("authority_peer_id", authority.String())
-	query.Set("nonce", string(nonce))
+	query.Set("nonce", base64.StdEncoding.EncodeToString(nonce))
 	endpoint.RawQuery = query.Encode()
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
 	if err != nil { return RollbackWitnessCheckpoint{}, err }
