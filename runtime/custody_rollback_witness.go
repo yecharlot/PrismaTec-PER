@@ -125,7 +125,9 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 	}
 	public := authorityKey.Public().(ed25519.PublicKey)
 	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(public)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	derivedAuthority, err := peer.IDFromPublicKey(libp2pKey)
 	if err != nil || derivedAuthority != authority {
 		return fmt.Errorf("%w: authority key does not match PeerID", ErrInvalidConfig)
@@ -147,7 +149,9 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 	if err != nil { return err }
 	httpRequest.Header.Set("Content-Type", "application/json")
 	response, err := w.httpClient().Do(httpRequest)
-	if err != nil { return fmt.Errorf("%w: publish: %v", ErrRollbackWitnessRejected, err) }
+	if err != nil {
+		return fmt.Errorf("%w: publish: %v", ErrRollbackWitnessRejected, err)
+	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
