@@ -355,4 +355,3 @@ func (a *FreshSignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, roo
 	}
 	return a.policy.AuthorizeCustody(ctx, root, custodian)
 }
-
