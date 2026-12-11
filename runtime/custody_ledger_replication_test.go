@@ -222,7 +222,6 @@ func TestFreshCustodyAuthorizerRejectsCachedGrantWhenAuthorityOffline(t *testing
 	}
 }
 
-
 func TestCustodyLedgerSuffixAppendIsAtomic(t *testing.T) {
 	ctx := context.Background()
 	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
