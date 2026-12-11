@@ -40,8 +40,12 @@ jobs:
             echo "Witnesses must use different Cloudflare account IDs."
             exit 1
           fi
-          if [[ "$A_SERVICE_ID" == "$B_SERVICE_ID" || "$A_URL" == "$B_URL" ]]; then
-            echo "Witnesses must have different service identities and endpoints."
+          if [[ "$A_SERVICE_ID" == "$B_SERVICE_ID" || "$A_URL" == "$B_URL" || "$A_SIGNING_KEY" == "$B_SIGNING_KEY" ]]; then
+            echo "Witnesses must have different service identities, endpoints and signing keys."
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SEQUENCE" =~ ^[0-9]+$ ]]; then
+            echo "Expected checkpoint sequence must be a non-negative integer."
             exit 1
           fi
           if [[ "$EXPECTED_SEQUENCE" -eq 0 && -n "$EXPECTED_HEAD_CID" ]] || [[ "$EXPECTED_SEQUENCE" -gt 0 && -z "$EXPECTED_HEAD_CID" ]]; then
