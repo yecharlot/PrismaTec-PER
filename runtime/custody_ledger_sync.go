@@ -1,0 +1,266 @@
+package per
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"time"
+
+	datastore "github.com/ipfs/go-datastore"
+	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/network"
+	"github.com/libp2p/go-libp2p/core/peer"
+	"github.com/libp2p/go-libp2p/core/protocol"
+)
+
+const (
+	custodyLedgerSyncProtocol protocol.ID = "/prismatec-per/custody-ledger/1.0.0"
+	maxCustodySyncMessageSize             = 16 << 20
+	maxCustodySyncEvents                  = 1 << 16
+	minCustodySyncNonceSize               = 32
+	maxCustodySyncNonceSize               = 64
+)
+
+type custodyLedgerSyncRequest struct {
+	RootCID RootCID `json:"root_cid"`
+	Version uint64  `json:"version"`
+	HeadCID string  `json:"head_cid,omitempty"`
+	Nonce   []byte  `json:"nonce"`
+}
+
+type custodyLedgerFreshnessPayload struct {
+	RootCID RootCID `json:"root_cid"`
+	Version uint64  `json:"version"`
+	HeadCID string  `json:"head_cid,omitempty"`
+	Nonce   []byte  `json:"nonce"`
+}
+
+type custodyLedgerSyncResponse struct {
+	RootCID    RootCID             `json:"root_cid"`
+	Version    uint64              `json:"version"`
+	HeadCID    string              `json:"head_cid,omitempty"`
+	Nonce      []byte              `json:"nonce"`
+	Statements []CustodyStatement  `json:"statements"`
+	Signature  []byte              `json:"signature"`
+}
+
+func custodyLedgerFreshnessBytes(payload custodyLedgerFreshnessPayload) ([]byte, error) {
+	return json.Marshal(payload)
+}
+
+// RegisterCustodyLedgerSync installs the authority endpoint on its own libp2p
+// host. The host identity and signing key must be the authority pinned by the
+// ledger's consumers.
+func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey) error {
+	if h == nil || authority == nil || authority.store == nil ||
+		len(privateKey) != ed25519.PrivateKeySize {
+		return ErrInvalidConfig
+	}
+	publicKey := privateKey.Public().(ed25519.PublicKey)
+	if !ed25519.PublicKey(publicKey).Equal(authority.authorityKey) ||
+		h.ID() != authority.authorityPeer {
+		return fmt.Errorf("%w: custody sync host/key is not the pinned authority", ErrInvalidConfig)
+	}
+	h.SetStreamHandler(custodyLedgerSyncProtocol, func(stream network.Stream) {
+		defer stream.Close()
+		_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+		var size uint32
+		if err := binary.Read(stream, binary.BigEndian, &size); err != nil ||
+			size == 0 || size > maxCustodySyncMessageSize {
+			_ = writeExchangeError(stream)
+			return
+		}
+		encoded := make([]byte, size)
+		if _, err := io.ReadFull(stream, encoded); err != nil {
+			_ = writeExchangeError(stream)
+			return
+		}
+		var request custodyLedgerSyncRequest
+		if err := json.Unmarshal(encoded, &request); err != nil ||
+			request.RootCID != authority.root ||
+			len(request.Nonce) < minCustodySyncNonceSize ||
+			len(request.Nonce) > maxCustodySyncNonceSize {
+			_ = writeExchangeError(stream)
+			return
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), exchangeTimeout)
+		defer cancel()
+		head, err := authority.Head(ctx)
+		if err != nil || request.Version > head.Version {
+			_ = writeExchangeError(stream)
+			return
+		}
+		statements, err := authority.Statements(ctx)
+		if err != nil {
+			_ = writeExchangeError(stream)
+			return
+		}
+		if request.Version == 0 {
+			if request.HeadCID != "" {
+				_ = writeExchangeError(stream)
+				return
+			}
+		} else {
+			if request.Version > uint64(len(statements)) {
+				_ = writeExchangeError(stream)
+				return
+			}
+			cid, _, cidErr := custodyStatementCID(statements[request.Version-1])
+			if cidErr != nil || cid != request.HeadCID {
+				_ = writeExchangeError(stream)
+				return
+			}
+		}
+		suffix := statements[request.Version:]
+		if len(suffix) > maxCustodySyncEvents {
+			_ = writeExchangeError(stream)
+			return
+		}
+		response := custodyLedgerSyncResponse{
+			RootCID: authority.root, Version: head.Version, HeadCID: head.HeadCID,
+			Nonce: append([]byte(nil), request.Nonce...),
+			Statements: suffix,
+		}
+		signingBytes, err := custodyLedgerFreshnessBytes(custodyLedgerFreshnessPayload{
+			RootCID: response.RootCID, Version: response.Version,
+			HeadCID: response.HeadCID, Nonce: response.Nonce,
+		})
+		if err != nil {
+			_ = writeExchangeError(stream)
+			return
+		}
+		response.Signature = ed25519.Sign(privateKey, signingBytes)
+		payload, err := json.Marshal(response)
+		if err != nil || len(payload) == 0 || len(payload) > maxCustodySyncMessageSize {
+			_ = writeExchangeError(stream)
+			return
+		}
+		if _, err := stream.Write([]byte{0}); err != nil {
+			return
+		}
+		if err := binary.Write(stream, binary.BigEndian, uint32(len(payload))); err != nil {
+			return
+		}
+		_, _ = stream.Write(payload)
+	})
+	return nil
+}
+
+// SyncCustodyLedger fetches the current authority ledger over an authenticated
+// libp2p stream, verifies a nonce-bound freshness signature and appends only a
+// contiguous suffix. A failed or stale response never advances the local head.
+func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer) (CustodyLedgerHead, error) {
+	if h == nil || policy == nil || policy.store == nil ||
+		authority.ID == "" || authority.ID != policy.authorityPeer {
+		return CustodyLedgerHead{}, ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	localHead, err := policy.Head(ctx)
+	if err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	nonce := make([]byte, minCustodySyncNonceSize)
+	if _, err := rand.Read(nonce); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	request := custodyLedgerSyncRequest{
+		RootCID: policy.root, Version: localHead.Version,
+		HeadCID: localHead.HeadCID, Nonce: nonce,
+	}
+	requestBytes, err := json.Marshal(request)
+	if err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if len(requestBytes) == 0 || len(requestBytes) > maxCustodySyncMessageSize {
+		return CustodyLedgerHead{}, ErrInvalidConfig
+	}
+	connectCtx, cancel := context.WithTimeout(ctx, exchangeTimeout)
+	defer cancel()
+	if err := h.Connect(connectCtx, authority); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	stream, err := h.NewStream(connectCtx, authority.ID, custodyLedgerSyncProtocol)
+	if err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	defer stream.Close()
+	_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+	if err := binary.Write(stream, binary.BigEndian, uint32(len(requestBytes))); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if _, err := stream.Write(requestBytes); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	status := []byte{1}
+	if _, err := io.ReadFull(stream, status); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if status[0] != 0 {
+		return CustodyLedgerHead{}, errors.New("per: custody authority rejected ledger synchronization request")
+	}
+	var responseSize uint32
+	if err := binary.Read(stream, binary.BigEndian, &responseSize); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if responseSize == 0 || responseSize > maxCustodySyncMessageSize {
+		return CustodyLedgerHead{}, ErrCorruptRecord
+	}
+	responseBytes := make([]byte, responseSize)
+	if _, err := io.ReadFull(stream, responseBytes); err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if stream.Conn().RemotePeer() != policy.authorityPeer {
+		return CustodyLedgerHead{}, ErrCustodyUnauthorized
+	}
+	var response custodyLedgerSyncResponse
+	if err := json.Unmarshal(responseBytes, &response); err != nil {
+		return CustodyLedgerHead{}, ErrCorruptRecord
+	}
+	if response.RootCID != policy.root || !bytesEqual(response.Nonce, nonce) ||
+		response.Version < localHead.Version ||
+		(response.Version == 0) != (response.HeadCID == "") ||
+		uint64(len(response.Statements)) != response.Version-localHead.Version {
+		return CustodyLedgerHead{}, ErrCorruptRecord
+	}
+	freshnessBytes, err := custodyLedgerFreshnessBytes(custodyLedgerFreshnessPayload{
+		RootCID: response.RootCID, Version: response.Version,
+		HeadCID: response.HeadCID, Nonce: response.Nonce,
+	})
+	if err != nil || !ed25519.Verify(policy.authorityKey, freshnessBytes, response.Signature) {
+		return CustodyLedgerHead{}, fmt.Errorf("%w: authority freshness proof invalid", ErrCorruptRecord)
+	}
+	for _, statement := range response.Statements {
+		if _, err := policy.Append(ctx, statement); err != nil {
+			return CustodyLedgerHead{}, err
+		}
+	}
+	syncedHead, err := policy.Head(ctx)
+	if err != nil {
+		return CustodyLedgerHead{}, err
+	}
+	if syncedHead.Version != response.Version || syncedHead.HeadCID != response.HeadCID {
+		return CustodyLedgerHead{}, fmt.Errorf("%w: synchronized ledger head mismatch", ErrCorruptRecord)
+	}
+	return syncedHead, nil
+}
+
+func bytesEqual(left, right []byte) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
+}
+
+var _ = datastore.ErrNotFound
