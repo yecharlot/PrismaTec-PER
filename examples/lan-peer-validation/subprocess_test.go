@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,7 +19,7 @@ const subprocessHelperEnv = "PER_LAN_VALIDATION_HELPER"
 
 type helperProcess struct {
 	cmd    *exec.Cmd
-	stdin  *os.File
+	stdin  io.WriteCloser
 	lines  chan string
 	stderr *bytes.Buffer
 }
