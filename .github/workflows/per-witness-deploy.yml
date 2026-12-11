@@ -88,6 +88,10 @@ jobs:
               (expectedSequence === Number(sharedAnchor.sequence) && expectedHead !== sharedAnchor.head_cid)) {
             throw new Error("expected live checkpoint is behind or conflicts with the bootstrap anchor");
           }
+          if (process.env.ALLOW_INITIAL_BOOTSTRAP === "true" &&
+              (expectedSequence !== Number(sharedAnchor.sequence) || expectedHead !== sharedAnchor.head_cid)) {
+            throw new Error("first initialization must target the exact independently verified bootstrap tuple; advance only through a legitimate witnessed runtime append");
+          }
           const witnessPublicKeys = [];
           for (const label of ["A", "B"]) {
             const witnessPrivate = crypto.createPrivateKey({
