@@ -77,6 +77,9 @@ func registerCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, 
 		len(privateKey) != ed25519.PrivateKeySize || len(allowedReaders) == 0 {
 		return ErrInvalidConfig
 	}
+	if witness != nil && (authority.witness == nil || authority.witness != witness) {
+		return fmt.Errorf("%w: witnessed sync requires the authority ledger to use the same mandatory witness set for appends", ErrInvalidConfig)
+	}
 	readerSet := make(map[peer.ID]struct{}, len(allowedReaders))
 	for _, reader := range allowedReaders {
 		if reader == "" {
