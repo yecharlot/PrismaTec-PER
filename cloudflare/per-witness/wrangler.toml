@@ -9,3 +9,6 @@ class_name = "PERWitness"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["PERWitness"]
+
+[vars]
+WITNESS_SERVICE_ID = "per-rollback-witness-v1"
