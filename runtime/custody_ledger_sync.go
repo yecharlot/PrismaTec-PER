@@ -11,7 +11,6 @@ import (
 	"io"
 	"time"
 
-	datastore "github.com/ipfs/go-datastore"
 	"github.com/libp2p/go-libp2p/core/host"
 	"github.com/libp2p/go-libp2p/core/network"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -263,4 +262,3 @@ func bytesEqual(left, right []byte) bool {
 	return true
 }
 
-var _ = datastore.ErrNotFound
