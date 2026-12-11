@@ -25,9 +25,13 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(authorityPublic)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	authorityPeer, err := peer.IDFromPublicKey(libp2pKey)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	const serviceID = "test-witness-v1"
 	var mu sync.Mutex
