@@ -87,10 +87,15 @@ func (w *HTTPRollbackWitness) validate() (*url.URL, error) {
 }
 
 func (w *HTTPRollbackWitness) httpClient() *http.Client {
+	client := &http.Client{Timeout: 10 * time.Second}
 	if w.Client != nil {
-		return w.Client
+		clone := *w.Client
+		client = &clone
 	}
-	return &http.Client{Timeout: 10 * time.Second}
+	client.CheckRedirect = func(_ *http.Request, _ []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return client
 }
 
 func witnessJSON(value any) ([]byte, error) { return json.Marshal(value) }
@@ -114,7 +119,8 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 	if err != nil {
 		return err
 	}
-	if root == "" || authority == "" || head.RootCID != root || len(authorityKey) != ed25519.PrivateKeySize {
+	if root == "" || authority == "" || head.RootCID != root || len(authorityKey) != ed25519.PrivateKeySize ||
+		(head.Version == 0) != (head.HeadCID == "") {
 		return ErrInvalidConfig
 	}
 	public := authorityKey.Public().(ed25519.PublicKey)
@@ -201,6 +207,9 @@ func (w *HTTPRollbackWitness) ReadCheckpoint(ctx context.Context, root RootCID, 
 		SchemaVersion: rollbackWitnessSchema, ServiceID: w.ServiceID, RootCID: root,
 		AuthorityPeer: authority.String(), Sequence: receipt.Sequence, HeadCID: receipt.HeadCID,
 		Nonce: nonce, Status: "read",
+	}
+	if (receipt.Sequence == 0) != (receipt.HeadCID == "") {
+		return RollbackWitnessCheckpoint{}, ErrRollbackWitnessRejected
 	}
 	if err := verifyWitnessReceipt(w.PublicKey, expected, receipt); err != nil {
 		return RollbackWitnessCheckpoint{}, err
