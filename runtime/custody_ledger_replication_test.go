@@ -214,6 +214,57 @@ func TestFreshCustodyAuthorizerRejectsCachedGrantWhenAuthorityOffline(t *testing
 	}
 }
 
+
+func TestCustodyLedgerSuffixAppendIsAtomic(t *testing.T) {
+	ctx := context.Background()
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const root RootCID = "root:ledger-suffix-atomic"
+	policy, err := NewSignedCustodyAuthorizer(store, root, publicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	custodian := custodyTestPeerID(t)
+	issuedAt := time.Now().UTC()
+	grant, err := SignCustodyStatement(privateKey, root, 1, "", custodian, CustodyGrant, issuedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grantCID, _, err := custodyStatementCID(grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke, err := SignCustodyStatement(privateKey, root, 2, grantCID, custodian, CustodyRevoke, issuedAt.Add(time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke.Action = CustodyGrant
+	if err := policy.appendCustodySuffixAtomically(ctx, []CustodyStatement{grant, revoke}); !errors.Is(err, ErrCorruptRecord) {
+		t.Fatalf("invalid suffix error=%v, want ErrCorruptRecord", err)
+	}
+	head, err := policy.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if head.Version != 0 || head.HeadCID != "" {
+		t.Fatalf("failed suffix partially advanced checkpoint: %+v", head)
+	}
+	statements, err := policy.Statements(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(statements) != 0 {
+		t.Fatalf("failed suffix partially persisted events: %+v", statements)
+	}
+}
+
 func mustCustodyPolicy(t *testing.T, store *IPFSStore, root RootCID, key ed25519.PublicKey) *SignedCustodyAuthorizer {
 	t.Helper()
 	policy, err := NewSignedCustodyAuthorizer(store, root, key)
