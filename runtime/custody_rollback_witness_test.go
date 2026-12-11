@@ -21,7 +21,9 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	witnessPublic, witnessPrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(authorityPublic)
 	if err != nil { t.Fatal(err) }
 	authorityPeer, err := peer.IDFromPublicKey(libp2pKey)
