@@ -12,3 +12,5 @@ new_sqlite_classes = ["PERWitness"]
 
 [vars]
 WITNESS_SERVICE_ID = "per-rollback-witness-v1"
+# Populate with independently verified { "RootCID|AuthorityPeerID": { "sequence": N, "head_cid": "CID" } } entries before accepting the first checkpoint.
+WITNESS_BOOTSTRAP_CHECKPOINTS = "{}"
