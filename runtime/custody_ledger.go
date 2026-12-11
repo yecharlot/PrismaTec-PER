@@ -58,11 +58,13 @@ type CustodyLedgerHead struct {
 }
 
 type SignedCustodyAuthorizer struct {
-	store         *IPFSStore
-	root          RootCID
-	authorityKey  ed25519.PublicKey
-	authorityPeer peer.ID
-	mu            sync.Mutex
+	store               *IPFSStore
+	root                RootCID
+	authorityKey        ed25519.PublicKey
+	authorityPeer       peer.ID
+	witness             RollbackWitness
+	authorityPrivateKey ed25519.PrivateKey
+	mu                  sync.Mutex
 }
 
 // NewSignedCustodyAuthorizer pins the authority public key for one RootCID.
@@ -84,6 +86,29 @@ func NewSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityKey ed2
 		authorityKey:  append(ed25519.PublicKey(nil), authorityKey...),
 		authorityPeer: authorityPeer,
 	}, nil
+}
+
+// NewWitnessedSignedCustodyAuthorizer creates an authority ledger that cannot
+// acknowledge an append until the pinned external witness has committed its
+// high-water checkpoint. The authority private key is retained only in memory
+// for checkpoint signing; it must be provisioned from a secret manager.
+func NewWitnessedSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityPublic ed25519.PublicKey, authorityPrivate ed25519.PrivateKey, witness RollbackWitness) (*SignedCustodyAuthorizer, error) {
+	if len(authorityPrivate) != ed25519.PrivateKeySize || witness == nil {
+		return nil, ErrInvalidConfig
+	}
+	if err := witness.Validate(); err != nil {
+		return nil, err
+	}
+	if !ed25519.PublicKey(authorityPrivate.Public().(ed25519.PublicKey)).Equal(authorityPublic) {
+		return nil, fmt.Errorf("%w: authority private key does not match pinned public key", ErrInvalidConfig)
+	}
+	authorizer, err := NewSignedCustodyAuthorizer(store, root, authorityPublic)
+	if err != nil {
+		return nil, err
+	}
+	authorizer.witness = witness
+	authorizer.authorityPrivateKey = append(ed25519.PrivateKey(nil), authorityPrivate...)
+	return authorizer, nil
 }
 
 // SignCustodyStatement creates a grant or revocation signed by the authority key.
@@ -199,6 +224,9 @@ func (a *SignedCustodyAuthorizer) loadHead(ctx context.Context) (CustodyLedgerHe
 func (a *SignedCustodyAuthorizer) Append(ctx context.Context, statement CustodyStatement) (CustodyLedgerHead, error) {
 	if a == nil || a.store == nil || a.store.db == nil {
 		return CustodyLedgerHead{}, ErrInvalidConfig
+	}
+	if a.witness != nil {
+		return a.appendWitnessed(ctx, statement)
 	}
 	if err := ctx.Err(); err != nil {
 		return CustodyLedgerHead{}, err
@@ -317,6 +345,20 @@ func (a *SignedCustodyAuthorizer) loadStatements(ctx context.Context) ([]Custody
 func (a *SignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, root RootCID, custodian peer.ID) error {
 	if a == nil || root == "" || custodian == "" || root != a.root {
 		return fmt.Errorf("%w: no signed custody authority for RootCID %s", ErrCustodyUnauthorized, root)
+	}
+	if a.witness != nil {
+		witnessHead, err := a.witness.ReadCheckpoint(ctx, root, a.authorityPeer)
+		if err != nil {
+			return fmt.Errorf("%w: rollback witness unavailable: %v", ErrCustodyUnauthorized, err)
+		}
+		localHead, err := a.Head(ctx)
+		if err != nil {
+			return err
+		}
+		if witnessHead.RootCID != root || witnessHead.AuthorityPeer != a.authorityPeer ||
+			witnessHead.Sequence != localHead.Version || witnessHead.HeadCID != localHead.HeadCID {
+			return fmt.Errorf("%w: authority ledger head does not match witnessed checkpoint", ErrCustodyUnauthorized)
+		}
 	}
 	statements, err := a.Statements(ctx)
 	if err != nil {
