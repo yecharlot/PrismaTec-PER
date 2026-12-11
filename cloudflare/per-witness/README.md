@@ -41,3 +41,19 @@ Use the same verified bootstrap tuple on both services. Do not deploy both membe
 ## Operational limitations
 
 This is an implementation candidate, not evidence of an independent production deployment. The Durable Object uses transactional SQLite storage and commits the monotonic tuple before signing a receipt. That does not by itself prove an independently administered failure domain or protect a restored witness database from rollback. Before production acceptance, deploy at least two independently controlled witness instances, test process/deployment restart persistence and crash windows on both, perform backup/restore drills on each, and verify that restoring either one to an older checkpoint makes the runtime fail closed against the still-current second witness. Record witness identity, checkpoint and signed receipt as machine-readable evidence, and observe retention/availability over time.
+
+
+## Cloudflare-native persistence and restore drill
+
+Cloudflare SQLite-backed Durable Objects provide point-in-time recovery (PITR) for the previous 30 days. A Durable Object can capture its current storage bookmark with `ctx.storage.getCurrentBookmark()`; an operator-controlled recovery path can schedule restoration with `ctx.storage.onNextSessionRestoreBookmark(bookmark)` and restart the object with `ctx.abort()`. Cloudflare also documents exporting a Durable Object SQLite database with `cf durable-objects export --worker <worker> --class <class> --name <object-name>`.
+
+These platform capabilities are not yet a completed PER operational restore drill. Before acceptance, the deployment must provide a separately authenticated, audited operator procedure for capturing and restoring a bookmark (never expose it through the public checkpoint API). The drill must:
+
+1. Record each witness service ID, account ID, current checkpoint tuple, and current bookmark.
+2. Advance the authority and confirm that both witnesses acknowledge the same newer tuple.
+3. Restore witness A to its pre-advance bookmark while witness B remains current.
+4. Confirm that a fresh quorum read fails closed and no custody authorization is issued.
+5. Recover witness A to the current state using a controlled forward recovery procedure, then confirm exact tuple convergence and successful authorization.
+6. Repeat with witness B as the restored member; retain signed receipts, request/response evidence, bookmarks, timestamps, and restore results.
+
+PITR is limited to the documented 30-day window and remains a Cloudflare-managed recovery feature. It does not create provider-level independence. The two-account design still shares Cloudflare's provider failure domain. Do not infer backup retention or successful restore from a green CI run or a database export alone.
