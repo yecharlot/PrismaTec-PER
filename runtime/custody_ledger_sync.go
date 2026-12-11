@@ -66,13 +66,13 @@ func RegisterCustodyLedgerSyncWithWitness(h host.Host, authority *SignedCustodyA
 	if witness == nil {
 		return ErrInvalidConfig
 	}
-	if _, err := witness.Validate(); err != nil {
+	if err := witness.Validate(); err != nil {
 		return err
 	}
 	return registerCustodyLedgerSync(h, authority, privateKey, witness, allowedReaders...)
 }
 
-func registerCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness *HTTPRollbackWitness, allowedReaders ...peer.ID) error {
+func registerCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness RollbackWitness, allowedReaders ...peer.ID) error {
 	if h == nil || authority == nil || authority.store == nil ||
 		len(privateKey) != ed25519.PrivateKeySize || len(allowedReaders) == 0 {
 		return ErrInvalidConfig
@@ -356,7 +356,7 @@ type FreshSignedCustodyAuthorizer struct {
 	host      host.Host
 	authority peer.AddrInfo
 	policy    *SignedCustodyAuthorizer
-	witness   *HTTPRollbackWitness
+	witness   RollbackWitness
 }
 
 // NewFreshSignedCustodyAuthorizer preserves authority-only freshness for legacy deployments.
@@ -371,11 +371,11 @@ func NewFreshSignedCustodyAuthorizer(h host.Host, authority peer.AddrInfo, polic
 
 // NewFreshSignedCustodyAuthorizerWithWitness requires both live authority
 // synchronization and a nonce-verified high-water read from the pinned witness.
-func NewFreshSignedCustodyAuthorizerWithWitness(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer, witness *HTTPRollbackWitness) (*FreshSignedCustodyAuthorizer, error) {
+func NewFreshSignedCustodyAuthorizerWithWitness(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer, witness RollbackWitness) (*FreshSignedCustodyAuthorizer, error) {
 	if h == nil || policy == nil || authority.ID == "" || authority.ID != policy.authorityPeer || witness == nil {
 		return nil, ErrInvalidConfig
 	}
-	if _, err := witness.validate(); err != nil {
+	if err := witness.Validate(); err != nil {
 		return nil, err
 	}
 	return &FreshSignedCustodyAuthorizer{host: h, authority: authority, policy: policy, witness: witness}, nil
