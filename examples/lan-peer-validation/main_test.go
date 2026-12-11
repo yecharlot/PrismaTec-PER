@@ -135,3 +135,24 @@ func TestNetworkAssistFlagsRejectDuplicateRelayPeers(t *testing.T) {
 		t.Fatal("duplicate relay peer was accepted")
 	}
 }
+
+
+func TestNetworkAssistOptionsCreateLibp2pHost(t *testing.T) {
+	options, err := (networkAssistFlags{
+		autoNATv2:    true,
+		holePunching: true,
+	}).options()
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostOptions := append([]libp2p.Option{
+		libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"),
+	}, options...)
+	h, err := libp2p.New(hostOptions...)
+	if err != nil {
+		t.Fatalf("create host with AutoNAT v2 and hole punching: %v", err)
+	}
+	if err := h.Close(); err != nil {
+		t.Fatalf("close host: %v", err)
+	}
+}
