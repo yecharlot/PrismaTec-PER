@@ -65,7 +65,7 @@ func TestSyncCustodyLedgerPropagatesGrantAndRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterCustodyLedgerSync(authorityHost, authorityPolicy, authorityPrivate); err != nil {
+	if err := RegisterCustodyLedgerSync(authorityHost, authorityPolicy, authorityPrivate, consumerHost.ID()); err != nil {
 		t.Fatal(err)
 	}
 	authorityInfo := peer.AddrInfo{ID: authorityHost.ID(), Addrs: authorityHost.Addrs()}
@@ -142,7 +142,7 @@ func TestSyncCustodyLedgerRejectsWrongAuthorityAndPreservesEmptyHead(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := RegisterCustodyLedgerSync(authorityHost, authorityPolicy, privateKey); err != nil {
+	if err := RegisterCustodyLedgerSync(authorityHost, authorityPolicy, privateKey, consumerHost.ID()); err != nil {
 		t.Fatal(err)
 	}
 
