@@ -14,13 +14,16 @@ The Worker verifies the signature against `WITNESS_AUTHORITY_KEYS`, then the Dur
 
 GET `/v1/checkpoint?root_cid=...&authority_peer_id=...&nonce=...`. The response contains the latest tuple (or sequence 0 / empty head before initialization), service ID, echoed nonce and Ed25519 witness signature. Consumers must pin the witness public key and service ID and verify the signature and nonce.
 
-The Go runtime client is `runtime.HTTPRollbackWitness`. Configure the authority host with `RegisterCustodyLedgerSyncWithWitness`; it publishes its current checkpoint before returning a ledger sync response. Configure consumers with `NewFreshSignedCustodyAuthorizerWithWitness`; authorization succeeds only when the freshly synchronized local head exactly matches the independently signed witness high-water mark. Witness errors, stale authority snapshots and mismatches fail closed.
+The Go runtime client is `runtime.HTTPRollbackWitness`. For authority writes, construct the ledger with `NewWitnessedSignedCustodyAuthorizer`. Its append path publishes the candidate checkpoint to the witness first and commits the local Pebble batch only after verifying the witness receipt. If the process stops after the witness commit but before the local commit, the witness remains ahead, authorization fails closed, and retrying the exact same signed statement completes the local write idempotently. Do not use the legacy `NewSignedCustodyAuthorizer` for an authority that claims witnessed-write guarantees.
+
+Configure authority sync with `RegisterCustodyLedgerSyncWithWitness` and consumers with `NewFreshSignedCustodyAuthorizerWithWitness`; authorization succeeds only when the freshly synchronized local head exactly matches the independently signed witness high-water mark. Witness errors, stale authority snapshots and mismatches fail closed.
 
 ## Deployment configuration
 
 - Deploy this Worker separately from `cloudflare/per-persistence`, with its own Durable Object namespace.
 - For a genuinely independent failure domain, use a separately administered Cloudflare account or another provider, with separate backups and key custody.
 - `WITNESS_SERVICE_ID` is a stable public identity configured in `wrangler.toml`.
+- `WITNESS_BOOTSTRAP_CHECKPOINTS` must contain an operator-verified initial checkpoint for every RootCID/authority pair, keyed as `RootCID|AuthorityPeerID` and containing exact `sequence` and `head_cid` values. The Worker refuses the first write for a pair unless it exactly matches this anchor. Verify the anchor against the independently recovered, complete signed ledger before provisioning it; never seed it from an untrusted/restored authority snapshot.
 - Set `WITNESS_AUTHORITY_KEYS` to a JSON object mapping each trusted authority PeerID to its raw Ed25519 public key encoded as base64.
 - Set `WITNESS_PRIVATE_KEY_PKCS8` to the witness-only Ed25519 private key in base64 PKCS#8 form.
 - Pin the corresponding raw Ed25519 public key and service ID in every Go consumer. Never trust a key or service identity supplied by the authority or an HTTP response.
@@ -28,4 +31,4 @@ The Go runtime client is `runtime.HTTPRollbackWitness`. Configure the authority 
 
 ## Operational limitations
 
-This is an implementation candidate, not evidence of an independent production deployment. The witness still needs adversarial integration tests, a separately protected backup/restore strategy, key rotation/recovery procedures, and observed availability/retention. A restored or rolled-back witness database could itself lose its high-water mark; do not claim anti-rollback assurance until that separate failure mode is addressed and tested.
+This is an implementation candidate, not evidence of an independent production deployment. The Durable Object uses transactional SQLite storage and commits the monotonic tuple before signing a receipt. That does not by itself prove an independently administered failure domain or protect a restored witness database from rollback. Before production acceptance, test process/deployment restart persistence, crash windows, backup/restore, and a second independently controlled monotonic copy or an explicitly verified provider-level non-rollback guarantee. Record witness identity, checkpoint and signed receipt as machine-readable evidence, and observe retention/availability over time.
