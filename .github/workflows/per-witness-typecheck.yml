@@ -35,5 +35,7 @@ jobs:
         run: node --check scripts/smoke.mjs
       - name: Validate live quorum smoke-test script syntax
         run: node --check scripts/quorum-smoke.mjs
+      - name: Verify both Worker Content-Length guards
+        run: node scripts/check-request-limits.mjs
       - name: Validate manual deployment workflow YAML
         run: ruby -e 'require "yaml"; YAML.load_file("../../.github/workflows/per-witness-deploy.yml")'
