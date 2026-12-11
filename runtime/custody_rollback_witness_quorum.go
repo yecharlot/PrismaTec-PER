@@ -14,6 +14,7 @@ import (
 type RollbackWitness interface {
 	Validate() error
 	WitnessID() string
+	WitnessFailureDomain() string
 	WitnessPublicKey() ed25519.PublicKey
 	PublishCheckpoint(context.Context, RootCID, peer.ID, CustodyLedgerHead, ed25519.PrivateKey) error
 	ReadCheckpoint(context.Context, RootCID, peer.ID) (RollbackWitnessCheckpoint, error)
@@ -33,6 +34,7 @@ func (q *QuorumRollbackWitness) Validate() error {
 	}
 	ids := make(map[string]struct{}, len(q.Witnesses))
 	keys := make(map[string]struct{}, len(q.Witnesses))
+	domains := make(map[string]struct{}, len(q.Witnesses))
 	for _, witness := range q.Witnesses {
 		if witness == nil {
 			return ErrInvalidConfig
@@ -42,7 +44,8 @@ func (q *QuorumRollbackWitness) Validate() error {
 		}
 		id := witness.WitnessID()
 		key := string(witness.WitnessPublicKey())
-		if id == "" || key == "" {
+		domain := witness.WitnessFailureDomain()
+		if id == "" || key == "" || domain == "" {
 			return ErrInvalidConfig
 		}
 		if _, exists := ids[id]; exists {
@@ -51,8 +54,12 @@ func (q *QuorumRollbackWitness) Validate() error {
 		if _, exists := keys[key]; exists {
 			return fmt.Errorf("%w: duplicate rollback witness signing key", ErrInvalidConfig)
 		}
+		if _, exists := domains[domain]; exists {
+			return fmt.Errorf("%w: rollback witnesses share a failure domain", ErrInvalidConfig)
+		}
 		ids[id] = struct{}{}
 		keys[key] = struct{}{}
+		domains[domain] = struct{}{}
 	}
 	return nil
 }
