@@ -78,7 +78,7 @@ func TestWitnessedCustodyAppendRequiresWitnessBeforeLocalCommit(t *testing.T) {
 			encoded, _ := witnessJSON(payload)
 			_ = json.NewEncoder(w).Encode(rollbackWitnessReceipt{
 				rollbackWitnessReceiptPayload: payload,
-				WitnessSignature: ed25519.Sign(witnessPrivate, encoded),
+				WitnessSignature:              ed25519.Sign(witnessPrivate, encoded),
 			})
 		case http.MethodGet:
 			query := r.URL.Query()
@@ -121,6 +121,9 @@ func TestWitnessedCustodyAppendRequiresWitnessBeforeLocalCommit(t *testing.T) {
 	authorizer, err := NewWitnessedSignedCustodyAuthorizer(store, root, authorityPublic, authorityPrivate, witness)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if authorizer.authorityPeer != authorityPeer {
+		t.Fatalf("derived authority PeerID mismatch: got %s want %s", authorizer.authorityPeer, authorityPeer)
 	}
 	custodian := custodyTestPeerID(t)
 	statement, err := SignCustodyStatement(authorityPrivate, root, 1, "", custodian, CustodyGrant, time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC))
