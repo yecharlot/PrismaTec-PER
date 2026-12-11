@@ -18,6 +18,12 @@ The Go runtime client is `runtime.HTTPRollbackWitness`. For authority writes, co
 
 Configure authority sync with `RegisterCustodyLedgerSyncWithWitness` and consumers with `NewFreshSignedCustodyAuthorizerWithWitness`; authorization succeeds only when the freshly synchronized local head exactly matches the independently signed witness high-water mark. Witness errors, stale authority snapshots and mismatches fail closed.
 
+## Multi-witness production configuration
+
+A single witness protects against authority-store rollback only while that witness's own state remains trustworthy. Production custody now supports `QuorumRollbackWitness`: configure at least two `HTTPRollbackWitness` members with different service IDs, different Ed25519 signing keys, and independently administered provider/account and backup failure domains. The runtime requires every member to acknowledge a write and requires all signed reads to return the exact same RootCID/authority/sequence/head tuple. A missing or divergent member denies custody decisions. Partial publication is retry-safe.
+
+Use the same verified bootstrap tuple on both services. Do not deploy both members under the same Cloudflare account or share their signing keys and backup lifecycle. A separate Cloudflare account plus an independently controlled second provider/account is the intended minimum operational topology.
+
 ## Deployment configuration
 
 - Deploy this Worker separately from `cloudflare/per-persistence`, with its own Durable Object namespace.
@@ -31,4 +37,4 @@ Configure authority sync with `RegisterCustodyLedgerSyncWithWitness` and consume
 
 ## Operational limitations
 
-This is an implementation candidate, not evidence of an independent production deployment. The Durable Object uses transactional SQLite storage and commits the monotonic tuple before signing a receipt. That does not by itself prove an independently administered failure domain or protect a restored witness database from rollback. Before production acceptance, test process/deployment restart persistence, crash windows, backup/restore, and a second independently controlled monotonic copy or an explicitly verified provider-level non-rollback guarantee. Record witness identity, checkpoint and signed receipt as machine-readable evidence, and observe retention/availability over time.
+This is an implementation candidate, not evidence of an independent production deployment. The Durable Object uses transactional SQLite storage and commits the monotonic tuple before signing a receipt. That does not by itself prove an independently administered failure domain or protect a restored witness database from rollback. Before production acceptance, deploy at least two independently controlled witness instances, test process/deployment restart persistence and crash windows on both, perform backup/restore drills on each, and verify that restoring either one to an older checkpoint makes the runtime fail closed against the still-current second witness. Record witness identity, checkpoint and signed receipt as machine-readable evidence, and observe retention/availability over time.
