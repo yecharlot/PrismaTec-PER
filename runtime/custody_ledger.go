@@ -52,9 +52,9 @@ type custodyStatementPayload struct {
 }
 
 type CustodyLedgerHead struct {
-	RootCID  RootCID `json:"root_cid"`
-	Version  uint64  `json:"version"`
-	HeadCID  string  `json:"head_cid,omitempty"`
+	RootCID RootCID `json:"root_cid"`
+	Version uint64  `json:"version"`
+	HeadCID string  `json:"head_cid,omitempty"`
 }
 
 type SignedCustodyAuthorizer struct {
@@ -81,7 +81,7 @@ func NewSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityKey ed2
 	}
 	return &SignedCustodyAuthorizer{
 		store: store, root: root,
-		authorityKey: append(ed25519.PublicKey(nil), authorityKey...),
+		authorityKey:  append(ed25519.PublicKey(nil), authorityKey...),
 		authorityPeer: authorityPeer,
 	}, nil
 }
