@@ -92,11 +92,11 @@ func NewSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityKey ed2
 // acknowledge an append until the pinned external witness has committed its
 // high-water checkpoint. The authority private key is retained only in memory
 // for checkpoint signing; it must be provisioned from a secret manager.
-func NewWitnessedSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityPublic ed25519.PublicKey, authorityPrivate ed25519.PrivateKey, witness *HTTPRollbackWitness) (*SignedCustodyAuthorizer, error) {
+func NewWitnessedSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authorityPublic ed25519.PublicKey, authorityPrivate ed25519.PrivateKey, witness RollbackWitness) (*SignedCustodyAuthorizer, error) {
 	if len(authorityPrivate) != ed25519.PrivateKeySize || witness == nil {
 		return nil, ErrInvalidConfig
 	}
-	if _, err := witness.Validate(); err != nil {
+	if err := witness.Validate(); err != nil {
 		return nil, err
 	}
 	if !ed25519.PublicKey(authorityPrivate.Public().(ed25519.PublicKey)).Equal(authorityPublic) {
