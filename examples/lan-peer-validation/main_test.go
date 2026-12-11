@@ -135,7 +135,6 @@ func TestNetworkAssistFlagsRejectDuplicateRelayPeers(t *testing.T) {
 	}
 }
 
-
 func TestNetworkAssistOptionsCreateLibp2pHost(t *testing.T) {
 	options, err := (networkAssistFlags{
 		autoNATv2:    true,
