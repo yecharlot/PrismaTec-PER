@@ -359,6 +359,9 @@ type FreshSignedCustodyAuthorizer struct {
 	witness   *HTTPRollbackWitness
 }
 
+// NewFreshSignedCustodyAuthorizer preserves authority-only freshness for legacy deployments.
+// It does not protect against rollback of the authority ledger; use the WithWitness
+// constructor for independently witnessed anti-rollback authorization.
 func NewFreshSignedCustodyAuthorizer(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer) (*FreshSignedCustodyAuthorizer, error) {
 	if h == nil || policy == nil || authority.ID == "" || authority.ID != policy.authorityPeer {
 		return nil, ErrInvalidConfig
