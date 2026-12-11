@@ -62,7 +62,7 @@ type SignedCustodyAuthorizer struct {
 	root                RootCID
 	authorityKey        ed25519.PublicKey
 	authorityPeer       peer.ID
-	witness             *HTTPRollbackWitness
+	witness             RollbackWitness
 	authorityPrivateKey ed25519.PrivateKey
 	mu                  sync.Mutex
 }
@@ -96,7 +96,7 @@ func NewWitnessedSignedCustodyAuthorizer(store *IPFSStore, root RootCID, authori
 	if len(authorityPrivate) != ed25519.PrivateKeySize || witness == nil {
 		return nil, ErrInvalidConfig
 	}
-	if _, err := witness.validate(); err != nil {
+	if _, err := witness.Validate(); err != nil {
 		return nil, err
 	}
 	if !ed25519.PublicKey(authorityPrivate.Public().(ed25519.PublicKey)).Equal(authorityPublic) {
