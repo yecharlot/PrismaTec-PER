@@ -83,7 +83,7 @@ func TestQuorumRollbackWitnessRequiresIndependentAgreement(t *testing.T) {
 func TestQuorumRollbackWitnessRejectsDuplicateIdentityOrKey(t *testing.T) {
 	key := make(ed25519.PublicKey, ed25519.PublicKeySize)
 	a := &testRollbackWitness{id: "same", domain: "same-domain", key: key}
-	b := &testRollbackWitness{id: "same", key: append(ed25519.PublicKey(nil), key...)}
+	b := &testRollbackWitness{id: "same", domain: "other-domain", key: append(ed25519.PublicKey(nil), key...)}
 	if err := (&QuorumRollbackWitness{Witnesses: []RollbackWitness{a, b}}).Validate(); err == nil {
 		t.Fatal("quorum accepted duplicate witness identity and key")
 	}
