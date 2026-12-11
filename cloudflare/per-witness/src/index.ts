@@ -131,11 +131,21 @@ export class PERWitness {
       return Response.json({ ...receiptPayload, witness_signature: encodeBase64(new Uint8Array(signature)) });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
-    const input = await request.json() as {
+    let input: {
       schema_version: number; root_cid: string; authority_peer_id: string;
       sequence: number; head_cid: string; nonce: string; service_id: string;
       bootstrap_sequence: number; bootstrap_head_cid: string;
     };
+    try { input = await request.json() as typeof input; }
+    catch { return new Response("invalid internal request", { status: 400 }); }
+    if (input.service_id !== this.env.WITNESS_SERVICE_ID ||
+      !validText(input.root_cid, 256) || !validText(input.authority_peer_id, 256) ||
+      !Number.isSafeInteger(input.sequence) || input.sequence < 0 ||
+      !validText(input.nonce, 256) || !Number.isSafeInteger(input.bootstrap_sequence) ||
+      input.bootstrap_sequence < 0 || typeof input.head_cid !== "string" ||
+      typeof input.bootstrap_head_cid !== "string") {
+      return new Response("invalid internal checkpoint", { status: 400 });
+    }
     const outcome: { status: "accepted" | "idempotent" | "rollback" | "fork" | "bootstrap_mismatch" } = { status: "accepted" };
     try {
       this.ctx.storage.transactionSync(() => {
