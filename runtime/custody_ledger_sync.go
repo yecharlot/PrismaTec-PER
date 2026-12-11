@@ -57,6 +57,22 @@ func custodyLedgerFreshnessBytes(payload custodyLedgerFreshnessPayload) ([]byte,
 // host. The host identity and signing key must be the authority pinned by the
 // ledger's consumers.
 func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, allowedReaders ...peer.ID) error {
+	return registerCustodyLedgerSync(h, authority, privateKey, nil, allowedReaders...)
+}
+
+// RegisterCustodyLedgerSyncWithWitness publishes the authority's current signed
+// checkpoint to an independently operated witness before serving a sync response.
+func RegisterCustodyLedgerSyncWithWitness(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness *HTTPRollbackWitness, allowedReaders ...peer.ID) error {
+	if witness == nil {
+		return ErrInvalidConfig
+	}
+	if _, err := witness.validate(); err != nil {
+		return err
+	}
+	return registerCustodyLedgerSync(h, authority, privateKey, witness, allowedReaders...)
+}
+
+func registerCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness *HTTPRollbackWitness, allowedReaders ...peer.ID) error {
 	if h == nil || authority == nil || authority.store == nil ||
 		len(privateKey) != ed25519.PrivateKeySize || len(allowedReaders) == 0 {
 		return ErrInvalidConfig
@@ -131,6 +147,12 @@ func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, 
 		if len(suffix) > maxCustodySyncEvents {
 			_ = writeExchangeError(stream)
 			return
+		}
+		if witness != nil {
+			if err := witness.PublishCheckpoint(ctx, authority.root, authority.authorityPeer, head, privateKey); err != nil {
+				_ = writeExchangeError(stream)
+				return
+			}
 		}
 		response := custodyLedgerSyncResponse{
 			RootCID: authority.root, Version: head.Version, HeadCID: head.HeadCID,
@@ -334,6 +356,7 @@ type FreshSignedCustodyAuthorizer struct {
 	host      host.Host
 	authority peer.AddrInfo
 	policy    *SignedCustodyAuthorizer
+	witness   *HTTPRollbackWitness
 }
 
 func NewFreshSignedCustodyAuthorizer(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer) (*FreshSignedCustodyAuthorizer, error) {
@@ -341,6 +364,18 @@ func NewFreshSignedCustodyAuthorizer(h host.Host, authority peer.AddrInfo, polic
 		return nil, ErrInvalidConfig
 	}
 	return &FreshSignedCustodyAuthorizer{host: h, authority: authority, policy: policy}, nil
+}
+
+// NewFreshSignedCustodyAuthorizerWithWitness requires both live authority
+// synchronization and a nonce-verified high-water read from the pinned witness.
+func NewFreshSignedCustodyAuthorizerWithWitness(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer, witness *HTTPRollbackWitness) (*FreshSignedCustodyAuthorizer, error) {
+	if h == nil || policy == nil || authority.ID == "" || authority.ID != policy.authorityPeer || witness == nil {
+		return nil, ErrInvalidConfig
+	}
+	if _, err := witness.validate(); err != nil {
+		return nil, err
+	}
+	return &FreshSignedCustodyAuthorizer{host: h, authority: authority, policy: policy, witness: witness}, nil
 }
 
 func (a *FreshSignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, root RootCID, custodian peer.ID) error {
@@ -352,6 +387,20 @@ func (a *FreshSignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, roo
 	}
 	if _, err := SyncCustodyLedger(ctx, a.host, a.authority, a.policy); err != nil {
 		return fmt.Errorf("%w: custody authority freshness unavailable: %v", ErrCustodyUnauthorized, err)
+	}
+	if a.witness != nil {
+		witnessHead, err := a.witness.ReadCheckpoint(ctx, root, a.policy.authorityPeer)
+		if err != nil {
+			return fmt.Errorf("%w: rollback witness unavailable: %v", ErrCustodyUnauthorized, err)
+		}
+		localHead, err := a.policy.Head(ctx)
+		if err != nil {
+			return err
+		}
+		if witnessHead.RootCID != root || witnessHead.AuthorityPeer != a.policy.authorityPeer ||
+			witnessHead.Sequence != localHead.Version || witnessHead.HeadCID != localHead.HeadCID {
+			return fmt.Errorf("%w: local custody head does not match witnessed high-water mark", ErrCustodyUnauthorized)
+		}
 	}
 	return a.policy.AuthorizeCustody(ctx, root, custodian)
 }
