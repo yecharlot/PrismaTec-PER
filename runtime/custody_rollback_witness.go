@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
 )
 
@@ -114,9 +115,10 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 		return ErrInvalidConfig
 	}
 	public := authorityKey.Public().(ed25519.PublicKey)
-	libp2pKey, err := peer.IDFromPublicKeyBytes(public)
-	_ = libp2pKey
+	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(public)
 	if err != nil { return err }
+	derivedAuthority, err := peer.IDFromPublicKey(libp2pKey)
+	if err != nil || derivedAuthority != authority { return fmt.Errorf("%w: authority key does not match PeerID", ErrInvalidConfig) }
 	nonce := make([]byte, 32)
 	if _, err := rand.Read(nonce); err != nil { return err }
 	payload := rollbackWitnessCheckpointPayload{
