@@ -165,6 +165,9 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	if err != nil {
 		return CustodyLedgerHead{}, err
 	}
+	if _, err := policy.Statements(ctx); err != nil {
+		return CustodyLedgerHead{}, err
+	}
 	nonce := make([]byte, minCustodySyncNonceSize)
 	if _, err := rand.Read(nonce); err != nil {
 		return CustodyLedgerHead{}, err
