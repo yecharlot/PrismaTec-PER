@@ -184,3 +184,10 @@ A memory fake may be used only to test the client state machine. It must never
 be described as production rollback protection. Until the independent daemon,
 durable state, witness-aware append path, and restore tests all pass, the
 rollback-witness gate remains open and PR #34 remains non-merge-ready.
+
+
+## Cloudflare-native witness restore acceptance
+
+The production topology for this phase is Cloudflare-only. SQLite-backed Durable Objects support point-in-time recovery to a bookmark within the previous 30 days. The storage API exposes `getCurrentBookmark()` and `onNextSessionRestoreBookmark(bookmark)`; the latter schedules restoration on the next object restart. Cloudflare also provides a Durable Object SQLite export command. These capabilities make a controlled rollback drill possible without adding another infrastructure provider.
+
+The PER deployment must still implement and audit a separately authenticated operator procedure for bookmark capture and restoration; the public checkpoint API must never expose restore controls. Acceptance requires recording both witness bookmarks, advancing both to a new tuple, restoring one witness to its older bookmark, proving quorum authorization fails closed against the still-current witness, then recovering and repeating with the other witness. Preserve machine-readable receipts, account/service identities, bookmarks, timestamps, and restore outcomes. PITR's 30-day window and shared Cloudflare provider failure domain must be included in the operational risk statement.
