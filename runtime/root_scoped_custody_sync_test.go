@@ -93,7 +93,7 @@ func TestEntitySyncEnforcesRootScopedCustodyPolicy(t *testing.T) {
 	if _, err := consumerSync.SyncEntity(ctx, unauthorizedRoot); !errors.Is(err, ErrCustodyUnauthorized) {
 		t.Fatalf("cross-RootCID custody request error=%v, want ErrCustodyUnauthorized", err)
 	}
-	if _, err := consumerStore.EntityManifest(ctx, unauthorizedRoot); !errors.Is(err, ErrRecoveryUnavailable) && err == nil {
+	if _, err := consumerStore.EntityManifest(ctx, unauthorizedRoot); err == nil {
 		t.Fatal("unauthorized RootCID was unexpectedly installed")
 	}
 }
