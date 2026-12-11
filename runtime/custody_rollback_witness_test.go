@@ -135,3 +135,132 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 		t.Fatal("witness accepted a conflicting head at the same sequence")
 	}
 }
+
+
+func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
+	ctx := context.Background()
+	authorityPublic, authorityPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	witnessPublic, witnessPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(authorityPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authorityPeer, err := peer.IDFromPublicKey(libp2pKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	custodian := custodyTestPeerID(t)
+	root := RootCID("root:rollback-witness-restored-authority")
+
+	// Model two independent authority datastores: the live ledger has a
+	// revocation, while the restored snapshot contains only the old grant.
+	liveStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer liveStore.Close()
+	live, err := NewSignedCustodyAuthorizer(liveStore, root, authorityPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant, err := SignCustodyStatement(authorityPrivate, root, 1, "", custodian, CustodyGrant, time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	grantHead, err := live.Append(ctx, grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	revoke, err := SignCustodyStatement(authorityPrivate, root, 2, grantHead.HeadCID, custodian, CustodyRevoke, time.Date(2026, 12, 11, 10, 5, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	liveHead, err := live.Append(ctx, revoke)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	restoredStore, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer restoredStore.Close()
+	restored, err := NewSignedCustodyAuthorizer(restoredStore, root, authorityPublic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := restored.Append(ctx, grant); err != nil {
+		t.Fatal(err)
+	}
+	restoredHead, err := restored.Head(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if restoredHead.Version != 1 || liveHead.Version != 2 {
+		t.Fatalf("test setup did not create stale snapshot: restored=%+v live=%+v", restoredHead, liveHead)
+	}
+
+	const serviceID = "restored-authority-test-witness"
+	var mu sync.Mutex
+	var highWater rollbackWitnessCheckpointPayload
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		var request rollbackWitnessCheckpoint
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			http.Error(w, "bad request", http.StatusBadRequest)
+			return
+		}
+		signed, err := witnessJSON(request.rollbackWitnessCheckpointPayload)
+		if err != nil || !ed25519.Verify(authorityPublic, signed, request.AuthoritySignature) {
+			http.Error(w, "bad authority signature", http.StatusUnauthorized)
+			return
+		}
+		mu.Lock()
+		if highWater.RootCID != "" && (request.Sequence < highWater.Sequence ||
+			(request.Sequence == highWater.Sequence && request.HeadCID != highWater.HeadCID)) {
+			mu.Unlock()
+			http.Error(w, "rollback or fork", http.StatusConflict)
+			return
+		}
+		if highWater.RootCID == "" || request.Sequence > highWater.Sequence {
+			highWater = request.rollbackWitnessCheckpointPayload
+		}
+		mu.Unlock()
+		payload := rollbackWitnessReceiptPayload{
+			SchemaVersion: rollbackWitnessSchema, ServiceID: serviceID,
+			RootCID: request.RootCID, AuthorityPeer: request.AuthorityPeer,
+			Sequence: request.Sequence, HeadCID: request.HeadCID,
+			Nonce: request.Nonce, Status: "accepted",
+		}
+		encoded, _ := witnessJSON(payload)
+		receipt := rollbackWitnessReceipt{
+			rollbackWitnessReceiptPayload: payload,
+			WitnessSignature: ed25519.Sign(witnessPrivate, encoded),
+		}
+		_ = json.NewEncoder(w).Encode(receipt)
+	}))
+	defer server.Close()
+
+	witness := &HTTPRollbackWitness{
+		Endpoint: server.URL, ServiceID: serviceID,
+		PublicKey: witnessPublic, Client: server.Client(),
+	}
+	if err := witness.PublishCheckpoint(ctx, root, authorityPeer, liveHead, authorityPrivate); err != nil {
+		t.Fatalf("publish live revocation checkpoint: %v", err)
+	}
+	if err := witness.PublishCheckpoint(ctx, root, authorityPeer, restoredHead, authorityPrivate); err == nil {
+		t.Fatal("witness accepted a restored authority snapshot below its high-water mark")
+	}
+	if highWater.Sequence != liveHead.Version || highWater.HeadCID != liveHead.HeadCID {
+		t.Fatalf("witness high-water mark regressed: %+v", highWater)
+	}
+}
