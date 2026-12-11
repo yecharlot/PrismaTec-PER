@@ -1,6 +1,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"testing"
 
@@ -75,5 +76,62 @@ func TestNewDiscoveryStaticRequiresAddressForConsumer(t *testing.T) {
 
 	if _, err := newDiscovery(consumer, "static", provider.ID(), ""); err == nil {
 		t.Fatal("expected static consumer mode without provider address to fail")
+	}
+}
+
+
+func TestNetworkAssistFlagsParseRelayPeerAndBuildOptions(t *testing.T) {
+	relay, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+
+	relayAddress := fmt.Sprintf("%s/p2p/%s", relay.Addrs()[0], relay.ID())
+	flags := flag.NewFlagSet("network-assist", flag.ContinueOnError)
+	var config networkAssistFlags
+	config.register(flags)
+	if err := flags.Parse([]string{
+		"--autonat-v2",
+		"--hole-punching",
+		"--nat-port-mapping",
+		"--relay-peer", relayAddress,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	options, err := config.options()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(options) != 5 {
+		t.Fatalf("network assistance options=%d, want 5", len(options))
+	}
+}
+
+func TestNetworkAssistFlagsRejectMalformedRelayPeer(t *testing.T) {
+	flags := flag.NewFlagSet("network-assist", flag.ContinueOnError)
+	var config networkAssistFlags
+	config.register(flags)
+	if err := flags.Parse([]string{"--relay-peer", "/ip4/127.0.0.1/tcp/4001"}); err == nil {
+		t.Fatal("relay address without a PeerID was accepted")
+	}
+}
+
+func TestNetworkAssistFlagsRejectDuplicateRelayPeers(t *testing.T) {
+	relay, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer relay.Close()
+
+	relayAddress := fmt.Sprintf("%s/p2p/%s", relay.Addrs()[0], relay.ID())
+	flags := flag.NewFlagSet("network-assist", flag.ContinueOnError)
+	var config networkAssistFlags
+	config.register(flags)
+	if err := flags.Parse([]string{"--relay-peer", relayAddress, "--relay-peer", relayAddress}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := config.options(); err == nil {
+		t.Fatal("duplicate relay peer was accepted")
 	}
 }
