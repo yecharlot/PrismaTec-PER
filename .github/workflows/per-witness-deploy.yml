@@ -1,0 +1,109 @@
+name: Deploy and verify independent PER rollback witnesses
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify two independent deployment configurations are present
+        env:
+          A_ACCOUNT: ${{ secrets.PER_WITNESS_A_CLOUDFLARE_ACCOUNT_ID }}
+          B_ACCOUNT: ${{ secrets.PER_WITNESS_B_CLOUDFLARE_ACCOUNT_ID }}
+          A_SERVICE_ID: ${{ secrets.PER_WITNESS_A_SERVICE_ID }}
+          B_SERVICE_ID: ${{ secrets.PER_WITNESS_B_SERVICE_ID }}
+          A_URL: ${{ vars.PER_WITNESS_A_URL }}
+          B_URL: ${{ vars.PER_WITNESS_B_URL }}
+          A_TOKEN: ${{ secrets.PER_WITNESS_A_CLOUDFLARE_API_TOKEN }}
+          B_TOKEN: ${{ secrets.PER_WITNESS_B_CLOUDFLARE_API_TOKEN }}
+          A_AUTHORITY_KEYS: ${{ secrets.PER_WITNESS_A_AUTHORITY_KEYS }}
+          B_AUTHORITY_KEYS: ${{ secrets.PER_WITNESS_B_AUTHORITY_KEYS }}
+          A_SIGNING_KEY: ${{ secrets.PER_WITNESS_A_PRIVATE_KEY_PKCS8 }}
+          B_SIGNING_KEY: ${{ secrets.PER_WITNESS_B_PRIVATE_KEY_PKCS8 }}
+          A_BOOTSTRAP: ${{ secrets.PER_WITNESS_A_BOOTSTRAP_CHECKPOINTS }}
+          B_BOOTSTRAP: ${{ secrets.PER_WITNESS_B_BOOTSTRAP_CHECKPOINTS }}
+          AUTHORITY_SMOKE_KEY: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
+          ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+          AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+          BOOTSTRAP_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+          BOOTSTRAP_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+        run: |
+          set -euo pipefail
+          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID BOOTSTRAP_SEQUENCE; do
+            if [[ -z "${!name}" ]]; then echo "Missing required configuration: $name"; exit 1; fi
+          done
+          if [[ "$A_ACCOUNT" == "$B_ACCOUNT" ]]; then
+            echo "Witnesses must use different Cloudflare account IDs."
+            exit 1
+          fi
+          if [[ "$A_SERVICE_ID" == "$B_SERVICE_ID" || "$A_URL" == "$B_URL" ]]; then
+            echo "Witnesses must have different service identities and endpoints."
+            exit 1
+          fi
+          if [[ "$BOOTSTRAP_SEQUENCE" -eq 0 && -n "$BOOTSTRAP_HEAD_CID" ]] || [[ "$BOOTSTRAP_SEQUENCE" -gt 0 && -z "$BOOTSTRAP_HEAD_CID" ]]; then
+            echo "Bootstrap sequence/head tuple is inconsistent."
+            exit 1
+          fi
+
+  deploy:
+    needs: preflight
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: witness-a
+            token_secret: PER_WITNESS_A_CLOUDFLARE_API_TOKEN
+            account_secret: PER_WITNESS_A_CLOUDFLARE_ACCOUNT_ID
+            service_secret: PER_WITNESS_A_SERVICE_ID
+            authority_keys_secret: PER_WITNESS_A_AUTHORITY_KEYS
+            signing_key_secret: PER_WITNESS_A_PRIVATE_KEY_PKCS8
+            bootstrap_secret: PER_WITNESS_A_BOOTSTRAP_CHECKPOINTS
+            url_var: PER_WITNESS_A_URL
+          - label: witness-b
+            token_secret: PER_WITNESS_B_CLOUDFLARE_API_TOKEN
+            account_secret: PER_WITNESS_B_CLOUDFLARE_ACCOUNT_ID
+            service_secret: PER_WITNESS_B_SERVICE_ID
+            authority_keys_secret: PER_WITNESS_B_AUTHORITY_KEYS
+            signing_key_secret: PER_WITNESS_B_PRIVATE_KEY_PKCS8
+            bootstrap_secret: PER_WITNESS_B_BOOTSTRAP_CHECKPOINTS
+            url_var: PER_WITNESS_B_URL
+    defaults:
+      run:
+        working-directory: cloudflare/per-witness
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets[matrix.token_secret] }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[matrix.account_secret] }}
+      WITNESS_SERVICE_ID: ${{ secrets[matrix.service_secret] }}
+      WITNESS_AUTHORITY_KEYS: ${{ secrets[matrix.authority_keys_secret] }}
+      WITNESS_PRIVATE_KEY_PKCS8: ${{ secrets[matrix.signing_key_secret] }}
+      WITNESS_BOOTSTRAP_CHECKPOINTS: ${{ secrets[matrix.bootstrap_secret] }}
+      WITNESS_URL: ${{ vars[matrix.url_var] }}
+      AUTHORITY_PRIVATE_KEY_PKCS8: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
+      ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+      AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+      BOOTSTRAP_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+      BOOTSTRAP_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned deployment dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
+      - name: Deploy worker
+        run: npx wrangler deploy
+      - name: Provision isolated worker secrets
+        run: |
+          printf '%s' "$WITNESS_SERVICE_ID" | npx wrangler secret put WITNESS_SERVICE_ID
+          printf '%s' "$WITNESS_AUTHORITY_KEYS" | npx wrangler secret put WITNESS_AUTHORITY_KEYS
+          printf '%s' "$WITNESS_PRIVATE_KEY_PKCS8" | npx wrangler secret put WITNESS_PRIVATE_KEY_PKCS8
+          printf '%s' "$WITNESS_BOOTSTRAP_CHECKPOINTS" | npx wrangler secret put WITNESS_BOOTSTRAP_CHECKPOINTS
+      - name: Verify live persistence, signatures, rollback and fork rejection
+        run: npm run smoke
