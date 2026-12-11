@@ -141,12 +141,18 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 		Sequence: head.Version, HeadCID: head.HeadCID, Nonce: nonce,
 	}
 	signingBytes, err := witnessJSON(payload)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	request := rollbackWitnessCheckpoint{rollbackWitnessCheckpointPayload: payload, AuthoritySignature: ed25519.Sign(authorityKey, signingBytes)}
 	body, err := witnessJSON(request)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	httpRequest.Header.Set("Content-Type", "application/json")
 	response, err := w.httpClient().Do(httpRequest)
 	if err != nil {
