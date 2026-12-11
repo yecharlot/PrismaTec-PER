@@ -24,9 +24,11 @@ func (w *testRollbackWitness) Validate() error {
 	}
 	return nil
 }
-func (w *testRollbackWitness) WitnessID() string { return w.id }
+func (w *testRollbackWitness) WitnessID() string            { return w.id }
 func (w *testRollbackWitness) WitnessFailureDomain() string { return w.domain }
-func (w *testRollbackWitness) WitnessConfigID() string { return w.id + "|" + w.domain + "|" + string(w.key) }
+func (w *testRollbackWitness) WitnessConfigID() string {
+	return w.id + "|" + w.domain + "|" + string(w.key)
+}
 func (w *testRollbackWitness) WitnessPublicKey() ed25519.PublicKey {
 	return append(ed25519.PublicKey(nil), w.key...)
 }
