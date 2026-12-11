@@ -20,19 +20,19 @@ import (
 )
 
 const (
-	rollbackWitnessSchema = 1
+	rollbackWitnessSchema      = 1
 	maxRollbackWitnessResponse = 1 << 20
 )
 
 var ErrRollbackWitnessRejected = errors.New("per: rollback witness rejected custody checkpoint")
 
 type rollbackWitnessCheckpointPayload struct {
-	SchemaVersion int    `json:"schema_version"`
-	RootCID        RootCID `json:"root_cid"`
-	AuthorityPeer  string `json:"authority_peer_id"`
-	Sequence       uint64 `json:"sequence"`
-	HeadCID        string `json:"head_cid"`
-	Nonce          []byte `json:"nonce"`
+	SchemaVersion int     `json:"schema_version"`
+	RootCID       RootCID `json:"root_cid"`
+	AuthorityPeer string  `json:"authority_peer_id"`
+	Sequence      uint64  `json:"sequence"`
+	HeadCID       string  `json:"head_cid"`
+	Nonce         []byte  `json:"nonce"`
 }
 
 type rollbackWitnessCheckpoint struct {
@@ -41,14 +41,14 @@ type rollbackWitnessCheckpoint struct {
 }
 
 type rollbackWitnessReceiptPayload struct {
-	SchemaVersion int    `json:"schema_version"`
-	ServiceID      string `json:"service_id"`
-	RootCID        RootCID `json:"root_cid"`
-	AuthorityPeer  string `json:"authority_peer_id"`
-	Sequence       uint64 `json:"sequence"`
-	HeadCID        string `json:"head_cid"`
-	Nonce          []byte `json:"nonce"`
-	Status         string `json:"status"`
+	SchemaVersion int     `json:"schema_version"`
+	ServiceID     string  `json:"service_id"`
+	RootCID       RootCID `json:"root_cid"`
+	AuthorityPeer string  `json:"authority_peer_id"`
+	Sequence      uint64  `json:"sequence"`
+	HeadCID       string  `json:"head_cid"`
+	Nonce         []byte  `json:"nonce"`
+	Status        string  `json:"status"`
 }
 
 type rollbackWitnessReceipt struct {
@@ -111,7 +111,9 @@ func verifyWitnessReceipt(publicKey ed25519.PublicKey, expected rollbackWitnessR
 // The authority signs a fresh nonce-bound tuple; a successful response is verified.
 func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCID, authority peer.ID, head CustodyLedgerHead, authorityKey ed25519.PrivateKey) error {
 	endpoint, err := w.validate()
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	if root == "" || authority == "" || head.RootCID != root || len(authorityKey) != ed25519.PrivateKeySize {
 		return ErrInvalidConfig
 	}
@@ -119,9 +121,13 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(public)
 	if err != nil { return err }
 	derivedAuthority, err := peer.IDFromPublicKey(libp2pKey)
-	if err != nil || derivedAuthority != authority { return fmt.Errorf("%w: authority key does not match PeerID", ErrInvalidConfig) }
+	if err != nil || derivedAuthority != authority {
+		return fmt.Errorf("%w: authority key does not match PeerID", ErrInvalidConfig)
+	}
 	nonce := make([]byte, 32)
-	if _, err := rand.Read(nonce); err != nil { return err }
+	if _, err := rand.Read(nonce); err != nil {
+		return err
+	}
 	payload := rollbackWitnessCheckpointPayload{
 		SchemaVersion: rollbackWitnessSchema, RootCID: root, AuthorityPeer: authority.String(),
 		Sequence: head.Version, HeadCID: head.HeadCID, Nonce: nonce,
@@ -142,32 +148,46 @@ func (w *HTTPRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCI
 		return fmt.Errorf("%w: publish returned HTTP %d: %s", ErrRollbackWitnessRejected, response.StatusCode, strings.TrimSpace(string(message)))
 	}
 	var receipt rollbackWitnessReceipt
-	if err := json.NewDecoder(io.LimitReader(response.Body, maxRollbackWitnessResponse)).Decode(&receipt); err != nil { return err }
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxRollbackWitnessResponse)).Decode(&receipt); err != nil {
+		return err
+	}
 	expected := rollbackWitnessReceiptPayload{
 		SchemaVersion: rollbackWitnessSchema, ServiceID: w.ServiceID, RootCID: root,
 		AuthorityPeer: authority.String(), Sequence: head.Version, HeadCID: head.HeadCID,
 		Nonce: nonce, Status: receipt.Status,
 	}
-	if receipt.Status != "accepted" && receipt.Status != "idempotent" { return ErrRollbackWitnessRejected }
+	if receipt.Status != "accepted" && receipt.Status != "idempotent" {
+		return ErrRollbackWitnessRejected
+	}
 	return verifyWitnessReceipt(w.PublicKey, expected, receipt)
 }
 
 // ReadCheckpoint fetches and verifies the witness's latest checkpoint using a fresh nonce.
 func (w *HTTPRollbackWitness) ReadCheckpoint(ctx context.Context, root RootCID, authority peer.ID) (RollbackWitnessCheckpoint, error) {
 	endpoint, err := w.validate()
-	if err != nil { return RollbackWitnessCheckpoint{}, err }
-	if root == "" || authority == "" { return RollbackWitnessCheckpoint{}, ErrInvalidConfig }
+	if err != nil {
+		return RollbackWitnessCheckpoint{}, err
+	}
+	if root == "" || authority == "" {
+		return RollbackWitnessCheckpoint{}, ErrInvalidConfig
+	}
 	nonce := make([]byte, 32)
-	if _, err := rand.Read(nonce); err != nil { return RollbackWitnessCheckpoint{}, err }
+	if _, err := rand.Read(nonce); err != nil {
+		return RollbackWitnessCheckpoint{}, err
+	}
 	query := endpoint.Query()
 	query.Set("root_cid", string(root))
 	query.Set("authority_peer_id", authority.String())
 	query.Set("nonce", base64.StdEncoding.EncodeToString(nonce))
 	endpoint.RawQuery = query.Encode()
 	httpRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint.String(), nil)
-	if err != nil { return RollbackWitnessCheckpoint{}, err }
+	if err != nil {
+		return RollbackWitnessCheckpoint{}, err
+	}
 	response, err := w.httpClient().Do(httpRequest)
-	if err != nil { return RollbackWitnessCheckpoint{}, fmt.Errorf("%w: read: %v", ErrRollbackWitnessRejected, err) }
+	if err != nil {
+		return RollbackWitnessCheckpoint{}, fmt.Errorf("%w: read: %v", ErrRollbackWitnessRejected, err)
+	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		message, _ := io.ReadAll(io.LimitReader(response.Body, 4096))
