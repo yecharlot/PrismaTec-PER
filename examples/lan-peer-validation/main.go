@@ -22,6 +22,40 @@ import (
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
+type networkAssistFlags struct {
+	autoNATv2      bool
+	holePunching   bool
+	natPortMapping bool
+	relayPeers     []peer.AddrInfo
+}
+
+func (n *networkAssistFlags) register(flags *flag.FlagSet) {
+	flags.BoolVar(&n.autoNATv2, "autonat-v2", false, "enable libp2p AutoNAT v2 reachability detection")
+	flags.BoolVar(&n.holePunching, "hole-punching", false, "enable libp2p direct connection hole punching")
+	flags.BoolVar(&n.natPortMapping, "nat-port-mapping", false, "request router-assisted NAT port mapping (for example UPnP/NAT-PMP)")
+	flags.Func("relay-peer", "trusted Circuit Relay v2 peer multiaddress; may be repeated", func(value string) error {
+		address, err := multiaddr.NewMultiaddr(value)
+		if err != nil {
+			return fmt.Errorf("invalid --relay-peer multiaddress: %w", err)
+		}
+		info, err := peer.AddrInfoFromP2pAddr(address)
+		if err != nil {
+			return fmt.Errorf("--relay-peer must end in /p2p/<peer-id>: %w", err)
+		}
+		n.relayPeers = append(n.relayPeers, *info)
+		return nil
+	})
+}
+
+func (n networkAssistFlags) options() ([]libp2p.Option, error) {
+	return per.BuildPublicNetworkHostOptions(per.PublicNetworkHostConfig{
+		EnableAutoNATv2:      n.autoNATv2,
+		EnableHolePunching:   n.holePunching,
+		EnableNATPortMapping: n.natPortMapping,
+		RelayPeers:           n.relayPeers,
+	})
+}
+
 type ownerAuthenticator struct{}
 
 func (ownerAuthenticator) Authenticate(_ context.Context, actor string) error {
