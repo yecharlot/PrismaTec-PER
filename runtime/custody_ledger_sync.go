@@ -235,10 +235,8 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	if err != nil || !ed25519.Verify(policy.authorityKey, freshnessBytes, response.Signature) {
 		return CustodyLedgerHead{}, fmt.Errorf("%w: authority freshness proof invalid", ErrCorruptRecord)
 	}
-	for _, statement := range response.Statements {
-		if _, err := policy.Append(ctx, statement); err != nil {
-			return CustodyLedgerHead{}, err
-		}
+	if err := policy.appendCustodySuffixAtomically(ctx, response.Statements); err != nil {
+		return CustodyLedgerHead{}, err
 	}
 	syncedHead, err := policy.Head(ctx)
 	if err != nil {
@@ -251,6 +249,71 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 }
 
  
+
+func (a *SignedCustodyAuthorizer) appendCustodySuffixAtomically(ctx context.Context, statements []CustodyStatement) error {
+	if a == nil || a.store == nil || a.store.db == nil {
+		return ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if len(statements) == 0 {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.store.mu.Lock()
+	defer a.store.mu.Unlock()
+
+	head, err := a.loadHead(ctx)
+	if err != nil {
+		return err
+	}
+	if head.Version > maxCustodyLedgerEvents ||
+		uint64(len(statements)) > maxCustodyLedgerEvents-head.Version {
+		return ErrCorruptRecord
+	}
+	if _, err := a.loadStatements(ctx); err != nil {
+		return err
+	}
+	batch, err := a.store.db.Batch(ctx)
+	if err != nil {
+		return err
+	}
+	next := head
+	for _, statement := range statements {
+		if next.Version == ^uint64(0) {
+			return ErrVersionExhausted
+		}
+		if err := a.verifyStatement(statement, next.Version+1, next.HeadCID); err != nil {
+			return err
+		}
+		statementCID, encoded, err := custodyStatementCID(statement)
+		if err != nil {
+			return err
+		}
+		storedCID, err := a.store.putBlock(ctx, batch, encoded)
+		if err != nil {
+			return err
+		}
+		if storedCID != statementCID {
+			return ErrCorruptRecord
+		}
+		if err := batch.Put(ctx, custodyLedgerEventKey(a.root, statement.Sequence), []byte(statementCID)); err != nil {
+			return err
+		}
+		next = CustodyLedgerHead{RootCID: a.root, Version: statement.Sequence, HeadCID: statementCID}
+	}
+	encodedHead, err := json.Marshal(next)
+	if err != nil {
+		return err
+	}
+	if err := batch.Put(ctx, custodyLedgerHeadKey(a.root), encodedHead); err != nil {
+		return err
+	}
+	return batch.Commit(ctx)
+}
+
 // FreshSignedCustodyAuthorizer synchronizes with the pinned authority before
 // every remote custody decision. It fails closed when freshness cannot be
 // established, so an offline cache cannot authorize a stale remote recovery.
