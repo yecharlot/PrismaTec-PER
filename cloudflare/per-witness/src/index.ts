@@ -1,0 +1,126 @@
+export interface Env {
+  PER_WITNESS: DurableObjectNamespace;
+  WITNESS_AUTHORITY_KEYS: string;
+  WITNESS_PRIVATE_KEY_PKCS8: string;
+  WITNESS_SERVICE_ID: string;
+}
+
+type Checkpoint = {
+  schema_version: 1;
+  root_cid: string;
+  authority_peer_id: string;
+  sequence: number;
+  head_cid: string;
+  nonce: string;
+  authority_signature: string;
+};
+
+function validText(value: unknown, max = 256): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= max;
+}
+function decodeBase64(value: string): Uint8Array {
+  const raw = atob(value);
+  return Uint8Array.from(raw, c => c.charCodeAt(0));
+}
+function encodeBase64(value: Uint8Array): string {
+  let raw = "";
+  for (const byte of value) raw += String.fromCharCode(byte);
+  return btoa(raw);
+}
+function canonical(value: object): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(value));
+}
+function payload(checkpoint: Checkpoint) {
+  return {
+    schema_version: checkpoint.schema_version,
+    root_cid: checkpoint.root_cid,
+    authority_peer_id: checkpoint.authority_peer_id,
+    sequence: checkpoint.sequence,
+    head_cid: checkpoint.head_cid,
+    nonce: checkpoint.nonce,
+  };
+}
+async function verifyAuthority(checkpoint: Checkpoint, env: Env): Promise<boolean> {
+  let keys: Record<string, string>;
+  try { keys = JSON.parse(env.WITNESS_AUTHORITY_KEYS) as Record<string, string>; }
+  catch { return false; }
+  const encodedKey = keys[checkpoint.authority_peer_id];
+  if (!validText(encodedKey, 256)) return false;
+  try {
+    const key = await crypto.subtle.importKey("raw", decodeBase64(encodedKey), { name: "Ed25519" }, false, ["verify"]);
+    return await crypto.subtle.verify("Ed25519", key, decodeBase64(checkpoint.authority_signature), canonical(payload(checkpoint)));
+  } catch { return false; }
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    if (request.method !== "POST" || new URL(request.url).pathname !== "/v1/checkpoint")
+      return new Response("not found", { status: 404 });
+    let checkpoint: Checkpoint;
+    try { checkpoint = await request.json() as Checkpoint; }
+    catch { return new Response("invalid JSON", { status: 400 }); }
+    if (checkpoint.schema_version !== 1 || !validText(checkpoint.root_cid, 256) ||
+      !validText(checkpoint.authority_peer_id, 256) || !Number.isSafeInteger(checkpoint.sequence) ||
+      checkpoint.sequence < 0 || !validText(checkpoint.head_cid, 256) ||
+      !validText(checkpoint.nonce, 256) || !validText(checkpoint.authority_signature, 256) ||
+      (checkpoint.sequence === 0 && checkpoint.head_cid !== "") ||
+      (checkpoint.sequence > 0 && checkpoint.head_cid === "")) {
+      return new Response("invalid checkpoint", { status: 400 });
+    }
+    if (!await verifyAuthority(checkpoint, env)) return new Response("authority proof rejected", { status: 401 });
+    const id = env.PER_WITNESS.idFromName(checkpoint.root_cid + "|" + checkpoint.authority_peer_id);
+    return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...payload(checkpoint), service_id: env.WITNESS_SERVICE_ID }),
+    });
+  },
+};
+
+export class PERWitness {
+  private readonly sql: SqlStorage;
+  constructor(private readonly ctx: DurableObjectState, private readonly env: Env) {
+    this.sql = ctx.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS high_water (singleton INTEGER PRIMARY KEY CHECK(singleton=1), root_cid TEXT NOT NULL, authority_peer_id TEXT NOT NULL, sequence INTEGER NOT NULL, head_cid TEXT NOT NULL)");
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    const input = await request.json() as {
+      schema_version: number; root_cid: string; authority_peer_id: string;
+      sequence: number; head_cid: string; nonce: string; service_id: string;
+    };
+    let status: "accepted" | "idempotent" | "rollback" | "fork" = "accepted";
+    try {
+      this.ctx.storage.transactionSync(() => {
+        const current = this.sql.exec<{ sequence: number; head_cid: string }>(
+          "SELECT sequence,head_cid FROM high_water WHERE singleton=1"
+        ).toArray()[0];
+        if (current && input.sequence < current.sequence) { status = "rollback"; return; }
+        if (current && input.sequence === current.sequence) {
+          if (input.head_cid !== current.head_cid) status = "fork";
+          else status = "idempotent";
+          return;
+        }
+        this.sql.exec(
+          "INSERT INTO high_water(singleton,root_cid,authority_peer_id,sequence,head_cid) VALUES(1,?,?,?,?) ON CONFLICT(singleton) DO UPDATE SET root_cid=excluded.root_cid,authority_peer_id=excluded.authority_peer_id,sequence=excluded.sequence,head_cid=excluded.head_cid",
+          input.root_cid, input.authority_peer_id, input.sequence, input.head_cid
+        );
+      });
+      if (status === "rollback") return new Response("checkpoint rollback", { status: 409 });
+      if (status === "fork") return new Response("same-sequence checkpoint fork", { status: 409 });
+      const receiptPayload = {
+        schema_version: 1, service_id: input.service_id, root_cid: input.root_cid,
+        authority_peer_id: input.authority_peer_id, sequence: input.sequence,
+        head_cid: input.head_cid, nonce: input.nonce, status,
+      };
+      const privateKey = await crypto.subtle.importKey(
+        "pkcs8", decodeBase64(this.env.WITNESS_PRIVATE_KEY_PKCS8),
+        { name: "Ed25519" }, false, ["sign"]
+      );
+      const signature = await crypto.subtle.sign("Ed25519", privateKey, canonical(receiptPayload));
+      return Response.json({ ...receiptPayload, witness_signature: encodeBase64(new Uint8Array(signature)) });
+    } catch {
+      return new Response("witness storage or signing failure", { status: 500 });
+    }
+  }
+}
