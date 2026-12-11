@@ -147,6 +147,8 @@ func runServe(args []string) error {
 	nodeID := flags.String("node", "provider-node", "provider NodeID")
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4001", "libp2p listen multiaddress")
 	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
+	var networkAssist networkAssistFlags
+	networkAssist.register(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -165,7 +167,13 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, err := libp2p.New(libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen))
+	assistOptions, err := networkAssist.options()
+	if err != nil {
+		return err
+	}
+	hostOptions := []libp2p.Option{libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen)}
+	hostOptions = append(hostOptions, assistOptions...)
+	host, err := libp2p.New(hostOptions...)
 	if err != nil {
 		return err
 	}
@@ -262,6 +270,8 @@ func runSync(args []string) error {
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4002", "libp2p listen multiaddress")
 	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
 	providerAddress := flags.String("provider-addr", "", "complete reachable provider multiaddress ending in /p2p/<PeerID> (static mode)")
+	var networkAssist networkAssistFlags
+	networkAssist.register(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -285,7 +295,13 @@ func runSync(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, err := libp2p.New(libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen))
+	assistOptions, err := networkAssist.options()
+	if err != nil {
+		return err
+	}
+	hostOptions := []libp2p.Option{libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen)}
+	hostOptions = append(hostOptions, assistOptions...)
+	host, err := libp2p.New(hostOptions...)
 	if err != nil {
 		return err
 	}
