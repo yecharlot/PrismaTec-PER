@@ -250,6 +250,36 @@ func SyncCustodyLedger(ctx context.Context, h host.Host, authority peer.AddrInfo
 	return syncedHead, nil
 }
 
+ 
+// FreshSignedCustodyAuthorizer synchronizes with the pinned authority before
+// every remote custody decision. It fails closed when freshness cannot be
+// established, so an offline cache cannot authorize a stale remote recovery.
+type FreshSignedCustodyAuthorizer struct {
+	host      host.Host
+	authority peer.AddrInfo
+	policy    *SignedCustodyAuthorizer
+}
+
+func NewFreshSignedCustodyAuthorizer(h host.Host, authority peer.AddrInfo, policy *SignedCustodyAuthorizer) (*FreshSignedCustodyAuthorizer, error) {
+	if h == nil || policy == nil || authority.ID == "" || authority.ID != policy.authorityPeer {
+		return nil, ErrInvalidConfig
+	}
+	return &FreshSignedCustodyAuthorizer{host: h, authority: authority, policy: policy}, nil
+}
+
+func (a *FreshSignedCustodyAuthorizer) AuthorizeCustody(ctx context.Context, root RootCID, custodian peer.ID) error {
+	if a == nil || a.policy == nil || root == "" || root != a.policy.root || custodian == "" {
+		return ErrInvalidConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := SyncCustodyLedger(ctx, a.host, a.authority, a.policy); err != nil {
+		return fmt.Errorf("%w: custody authority freshness unavailable: %v", ErrCustodyUnauthorized, err)
+	}
+	return a.policy.AuthorizeCustody(ctx, root, custodian)
+}
+
 func bytesEqual(left, right []byte) bool {
 	if len(left) != len(right) {
 		return false
