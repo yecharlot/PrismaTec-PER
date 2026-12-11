@@ -17,7 +17,9 @@ import (
 
 func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 	authorityPublic, authorityPrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	witnessPublic, witnessPrivate, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 	libp2pKey, err := libp2pcrypto.UnmarshalEd25519PublicKey(authorityPublic)
@@ -49,9 +51,13 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 					http.Error(w, "rollback or fork", http.StatusConflict)
 					return
 				}
-				if request.Sequence == stored.Sequence { status = "idempotent" }
+				if request.Sequence == stored.Sequence {
+					status = "idempotent"
+				}
 			}
-			if request.Sequence > stored.Sequence || stored.RootCID == "" { stored = request.rollbackWitnessCheckpointPayload }
+			if request.Sequence > stored.Sequence || stored.RootCID == "" {
+				stored = request.rollbackWitnessCheckpointPayload
+			}
 			mu.Unlock()
 			payload := rollbackWitnessReceiptPayload{
 				SchemaVersion: rollbackWitnessSchema, ServiceID: serviceID,
@@ -64,7 +70,10 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(receipt)
 		case http.MethodGet:
 			nonce, err := base64.StdEncoding.DecodeString(r.URL.Query().Get("nonce"))
-			if err != nil { http.Error(w, "bad nonce", http.StatusBadRequest); return }
+			if err != nil {
+				http.Error(w, "bad nonce", http.StatusBadRequest)
+				return
+			}
 			root := RootCID(r.URL.Query().Get("root_cid"))
 			authority := r.URL.Query().Get("authority_peer_id")
 			mu.Lock()
@@ -103,7 +112,9 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 		t.Fatalf("publish checkpoint: %v", err)
 	}
 	checkpoint, err := witness.ReadCheckpoint(context.Background(), root, authorityPeer)
-	if err != nil { t.Fatalf("read checkpoint: %v", err) }
+	if err != nil {
+		t.Fatalf("read checkpoint: %v", err)
+	}
 	if checkpoint.RootCID != root || checkpoint.AuthorityPeer != authorityPeer ||
 		checkpoint.Sequence != head.Version || checkpoint.HeadCID != head.HeadCID {
 		t.Fatalf("unexpected witnessed checkpoint: %+v", checkpoint)
