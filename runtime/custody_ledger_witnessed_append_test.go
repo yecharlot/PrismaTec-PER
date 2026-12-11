@@ -152,6 +152,10 @@ func TestWitnessedCustodyAppendRequiresWitnessBeforeLocalCommit(t *testing.T) {
 	if head.Version != 1 || head.HeadCID == "" {
 		t.Fatalf("unexpected committed head: %+v", head)
 	}
+	retriedHead, err := authorizer.Append(context.Background(), statement)
+	if err != nil || retriedHead != head {
+		t.Fatalf("exact retry after committed append was not idempotent: head=%+v err=%v", retriedHead, err)
+	}
 	if err := authorizer.AuthorizeCustody(context.Background(), root, custodian); err != nil {
 		t.Fatalf("witnessed grant was not authorized: %v", err)
 	}
