@@ -63,7 +63,7 @@ export default {
       if (!validText(root, 256) || !validText(authority, 256) || !validText(nonce, 256))
         return new Response("invalid checkpoint query", { status: 400 });
       const id = env.PER_WITNESS.idFromName(root + "|" + authority);
-      return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint?nonce=" + encodeURIComponent(nonce), { method: "GET" });
+      return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint?root_cid=" + encodeURIComponent(root) + "&authority_peer_id=" + encodeURIComponent(authority) + "&nonce=" + encodeURIComponent(nonce), { method: "GET" });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     let checkpoint: Checkpoint;
@@ -95,14 +95,17 @@ export class PERWitness {
 
   async fetch(request: Request): Promise<Response> {
     if (request.method === "GET") {
-      const nonce = new URL(request.url).searchParams.get("nonce") ?? "";
-      if (!validText(nonce, 256)) return new Response("nonce required", { status: 400 });
+      const readURL = new URL(request.url);
+      const nonce = readURL.searchParams.get("nonce") ?? "";
+      const root = readURL.searchParams.get("root_cid") ?? "";
+      const authority = readURL.searchParams.get("authority_peer_id") ?? "";
+      if (!validText(nonce, 256) || !validText(root, 256) || !validText(authority, 256)) return new Response("root, authority and nonce required", { status: 400 });
       const current = this.sql.exec<{ root_cid: string; authority_peer_id: string; sequence: number; head_cid: string }>(
         "SELECT root_cid,authority_peer_id,sequence,head_cid FROM high_water WHERE singleton=1"
       ).toArray()[0];
       const receiptPayload = {
         schema_version: 1, service_id: this.env.WITNESS_SERVICE_ID,
-        root_cid: current?.root_cid ?? "", authority_peer_id: current?.authority_peer_id ?? "",
+        root_cid: current?.root_cid ?? root, authority_peer_id: current?.authority_peer_id ?? authority,
         sequence: current?.sequence ?? 0, head_cid: current?.head_cid ?? "",
         nonce, status: "read" as const,
       };
