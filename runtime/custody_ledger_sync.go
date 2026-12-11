@@ -55,10 +55,17 @@ func custodyLedgerFreshnessBytes(payload custodyLedgerFreshnessPayload) ([]byte,
 // RegisterCustodyLedgerSync installs the authority endpoint on its own libp2p
 // host. The host identity and signing key must be the authority pinned by the
 // ledger's consumers.
-func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey) error {
+func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, allowedReaders ...peer.ID) error {
 	if h == nil || authority == nil || authority.store == nil ||
-		len(privateKey) != ed25519.PrivateKeySize {
+		len(privateKey) != ed25519.PrivateKeySize || len(allowedReaders) == 0 {
 		return ErrInvalidConfig
+	}
+	readerSet := make(map[peer.ID]struct{}, len(allowedReaders))
+	for _, reader := range allowedReaders {
+		if reader == "" {
+			return ErrInvalidConfig
+		}
+		readerSet[reader] = struct{}{}
 	}
 	publicKey := privateKey.Public().(ed25519.PublicKey)
 	if !ed25519.PublicKey(publicKey).Equal(authority.authorityKey) ||
@@ -68,6 +75,10 @@ func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, 
 	h.SetStreamHandler(custodyLedgerSyncProtocol, func(stream network.Stream) {
 		defer stream.Close()
 		_ = stream.SetDeadline(time.Now().Add(exchangeTimeout))
+		if _, allowed := readerSet[stream.Conn().RemotePeer()]; !allowed {
+			_ = writeExchangeError(stream)
+			return
+		}
 		var size uint32
 		if err := binary.Read(stream, binary.BigEndian, &size); err != nil ||
 			size == 0 || size > maxCustodySyncMessageSize {
