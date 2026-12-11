@@ -62,11 +62,11 @@ func RegisterCustodyLedgerSync(h host.Host, authority *SignedCustodyAuthorizer, 
 
 // RegisterCustodyLedgerSyncWithWitness publishes the authority's current signed
 // checkpoint to an independently operated witness before serving a sync response.
-func RegisterCustodyLedgerSyncWithWitness(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness *HTTPRollbackWitness, allowedReaders ...peer.ID) error {
+func RegisterCustodyLedgerSyncWithWitness(h host.Host, authority *SignedCustodyAuthorizer, privateKey ed25519.PrivateKey, witness RollbackWitness, allowedReaders ...peer.ID) error {
 	if witness == nil {
 		return ErrInvalidConfig
 	}
-	if _, err := witness.validate(); err != nil {
+	if _, err := witness.Validate(); err != nil {
 		return err
 	}
 	return registerCustodyLedgerSync(h, authority, privateKey, witness, allowedReaders...)
