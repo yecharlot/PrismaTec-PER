@@ -26,39 +26,42 @@ A checkpoint for one RootCID or authority must never affect another.
 
 ## Trust and deployment boundary
 
-The witness must run as an independently operated service on an independent
-host/platform and durable datastore. Its signing key and high-water database
-must not be stored in, backed up with, or restored from the PER authority's
-Pebble store. A second Pebble directory on the same host, an in-memory adapter,
-a test fake, or a sidecar sharing the same backup lifecycle is not an external
-witness.
+The witness must run as an independently operated service with a durable
+datastore. Its signing key and high-water database must not be stored in,
+backed up with, or restored from the PER authority's Pebble store. A second
+Pebble directory on the same host, an in-memory adapter, a test fake, or a
+sidecar sharing the same backup lifecycle is not an external witness.
 
 Consumers pin each witness Ed25519 public key, distinct service ID and failure
-domain through trusted deployment configuration. Production requires at least
-two independently administered witness instances with distinct provider/account,
-signing-key and backup failure domains. They must not trust a key supplied by
-the authority or by an unverified witness response. The witness
+domain through trusted deployment configuration. Production for this phase
+uses at least two independently administered Cloudflare witness instances in
+two separately controlled Cloudflare accounts, with distinct signing keys,
+service IDs, namespaces and backup/restore procedures. The two accounts
+separate administrative credentials and account-level control, but remain on
+the same provider and therefore do not protect against a Cloudflare-wide
+outage or provider-level failure. Do not add a Render or other-provider witness
+to this design. Witnesses must not trust a key supplied by the authority or
+by an unverified witness response. The witness
  authenticates the configured authority PeerID before accepting checkpoint
 publication. The witness transport may be HTTPS; it does not need to join the
 PER libp2p peer network as long as the pinned key, authenticated authority,
 nonce-bound receipts, and independent durability requirements are met.
 
-### No-VPS deployment candidate
+### Cloudflare-only deployment
 
-The repository already contains `cloudflare/per-persistence`, a Worker backed
-by a Durable Object with SQLite storage and transactional updates. That is a
-credible implementation candidate for an external HTTPS witness without
-requiring a user-managed VPS, provided the witness uses a dedicated Durable
-Object class/namespace and dedicated endpoints rather than reusing PER's
-ordinary key-value namespace. The witness signing key and authority
-verification configuration must be separate secrets; the monotonic tuple
-must be updated in a Durable Object transaction before a receipt is signed.
+The witness implementation uses a dedicated Cloudflare Worker backed by a
+Durable Object with SQLite storage and transactional updates. Each witness
+must use its own dedicated Durable Object namespace, endpoint, signing key
+and authority-verification configuration rather than reusing PER's ordinary
+persistence namespace. The monotonic tuple must be committed in a Durable
+Object transaction before a receipt is signed.
 
-This is only a code-level candidate. PR #30's controlled Cloudflare deployment
-workflow is still not evidence of a live deployment, and no witness endpoint,
-independent account, secret provisioning, or end-to-end test has yet been
-verified. Prefer a separately controlled Cloudflare account/worker for the
-witness so an authority-host compromise does not also control the witness.
+This is a code-level implementation until deployed and tested. The live
+acceptance gate requires two separately controlled Cloudflare accounts,
+separate Worker/namespace deployments, independently provisioned secrets and
+bootstrap anchors, and successful end-to-end smoke and restore tests. The
+Cloudflare account split reduces shared administrative risk; it does not
+remove the common Cloudflare provider failure domain.
 
 ## Monotonic state machine
 
