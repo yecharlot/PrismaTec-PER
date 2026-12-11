@@ -76,12 +76,12 @@ func startProviderProcess(ctx context.Context, storeDir, keyPath, root string) (
 	}
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return nil, "", "", err
+		return nil, "", "", "", err
 	}
 	stderr := &bytes.Buffer{}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
-		return nil, "", "", err
+		return nil, "", "", "", err
 	}
 	lines := make(chan string, 64)
 	process := &helperProcess{cmd: cmd, stdin: stdin, lines: lines, stderr: stderr}
