@@ -90,7 +90,6 @@ func (q *QuorumRollbackWitness) WitnessConfigID() string {
 	return "quorum:" + strings.Join(parts, "|")
 }
 
-
 func (q *QuorumRollbackWitness) PublishCheckpoint(ctx context.Context, root RootCID, authority peer.ID, head CustodyLedgerHead, authorityKey ed25519.PrivateKey) error {
 	if err := q.Validate(); err != nil {
 		return err
