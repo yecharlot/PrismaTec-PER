@@ -3,10 +3,13 @@ import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from "no
 const required = [
   "WITNESS_URL", "WITNESS_SERVICE_ID", "WITNESS_PRIVATE_KEY_PKCS8",
   "AUTHORITY_PRIVATE_KEY_PKCS8", "ROOT_CID", "AUTHORITY_PEER_ID",
-  "BOOTSTRAP_SEQUENCE", "BOOTSTRAP_HEAD_CID",
+  "BOOTSTRAP_SEQUENCE",
 ];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`missing required environment variable: ${key}`);
+}
+if (process.env.BOOTSTRAP_HEAD_CID === undefined) {
+  throw new Error("missing required environment variable: BOOTSTRAP_HEAD_CID");
 }
 const url = process.env.WITNESS_URL.replace(/\/$/, "");
 const serviceID = process.env.WITNESS_SERVICE_ID;
