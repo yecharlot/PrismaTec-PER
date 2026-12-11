@@ -68,7 +68,7 @@ export default {
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     const declaredLength = request.headers.get("content-length");
-    if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
+    if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
       return new Response("checkpoint request too large", { status: 413 });
     let checkpoint: Checkpoint;
     try {
@@ -138,7 +138,7 @@ export class PERWitness {
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     const declaredLength = request.headers.get("content-length");
-    if (declaredLength !== null && (!/^\\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
+    if (declaredLength !== null && (!/^\d+$/.test(declaredLength) || Number(declaredLength) > 16384))
       return new Response("internal checkpoint request too large", { status: 413 });
     let input: {
       schema_version: number; root_cid: string; authority_peer_id: string;
