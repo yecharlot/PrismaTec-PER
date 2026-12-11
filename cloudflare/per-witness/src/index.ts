@@ -3,6 +3,7 @@ export interface Env {
   WITNESS_AUTHORITY_KEYS: string;
   WITNESS_PRIVATE_KEY_PKCS8: string;
   WITNESS_SERVICE_ID: string;
+  WITNESS_BOOTSTRAP_CHECKPOINTS: string;
 }
 
 type Checkpoint = {
@@ -78,10 +79,23 @@ export default {
       return new Response("invalid checkpoint", { status: 400 });
     }
     if (!await verifyAuthority(checkpoint, env)) return new Response("authority proof rejected", { status: 401 });
+    let bootstraps: Record<string, { sequence: number; head_cid: string }>;
+    try { bootstraps = JSON.parse(env.WITNESS_BOOTSTRAP_CHECKPOINTS) as Record<string, { sequence: number; head_cid: string }>; }
+    catch { return new Response("witness bootstrap configuration invalid", { status: 503 }); }
+    const bootstrap = bootstraps[checkpoint.root_cid + "|" + checkpoint.authority_peer_id];
+    if (!bootstrap || !Number.isSafeInteger(bootstrap.sequence) || bootstrap.sequence < 0 ||
+      typeof bootstrap.head_cid !== "string" ||
+      (bootstrap.sequence === 0 && bootstrap.head_cid !== "") ||
+      (bootstrap.sequence > 0 && bootstrap.head_cid.length === 0)) {
+      return new Response("independently verified bootstrap checkpoint required", { status: 412 });
+    }
     const id = env.PER_WITNESS.idFromName(checkpoint.root_cid + "|" + checkpoint.authority_peer_id);
     return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint", {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...payload(checkpoint), service_id: env.WITNESS_SERVICE_ID }),
+      body: JSON.stringify({
+        ...payload(checkpoint), service_id: env.WITNESS_SERVICE_ID,
+        bootstrap_sequence: bootstrap.sequence, bootstrap_head_cid: bootstrap.head_cid,
+      }),
     });
   },
 };
@@ -120,13 +134,18 @@ export class PERWitness {
     const input = await request.json() as {
       schema_version: number; root_cid: string; authority_peer_id: string;
       sequence: number; head_cid: string; nonce: string; service_id: string;
+      bootstrap_sequence: number; bootstrap_head_cid: string;
     };
-    const outcome: { status: "accepted" | "idempotent" | "rollback" | "fork" } = { status: "accepted" };
+    const outcome: { status: "accepted" | "idempotent" | "rollback" | "fork" | "bootstrap_mismatch" } = { status: "accepted" };
     try {
       this.ctx.storage.transactionSync(() => {
         const current = this.sql.exec<{ sequence: number; head_cid: string }>(
           "SELECT sequence,head_cid FROM high_water WHERE singleton=1"
         ).toArray()[0];
+        if (!current && (input.sequence !== input.bootstrap_sequence || input.head_cid !== input.bootstrap_head_cid)) {
+          outcome.status = "bootstrap_mismatch";
+          return;
+        }
         if (current && input.sequence < current.sequence) { outcome.status = "rollback"; return; }
         if (current && input.sequence === current.sequence) {
           if (input.head_cid !== current.head_cid) outcome.status = "fork";
@@ -138,6 +157,7 @@ export class PERWitness {
           input.root_cid, input.authority_peer_id, input.sequence, input.head_cid
         );
       });
+      if (outcome.status === "bootstrap_mismatch") return new Response("checkpoint does not match independently verified bootstrap", { status: 412 });
       if (outcome.status === "rollback") return new Response("checkpoint rollback", { status: 409 });
       if (outcome.status === "fork") return new Response("same-sequence checkpoint fork", { status: 409 });
       const receiptPayload = {
