@@ -2,23 +2,34 @@ import { createPrivateKey, createPublicKey, randomBytes, sign, verify } from "no
 
 const required = [
   "WITNESS_URL", "WITNESS_SERVICE_ID", "WITNESS_PRIVATE_KEY_PKCS8",
-  "AUTHORITY_PRIVATE_KEY_PKCS8", "ROOT_CID", "AUTHORITY_PEER_ID",
-  "BOOTSTRAP_SEQUENCE",
+  "WITNESS_BOOTSTRAP_CHECKPOINTS", "AUTHORITY_PRIVATE_KEY_PKCS8", "ROOT_CID", "AUTHORITY_PEER_ID",
+  "EXPECTED_SEQUENCE",
 ];
 for (const key of required) {
   if (!process.env[key]) throw new Error(`missing required environment variable: ${key}`);
 }
-if (process.env.BOOTSTRAP_HEAD_CID === undefined) {
-  throw new Error("missing required environment variable: BOOTSTRAP_HEAD_CID");
+if (process.env.EXPECTED_HEAD_CID === undefined) {
+  throw new Error("missing required environment variable: EXPECTED_HEAD_CID");
 }
 const url = process.env.WITNESS_URL.replace(/\/$/, "");
 const serviceID = process.env.WITNESS_SERVICE_ID;
 const root = process.env.ROOT_CID;
 const authority = process.env.AUTHORITY_PEER_ID;
-const sequence = Number(process.env.BOOTSTRAP_SEQUENCE);
-const headCID = process.env.BOOTSTRAP_HEAD_CID;
-if (!Number.isSafeInteger(sequence) || sequence < 0 || (sequence === 0) !== (headCID === "")) {
-  throw new Error("invalid bootstrap tuple");
+const sequence = Number(process.env.EXPECTED_SEQUENCE);
+const headCID = process.env.EXPECTED_HEAD_CID;
+const bootstrapMap = JSON.parse(process.env.WITNESS_BOOTSTRAP_CHECKPOINTS);
+const bootstrap = bootstrapMap[root + "|" + authority];
+if (!bootstrap || !Number.isSafeInteger(Number(bootstrap.sequence)) || Number(bootstrap.sequence) < 0 ||
+    typeof bootstrap.head_cid !== "string" ||
+    (Number(bootstrap.sequence) === 0) !== (bootstrap.head_cid === "")) {
+  throw new Error("invalid independently verified bootstrap tuple");
+}
+const bootstrapSequence = Number(bootstrap.sequence);
+const bootstrapHeadCID = bootstrap.head_cid;
+if (!Number.isSafeInteger(sequence) || sequence < bootstrapSequence ||
+    (sequence === 0) !== (headCID === "") ||
+    (sequence === bootstrapSequence && headCID !== bootstrapHeadCID)) {
+  throw new Error("invalid expected current checkpoint");
 }
 const witnessPrivate = createPrivateKey({ key: Buffer.from(process.env.WITNESS_PRIVATE_KEY_PKCS8, "base64"), format: "der", type: "pkcs8" });
 const witnessPublicDER = createPublicKey(witnessPrivate).export({ format: "der", type: "spki" });
@@ -72,12 +83,20 @@ async function publish(seq, head, expectedStatuses) {
 }
 
 let checkpoint = await getCheckpoint();
+if (checkpoint.sequence === 0 && bootstrapSequence > 0) {
+  await publish(bootstrapSequence, bootstrapHeadCID, [200]);
+  checkpoint = await getCheckpoint();
+}
+if (checkpoint.sequence < bootstrapSequence ||
+    (checkpoint.sequence === bootstrapSequence && checkpoint.head_cid !== bootstrapHeadCID)) {
+  throw new Error("witness is behind or conflicts with the independently verified bootstrap anchor");
+}
 if (checkpoint.sequence < sequence) {
   await publish(sequence, headCID, [200]);
   checkpoint = await getCheckpoint();
 }
 if (checkpoint.sequence !== sequence || checkpoint.head_cid !== headCID) {
-  throw new Error("deployed witness does not match the independently verified bootstrap checkpoint");
+  throw new Error("deployed witness does not match the expected current checkpoint");
 }
 if (sequence > 0) await publish(sequence - 1, "bafkrollbackprobe", [409]);
 if (sequence > 0) await publish(sequence, "bafkforkprobe", [409]);
