@@ -22,6 +22,40 @@ import (
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
+type networkAssistFlags struct {
+	autoNATv2      bool
+	holePunching   bool
+	natPortMapping bool
+	relayPeers     []peer.AddrInfo
+}
+
+func (n *networkAssistFlags) register(flags *flag.FlagSet) {
+	flags.BoolVar(&n.autoNATv2, "autonat-v2", false, "enable libp2p AutoNAT v2 reachability detection")
+	flags.BoolVar(&n.holePunching, "hole-punching", false, "enable libp2p direct connection hole punching")
+	flags.BoolVar(&n.natPortMapping, "nat-port-mapping", false, "request router-assisted NAT port mapping (for example UPnP/NAT-PMP)")
+	flags.Func("relay-peer", "trusted Circuit Relay v2 peer multiaddress; may be repeated", func(value string) error {
+		address, err := multiaddr.NewMultiaddr(value)
+		if err != nil {
+			return fmt.Errorf("invalid --relay-peer multiaddress: %w", err)
+		}
+		info, err := peer.AddrInfoFromP2pAddr(address)
+		if err != nil {
+			return fmt.Errorf("--relay-peer must end in /p2p/<peer-id>: %w", err)
+		}
+		n.relayPeers = append(n.relayPeers, *info)
+		return nil
+	})
+}
+
+func (n networkAssistFlags) options() ([]libp2p.Option, error) {
+	return per.BuildPublicNetworkHostOptions(per.PublicNetworkHostConfig{
+		EnableAutoNATv2:      n.autoNATv2,
+		EnableHolePunching:   n.holePunching,
+		EnableNATPortMapping: n.natPortMapping,
+		RelayPeers:           n.relayPeers,
+	})
+}
+
 type ownerAuthenticator struct{}
 
 func (ownerAuthenticator) Authenticate(_ context.Context, actor string) error {
@@ -113,6 +147,8 @@ func runServe(args []string) error {
 	nodeID := flags.String("node", "provider-node", "provider NodeID")
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4001", "libp2p listen multiaddress")
 	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
+	var networkAssist networkAssistFlags
+	networkAssist.register(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -131,7 +167,13 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, err := libp2p.New(libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen))
+	assistOptions, err := networkAssist.options()
+	if err != nil {
+		return err
+	}
+	hostOptions := []libp2p.Option{libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen)}
+	hostOptions = append(hostOptions, assistOptions...)
+	host, err := libp2p.New(hostOptions...)
 	if err != nil {
 		return err
 	}
@@ -228,6 +270,8 @@ func runSync(args []string) error {
 	listen := flags.String("listen", "/ip4/0.0.0.0/tcp/4002", "libp2p listen multiaddress")
 	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
 	providerAddress := flags.String("provider-addr", "", "complete reachable provider multiaddress ending in /p2p/<PeerID> (static mode)")
+	var networkAssist networkAssistFlags
+	networkAssist.register(flags)
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -251,7 +295,13 @@ func runSync(args []string) error {
 	if err != nil {
 		return err
 	}
-	host, err := libp2p.New(libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen))
+	assistOptions, err := networkAssist.options()
+	if err != nil {
+		return err
+	}
+	hostOptions := []libp2p.Option{libp2p.Identity(privateKey), libp2p.ListenAddrStrings(*listen)}
+	hostOptions = append(hostOptions, assistOptions...)
+	host, err := libp2p.New(hostOptions...)
 	if err != nil {
 		return err
 	}

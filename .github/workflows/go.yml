@@ -72,5 +72,8 @@ jobs:
       - name: Test
         run: go test ./...
 
+      - name: Repeat network-assistance tests three times
+        run: go test ./examples/lan-peer-validation -run '^TestNetworkAssist' -count=3
+
       - name: Race detector
         run: go test -race ./...
