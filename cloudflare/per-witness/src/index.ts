@@ -54,8 +54,18 @@ async function verifyAuthority(checkpoint: Checkpoint, env: Env): Promise<boolea
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    if (request.method !== "POST" || new URL(request.url).pathname !== "/v1/checkpoint")
-      return new Response("not found", { status: 404 });
+    const url = new URL(request.url);
+    if (url.pathname !== "/v1/checkpoint") return new Response("not found", { status: 404 });
+    if (request.method === "GET") {
+      const root = url.searchParams.get("root_cid") ?? "";
+      const authority = url.searchParams.get("authority_peer_id") ?? "";
+      const nonce = url.searchParams.get("nonce") ?? "";
+      if (!validText(root, 256) || !validText(authority, 256) || !validText(nonce, 256))
+        return new Response("invalid checkpoint query", { status: 400 });
+      const id = env.PER_WITNESS.idFromName(root + "|" + authority);
+      return env.PER_WITNESS.get(id).fetch("https://witness.internal/checkpoint?nonce=" + encodeURIComponent(nonce), { method: "GET" });
+    }
+    if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     let checkpoint: Checkpoint;
     try { checkpoint = await request.json() as Checkpoint; }
     catch { return new Response("invalid JSON", { status: 400 }); }
@@ -84,6 +94,25 @@ export class PERWitness {
   }
 
   async fetch(request: Request): Promise<Response> {
+    if (request.method === "GET") {
+      const nonce = new URL(request.url).searchParams.get("nonce") ?? "";
+      if (!validText(nonce, 256)) return new Response("nonce required", { status: 400 });
+      const current = this.sql.exec<{ root_cid: string; authority_peer_id: string; sequence: number; head_cid: string }>(
+        "SELECT root_cid,authority_peer_id,sequence,head_cid FROM high_water WHERE singleton=1"
+      ).toArray()[0];
+      const receiptPayload = {
+        schema_version: 1, service_id: this.env.WITNESS_SERVICE_ID,
+        root_cid: current?.root_cid ?? "", authority_peer_id: current?.authority_peer_id ?? "",
+        sequence: current?.sequence ?? 0, head_cid: current?.head_cid ?? "",
+        nonce, status: "read" as const,
+      };
+      const privateKey = await crypto.subtle.importKey(
+        "pkcs8", decodeBase64(this.env.WITNESS_PRIVATE_KEY_PKCS8),
+        { name: "Ed25519" }, false, ["sign"]
+      );
+      const signature = await crypto.subtle.sign("Ed25519", privateKey, canonical(receiptPayload));
+      return Response.json({ ...receiptPayload, witness_signature: encodeBase64(new Uint8Array(signature)) });
+    }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     const input = await request.json() as {
       schema_version: number; root_cid: string; authority_peer_id: string;
