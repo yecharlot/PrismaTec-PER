@@ -1,7 +1,6 @@
 package per
 
 import (
-	"time"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -11,6 +10,7 @@ import (
 	"net/http/httptest"
 	"sync"
 	"testing"
+	"time"
 
 	libp2pcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/peer"
@@ -73,7 +73,10 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 				Nonce: request.Nonce, Status: status,
 			}
 			encoded, _ := witnessJSON(payload)
-			receipt := rollbackWitnessReceipt{rollbackWitnessReceiptPayload: payload, WitnessSignature: ed25519.Sign(witnessPrivate, encoded)}
+			receipt := rollbackWitnessReceipt{
+				rollbackWitnessReceiptPayload: payload,
+				WitnessSignature:              ed25519.Sign(witnessPrivate, encoded),
+			}
 			_ = json.NewEncoder(w).Encode(receipt)
 		case http.MethodGet:
 			nonce, err := base64.StdEncoding.DecodeString(r.URL.Query().Get("nonce"))
@@ -136,7 +139,6 @@ func TestHTTPRollbackWitnessPublishesAndReadsMonotonicCheckpoint(t *testing.T) {
 		t.Fatal("witness accepted a conflicting head at the same sequence")
 	}
 }
-
 
 func TestRollbackWitnessRejectsRestoredAuthoritySnapshot(t *testing.T) {
 	ctx := context.Background()
