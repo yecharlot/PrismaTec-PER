@@ -1,0 +1,12 @@
+{
+  "name": "prismatec-per-helia-interop",
+  "private": true,
+  "type": "module",
+  "description": "External Helia interoperability harness for the Go-only PrismaTec-PER runtime",
+  "dependencies": {
+    "@helia/libp2p": "2.2.0",
+    "@multiformats/multiaddr": "13.0.3",
+    "helia": "7.2.0",
+    "multiformats": "14.0.0"
+  }
+}

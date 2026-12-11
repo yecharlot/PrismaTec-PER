@@ -1,0 +1,45 @@
+name: Helia Bitswap interoperability
+
+on:
+  pull_request:
+    branches: [main, 'feature/**']
+    paths:
+      - "runtime/**"
+      - "interop/helia/**"
+      - ".github/workflows/helia-interop.yml"
+      - "go.mod"
+  push:
+    branches: [main]
+    paths:
+      - "runtime/**"
+      - "interop/helia/**"
+      - ".github/workflows/helia-interop.yml"
+      - "go.mod"
+
+permissions:
+  contents: read
+
+jobs:
+  helia-bitswap:
+    name: Helia 7.2.0 bidirectional Bitswap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned Helia test dependencies
+        run: npm install --prefix interop/helia --no-audit --no-fund
+      - name: Verify native PER and Helia in both directions
+        env:
+          PER_HELIA_BIN: node
+          PER_HELIA_SCRIPT: ${{ github.workspace }}/interop/helia/interop.mjs
+        run: go test ./runtime -run '^TestHeliaBitswapInterop$' -count=1 -v

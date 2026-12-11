@@ -201,6 +201,9 @@ func (n *ANSNetwork) consume(scope ANSScope) {
 }
 
 func (n *ANSNetwork) closeTopics() {
+	// Keep the maps immutable after worker startup: consume reads the
+	// subscription map while Close may run concurrently. Cancelling and
+	// closing the values is sufficient; deleting entries would race readers.
 	for _, sub := range n.subs {
 		sub.Cancel()
 	}

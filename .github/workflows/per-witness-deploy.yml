@@ -1,0 +1,213 @@
+name: Deploy and verify independent PER rollback witnesses
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify two independent deployment configurations are present
+        env:
+          A_ACCOUNT: ${{ secrets.PER_WITNESS_A_CLOUDFLARE_ACCOUNT_ID }}
+          B_ACCOUNT: ${{ secrets.PER_WITNESS_B_CLOUDFLARE_ACCOUNT_ID }}
+          A_SERVICE_ID: ${{ secrets.PER_WITNESS_A_SERVICE_ID }}
+          B_SERVICE_ID: ${{ secrets.PER_WITNESS_B_SERVICE_ID }}
+          A_URL: ${{ vars.PER_WITNESS_A_URL }}
+          B_URL: ${{ vars.PER_WITNESS_B_URL }}
+          A_TOKEN: ${{ secrets.PER_WITNESS_A_CLOUDFLARE_API_TOKEN }}
+          B_TOKEN: ${{ secrets.PER_WITNESS_B_CLOUDFLARE_API_TOKEN }}
+          A_AUTHORITY_KEYS: ${{ secrets.PER_WITNESS_A_AUTHORITY_KEYS }}
+          B_AUTHORITY_KEYS: ${{ secrets.PER_WITNESS_B_AUTHORITY_KEYS }}
+          A_SIGNING_KEY: ${{ secrets.PER_WITNESS_A_PRIVATE_KEY_PKCS8 }}
+          B_SIGNING_KEY: ${{ secrets.PER_WITNESS_B_PRIVATE_KEY_PKCS8 }}
+          A_BOOTSTRAP: ${{ secrets.PER_WITNESS_A_BOOTSTRAP_CHECKPOINTS }}
+          B_BOOTSTRAP: ${{ secrets.PER_WITNESS_B_BOOTSTRAP_CHECKPOINTS }}
+          AUTHORITY_SMOKE_KEY: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
+          ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+          AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+          EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+          EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+          ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
+        run: |
+          set -euo pipefail
+          for name in A_ACCOUNT B_ACCOUNT A_SERVICE_ID B_SERVICE_ID A_URL B_URL A_TOKEN B_TOKEN A_AUTHORITY_KEYS B_AUTHORITY_KEYS A_SIGNING_KEY B_SIGNING_KEY A_BOOTSTRAP B_BOOTSTRAP AUTHORITY_SMOKE_KEY ROOT_CID AUTHORITY_PEER_ID EXPECTED_SEQUENCE EXPECTED_HEAD_CID ALLOW_INITIAL_BOOTSTRAP; do
+            if [[ -z "${!name}" ]]; then echo "Missing required configuration: $name"; exit 1; fi
+          done
+          if [[ "$A_ACCOUNT" == "$B_ACCOUNT" || "$A_TOKEN" == "$B_TOKEN" ]]; then
+            echo "Witnesses must use different Cloudflare account IDs and separately scoped API tokens."
+            exit 1
+          fi
+          if [[ "$A_SERVICE_ID" == "$B_SERVICE_ID" || "$A_URL" == "$B_URL" || "$A_SIGNING_KEY" == "$B_SIGNING_KEY" ]]; then
+            echo "Witnesses must have different service identities, HTTPS endpoints and signing keys."
+            exit 1
+          fi
+          if [[ "$A_URL" != https://* || "$B_URL" != https://* ]]; then
+            echo "Both witness endpoints must use HTTPS."
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SEQUENCE" =~ ^[0-9]+$ ]]; then
+            echo "Expected checkpoint sequence must be a non-negative integer."
+            exit 1
+          fi
+          if [[ "$EXPECTED_SEQUENCE" -eq 0 && -n "$EXPECTED_HEAD_CID" ]] || [[ "$EXPECTED_SEQUENCE" -gt 0 && -z "$EXPECTED_HEAD_CID" ]]; then
+            echo "Bootstrap sequence/head tuple is inconsistent."
+            exit 1
+          fi
+          if [[ "$ALLOW_INITIAL_BOOTSTRAP" != "true" && "$ALLOW_INITIAL_BOOTSTRAP" != "false" ]]; then
+            echo "PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP must be true or false."
+            exit 1
+          fi
+          node <<'NODE'
+          const crypto = require("node:crypto");
+          const root = process.env.ROOT_CID;
+          const authority = process.env.AUTHORITY_PEER_ID;
+          const expectedSequence = Number(process.env.EXPECTED_SEQUENCE);
+          const expectedHead = process.env.EXPECTED_HEAD_CID;
+          let sharedAnchor = null;
+          for (const label of ["A", "B"]) {
+            const bootstrap = JSON.parse(process.env[label + "_BOOTSTRAP"]);
+            const anchor = bootstrap[root + "|" + authority];
+            if (!anchor || !Number.isSafeInteger(Number(anchor.sequence)) || Number(anchor.sequence) < 0 ||
+                typeof anchor.head_cid !== "string" ||
+                (Number(anchor.sequence) === 0) !== (anchor.head_cid === "")) {
+              throw new Error(label + " witness lacks a valid independently verified bootstrap tuple");
+            }
+            if (sharedAnchor && (Number(anchor.sequence) !== Number(sharedAnchor.sequence) || anchor.head_cid !== sharedAnchor.head_cid)) {
+              throw new Error("the two witness bootstrap anchors differ");
+            }
+            sharedAnchor = anchor;
+            const keys = JSON.parse(process.env[label + "_AUTHORITY_KEYS"]);
+            const rawPublic = keys[authority];
+            if (typeof rawPublic !== "string") throw new Error(label + " authority allowlist lacks the pinned PeerID");
+          }
+          if (expectedSequence < Number(sharedAnchor.sequence) ||
+              (expectedSequence === Number(sharedAnchor.sequence) && expectedHead !== sharedAnchor.head_cid)) {
+            throw new Error("expected live checkpoint is behind or conflicts with the bootstrap anchor");
+          }
+          if (process.env.ALLOW_INITIAL_BOOTSTRAP === "true" &&
+              (expectedSequence !== Number(sharedAnchor.sequence) || expectedHead !== sharedAnchor.head_cid)) {
+            throw new Error("first initialization must target the exact independently verified bootstrap tuple; advance only through a legitimate witnessed runtime append");
+          }
+          const witnessPublicKeys = [];
+          for (const label of ["A", "B"]) {
+            const witnessPrivate = crypto.createPrivateKey({
+              key: Buffer.from(process.env[label + "_SIGNING_KEY"], "base64"),
+              format: "der", type: "pkcs8",
+            });
+            if (witnessPrivate.asymmetricKeyType !== "ed25519") {
+              throw new Error(label + " witness signing key must be Ed25519");
+            }
+            const witnessSPKI = crypto.createPublicKey(witnessPrivate).export({ format: "der", type: "spki" });
+            witnessPublicKeys.push(witnessSPKI.subarray(witnessSPKI.length - 32).toString("hex"));
+          }
+          if (witnessPublicKeys[0] === witnessPublicKeys[1]) {
+            throw new Error("the two witnesses must use cryptographically distinct Ed25519 signing keys");
+          }
+          const privateKey = crypto.createPrivateKey({
+            key: Buffer.from(process.env.AUTHORITY_SMOKE_KEY, "base64"),
+            format: "der", type: "pkcs8",
+          });
+          const der = crypto.createPublicKey(privateKey).export({ format: "der", type: "spki" });
+          const raw = der.subarray(der.length - 32).toString("base64");
+          for (const label of ["A", "B"]) {
+            const keys = JSON.parse(process.env[label + "_AUTHORITY_KEYS"]);
+            if (keys[authority] !== raw) throw new Error(label + " allowlisted authority key does not match the smoke signing key");
+          }
+          NODE
+
+  deploy:
+    needs: preflight
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: witness-a
+            token_secret: PER_WITNESS_A_CLOUDFLARE_API_TOKEN
+            account_secret: PER_WITNESS_A_CLOUDFLARE_ACCOUNT_ID
+            service_secret: PER_WITNESS_A_SERVICE_ID
+            authority_keys_secret: PER_WITNESS_A_AUTHORITY_KEYS
+            signing_key_secret: PER_WITNESS_A_PRIVATE_KEY_PKCS8
+            bootstrap_secret: PER_WITNESS_A_BOOTSTRAP_CHECKPOINTS
+            url_var: PER_WITNESS_A_URL
+          - label: witness-b
+            token_secret: PER_WITNESS_B_CLOUDFLARE_API_TOKEN
+            account_secret: PER_WITNESS_B_CLOUDFLARE_ACCOUNT_ID
+            service_secret: PER_WITNESS_B_SERVICE_ID
+            authority_keys_secret: PER_WITNESS_B_AUTHORITY_KEYS
+            signing_key_secret: PER_WITNESS_B_PRIVATE_KEY_PKCS8
+            bootstrap_secret: PER_WITNESS_B_BOOTSTRAP_CHECKPOINTS
+            url_var: PER_WITNESS_B_URL
+    defaults:
+      run:
+        working-directory: cloudflare/per-witness
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets[matrix.token_secret] }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets[matrix.account_secret] }}
+      WITNESS_SERVICE_ID: ${{ secrets[matrix.service_secret] }}
+      WITNESS_AUTHORITY_KEYS: ${{ secrets[matrix.authority_keys_secret] }}
+      WITNESS_PRIVATE_KEY_PKCS8: ${{ secrets[matrix.signing_key_secret] }}
+      WITNESS_BOOTSTRAP_CHECKPOINTS: ${{ secrets[matrix.bootstrap_secret] }}
+      WITNESS_URL: ${{ vars[matrix.url_var] }}
+      AUTHORITY_PRIVATE_KEY_PKCS8: ${{ secrets.PER_WITNESS_SMOKE_AUTHORITY_PRIVATE_KEY_PKCS8 }}
+      ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+      AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+      EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+      EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+      ALLOW_INITIAL_BOOTSTRAP: ${{ vars.PER_WITNESS_ALLOW_INITIAL_BOOTSTRAP }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/per-external-rollback-witness
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned deployment dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts
+          npm ci
+      - name: Deploy worker
+        run: npx wrangler deploy
+      - name: Provision isolated worker secrets
+        run: |
+          printf '%s' "$WITNESS_SERVICE_ID" | npx wrangler secret put WITNESS_SERVICE_ID
+          printf '%s' "$WITNESS_AUTHORITY_KEYS" | npx wrangler secret put WITNESS_AUTHORITY_KEYS
+          printf '%s' "$WITNESS_PRIVATE_KEY_PKCS8" | npx wrangler secret put WITNESS_PRIVATE_KEY_PKCS8
+          printf '%s' "$WITNESS_BOOTSTRAP_CHECKPOINTS" | npx wrangler secret put WITNESS_BOOTSTRAP_CHECKPOINTS
+      - name: Verify live persistence, signatures, rollback and fork rejection
+        run: npm run smoke
+
+
+  quorum-smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: cloudflare/per-witness
+    env:
+      A_URL: ${{ vars.PER_WITNESS_A_URL }}
+      B_URL: ${{ vars.PER_WITNESS_B_URL }}
+      A_SERVICE_ID: ${{ secrets.PER_WITNESS_A_SERVICE_ID }}
+      B_SERVICE_ID: ${{ secrets.PER_WITNESS_B_SERVICE_ID }}
+      A_SIGNING_KEY: ${{ secrets.PER_WITNESS_A_PRIVATE_KEY_PKCS8 }}
+      B_SIGNING_KEY: ${{ secrets.PER_WITNESS_B_PRIVATE_KEY_PKCS8 }}
+      ROOT_CID: ${{ vars.PER_WITNESS_SMOKE_ROOT_CID }}
+      AUTHORITY_PEER_ID: ${{ vars.PER_WITNESS_SMOKE_AUTHORITY_PEER_ID }}
+      EXPECTED_SEQUENCE: ${{ vars.PER_WITNESS_SMOKE_SEQUENCE }}
+      EXPECTED_HEAD_CID: ${{ vars.PER_WITNESS_SMOKE_HEAD_CID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/per-external-rollback-witness
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate quorum smoke script syntax
+        run: node --check scripts/quorum-smoke.mjs
+      - name: Verify both deployed witnesses agree on a fresh signed checkpoint
+        run: npm run smoke:quorum

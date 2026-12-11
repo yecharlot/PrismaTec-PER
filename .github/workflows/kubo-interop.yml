@@ -1,0 +1,48 @@
+name: Kubo Bitswap interoperability
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "runtime/**"
+      - ".github/workflows/kubo-interop.yml"
+      - "go.mod"
+  pull_request:
+    branches: [main, 'feature/**']
+    paths:
+      - "runtime/**"
+      - ".github/workflows/kubo-interop.yml"
+      - "go.mod"
+
+permissions:
+  contents: read
+
+jobs:
+  kubo-bitswap:
+    name: Kubo v0.43.1 bidirectional Bitswap
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: Install pinned Kubo
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="v0.43.1"
+          archive="kubo_${version}_linux-amd64.tar.gz"
+          url="https://github.com/ipfs/kubo/releases/download/${version}/${archive}"
+          curl --fail --location --retry 3 --connect-timeout 15 --max-time 180 "${url}" --output kubo.tar.gz
+          curl --fail --location --retry 3 --connect-timeout 15 --max-time 30 "${url}.sha512" --output kubo.tar.gz.sha512
+          sha512sum --check <(sed "s#${archive}#kubo.tar.gz#" kubo.tar.gz.sha512)
+          tar -xzf kubo.tar.gz
+          echo "${GITHUB_WORKSPACE}/kubo" >> "${GITHUB_PATH}"
+      - name: Verify native PER and Kubo in both directions
+        env:
+          PER_KUBO_BIN: ipfs
+        run: go test ./runtime -run '^TestKuboBitswapInterop$' -count=1 -v

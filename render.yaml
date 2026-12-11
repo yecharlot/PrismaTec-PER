@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: per-public-ipfs-provider
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: feature/per-native-ipfs-engine
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    envVars:
+      - key: PER_PROVIDER_IDENTITY_SEED
+        generateValue: true
+      - key: PER_PROVIDER_DATA_DIR
+        value: /tmp/per-public-ipfs-provider

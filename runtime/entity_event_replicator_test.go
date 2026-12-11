@@ -185,10 +185,11 @@ func waitForGossipPeer(t *testing.T, ctx context.Context, bus *EntityEventBus, t
 	}
 }
 
-
 func TestEntityEventReplicatorDoesNotEmitPulseWhenHeadPublishFails(t *testing.T) {
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	publishCtx, cancelPublish := context.WithTimeout(ctx, 150*time.Millisecond)
+	defer cancelPublish()
 
 	h, err := libp2p.New(libp2p.ListenAddrStrings("/ip4/127.0.0.1/tcp/0"))
 	if err != nil {
@@ -233,7 +234,7 @@ func TestEntityEventReplicatorDoesNotEmitPulseWhenHeadPublishFails(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := publisher.Replicate(ctx, records[0]); err == nil {
+	if err := publisher.Replicate(publishCtx, records[0]); err == nil {
 		t.Fatal("expected head publication to fail without a GossipSub peer")
 	}
 	select {
