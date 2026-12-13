@@ -76,3 +76,24 @@ func TestAdminHandlerSnapshotFailure(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusServiceUnavailable { t.Fatalf("got %d, want 503", rec.Code) }
 }
+
+func TestAdminDashboardShellLoadsWithoutBearerToken(t *testing.T) {
+	handler, err := NewAdminHandler(strings.Repeat("d", 43), func(context.Context) (AdminStatus, error) {
+		return AdminStatus{}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	page := httptest.NewRecorder()
+	handler.ServeHTTP(page, httptest.NewRequest(http.MethodGet, "/", nil))
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "Token administrativo") {
+		t.Fatalf("dashboard shell should load without an Authorization header: %d", page.Code)
+	}
+
+	api := httptest.NewRecorder()
+	handler.ServeHTTP(api, httptest.NewRequest(http.MethodGet, "/api/v1/status", nil))
+	if api.Code != http.StatusUnauthorized {
+		t.Fatalf("status API without token: got %d, want 401", api.Code)
+	}
+}
