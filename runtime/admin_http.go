@@ -88,6 +88,13 @@ func NewAdminHandler(token string, snapshot AdminSnapshotFunc) (http.Handler, er
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 			return
 		}
+		// The dashboard shell must be loadable by a browser navigation, which
+		// cannot attach a custom Authorization header. Protect the status API;
+		// the dashboard itself never embeds or persists the bearer token.
+		if r.URL.Path == "/" {
+			mux.ServeHTTP(w, r)
+			return
+		}
 		const prefix = "Bearer "
 		header := r.Header.Get("Authorization")
 		provided := ""
