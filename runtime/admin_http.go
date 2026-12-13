@@ -110,7 +110,6 @@ func NewAdminHandler(token string, snapshot AdminSnapshotFunc) (http.Handler, er
 	}), nil
 }
 
-
 const adminDashboardHTML = `<!doctype html>
 <html lang="es">
 <head>
