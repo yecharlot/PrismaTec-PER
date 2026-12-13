@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"flag"
 	"fmt"
@@ -57,7 +58,7 @@ func loadOrCreateKey(path string) (libcrypto.PrivKey, error) {
 	if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	key, _, err := libcrypto.GenerateEd25519Key(nil)
+	key, _, err := libcrypto.GenerateEd25519Key(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
