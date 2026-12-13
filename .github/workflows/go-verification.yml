@@ -28,3 +28,51 @@ jobs:
         run: go test -race ./...
       - name: Run static analysis
         run: go vet ./...
+
+  build-linux-arm64-node:
+    name: Build static Linux ARM64 PER node
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Go 1.26
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+      - name: Verify module metadata
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+      - name: Test runtime and node executable
+        run: go test ./runtime ./cmd/per-node -count=1
+      - name: Vet runtime and node executable
+        run: go vet ./runtime ./cmd/per-node
+      - name: Cross-compile static ARM64 node
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w -buildid=" -o dist/per-node-admin-linux-arm64 ./cmd/per-node
+      - name: Verify AArch64 static ELF and checksum
+        run: |
+          set -euo pipefail
+          binary="dist/per-node-admin-linux-arm64"
+          file "$binary"
+          readelf -h "$binary" | grep -q 'AArch64'
+          if readelf -lW "$binary" | grep -q 'INTERP'; then
+            echo "Unexpected dynamic ELF interpreter."
+            exit 1
+          fi
+          chmod 0755 "$binary"
+          sha256sum "$binary" | tee dist/SHA256SUMS
+      - name: Upload node artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: per-node-admin-linux-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
