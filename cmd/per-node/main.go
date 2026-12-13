@@ -20,6 +20,8 @@ import (
 	libp2p "github.com/libp2p/go-libp2p"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
 	"github.com/libp2p/go-libp2p/core/host"
+	"github.com/libp2p/go-libp2p/core/peer"
+	multiaddr "github.com/multiformats/go-multiaddr"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
@@ -152,6 +154,33 @@ func adminSnapshot(entity *per.Entity, h host.Host, root per.RootCID) per.AdminS
 	}
 }
 
+
+func configureDiscovery(h host.Host, mode string, addresses []string) (*per.PeerDiscovery, error) {
+	peers := make([]peer.AddrInfo, 0, len(addresses))
+	for _, raw := range addresses {
+		address, err := multiaddr.NewMultiaddr(raw)
+		if err != nil {
+			return nil, fmt.Errorf("invalid --peer multiaddress: %w", err)
+		}
+		info, err := peer.AddrInfoFromP2pAddr(address)
+		if err != nil {
+			return nil, fmt.Errorf("--peer must end in /p2p/<peer-id>: %w", err)
+		}
+		peers = append(peers, *info)
+	}
+	switch mode {
+	case "mdns":
+		if len(peers) != 0 {
+			return nil, fmt.Errorf("--peer is only valid with --discovery static")
+		}
+		return per.NewPeerDiscovery(h)
+	case "static":
+		return per.NewStaticPeerDiscovery(h, peers...)
+	default:
+		return nil, fmt.Errorf("unsupported --discovery %q; use mdns or static", mode)
+	}
+}
+
 func run() error {
 	flags := flag.NewFlagSet("per-node", flag.ContinueOnError)
 	storePath := flags.String("store", "./per-node-data", "persistent PER store directory")
@@ -160,6 +189,12 @@ func run() error {
 	nodeID := flags.String("node", "android-node-1", "local custodian NodeID")
 	p2pListen := flags.String("p2p-listen", "/ip4/0.0.0.0/tcp/4001", "libp2p listen multiaddress")
 	adminListen := flags.String("admin-listen", "127.0.0.1:8788", "local admin HTTP address; loopback only")
+	discoveryMode := flags.String("discovery", "mdns", "peer discovery mode: mdns or static")
+	var peerAddresses []string
+	flags.Func("peer", "static peer multiaddress ending in /p2p/<peer-id>; repeatable", func(value string) error {
+		peerAddresses = append(peerAddresses, value)
+		return nil
+	})
 	tokenPath := flags.String("admin-token-file", "./per-admin.token", "owner-only bearer token file")
 	if err := flags.Parse(os.Args[1:]); err != nil {
 		return err
@@ -190,7 +225,7 @@ func run() error {
 	}
 	defer h.Close()
 
-	discovery, err := per.NewPeerDiscovery(h)
+	discovery, err := configureDiscovery(h, *discoveryMode, peerAddresses)
 	if err != nil {
 		return err
 	}
