@@ -68,7 +68,7 @@ jobs:
             exit 1
           fi
           chmod 0755 "$binary"
-          sha256sum "$binary" | tee dist/SHA256SUMS
+          (cd dist && sha256sum per-node-admin-linux-arm64 > SHA256SUMS)
       - name: Upload node artifact
         uses: actions/upload-artifact@v4
         with:
