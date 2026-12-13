@@ -6,7 +6,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -104,7 +103,6 @@ func NewAdminHandler(token string, snapshot AdminSnapshotFunc) (http.Handler, er
 	}), nil
 }
 
-var _ = errors.Is
 
 const adminDashboardHTML = `<!doctype html>
 <html lang="es">
