@@ -1,0 +1,88 @@
+name: PER node admin console ARM64
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "cmd/per-node/**"
+      - "runtime/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/per-node-admin-arm64.yml"
+      - "docs/PER_NODE_ANDROID_ADMIN.md"
+  push:
+    branches: [main]
+    paths:
+      - "cmd/per-node/**"
+      - "runtime/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/per-node-admin-arm64.yml"
+      - "docs/PER_NODE_ANDROID_ADMIN.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: per-node-admin-arm64-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Test and build static Linux ARM64 PER node
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+
+      - name: Verify module metadata
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Test runtime and node executable
+        run: go test ./runtime ./cmd/per-node -count=1
+
+      - name: Vet node executable
+        run: go vet ./runtime ./cmd/per-node
+
+      - name: Cross-compile static Linux ARM64 node
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w -buildid=" \
+            -o dist/per-node-admin-linux-arm64 \
+            ./cmd/per-node
+
+      - name: Verify executable format and static linkage
+        run: |
+          set -euo pipefail
+          binary="dist/per-node-admin-linux-arm64"
+          file "$binary"
+          readelf -h "$binary" | grep -E 'Class:|Data:|Machine:'
+          readelf -h "$binary" | grep -q 'AArch64'
+          if readelf -lW "$binary" | grep -q 'INTERP'; then
+            echo "Unexpected dynamic ELF interpreter; binary is not fully static."
+            exit 1
+          fi
+          chmod 0755 "$binary"
+          sha256sum "$binary" | tee dist/SHA256SUMS
+
+      - name: Upload PER node artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: per-node-admin-linux-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
