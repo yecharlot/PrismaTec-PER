@@ -154,7 +154,6 @@ func adminSnapshot(entity *per.Entity, h host.Host, root per.RootCID) per.AdminS
 	}
 }
 
-
 func configureDiscovery(h host.Host, mode string, addresses []string) (*per.PeerDiscovery, error) {
 	peers := make([]peer.AddrInfo, 0, len(addresses))
 	for _, raw := range addresses {
