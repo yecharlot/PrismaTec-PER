@@ -26,8 +26,8 @@ type EngineDescriptor struct {
 	RequiredInputs []string           `json:"required_inputs"`
 	Produces       []string           `json:"produces"`
 	Constraints    []string           `json:"constraints"`
-	EvidenceCIDs       []string `json:"evidence_cids"`
-	SourceCapabilities []string `json:"source_capabilities,omitempty"`
+	EvidenceCIDs       []string           `json:"evidence_cids"`
+	SourceCapabilities []string           `json:"source_capabilities,omitempty"`
 }
 
 // EngineNeed declares what kind of intellectual operation an abstraction needs.
