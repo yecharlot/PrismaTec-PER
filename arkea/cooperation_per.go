@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"sync"
 	"time"
 
@@ -14,6 +15,8 @@ import (
 
 const acipRegistryStateKey = "arkea.acip.registry.v1"
 const acipRegistrySchema = 1
+const maxACIPContributions = 4096
+const maxACIPEvents = maxACIPContributions * 2
 
 // ACIPEvent is an append-only semantic event. PER's committed entity history
 // provides the durable, versioned envelope; this event chain makes ACIP's
@@ -75,8 +78,18 @@ func (p *PERCooperativeProtocol) readState() (acipRegistryState, uint64, error) 
 	if state.SchemaVersion != acipRegistrySchema || state.Contributions == nil {
 		return acipRegistryState{}, 0, fmt.Errorf("arkea: unsupported or corrupt ACIP registry state")
 	}
+	if len(state.Contributions) > maxACIPContributions || len(state.Events) > maxACIPEvents {
+		return acipRegistryState{}, 0, fmt.Errorf("arkea: persisted ACIP registry exceeds configured bounds")
+	}
 	if err := verifyACIPEventChain(state.Events); err != nil {
 		return acipRegistryState{}, 0, err
+	}
+	projection := make(map[string]Contribution)
+	for _, event := range state.Events {
+		projection[event.ContributionID] = cloneContribution(event.Contribution)
+	}
+	if !reflect.DeepEqual(projection, state.Contributions) {
+		return acipRegistryState{}, 0, fmt.Errorf("arkea: ACIP projection does not match append-only event history")
 	}
 	for id, item := range state.Contributions {
 		if id == "" || item.ID != id {
@@ -170,6 +183,9 @@ func (p *PERCooperativeProtocol) SubmitContributionContext(ctx context.Context, 
 	}
 	if existing, ok := state.Contributions[candidate.ID]; ok {
 		return cloneContribution(existing), nil
+	}
+	if len(state.Contributions) >= maxACIPContributions {
+		return Contribution{}, fmt.Errorf("arkea: persistent contribution capacity reached")
 	}
 	state.Contributions[candidate.ID] = candidate
 	if err := appendACIPEvent(&state, "contribution.received", candidate, now); err != nil {
