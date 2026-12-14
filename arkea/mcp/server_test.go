@@ -35,8 +35,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 4 {
-		t.Fatalf("tools=%d, want 4 read/proposal tools", len(tools))
+	if len(tools) != 8 {
+		t.Fatalf("tools=%d, want 8 read/proposal/cooperation tools", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -111,4 +111,19 @@ func TestCallSelectEngineChecksDeclaredContract(t *testing.T) {
 	if result["eligible"] != true {
 		t.Fatalf("compatible engine was not selected: %+v", result)
 	}
+}
+
+func TestMCPContributionLifecycleKeepsPERAuthoritySeparate(t *testing.T) {
+	server := NewServer()
+	input := `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"arkea.submit_contribution","arguments":{"contribution":{"origin":{"provider":"test-provider","model":"test-model"},"parent_root_cid":"root:mcp-coop","parent_version":3,"claims":[{"statement":{"subject":"x","predicate":"relates-to","object":"y"},"value":1}]}}}}`
+	var output bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	result := response["result"].(map[string]any)
+	if result["isError"] != false { t.Fatalf("submit failed: %+v", result) }
+	item := result["structuredContent"].(map[string]any)
+	if item["status"] != "received" { t.Fatalf("unexpected status: %+v", item) }
+	if item["evidence_cids"] != nil { t.Fatalf("model claim was converted to evidence: %+v", item) }
+	if item["id"] == nil { t.Fatal("missing contribution ID") }
 }
