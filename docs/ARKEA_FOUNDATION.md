@@ -117,3 +117,28 @@ El identificador `CandidateID` es una huella SHA-256 del contenido provisional. 
 Este generador no descubre por sí solo necesidades, no inventa capacidades a partir de lenguaje natural y no evalúa autónomamente la evidencia. La necesidad, las fuentes, la composición propuesta y las evaluaciones se entregan como entradas estructuradas. Por tanto, demuestra composición verificable y controlada de capacidades declaradas, no todavía la emergencia de una capacidad intelectual genuinamente nueva.
 
 La siguiente prueba debe comparar la capacidad de la estructura original con la candidata sobre una tarea previamente no resoluble, utilizando criterios y datos independientes, y comprobar que el resultado no sea una mera repetición de una regla preprogramada.
+
+
+## Protocolo experimental de capacidad nueva 0.1
+
+`arkea.EvaluateExperiment` establece un protocolo de comparación pareada para una candidata elegible:
+
+1. El plan identifica la candidata, la capacidad propuesta, las capacidades del sistema base y los conjuntos de desarrollo y evaluación.
+2. Exige al menos tres tareas reservadas (`holdout`) y prohíbe que una tarea de desarrollo aparezca también en evaluación.
+3. Para cada tarea reservada se registra una observación del sistema base y otra de la candidata, con el mismo identificador de tarea, resultado Zyrion, huella de salida, capacidades utilizadas y referencias de evidencia.
+4. La observación base debe limitarse a las capacidades declaradas. La observación candidata debe registrar la capacidad propuesta y todas las capacidades fuente declaradas.
+5. Se requieren dos revisiones de novedad declaradas independientes, con justificación y evidencia. La independencia es una declaración registrada, no una identidad autenticada criptográficamente en esta versión.
+6. Si el sistema base resuelve una tarea, la candidata no demuestra una nueva capacidad respecto a ese caso. Si la candidata falla, la afirmación se rechaza. Si hay indeterminación o faltan revisiones positivas, el resultado queda inconcluso.
+7. Solo se informa apoyo experimental acotado cuando la candidata supera al sistema base en todas las tareas reservadas y las dos revisiones respaldan la novedad.
+
+El resultado `ExperimentSupported` no significa inteligencia emergente general. Significa únicamente que, bajo el plan, tareas, capacidades, evidencias y revisiones declaradas, se observó una ventaja reproducible que merece investigación adicional. La función evalúa registros suministrados; no ejecuta mecanismos, no verifica por sí sola la autenticidad de las evidencias ni demuestra que las tareas estuvieran realmente ocultas durante el desarrollo.
+
+### Diseño del primer experimento
+
+La primera hipótesis a evaluar es:
+
+> Una abstracción candidata que compone reconocimiento de relaciones y evaluación ternaria de condiciones puede producir una evaluación relacional condicionada que la estructura base, usando esas capacidades por separado, no logra producir en tareas reservadas.
+
+La prueba debe usar tareas generadas después de congelar el plan, entradas que no hayan participado en la composición, el mismo presupuesto de recursos para ambos sistemas y salidas evaluadas con criterios externos previamente definidos. Las tareas deben variar la estructura relacional y las condiciones, no solo cambiar nombres o valores superficiales.
+
+**Criterio de interpretación:** si la base también resuelve las tareas, no hay evidencia de capacidad nueva; si la candidata solo funciona en tareas de desarrollo, hay sobreajuste; si la candidata supera todas las tareas reservadas y revisores independientes respaldan que la solución no estaba codificada previamente, existe evidencia acotada de una capacidad compuesta novedosa. Aun entonces, no se habrá demostrado autonomía para descubrir necesidades, generar mecanismos desde cero ni inteligencia general.
