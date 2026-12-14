@@ -151,6 +151,7 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.reason", "description": "Run bounded relational reasoning over explicit facts and rules. Does not mutate PER.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.interpret", "description": "Interpret supported Spanish or English declarative text into semantic assertions; unsupported clauses remain unresolved and assertions remain factually indeterminate.", "inputSchema": objectSchema(map[string]any{"text": map[string]any{"type": "string"}, "language": map[string]any{"type": "string"}, "evidence_cids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}})},
 		{"name": "arkea.discover_rules", "description": "Induce bounded transitivity rule hypotheses from observed relational chains. Hypotheses remain indeterminate unless contradicted and are never auto-installed.", "inputSchema": objectSchema(map[string]any{"facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "options": map[string]any{"type": "object"}})},
+		{"name": "arkea.discover_compositions", "description": "Induce bounded cross-predicate Horn hypotheses p(x,y) AND q(y,z) => r(x,z) from observed paths and observed endpoint relations. Missing conclusions are not treated as false; hypotheses are never auto-installed.", "inputSchema": objectSchema(map[string]any{"facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "options": map[string]any{"type": "object"}})},
 		{"name": "arkea.specialize_and_reason", "description": "Compile an uncontradicted discovered transitivity hypothesis into a bounded executable engine and run it against a supplied PER-scoped fact set. The hypothesis remains indeterminate and no PER state is mutated.", "inputSchema": objectSchema(map[string]any{"discovered_rule": map[string]any{"type": "object"}, "source_capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "specialization_options": map[string]any{"type": "object"}, "root_cid": map[string]any{"type": "string"}, "version": map[string]any{"type": "integer"}, "facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "reasoning_options": map[string]any{"type": "object"}})},
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.select_engine", "description": "Select a registered intellectual engine only when its declared contract exactly satisfies the requested nature, inputs, outputs, and capabilities.", "inputSchema": objectSchema(map[string]any{"need": map[string]any{"type": "object"}, "engines": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
@@ -197,6 +198,19 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(err), nil
 		}
 		result, err := arkea.DiscoverRules(args.Facts, args.Options)
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
+	case "arkea.discover_compositions":
+		var args struct {
+			Facts []arkea.ReasoningFact `json:"facts"`
+			Options arkea.RuleDiscoveryOptions `json:"options"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, err := arkea.DiscoverCompositions(args.Facts, args.Options)
 		if err != nil {
 			return toolError(err), nil
 		}
