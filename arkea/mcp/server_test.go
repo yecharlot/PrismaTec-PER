@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 10 {
-		t.Fatalf("tools=%d, want 10 tools including interpretation and induction", len(tools))
+	if len(tools) != 11 {
+		t.Fatalf("tools=%d, want 11 tools including specialization, interpretation and induction", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -238,5 +238,46 @@ func TestConfiguredTrustedAssessorOwnsValidationAndParentVersion(t *testing.T) {
 	structured := result["structuredContent"].(map[string]any)
 	if structured["status"] != "accepted" || !assessorCalled {
 		t.Fatalf("trusted assessor was not authoritative: %+v", structured)
+	}
+}
+
+
+func TestMCPCompilesAndExecutesDiscoveredRuleWithoutPromotingItsTruth(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"arkea.specialize_and_reason","arguments":{
+		"discovered_rule":{
+			"candidate":{"id":"induced-transitivity:linked","premises":[
+				{"subject":"$x","predicate":"linked","object":"$y"},
+				{"subject":"$y","predicate":"linked","object":"$z"}],
+				"conclusion":{"subject":"$x","predicate":"linked","object":"$z"}},
+			"status":"indeterminate","value":2,"support":2,
+			"examples":[{"conclusion":{"subject":"a","predicate":"linked","object":"c"}},{"conclusion":{"subject":"d","predicate":"linked","object":"f"}}],
+			"evidence_cids":["e:one","e:two"]},
+		"source_capabilities":["recognize-relations","evaluate-conditions"],
+		"specialization_options":{"minimum_support":2},
+		"root_cid":"root:mcp-specialization","version":9,
+		"facts":[
+			{"statement":{"subject":"u","predicate":"linked","object":"v"},"value":1,"evidence_cids":["input:1"]},
+			{"statement":{"subject":"v","predicate":"linked","object":"w"},"value":1,"evidence_cids":["input:2"]}],
+		"reasoning_options":{"max_rounds":8,"max_derivations":128,"max_evaluations":1024}
+	}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != false {
+		t.Fatalf("specialization tool failed: %+v", result)
+	}
+	structured := result["structuredContent"].(map[string]any)
+	if structured["hypothesis_value"].(float64) != float64(per.ZyrionIndeterminate) {
+		t.Fatalf("specialization promoted the hypothesis: %+v", structured)
+	}
+	reasoning := structured["reasoning_result"].(map[string]any)
+	if reasoning["root_cid"] != "root:mcp-specialization" || reasoning["observed_version"].(float64) != 9 {
+		t.Fatalf("specialized execution lost PER scope: %+v", reasoning)
 	}
 }
