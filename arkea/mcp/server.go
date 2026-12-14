@@ -203,13 +203,13 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.specialize_and_reason":
 		var args struct {
-			DiscoveredRule       arkea.DiscoveredRule       `json:"discovered_rule"`
-			SourceCapabilities   []string                   `json:"source_capabilities"`
+			DiscoveredRule        arkea.DiscoveredRule        `json:"discovered_rule"`
+			SourceCapabilities    []string                    `json:"source_capabilities"`
 			SpecializationOptions arkea.SpecializationOptions `json:"specialization_options"`
-			RootCID              string                     `json:"root_cid"`
-			Version              uint64                     `json:"version"`
-			Facts                []arkea.ReasoningFact      `json:"facts"`
-			ReasoningOptions     arkea.ReasoningOptions     `json:"reasoning_options"`
+			RootCID               string                      `json:"root_cid"`
+			Version               uint64                      `json:"version"`
+			Facts                 []arkea.ReasoningFact       `json:"facts"`
+			ReasoningOptions      arkea.ReasoningOptions      `json:"reasoning_options"`
 		}
 		if err := decodeArguments(call.Arguments, &args); err != nil {
 			return toolError(err), nil
@@ -224,9 +224,9 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 		value = map[string]any{
 			"engine_fingerprint": engine.Fingerprint(),
-			"engine_descriptor": engine.Descriptor(),
-			"hypothesis_value": engine.HypothesisValue(),
-			"reasoning_result": result,
+			"engine_descriptor":  engine.Descriptor(),
+			"hypothesis_value":   engine.HypothesisValue(),
+			"reasoning_result":   result,
 		}
 	case "arkea.reason":
 		var args struct {
