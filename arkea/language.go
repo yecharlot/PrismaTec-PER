@@ -41,14 +41,20 @@ type NaturalLanguageInterpreter interface {
 // InterpretLanguage runs the bounded native interpreter. Unknown constructions
 // are retained as unresolved text rather than guessed or discarded.
 func InterpretLanguage(text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
-	return (NativeLanguageInterpreter{}).Interpret(text, language, evidenceCIDs)
+	return InterpretWith(NativeLanguageInterpreter{}, text, language, evidenceCIDs)
+}
+
+// InterpretWith runs a selected RIE language engine behind the same semantic contract.
+func InterpretWith(interpreter NaturalLanguageInterpreter, text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
+	if interpreter == nil { return LanguageInterpretation{}, fmt.Errorf("arkea: language interpreter is required") }
+	return interpreter.Interpret(text, language, evidenceCIDs)
 }
 
 // NativeLanguageInterpreter implements a deliberately small Spanish/English
 // declarative grammar. It is a verified baseline, not a claim of unrestricted NLP.
 type NativeLanguageInterpreter struct{}
 
-var clausePattern = regexp.MustCompile(`(?i)^(.+?)\s+(is not related to|no se relaciona con|is related to|se relaciona con|is not a|no es un|no es una|is a|es un|es una|is not|no es|es|is|has|tiene|causes|causa)\s+(.+?)\.?$`)
+var clausePattern = regexp.MustCompile(`(?i)^(.+?)\s+(is not related to|no se relaciona con|is related to|se relaciona con|is not a|no es un|no es una|is a|es un|es una|is not|no es|are|son|es|is|has|tiene|have|tienen|causes|causa)\s+(.+?)\.?$`)
 
 func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
 	if strings.TrimSpace(text) == "" {
@@ -89,7 +95,7 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			"is related to": "related-to", "se relaciona con": "related-to",
 			"is not a": "is-a", "no es un": "is-a", "no es una": "is-a",
 			"is a": "is-a", "es un": "is-a", "es una": "is-a",
-			"is not": "is", "no es": "is", "is": "is", "es": "is", "has": "has", "tiene": "has",
+			"is not": "is", "no es": "is", "are": "is", "son": "is", "is": "is", "es": "is", "has": "has", "tiene": "has", "have": "has", "tienen": "has",
 			"causes": "causes", "causa": "causes",
 		}[verb]
 		polarity := "positive"
