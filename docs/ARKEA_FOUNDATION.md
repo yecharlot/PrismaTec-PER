@@ -149,6 +149,7 @@ La siguiente validación científica debe congelar implementaciones y tareas fue
 - Vincula la regla, dos o más capacidades fuente y referencias de evidencia en una huella SHA-256 determinista.
 - Produce un contrato RIE de naturaleza relacional con entradas, salidas, restricciones y procedencia declaradas.
 - El motor especializado ejecuta la regla ligada mediante el razonador recursivo, sobre un RootCID y versión observados por el solicitante.
+- La incertidumbre de la hipótesis se combina con cada conclusión mediante Zyrion AND. Premisas verdaderas no convierten una regla no validada en conclusiones verdaderas.
 - El descriptor se devuelve mediante copia defensiva. La ejecución no modifica ni autoriza transiciones PER.
 - La hipótesis conserva valor Zyrion Indeterminate; compilarla para ejecución no demuestra que sea universalmente válida.
 
