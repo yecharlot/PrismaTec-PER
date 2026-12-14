@@ -81,3 +81,11 @@ func TestNativeLanguageInterpreterPreservesNegation(t *testing.T) {
 		t.Fatalf("explicit negation was lost: %+v", result.Assertions)
 	}
 }
+
+func TestNativeLanguageInterpreterPreservesQuantifier(t *testing.T) {
+	result, err := InterpretLanguage("All materials are conductive.", "en", nil)
+	if err != nil { t.Fatal(err) }
+	if len(result.Assertions) != 1 || result.Assertions[0].Subject != "materials" || result.Assertions[0].Quantifier != "universal" {
+		t.Fatalf("explicit quantifier was not represented: %+v", result.Assertions)
+	}
+}
