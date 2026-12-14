@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
-	"unicode"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
@@ -86,17 +85,15 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			continue
 		}
 		predicate := map[string]string{
-			"is not related to": "related-to", "no se relaciona con": "related-to",\n\t\t\t"is related to": "related-to", "se relaciona con": "related-to",
+			"is not related to": "related-to", "no se relaciona con": "related-to",
+			"is related to": "related-to", "se relaciona con": "related-to",
+			"is not a": "is-a", "no es un": "is-a", "no es una": "is-a",
 			"is a": "is-a", "es un": "is-a", "es una": "is-a",
-			"is": "is", "es": "is", "has": "has", "tiene": "has",
+			"is not": "is", "no es": "is", "is not": "is", "no es": "is", "is": "is", "es": "is", "has": "has", "tiene": "has",
 			"causes": "causes", "causa": "causes",
 		}[verb]
 		polarity := "positive"
-		lowerSubject := strings.ToLower(subject)
-		if strings.HasPrefix(lowerSubject, "not ") || strings.HasPrefix(lowerSubject, "no ") {
-			polarity = "negative"
-			subject = strings.TrimSpace(subject[strings.IndexFunc(subject, unicode.IsSpace):])
-		}
+		if strings.Contains(verb, "not") || strings.HasPrefix(verb, "no ") { polarity = "negative" }
 		quantifier := "unspecified"
 		if strings.HasPrefix(strings.ToLower(subject), "all ") || strings.HasPrefix(strings.ToLower(subject), "todos ") || strings.HasPrefix(strings.ToLower(subject), "todas ") {
 			quantifier = "universal"
