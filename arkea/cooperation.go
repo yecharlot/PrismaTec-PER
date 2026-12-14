@@ -113,7 +113,10 @@ func (p *CooperativeProtocol) SubmitContribution(input ContributionInput, now ti
 			return Contribution{}, fmt.Errorf("arkea: duplicate evidence reference")
 		}
 	}
+	claims := cloneFacts(input.Claims)
+	sort.Slice(claims, func(i, j int) bool { return factKey(claims[i]) < factKey(claims[j]) })
 	canonical := input
+	canonical.Claims = claims
 	canonical.EvidenceCIDs = evidence
 	payload, err := json.Marshal(canonical)
 	if err != nil {
@@ -132,7 +135,7 @@ func (p *CooperativeProtocol) SubmitContribution(input ContributionInput, now ti
 	}
 	item := Contribution{
 		ID: id, Origin: input.Origin, ParentRootCID: input.ParentRootCID,
-		ParentVersion: input.ParentVersion, Claims: cloneFacts(input.Claims),
+		ParentVersion: input.ParentVersion, Claims: cloneFacts(claims),
 		EvidenceCIDs: evidence, ExpiresAt: input.ExpiresAt,
 		Status: ContributionReceived, ReceivedAt: now,
 	}
@@ -163,6 +166,9 @@ func (p *CooperativeProtocol) EvaluateContribution(id string, currentParentVersi
 	report, err := UnifyValidation(assessments)
 	if err != nil {
 		return Contribution{}, err
+	}
+	if err := requireAssessmentEvidence(report.Assessments); err != nil {
+		return Contribution{}, fmt.Errorf("arkea: contribution evaluation: %w", err)
 	}
 	item.Validation = &report
 	switch report.Value {
