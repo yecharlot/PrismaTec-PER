@@ -144,4 +144,3 @@ func TestContributionCannotBeAcceptedWithoutEvidenceReferences(t *testing.T) {
 		t.Fatal("failed evaluation changed the contribution state")
 	}
 }
-
