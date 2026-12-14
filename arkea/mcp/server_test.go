@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 func TestServeInitializesAndListsTools(t *testing.T) {
@@ -157,5 +159,49 @@ func TestMCPCallerCannotSelfApproveContribution(t *testing.T) {
 	message := result["content"].([]any)[0].(map[string]any)["text"].(string)
 	if !strings.Contains(message, "trusted local contribution assessor is not configured") {
 		t.Fatalf("unexpected denial reason: %s", message)
+	}
+}
+
+func TestConfiguredTrustedAssessorOwnsValidationAndParentVersion(t *testing.T) {
+	assessorCalled := false
+	server := NewServerWithAssessor(func(ctx context.Context, contribution arkea.Contribution) (uint64, []arkea.DimensionAssessment, error) {
+		assessorCalled = true
+		if contribution.ParentRootCID != "root:trusted" {
+			t.Fatalf("unexpected contribution scope: %s", contribution.ParentRootCID)
+		}
+		return 7, []arkea.DimensionAssessment{
+			{Dimension: arkea.DimensionInternal, Value: per.ZyrionTrue, Context: "internal", Rationale: "consistent", EvidenceCIDs: []string{"e:internal"}},
+			{Dimension: arkea.DimensionRelational, Value: per.ZyrionTrue, Context: "relational", Rationale: "compatible", EvidenceCIDs: []string{"e:relational"}},
+			{Dimension: arkea.DimensionExternal, Value: per.ZyrionTrue, Context: "external", Rationale: "corroborated", EvidenceCIDs: []string{"e:external"}},
+		}, nil
+	})
+	submit := `{"jsonrpc":"2.0","id":21,"method":"tools/call","params":{"name":"arkea.submit_contribution","arguments":{"contribution":{"origin":{"provider":"provider","model":"model"},"parent_root_cid":"root:trusted","parent_version":7,"claims":[{"statement":{"subject":"a","predicate":"b","object":"c"},"value":1}]}}}}`
+	var submitted bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(submit), &submitted); err != nil {
+		t.Fatal(err)
+	}
+	var submitResponse map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(submitted.Bytes()), &submitResponse); err != nil {
+		t.Fatal(err)
+	}
+	item := submitResponse["result"].(map[string]any)["structuredContent"].(map[string]any)
+	id := item["id"].(string)
+
+	evaluate := `{"jsonrpc":"2.0","id":22,"method":"tools/call","params":{"name":"arkea.evaluate_contribution","arguments":{"contribution_id":"` + id + `"}}}`
+	var evaluated bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(evaluate), &evaluated); err != nil {
+		t.Fatal(err)
+	}
+	var evaluateResponse map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(evaluated.Bytes()), &evaluateResponse); err != nil {
+		t.Fatal(err)
+	}
+	result := evaluateResponse["result"].(map[string]any)
+	if result["isError"] != false {
+		t.Fatalf("trusted evaluation failed: %+v", result)
+	}
+	structured := result["structuredContent"].(map[string]any)
+	if structured["status"] != "accepted" || !assessorCalled {
+		t.Fatalf("trusted assessor was not authoritative: %+v", structured)
 	}
 }
