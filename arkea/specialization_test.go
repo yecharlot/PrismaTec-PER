@@ -95,3 +95,29 @@ func TestSpecializedEngineDescriptorIsDefensivelyCopied(t *testing.T) {
 		t.Fatal("caller mutation changed the specialized engine descriptor")
 	}
 }
+
+
+func TestSpecializationRejectsInconsistentDiscoveryRecord(t *testing.T) {
+	discovered := discoveredTransitivityForTest(t)
+	discovered.Support++
+	if _, err := SpecializeDiscoveredRule(discovered,
+		[]string{"recognize-relations", "evaluate-conditions"},
+		SpecializationOptions{MinimumSupport: 2}); err == nil {
+		t.Fatal("fabricated support count was accepted")
+	}
+
+	discovered = discoveredTransitivityForTest(t)
+	discovered.EvidenceCIDs = []string{"unrelated-evidence"}
+	if _, err := SpecializeDiscoveredRule(discovered,
+		[]string{"recognize-relations", "evaluate-conditions"},
+		SpecializationOptions{MinimumSupport: 2}); err == nil {
+		t.Fatal("discovery record with missing premise provenance was accepted")
+	}
+
+	discovered = discoveredTransitivityForTest(t)
+	if _, err := SpecializeDiscoveredRule(discovered,
+		[]string{"recognize-relations", "", "evaluate-conditions"},
+		SpecializationOptions{MinimumSupport: 2}); err == nil {
+		t.Fatal("empty source capability was silently discarded")
+	}
+}
