@@ -96,7 +96,8 @@ func SpecializeDiscoveredRule(
 			"bounded-recursive-reasoning",
 			"no-per-state-mutation",
 		},
-		EvidenceCIDs: evidence,
+		EvidenceCIDs:       evidence,
+		SourceCapabilities: sources,
 	}
 	sort.Strings(descriptor.Capabilities)
 	return SpecializedEngine{
@@ -118,6 +119,7 @@ func (e SpecializedEngine) Descriptor() EngineDescriptor {
 	out.Produces = append([]string(nil), e.descriptor.Produces...)
 	out.Constraints = append([]string(nil), e.descriptor.Constraints...)
 	out.EvidenceCIDs = append([]string(nil), e.descriptor.EvidenceCIDs...)
+	out.SourceCapabilities = append([]string(nil), e.descriptor.SourceCapabilities...)
 	return out
 }
 
