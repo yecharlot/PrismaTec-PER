@@ -34,14 +34,14 @@ func hasFact(facts []ReasoningFact, subject, predicate, object string, value per
 
 func TestReasonBuildsRecursiveRelationalClosure(t *testing.T) {
 	result, err := Reason(context.Background(), ReasoningRequest{
-		RootCID: "root:reasoning",
+		RootCID:         "root:reasoning",
 		ObservedVersion: 4,
 		Facts: []ReasoningFact{
 			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-a"}},
 			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-b"}},
 			{Statement: Statement{"c", "parent-of", "d"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-c"}},
 		},
-		Rules: []InferenceRule{transitiveRule()},
+		Rules:   []InferenceRule{transitiveRule()},
 		Options: reasoningOptions(),
 	})
 	if err != nil {
@@ -104,8 +104,8 @@ func TestReasonDoesNotUseFalsePremisesAsPositiveSupport(t *testing.T) {
 
 func TestReasonRejectsUnboundConclusionVariable(t *testing.T) {
 	rule := InferenceRule{
-		ID: "invalid",
-		Premises: []Pattern{{Subject: "$x", Predicate: "knows", Object: "$y"}},
+		ID:         "invalid",
+		Premises:   []Pattern{{Subject: "$x", Predicate: "knows", Object: "$y"}},
 		Conclusion: Pattern{Subject: "$x", Predicate: "knows", Object: "$z"},
 	}
 	_, err := Reason(context.Background(), ReasoningRequest{
