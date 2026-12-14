@@ -139,3 +139,23 @@ func TestMCPContributionLifecycleKeepsPERAuthoritySeparate(t *testing.T) {
 		t.Fatal("missing contribution ID")
 	}
 }
+
+func TestMCPCallerCannotSelfApproveContribution(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"arkea.evaluate_contribution","arguments":{"contribution_id":"untrusted","current_parent_version":1,"assessments":[{"dimension":"internal","value":1},{"dimension":"relational","value":1},{"dimension":"external","value":1}]}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("untrusted caller was allowed to self-approve: %+v", result)
+	}
+	message := result["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(message, "trusted local contribution assessor is not configured") {
+		t.Fatalf("unexpected denial reason: %s", message)
+	}
+}
