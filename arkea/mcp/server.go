@@ -41,7 +41,7 @@ type toolCall struct {
 
 // Server exposes bounded ARKEA operations over MCP. It has no PER mutation
 // tool: external models can inspect, reason, and propose, never commit authority.
-type Server struct { cooperation *arkea.CooperativeProtocol }
+type Server struct{ cooperation *arkea.CooperativeProtocol }
 
 func NewServer() *Server {
 	protocol, _ := arkea.NewCooperativeProtocol(4096)
