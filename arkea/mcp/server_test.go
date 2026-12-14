@@ -25,7 +25,7 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 	var listed map[string]any
 	if err:=json.Unmarshal([]byte(lines[1]),&listed); err!=nil { t.Fatal(err) }
 	tools:=listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools)!=3 { t.Fatalf("tools=%d, want 3 read/proposal tools",len(tools)) }
+	if len(tools)!=3 { t.Fatalf("tools=%d, want 4 read/proposal tools",len(tools)) }
 	for _, raw:=range tools {
 		name:=raw.(map[string]any)["name"].(string)
 		if strings.Contains(name,"commit") || strings.Contains(name,"custody") { t.Fatalf("unsafe authority tool exposed: %s",name) }
