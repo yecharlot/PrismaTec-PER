@@ -82,7 +82,7 @@ func RunPairedTrials(
 			return nil, fmt.Errorf("arkea: candidate task %q: %w", taskID, err)
 		}
 		trials = append(trials, PairedTrial{
-			Baseline: baselineObservation,
+			Baseline:  baselineObservation,
 			Candidate: candidateObservation,
 		})
 	}
@@ -106,13 +106,13 @@ func executeObservation(
 		return TrialObservation{}, fmt.Errorf("executor returned invalid outcome or empty output")
 	}
 	observation := TrialObservation{
-		TaskID: task.ID,
-		InputDigest: inputDigest,
-		BudgetProfileID: task.BudgetProfileID,
-		Value: result.Value,
-		OutputDigest: digest(result.Output),
+		TaskID:            task.ID,
+		InputDigest:       inputDigest,
+		BudgetProfileID:   task.BudgetProfileID,
+		Value:             result.Value,
+		OutputDigest:      digest(result.Output),
 		UsedCapabilityIDs: append([]string(nil), result.UsedCapabilityIDs...),
-		EvidenceCIDs: append([]string(nil), result.EvidenceCIDs...),
+		EvidenceCIDs:      append([]string(nil), result.EvidenceCIDs...),
 	}
 	if err := validateObservation(observation); err != nil {
 		return TrialObservation{}, err
