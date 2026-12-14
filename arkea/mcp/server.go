@@ -41,11 +41,22 @@ type toolCall struct {
 
 // Server exposes bounded ARKEA operations over MCP. It has no PER mutation
 // tool: external models can inspect, reason, and propose, never commit authority.
-type Server struct{ cooperation *arkea.CooperativeProtocol }
+// ContributionAssessor is trusted local code. MCP callers cannot provide their
+// own assessments or install an assessor through the protocol.
+type ContributionAssessor func(context.Context, arkea.Contribution) ([]arkea.DimensionAssessment, error)
+
+type Server struct {
+	cooperation *arkea.CooperativeProtocol
+	assessor    ContributionAssessor
+}
 
 func NewServer() *Server {
+	return NewServerWithAssessor(nil)
+}
+
+func NewServerWithAssessor(assessor ContributionAssessor) *Server {
 	protocol, _ := arkea.NewCooperativeProtocol(4096)
-	return &Server{cooperation: protocol}
+	return &Server{cooperation: protocol, assessor: assessor}
 }
 
 // Serve implements MCP's newline-delimited stdio JSON-RPC transport.
@@ -123,7 +134,7 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.select_engine", "description": "Select a registered intellectual engine only when its declared contract exactly satisfies the requested nature, inputs, outputs, and capabilities.", "inputSchema": objectSchema(map[string]any{"need": map[string]any{"type": "object"}, "engines": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
 		{"name": "arkea.submit_contribution", "description": "Receive an external model contribution as untrusted claims with separately declared evidence references. Does not incorporate knowledge.", "inputSchema": objectSchema(map[string]any{"contribution": map[string]any{"type": "object"}})},
-		{"name": "arkea.evaluate_contribution", "description": "Evaluate a received contribution across internal, relational and external dimensions against the current parent version.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}, "current_parent_version": map[string]any{"type": "integer"}, "assessments": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
+		{"name": "arkea.evaluate_contribution", "description": "Ask ARKEA's configured trusted local assessor to evaluate a contribution. The MCP caller cannot supply or approve assessments.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}, "current_parent_version": map[string]any{"type": "integer"}})},
 		{"name": "arkea.get_contribution", "description": "Read the state and provenance of a received contribution.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 		{"name": "arkea.propose_integration", "description": "Create a reviewable integration proposal for PER from an accepted contribution. Does not commit a transition.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 	}
@@ -193,14 +204,24 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.evaluate_contribution":
 		var args struct {
-			ContributionID       string                       `json:"contribution_id"`
-			CurrentParentVersion uint64                       `json:"current_parent_version"`
-			Assessments          []arkea.DimensionAssessment `json:"assessments"`
+			ContributionID       string `json:"contribution_id"`
+			CurrentParentVersion uint64 `json:"current_parent_version"`
 		}
 		if err := decodeArguments(call.Arguments, &args); err != nil {
 			return toolError(err), nil
 		}
-		result, err := s.cooperation.EvaluateContribution(args.ContributionID, args.CurrentParentVersion, args.Assessments, time.Now().UTC())
+		if s.assessor == nil {
+			return toolError(fmt.Errorf("trusted local contribution assessor is not configured; external MCP clients cannot self-approve contributions")), nil
+		}
+		contribution, ok := s.cooperation.GetContribution(args.ContributionID)
+		if !ok {
+			return toolError(fmt.Errorf("contribution not found")), nil
+		}
+		assessments, err := s.assessor(ctx, contribution)
+		if err != nil {
+			return toolError(err), nil
+		}
+		result, err := s.cooperation.EvaluateContribution(args.ContributionID, args.CurrentParentVersion, assessments, time.Now().UTC())
 		if err != nil {
 			return toolError(err), nil
 		}
