@@ -108,3 +108,19 @@ La integración no se produce al aceptar una contribución. El registro persiste
 El ejecutable recupera la entidad mediante `RecoverEntity` y conecta ACIP al almacén local. La identidad del actor queda fijada por el proceso anfitrión; los clientes MCP no pueden escogerla. No se configura un evaluador confiable por defecto: recepción y consulta quedan disponibles, pero la evaluación falla cerrada hasta que la aplicación anfitriona inyecte un evaluador local que verifique evidencia y versión padre. El transporte sigue siendo stdio y no debe exponerse directamente a una red.
 
 El almacén es local y de un solo proceso propietario por ruta Pebble. El uso de bloques CID no implica por sí mismo replicación global de IPFS ni disponibilidad distribuida.
+
+
+## Interpretación semántica nativa y descubrimiento de reglas 0.1
+
+ARKEA incorpora dos operaciones experimentales expuestas también por MCP:
+
+- `arkea.interpret`: convierte cláusulas declarativas de una gramática nativa acotada en afirmaciones semánticas tipadas. La primera implementación reconoce construcciones declarativas sencillas en español e inglés (identidad/clasificación, posesión, causalidad y relación). Conserva polaridad, cuantificador cuando está expresado en la forma admitida, referencias de evidencia y texto no interpretado. Una afirmación interpretada recibe Zyrion Indeterminate: comprender lo que se afirma no demuestra que sea verdadero.
+- `arkea.discover_rules`: induce hipótesis de transitividad para predicados relacionales a partir de cadenas observadas. Exige soporte mínimo configurable, conserva ejemplos y evidencia, y marca una hipótesis contradicha cuando existe evidencia negativa explícita para una conclusión predicha.
+
+Los resultados son candidatos intelectuales, no reglas instaladas. La ausencia de contraejemplos en una muestra finita no prueba una regla universal. La inducción 0.1 no descubre todavía familias arbitrarias de reglas, causalidad general, excepciones complejas ni reglas a partir de texto libre. La interpretación 0.1 no es comprensión irrestricta: construcciones fuera de la gramática declarada quedan en `unresolved` en vez de ser completadas por conjetura.
+
+La arquitectura deja un contrato `NaturalLanguageInterpreter` sustituible por motores RIE especializados. El motor nativo actual proporciona un punto de partida reproducible y verificable, no una afirmación de comprensión humana general.
+
+### Criterio de avance
+
+La siguiente etapa debe ampliar la interpretación composicional (negación, cuantificadores, modalidad, condicionales, referencias y contexto discursivo), y la inducción debe contrastar hipótesis con observaciones nuevas, contraejemplos y condiciones de aplicación. La incorporación de reglas seguirá requiriendo validación independiente y autorización PER; ningún cliente MCP puede convertir por sí mismo una hipótesis en conocimiento comprometido.
