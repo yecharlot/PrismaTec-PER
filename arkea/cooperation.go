@@ -18,11 +18,11 @@ import (
 type ContributionStatus string
 
 const (
-	ContributionReceived     ContributionStatus = "received"
-	ContributionAccepted    ContributionStatus = "accepted"
-	ContributionRejected    ContributionStatus = "rejected"
+	ContributionReceived      ContributionStatus = "received"
+	ContributionAccepted      ContributionStatus = "accepted"
+	ContributionRejected      ContributionStatus = "rejected"
 	ContributionIndeterminate ContributionStatus = "indeterminate"
-	ContributionSuperseded  ContributionStatus = "superseded"
+	ContributionSuperseded    ContributionStatus = "superseded"
 )
 
 // ExternalOrigin is a declared identity, not authenticated model identity.
@@ -36,22 +36,22 @@ type ExternalOrigin struct {
 // ContributionInput is an external proposal scoped to a PER identity/version.
 // Claims and evidence references are separate: a model assertion is not evidence.
 type ContributionInput struct {
-	Origin        ExternalOrigin   `json:"origin"`
-	ParentRootCID per.RootCID      `json:"parent_root_cid"`
-	ParentVersion uint64           `json:"parent_version"`
-	Claims        []ReasoningFact  `json:"claims"`
-	EvidenceCIDs  []string         `json:"evidence_cids"`
-	ExpiresAt     time.Time        `json:"expires_at,omitempty"`
+	Origin        ExternalOrigin  `json:"origin"`
+	ParentRootCID per.RootCID     `json:"parent_root_cid"`
+	ParentVersion uint64          `json:"parent_version"`
+	Claims        []ReasoningFact `json:"claims"`
+	EvidenceCIDs  []string        `json:"evidence_cids"`
+	ExpiresAt     time.Time       `json:"expires_at,omitempty"`
 }
 
 // Contribution is immutable input plus an explicit evaluation state.
 type Contribution struct {
 	ID            string             `json:"id"`
 	Origin        ExternalOrigin     `json:"origin"`
-	ParentRootCID per.RootCID        `json:"parent_root_cid"`
-	ParentVersion uint64             `json:"parent_version"`
-	Claims        []ReasoningFact    `json:"claims"`
-	EvidenceCIDs  []string           `json:"evidence_cids"`
+	ParentRootCID       per.RootCID      `json:"parent_root_cid"`
+	ParentVersion       uint64           `json:"parent_version"`
+	Claims              []ReasoningFact  `json:"claims"`
+	EvidenceCIDs        []string         `json:"evidence_cids"`
 	ExpiresAt     time.Time          `json:"expires_at,omitempty"`
 	Status        ContributionStatus `json:"status"`
 	Validation    *ValidationReport  `json:"validation,omitempty"`
@@ -60,21 +60,21 @@ type Contribution struct {
 
 // IntegrationProposal is a reviewable handoff to PER. It is not a transition.
 type IntegrationProposal struct {
-	ProposalID    string             `json:"proposal_id"`
-	ContributionID string            `json:"contribution_id"`
+	ProposalID          string           `json:"proposal_id"`
+	ContributionID      string           `json:"contribution_id"`
 	ParentRootCID per.RootCID        `json:"parent_root_cid"`
 	ParentVersion uint64             `json:"parent_version"`
 	Claims        []ReasoningFact    `json:"claims"`
 	EvidenceCIDs  []string           `json:"evidence_cids"`
-	Validation    ValidationReport   `json:"validation"`
-	RequiresPERApproval bool         `json:"requires_per_approval"`
+	Validation          ValidationReport `json:"validation"`
+	RequiresPERApproval bool             `json:"requires_per_approval"`
 }
 
 // CooperativeProtocol is a bounded in-memory protocol ledger. Durable history
 // and committed knowledge remain responsibilities of PER and are not implied.
 type CooperativeProtocol struct {
-	mu sync.RWMutex
-	max int
+	mu    sync.RWMutex
+	max   int
 	items map[string]Contribution
 }
 
@@ -180,7 +180,9 @@ func (p *CooperativeProtocol) EvaluateContribution(id string, currentParentVersi
 }
 
 func (p *CooperativeProtocol) GetContribution(id string) (Contribution, bool) {
-	if p == nil { return Contribution{}, false }
+	if p == nil {
+		return Contribution{}, false
+	}
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	item, ok := p.items[id]
@@ -190,22 +192,26 @@ func (p *CooperativeProtocol) GetContribution(id string) (Contribution, bool) {
 // ProposeIntegration creates a reviewable PER handoff. No entity is changed.
 func (p *CooperativeProtocol) ProposeIntegration(id string) (IntegrationProposal, error) {
 	item, ok := p.GetContribution(id)
-	if !ok { return IntegrationProposal{}, fmt.Errorf("arkea: contribution not found") }
+	if !ok {
+		return IntegrationProposal{}, fmt.Errorf("arkea: contribution not found")
+	}
 	if item.Status != ContributionAccepted || item.Validation == nil {
 		return IntegrationProposal{}, fmt.Errorf("arkea: only an accepted contribution can produce an integration proposal")
 	}
 	payload, err := json.Marshal(struct {
-		ID string
+		ID         string
 		Validation ValidationReport
 	}{item.ID, *item.Validation})
-	if err != nil { return IntegrationProposal{}, err }
+	if err != nil {
+		return IntegrationProposal{}, err
+	}
 	sum := sha256.Sum256(payload)
 	return IntegrationProposal{
-		ProposalID: "arkea-integration:sha256:" + hex.EncodeToString(sum[:]),
+		ProposalID:     "arkea-integration:sha256:" + hex.EncodeToString(sum[:]),
 		ContributionID: item.ID, ParentRootCID: item.ParentRootCID,
 		ParentVersion: item.ParentVersion, Claims: cloneFacts(item.Claims),
 		EvidenceCIDs: append([]string(nil), item.EvidenceCIDs...),
-		Validation: *item.Validation, RequiresPERApproval: true,
+		Validation:   *item.Validation, RequiresPERApproval: true,
 	}, nil
 }
 
