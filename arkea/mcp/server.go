@@ -174,22 +174,30 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 	case "arkea.interpret":
 		var args struct {
-			Text string `json:"text"`
-			Language string `json:"language"`
+			Text         string   `json:"text"`
+			Language     string   `json:"language"`
 			EvidenceCIDs []string `json:"evidence_cids"`
 		}
-		if err := decodeArguments(call.Arguments, &args); err != nil { return toolError(err), nil }
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
 		result, err := arkea.InterpretLanguage(args.Text, args.Language, args.EvidenceCIDs)
-		if err != nil { return toolError(err), nil }
+		if err != nil {
+			return toolError(err), nil
+		}
 		value = result
 	case "arkea.discover_rules":
 		var args struct {
-			Facts []arkea.ReasoningFact `json:"facts"`
+			Facts   []arkea.ReasoningFact      `json:"facts"`
 			Options arkea.RuleDiscoveryOptions `json:"options"`
 		}
-		if err := decodeArguments(call.Arguments, &args); err != nil { return toolError(err), nil }
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
 		result, err := arkea.DiscoverRules(args.Facts, args.Options)
-		if err != nil { return toolError(err), nil }
+		if err != nil {
+			return toolError(err), nil
+		}
 		value = result
 	case "arkea.reason":
 		var args struct {
