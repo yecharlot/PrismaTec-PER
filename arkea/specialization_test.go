@@ -96,7 +96,6 @@ func TestSpecializedEngineDescriptorIsDefensivelyCopied(t *testing.T) {
 	}
 }
 
-
 func TestSpecializationRejectsInconsistentDiscoveryRecord(t *testing.T) {
 	discovered := discoveredTransitivityForTest(t)
 	discovered.Support++
