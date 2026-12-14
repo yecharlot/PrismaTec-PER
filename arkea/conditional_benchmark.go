@@ -127,6 +127,7 @@ func RunConditionalPathBenchmark(
 	tasks []ExperimentTask,
 ) (ConditionalPathBenchmarkResult, error) {
 	if !candidate.Eligible || len(candidate.Sources) < 2 ||
+		len(candidate.Descriptor.Capabilities) == 0 ||
 		strings.TrimSpace(plan.CandidateCapabilityID) == "" {
 		return ConditionalPathBenchmarkResult{}, fmt.Errorf("arkea: eligible candidate and two source capabilities are required")
 	}
@@ -166,6 +167,7 @@ func validateConditionalPathTask(task ConditionalPathTask) error {
 		len(task.Facts) == 0 {
 		return fmt.Errorf("arkea: conditional path task requires distinct endpoints and relation facts")
 	}
+	seen := make(map[string]struct{}, len(task.Facts))
 	for i, fact := range task.Facts {
 		if err := validateFact(fact); err != nil {
 			return fmt.Errorf("arkea: conditional path fact %d: %w", i, err)
@@ -173,6 +175,11 @@ func validateConditionalPathTask(task ConditionalPathTask) error {
 		if fact.Statement.Predicate != "connected-to" {
 			return fmt.Errorf("arkea: conditional path benchmark accepts only connected-to relations")
 		}
+		key := statementKey(fact.Statement)
+		if _, exists := seen[key]; exists {
+			return fmt.Errorf("arkea: conditional path task contains duplicate relation %q", key)
+		}
+		seen[key] = struct{}{}
 	}
 	return nil
 }
