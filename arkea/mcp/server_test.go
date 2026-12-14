@@ -141,7 +141,7 @@ func TestMCPContributionLifecycleKeepsPERAuthoritySeparate(t *testing.T) {
 }
 
 func TestMCPCallerCannotSelfApproveContribution(t *testing.T) {
-	input := `{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"arkea.evaluate_contribution","arguments":{"contribution_id":"untrusted","current_parent_version":1,"assessments":[{"dimension":"internal","value":1},{"dimension":"relational","value":1},{"dimension":"external","value":1}]}}}`
+	input := `{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"arkea.evaluate_contribution","arguments":{"contribution_id":"untrusted","current_parent_version":1}}}`
 	var output bytes.Buffer
 	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
 		t.Fatal(err)
