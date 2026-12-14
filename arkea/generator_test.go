@@ -33,9 +33,9 @@ func generatorRequest(t *testing.T) (CandidateRequest, *per.Entity) {
 		ParentVersion: snapshot.Version,
 		Need: IntellectualNeed{
 			ID: "need-new-capability", Problem: "the current abstraction cannot evaluate a relation under stated conditions",
-			RequiredOutcome: "produce a validated conditional relation assessment",
+			RequiredOutcome:      "produce a validated conditional relation assessment",
 			RequiredCapabilityID: "conditional-relation-assessment",
-			Context: "bounded research experiment", EvidenceCIDs: []string{"evidence-observed-gap"},
+			Context:              "bounded research experiment", EvidenceCIDs: []string{"evidence-observed-gap"},
 		},
 		SourceAbstractions: []Abstraction{source},
 		Sources: []CapabilitySource{
@@ -43,13 +43,13 @@ func generatorRequest(t *testing.T) (CandidateRequest, *per.Entity) {
 			{RootCID: source.RootCID, EntityVersion: source.EntityVersion, CapabilityID: "evaluate-conditions"},
 		},
 		ProposedCapability: Capability{
-			ID: "conditional-relation-assessment",
+			ID:          "conditional-relation-assessment",
 			Description: "conditional relation assessor",
-			Contract: "combines relation recognition with ternary condition evaluation; emits a scoped assessment",
+			Contract:    "combines relation recognition with ternary condition evaluation; emits a scoped assessment",
 		},
-		Relations: []Relation{{ID: "r1", Predicate: "composes", Target: "recognize-relations"}},
-		Constraints: []Constraint{{ID: "c1", Statement: "does not grant authority or commit a PER transition"}},
-		NeedAssessments: generatorAssessments(per.ZyrionTrue, per.ZyrionFalse, per.ZyrionTrue),
+		Relations:            []Relation{{ID: "r1", Predicate: "composes", Target: "recognize-relations"}},
+		Constraints:          []Constraint{{ID: "c1", Statement: "does not grant authority or commit a PER transition"}},
+		NeedAssessments:      generatorAssessments(per.ZyrionTrue, per.ZyrionFalse, per.ZyrionTrue),
 		CandidateAssessments: generatorAssessments(per.ZyrionTrue, per.ZyrionTrue, per.ZyrionTrue),
 	}, entity
 }
