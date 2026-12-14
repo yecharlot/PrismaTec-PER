@@ -241,14 +241,13 @@ func Reason(ctx context.Context, request ReasoningRequest) (ReasoningResult, err
 
 var errReasoningBudget = fmt.Errorf("arkea: reasoning resource budget exhausted")
 
-
 func reasoningSupportFacts(facts map[string]ReasoningFact) ([]ReasoningFact, []Statement) {
 	type group struct {
-		statement Statement
-		hasTrue bool
-		hasFalse bool
+		statement        Statement
+		hasTrue          bool
+		hasFalse         bool
 		hasIndeterminate bool
-		evidence []string
+		evidence         []string
 	}
 	groups := make(map[string]*group, len(facts))
 	for _, fact := range facts {
