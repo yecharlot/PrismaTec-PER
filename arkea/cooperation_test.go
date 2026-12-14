@@ -127,3 +127,21 @@ func TestContributionLedgerEnforcesCapacity(t *testing.T) {
 		t.Fatal("ledger capacity was not enforced")
 	}
 }
+
+func TestContributionCannotBeAcceptedWithoutEvidenceReferences(t *testing.T) {
+	now := time.Now().UTC()
+	protocol, _ := NewCooperativeProtocol(2)
+	item := submitTestContribution(t, protocol, now)
+	assessments := contributionAssessments()
+	for i := range assessments {
+		assessments[i].EvidenceCIDs = nil
+	}
+	if _, err := protocol.EvaluateContribution(item.ID, 4, assessments, now.Add(time.Second)); err == nil {
+		t.Fatal("contribution evaluation without evidence references was accepted")
+	}
+	stored, ok := protocol.GetContribution(item.ID)
+	if !ok || stored.Status != ContributionReceived {
+		t.Fatal("failed evaluation changed the contribution state")
+	}
+}
+
