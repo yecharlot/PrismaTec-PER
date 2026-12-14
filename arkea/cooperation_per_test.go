@@ -36,7 +36,7 @@ func TestPERCooperativeProtocolSurvivesRestartAndPreservesEventChain(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	protocol, err := NewPERCooperativeProtocol(entity, "arkea-owner", "acip:append")
+	protocol, err := NewPERCooperativeProtocol(entity, store, "arkea-owner", "acip:append")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestPERCooperativeProtocolSurvivesRestartAndPreservesEventChain(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	restarted, err := NewPERCooperativeProtocol(recovered, "arkea-owner", "acip:append")
+	restarted, err := NewPERCooperativeProtocol(recovered, reopened, "arkea-owner", "acip:append")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +134,7 @@ func TestPERCooperativeProtocolRequiresAuthorizedPERTransition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	protocol, err := NewPERCooperativeProtocol(entity, "untrusted-model", "acip:append")
+	protocol, err := NewPERCooperativeProtocol(entity, store, "untrusted-model", "acip:append")
 	if err != nil {
 		t.Fatal(err)
 	}
