@@ -241,7 +241,6 @@ func TestConfiguredTrustedAssessorOwnsValidationAndParentVersion(t *testing.T) {
 	}
 }
 
-
 func TestMCPCompilesAndExecutesDiscoveredRuleWithoutPromotingItsTruth(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":41,"method":"tools/call","params":{"name":"arkea.specialize_and_reason","arguments":{"discovered_rule":{"candidate":{"id":"induced-transitivity:linked","premises":[{"subject":"$x","predicate":"linked","object":"$y"},{"subject":"$y","predicate":"linked","object":"$z"}],"conclusion":{"subject":"$x","predicate":"linked","object":"$z"}},"status":"indeterminate","value":2,"support":2,"examples":[{"conclusion":{"subject":"a","predicate":"linked","object":"c"}},{"conclusion":{"subject":"d","predicate":"linked","object":"f"}}],"evidence_cids":["e:one","e:two"]},"source_capabilities":["recognize-relations","evaluate-conditions"],"specialization_options":{"minimum_support":2},"root_cid":"root:mcp-specialization","version":9,"facts":[{"statement":{"subject":"u","predicate":"linked","object":"v"},"value":1,"evidence_cids":["input:1"]},{"statement":{"subject":"v","predicate":"linked","object":"w"},"value":1,"evidence_cids":["input:2"]}],"reasoning_options":{"max_rounds":8,"max_derivations":128,"max_evaluations":1024}}}}`
 	var output bytes.Buffer
