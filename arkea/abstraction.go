@@ -54,7 +54,7 @@ type AbstractionSpec struct {
 // It deliberately does not duplicate the entity's committed memory or identity.
 type Abstraction struct {
 	SchemaVersion uint8        `json:"schema_version"`
-	RootCID       per.RootCID   `json:"root_cid"`
+	RootCID       per.RootCID  `json:"root_cid"`
 	EntityVersion uint64       `json:"entity_version"`
 	Label         string       `json:"label"`
 	Relations     []Relation   `json:"relations,omitempty"`
