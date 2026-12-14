@@ -51,3 +51,35 @@ go run ./cmd/arkea-mcp
 El host MCP debe configurarlo como proceso hijo y mantener stdin/stdout reservados al protocolo; los diagnósticos del proceso se envían a stderr. El cliente no debe exponer el proceso directamente a una interfaz de red.
 
 La selección de motores de RIE se ofrece como herramienta `arkea.select_engine`. En esta versión el conjunto de descriptores se entrega en cada solicitud: todavía no existe un registro persistente y versionado de motores ni generación automática de implementaciones especializadas. La herramienta verifica compatibilidad declarada, no la corrección interna del código que implementa el motor.
+
+
+## Protocolo de cooperación intelectual ARKEA (ACIP) 0.1
+
+ACIP permite recibir y evaluar contribuciones de modelos externos sin convertir su salida en conocimiento incorporado por defecto.
+
+### Estados separados
+
+- `received`: aporte recibido como afirmaciones declaradas.
+- `accepted`: las tres dimensiones de validación respaldan el aporte dentro de sus contextos.
+- `rejected`: al menos una dimensión lo contradice.
+- `indeterminate`: la evidencia o evaluación no permite decidir.
+- `superseded`: la versión padre cambió o el aporte expiró antes de evaluarse.
+
+Una contribución aceptada sigue siendo una propuesta. `arkea.propose_integration` produce un artefacto revisable que exige aprobación PER; no ejecuta una transición ni modifica una entidad.
+
+### Procedencia y evidencia
+
+El origen externo registra proveedor, modelo y sesión declarados. Estos campos no autentican criptográficamente la identidad del modelo. Las afirmaciones recibidas se mantienen separadas de las referencias de evidencia aportadas. Una afirmación de un modelo no se convierte en evidencia por el hecho de ser recibida por MCP.
+
+### Herramientas MCP
+
+- `arkea.submit_contribution`: recibe una contribución con identidad padre, versión, origen declarado, afirmaciones y referencias de evidencia.
+- `arkea.evaluate_contribution`: evalúa las tres dimensiones frente a la versión padre actual indicada por el host.
+- `arkea.get_contribution`: recupera el estado y la procedencia.
+- `arkea.propose_integration`: prepara una propuesta para revisión y aprobación mediante PER.
+
+### Límites de 0.1
+
+El registro de cooperación es local, en memoria y limitado por capacidad; no sobrevive al reinicio del proceso. No autentica proveedores, modelos, revisores ni evidencia externa. La versión padre actual es declarada por el host MCP y debe obtenerse de una fuente PER confiable. No hay aprendizaje automático de parámetros ni incorporación persistente automática. La integración efectiva sigue dependiendo de una transición PER autorizada fuera de estas herramientas.
+
+ACIP establece un flujo de gobernanza intelectual, no una prueba de inteligencia general ni de novedad científica.
