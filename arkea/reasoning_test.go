@@ -147,3 +147,24 @@ func TestReasonRejectsCanceledContext(t *testing.T) {
 		t.Fatal("canceled reasoning request was accepted")
 	}
 }
+
+func TestReasonReportsRoundBudgetExhaustion(t *testing.T) {
+	options := reasoningOptions()
+	options.MaxRounds = 1
+	result, err := Reason(context.Background(), ReasoningRequest{
+		RootCID: "root:round-bound",
+		Facts: []ReasoningFact{
+			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionTrue},
+			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue},
+			{Statement: Statement{"c", "parent-of", "d"}, Value: per.ZyrionTrue},
+		},
+		Rules: []InferenceRule{transitiveRule()},
+		Options: options,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Truncated || result.Rounds != 1 {
+		t.Fatalf("round budget exhaustion was not explicit: %+v", result)
+	}
+}
