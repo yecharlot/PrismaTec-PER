@@ -14,12 +14,12 @@ import (
 // IntellectualNeed is a structured description of a demonstrated capability
 // gap. It is not free-form intent and does not itself authorize generation.
 type IntellectualNeed struct {
-	ID                    string   `json:"id"`
-	Problem               string   `json:"problem"`
-	RequiredOutcome       string   `json:"required_outcome"`
-	RequiredCapabilityID  string   `json:"required_capability_id"`
-	Context               string   `json:"context"`
-	EvidenceCIDs          []string `json:"evidence_cids"`
+	ID                   string   `json:"id"`
+	Problem              string   `json:"problem"`
+	RequiredOutcome      string   `json:"required_outcome"`
+	RequiredCapabilityID string   `json:"required_capability_id"`
+	Context              string   `json:"context"`
+	EvidenceCIDs         []string `json:"evidence_cids"`
 }
 
 // CapabilitySource identifies one capability exposed by a versioned abstraction.
@@ -112,11 +112,11 @@ func GenerateCandidate(request CandidateRequest) (AbstractionCandidate, error) {
 		Provenance:   provenance,
 	}
 	candidate := AbstractionCandidate{
-		ParentRootCID: request.ParentRootCID,
-		ParentVersion: request.ParentVersion,
-		Need:          cloneNeed(request.Need),
-		Descriptor:    descriptor,
-		Sources:       sources,
+		ParentRootCID:  request.ParentRootCID,
+		ParentVersion:  request.ParentVersion,
+		Need:           cloneNeed(request.Need),
+		Descriptor:     descriptor,
+		Sources:        sources,
 		NeedValidation: needReport,
 		Validation:     candidateReport,
 		Eligible:       candidateReport.Value == per.ZyrionTrue && candidateReport.Decision == DecisionAccept,
