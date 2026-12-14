@@ -38,6 +38,7 @@ type DiscoveredRule struct {
 // DiscoverRules autonomously induces transitivity hypotheses from observed
 // same-predicate chains. It does not accept or install the resulting rules.
 func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]DiscoveredRule, error) {
+	if len(facts) > 2048 { return nil, fmt.Errorf("arkea: rule discovery is limited to 2048 observations per request") }
 	if options.MinSupport < 2 || options.MinSupport > 10000 ||
 		options.MaxCandidates < 1 || options.MaxCandidates > 1024 {
 		return nil, fmt.Errorf("arkea: rule discovery requires min_support 2..10000 and max_candidates 1..1024")
