@@ -43,11 +43,11 @@ type Constraint struct {
 
 // AbstractionSpec contains the semantic description supplied by its creator.
 type AbstractionSpec struct {
-	Label        string
-	Relations    []Relation
-	Capabilities []Capability
-	Constraints  []Constraint
-	Provenance   []Provenance
+	Label        string       `json:"label"`
+	Relations    []Relation   `json:"relations"`
+	Capabilities []Capability `json:"capabilities"`
+	Constraints  []Constraint `json:"constraints"`
+	Provenance   []Provenance `json:"provenance"`
 }
 
 // Abstraction is a version-scoped semantic descriptor bound to one PER entity.
