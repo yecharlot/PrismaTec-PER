@@ -45,8 +45,15 @@ type toolCall struct {
 // own assessments or install an assessor through the protocol.
 type ContributionAssessor func(context.Context, arkea.Contribution) (uint64, []arkea.DimensionAssessment, error)
 
+type CooperationStore interface {
+	SubmitContribution(arkea.ContributionInput, time.Time) (arkea.Contribution, error)
+	EvaluateContribution(string, uint64, []arkea.DimensionAssessment, time.Time) (arkea.Contribution, error)
+	GetContribution(string) (arkea.Contribution, bool)
+	ProposeIntegration(string) (arkea.IntegrationProposal, error)
+}
+
 type Server struct {
-	cooperation *arkea.CooperativeProtocol
+	cooperation CooperationStore
 	assessor    ContributionAssessor
 }
 
@@ -56,6 +63,16 @@ func NewServer() *Server {
 
 func NewServerWithAssessor(assessor ContributionAssessor) *Server {
 	protocol, _ := arkea.NewCooperativeProtocol(4096)
+	return NewServerWithCooperation(protocol, assessor)
+}
+
+// NewServerWithCooperation injects the ACIP ledger. A PER-backed implementation
+// persists every state change through RequestTransition; external MCP callers
+// still cannot supply assessments or commit PER transitions.
+func NewServerWithCooperation(protocol CooperationStore, assessor ContributionAssessor) *Server {
+	if protocol == nil {
+		return &Server{assessor: assessor}
+	}
 	return &Server{cooperation: protocol, assessor: assessor}
 }
 
@@ -191,6 +208,9 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 		value = result
 	case "arkea.submit_contribution":
+		if s.cooperation == nil {
+			return toolError(fmt.Errorf("ACIP cooperation store is not configured")), nil
+		}
 		var args struct {
 			Contribution arkea.ContributionInput `json:"contribution"`
 		}
@@ -203,6 +223,9 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 		value = result
 	case "arkea.evaluate_contribution":
+		if s.cooperation == nil {
+			return toolError(fmt.Errorf("ACIP cooperation store is not configured")), nil
+		}
 		var args struct {
 			ContributionID string `json:"contribution_id"`
 		}
@@ -226,6 +249,9 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 		value = result
 	case "arkea.get_contribution":
+		if s.cooperation == nil {
+			return toolError(fmt.Errorf("ACIP cooperation store is not configured")), nil
+		}
 		var args struct {
 			ContributionID string `json:"contribution_id"`
 		}
@@ -238,6 +264,9 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		}
 		value = result
 	case "arkea.propose_integration":
+		if s.cooperation == nil {
+			return toolError(fmt.Errorf("ACIP cooperation store is not configured")), nil
+		}
 		var args struct {
 			ContributionID string `json:"contribution_id"`
 		}
