@@ -42,10 +42,10 @@ func (e directPathExecutor) Execute(_ context.Context, input []byte) (ExecutionR
 	value := per.ZyrionIndeterminate
 	evidence := make([]string, 0)
 	for _, fact := range task.Facts {
+		evidence = append(evidence, fact.EvidenceCIDs...)
 		if fact.Statement.Subject == task.From && fact.Statement.Predicate == "connected-to" &&
 			fact.Statement.Object == task.To {
 			value = fact.Value
-			evidence = append(evidence, fact.EvidenceCIDs...)
 		}
 	}
 	output, err := json.Marshal(struct {
