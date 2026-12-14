@@ -130,12 +130,12 @@ func (p *PERCooperativeProtocol) readState(ctx context.Context) (acipRegistrySta
 
 func acipEventID(kind, contributionID string, at time.Time, item Contribution, previousID, previousCID string) string {
 	payload, _ := json.Marshal(struct {
-		Kind string `json:"kind"`
-		ID string `json:"id"`
-		At time.Time `json:"at"`
-		Item Contribution `json:"item"`
-		PreviousID string `json:"previous_event_id,omitempty"`
-		PreviousCID string `json:"previous_event_cid,omitempty"`
+		Kind        string       `json:"kind"`
+		ID          string       `json:"id"`
+		At          time.Time    `json:"at"`
+		Item        Contribution `json:"item"`
+		PreviousID  string       `json:"previous_event_id,omitempty"`
+		PreviousCID string       `json:"previous_event_cid,omitempty"`
 	}{kind, contributionID, at.UTC(), item, previousID, previousCID})
 	sum := sha256.Sum256(payload)
 	return "arkea-acip-event:sha256:" + hex.EncodeToString(sum[:])
