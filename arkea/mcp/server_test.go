@@ -80,7 +80,41 @@ func TestUnknownToolIsRejected(t *testing.T) {
 	}
 }
 
-func TestCallInterpretAndDiscoverRulesOverMCP(t *testing.T) {\n\tinput := strings.Join([]string{\n\t\t`{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"arkea.interpret","arguments":{"text":"La luz es buena.","language":"es","evidence_cids":["e:light"]}}}`,\n\t\t`{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"arkea.discover_rules","arguments":{"facts":[{"statement":{"subject":"a","predicate":"linked","object":"b"},"value":1},{"statement":{"subject":"b","predicate":"linked","object":"c"},"value":1},{"statement":{"subject":"d","predicate":"linked","object":"e"},"value":1},{"statement":{"subject":"e","predicate":"linked","object":"f"},"value":1}],"options":{"min_support":2,"max_candidates":10}}}}`,\n\t}, "\\n")\n\tvar output bytes.Buffer\n\tif err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }\n\tlines := strings.Split(strings.TrimSpace(output.String()), "\\n")\n\tif len(lines)!=2 { t.Fatalf("responses=%d",len(lines)) }\n\tvar interpreted, discovered map[string]any\n\tif err:=json.Unmarshal([]byte(lines[0]),&interpreted); err!=nil { t.Fatal(err) }\n\tif err:=json.Unmarshal([]byte(lines[1]),&discovered); err!=nil { t.Fatal(err) }\n\tsemantic:=interpreted["result"].(map[string]any)["structuredContent"].(map[string]any)\n\tif semantic["complete"]!=true { t.Fatalf("interpretation incomplete: %+v",semantic) }\n\tassertions:=semantic["assertions"].([]any)\n\tif assertions[0].(map[string]any)["value"]!=float64(2) { t.Fatalf("semantic parsing asserted truth: %+v",assertions[0]) }\n\trules:=discovered["result"].(map[string]any)["structuredContent"].([]any)\n\tif len(rules)!=1 || rules[0].(map[string]any)["status"]!="indeterminate" { t.Fatalf("unexpected induction: %+v",rules) }\n}\n\nfunc TestCallReasonRunsBoundedARKEAEngine(t *testing.T) {
+func TestCallInterpretAndDiscoverRulesOverMCP(t *testing.T) {
+	input := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":31,"method":"tools/call","params":{"name":"arkea.interpret","arguments":{"text":"La luz es buena.","language":"es","evidence_cids":["e:light"]}}}`,
+		`{"jsonrpc":"2.0","id":32,"method":"tools/call","params":{"name":"arkea.discover_rules","arguments":{"facts":[{"statement":{"subject":"a","predicate":"linked","object":"b"},"value":1},{"statement":{"subject":"b","predicate":"linked","object":"c"},"value":1},{"statement":{"subject":"d","predicate":"linked","object":"e"},"value":1},{"statement":{"subject":"e","predicate":"linked","object":"f"},"value":1}],"options":{"min_support":2,"max_candidates":10}}}}`,
+	}, "\n")
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("responses=%d", len(lines))
+	}
+	var interpreted, discovered map[string]any
+	if err := json.Unmarshal([]byte(lines[0]), &interpreted); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(lines[1]), &discovered); err != nil {
+		t.Fatal(err)
+	}
+	semantic := interpreted["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if semantic["complete"] != true {
+		t.Fatalf("interpretation incomplete: %+v", semantic)
+	}
+	assertions := semantic["assertions"].([]any)
+	if assertions[0].(map[string]any)["value"] != float64(2) {
+		t.Fatalf("semantic parsing asserted truth: %+v", assertions[0])
+	}
+	rules := discovered["result"].(map[string]any)["structuredContent"].([]any)
+	if len(rules) != 1 || rules[0].(map[string]any)["status"] != "indeterminate" {
+		t.Fatalf("unexpected induction: %+v", rules)
+	}
+}
+
+func TestCallReasonRunsBoundedARKEAEngine(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"arkea.reason","arguments":{"request":{"root_cid":"root:mcp-test","observed_version":2,"facts":[{"statement":{"subject":"a","predicate":"knows","object":"b"},"value":1}],"rules":[],"options":{"max_rounds":2,"max_derivations":10,"max_evaluations":20}}}}}`
 	var output bytes.Buffer
 	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
