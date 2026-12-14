@@ -179,6 +179,56 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(err), nil
 		}
 		value = result
+	case "arkea.submit_contribution":
+		var args struct {
+			Contribution arkea.ContributionInput `json:"contribution"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, err := s.cooperation.SubmitContribution(args.Contribution, time.Now().UTC())
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
+	case "arkea.evaluate_contribution":
+		var args struct {
+			ContributionID       string                       `json:"contribution_id"`
+			CurrentParentVersion uint64                       `json:"current_parent_version"`
+			Assessments          []arkea.DimensionAssessment `json:"assessments"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, err := s.cooperation.EvaluateContribution(args.ContributionID, args.CurrentParentVersion, args.Assessments, time.Now().UTC())
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
+	case "arkea.get_contribution":
+		var args struct {
+			ContributionID string `json:"contribution_id"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, ok := s.cooperation.GetContribution(args.ContributionID)
+		if !ok {
+			return toolError(fmt.Errorf("contribution not found")), nil
+		}
+		value = result
+	case "arkea.propose_integration":
+		var args struct {
+			ContributionID string `json:"contribution_id"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, err := s.cooperation.ProposeIntegration(args.ContributionID)
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
 	default:
 		return nil, &rpcError{Code: -32602, Message: "Unknown ARKEA tool"}
 	}
