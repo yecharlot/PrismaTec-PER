@@ -48,10 +48,10 @@ type ContributionInput struct {
 type Contribution struct {
 	ID            string             `json:"id"`
 	Origin        ExternalOrigin     `json:"origin"`
-	ParentRootCID per.RootCID `json:"parent_root_cid"`
-	ParentVersion uint64 `json:"parent_version"`
-	Claims []ReasoningFact `json:"claims"`
-	EvidenceCIDs []string `json:"evidence_cids"`
+	ParentRootCID per.RootCID        `json:"parent_root_cid"`
+	ParentVersion uint64             `json:"parent_version"`
+	Claims        []ReasoningFact    `json:"claims"`
+	EvidenceCIDs  []string           `json:"evidence_cids"`
 	ExpiresAt     time.Time          `json:"expires_at,omitempty"`
 	Status        ContributionStatus `json:"status"`
 	Validation    *ValidationReport  `json:"validation,omitempty"`
@@ -62,10 +62,10 @@ type Contribution struct {
 type IntegrationProposal struct {
 	ProposalID          string           `json:"proposal_id"`
 	ContributionID      string           `json:"contribution_id"`
-	ParentRootCID per.RootCID `json:"parent_root_cid"`
-	ParentVersion uint64 `json:"parent_version"`
-	Claims        []ReasoningFact    `json:"claims"`
-	EvidenceCIDs  []string           `json:"evidence_cids"`
+	ParentRootCID       per.RootCID      `json:"parent_root_cid"`
+	ParentVersion       uint64           `json:"parent_version"`
+	Claims              []ReasoningFact  `json:"claims"`
+	EvidenceCIDs        []string         `json:"evidence_cids"`
 	Validation          ValidationReport `json:"validation"`
 	RequiresPERApproval bool             `json:"requires_per_approval"`
 }
