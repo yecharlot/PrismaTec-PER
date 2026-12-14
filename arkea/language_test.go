@@ -73,3 +73,11 @@ func TestDiscoverRulesRequiresBoundedValidOptions(t *testing.T) {
 		t.Fatal("invalid support threshold accepted")
 	}
 }
+
+func TestNativeLanguageInterpreterPreservesNegation(t *testing.T) {
+	result, err := InterpretLanguage("La luz no es buena. The material is not conductive.", "es", nil)
+	if err != nil { t.Fatal(err) }
+	if len(result.Assertions) != 2 || result.Assertions[0].Polarity != "negative" || result.Assertions[1].Polarity != "negative" {
+		t.Fatalf("explicit negation was lost: %+v", result.Assertions)
+	}
+}
