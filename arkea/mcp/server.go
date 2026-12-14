@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/yecharlot/PrismaTec-PER/arkea"
 )
@@ -40,9 +41,12 @@ type toolCall struct {
 
 // Server exposes bounded ARKEA operations over MCP. It has no PER mutation
 // tool: external models can inspect, reason, and propose, never commit authority.
-type Server struct{}
+type Server struct { cooperation *arkea.CooperativeProtocol }
 
-func NewServer() *Server { return &Server{} }
+func NewServer() *Server {
+	protocol, _ := arkea.NewCooperativeProtocol(4096)
+	return &Server{cooperation: protocol}
+}
 
 // Serve implements MCP's newline-delimited stdio JSON-RPC transport.
 func (s *Server) Serve(ctx context.Context, input io.Reader, output io.Writer) error {
@@ -118,6 +122,10 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.reason", "description": "Run bounded relational reasoning over explicit facts and rules. Does not mutate PER.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.select_engine", "description": "Select a registered intellectual engine only when its declared contract exactly satisfies the requested nature, inputs, outputs, and capabilities.", "inputSchema": objectSchema(map[string]any{"need": map[string]any{"type": "object"}, "engines": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
+		{"name": "arkea.submit_contribution", "description": "Receive an external model contribution as untrusted claims with separately declared evidence references. Does not incorporate knowledge.", "inputSchema": objectSchema(map[string]any{"contribution": map[string]any{"type": "object"}})},
+		{"name": "arkea.evaluate_contribution", "description": "Evaluate a received contribution across internal, relational and external dimensions against the current parent version.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}, "current_parent_version": map[string]any{"type": "integer"}, "assessments": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
+		{"name": "arkea.get_contribution", "description": "Read the state and provenance of a received contribution.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
+		{"name": "arkea.propose_integration", "description": "Create a reviewable integration proposal for PER from an accepted contribution. Does not commit a transition.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 	}
 }
 func objectSchema(properties map[string]any) map[string]any {
@@ -130,8 +138,8 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 	case "arkea.describe":
 		value = map[string]any{
 			"name": "ARKEA", "kind": "PER-native recursive intellectual architecture", "isLLM": false,
-			"operations": []string{"bounded relational reasoning", "validated abstraction-candidate generation", "intellectual-engine contract selection"},
-			"limits":     []string{"no natural-language understanding engine is implied", "no autonomous need discovery", "no PER entity mutation or custody transfer", "no general-intelligence claim"},
+			"operations": []string{"bounded relational reasoning", "validated abstraction-candidate generation", "intellectual-engine contract selection", "receive and evaluate external contributions", "propose PER-reviewed integration"},
+			"limits":     []string{"no natural-language understanding engine is implied", "no autonomous need discovery", "no PER entity mutation or custody transfer", "no contribution evidence authentication", "cooperation ledger is in-memory and bounded", "no general-intelligence claim"},
 			"authority":  "PER exclusively owns identity, persistence, custody and committed transitions",
 		}
 	case "arkea.reason":
