@@ -17,19 +17,19 @@ func TestConditionalPathBenchmarkExecutesCompositionButDoesNotOverclaimNovelty(t
 		t.Fatal(err)
 	}
 	plan := ExperimentPlan{
-		ID: "conditional-path-composition-v1",
-		CandidateID: candidate.CandidateID,
+		ID:                    "conditional-path-composition-v1",
+		CandidateID:           candidate.CandidateID,
 		CandidateCapabilityID: candidate.Descriptor.Capabilities[0].ID,
 		BaselineCapabilityIDs: []string{"recognize-relations", "evaluate-conditions"},
-		DevelopmentTaskIDs: []string{"development-a", "development-b"},
-		HoldoutTaskIDs: []string{"holdout-short", "holdout-medium", "holdout-long"},
+		DevelopmentTaskIDs:    []string{"development-a", "development-b"},
+		HoldoutTaskIDs:        []string{"holdout-short", "holdout-medium", "holdout-long"},
 	}
 	makeTask := func(id string, nodes []string) ExperimentTask {
 		facts := make([]ReasoningFact, 0, len(nodes)-1)
 		for i := 0; i < len(nodes)-1; i++ {
 			facts = append(facts, ReasoningFact{
-				Statement: Statement{Subject: nodes[i], Predicate: "connected-to", Object: nodes[i+1]},
-				Value: per.ZyrionTrue,
+				Statement:    Statement{Subject: nodes[i], Predicate: "connected-to", Object: nodes[i+1]},
+				Value:        per.ZyrionTrue,
 				EvidenceCIDs: []string{"evidence:" + id + ":" + nodes[i]},
 			})
 		}
