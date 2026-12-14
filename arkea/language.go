@@ -1,0 +1,124 @@
+package arkea
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+	"unicode"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
+)
+
+// SemanticAssertion is an interpretation of what a sentence says, not a
+// declaration that the sentence is true. Quantifier and modality are preserved.
+type SemanticAssertion struct {
+	Subject   string          `json:"subject"`
+	Predicate string          `json:"predicate"`
+	Object    string          `json:"object"`
+	Polarity  string          `json:"polarity"`
+	Quantifier string         `json:"quantifier"`
+	Modality  string          `json:"modality"`
+	Value     per.ZyrionValue `json:"value"`
+	Evidence  []string        `json:"evidence_cids,omitempty"`
+}
+
+// LanguageInterpretation separates successfully interpreted clauses from text
+// that remains ambiguous or outside the interpreter's declared grammar.
+type LanguageInterpretation struct {
+	Language       string               `json:"language"`
+	OriginalText   string               `json:"original_text"`
+	Assertions     []SemanticAssertion  `json:"assertions"`
+	Unresolved     []string             `json:"unresolved,omitempty"`
+	Complete       bool                 `json:"complete"`
+	Interpreter    string               `json:"interpreter"`
+}
+
+// NaturalLanguageInterpreter is a replaceable RIE contract. Implementations
+// must return semantic candidates, never silently assert factual truth.
+type NaturalLanguageInterpreter interface {
+	Interpret(text, language string, evidenceCIDs []string) (LanguageInterpretation, error)
+}
+
+// InterpretLanguage runs the bounded native interpreter. Unknown constructions
+// are retained as unresolved text rather than guessed or discarded.
+func InterpretLanguage(text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
+	return (NativeLanguageInterpreter{}).Interpret(text, language, evidenceCIDs)
+}
+
+// NativeLanguageInterpreter implements a deliberately small Spanish/English
+// declarative grammar. It is a verified baseline, not a claim of unrestricted NLP.
+type NativeLanguageInterpreter struct{}
+
+var clausePattern = regexp.MustCompile(`(?i)^(.+?)\s+(is related to|se relaciona con|is a|es un|es una|es|is|has|tiene|causes|causa)\s+(.+?)\.?$`)
+
+func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
+	if strings.TrimSpace(text) == "" {
+		return LanguageInterpretation{}, fmt.Errorf("arkea: natural-language input is empty")
+	}
+	lang := strings.ToLower(strings.TrimSpace(language))
+	if lang != "es" && lang != "en" {
+		return LanguageInterpretation{}, fmt.Errorf("arkea: native interpreter supports declared languages es and en")
+	}
+	for _, cid := range evidenceCIDs {
+		if strings.TrimSpace(cid) == "" {
+			return LanguageInterpretation{}, fmt.Errorf("arkea: empty evidence CID")
+		}
+	}
+	result := LanguageInterpretation{
+		Language: lang, OriginalText: text, Interpreter: "arkea-native-declarative-0.1",
+	}
+	sentences := splitSentences(text)
+	for _, sentence := range sentences {
+		normalized := strings.TrimSpace(strings.Trim(sentence, " .!?\t\n"))
+		if normalized == "" {
+			continue
+		}
+		match := clausePattern.FindStringSubmatch(normalized)
+		if len(match) != 4 {
+			result.Unresolved = append(result.Unresolved, normalized)
+			continue
+		}
+		subject := normalizeSemanticTerm(match[1])
+		verb := strings.ToLower(strings.TrimSpace(match[2]))
+		object := normalizeSemanticTerm(match[3])
+		if subject == "" || object == "" {
+			result.Unresolved = append(result.Unresolved, normalized)
+			continue
+		}
+		predicate := map[string]string{
+			"is related to": "related-to", "se relaciona con": "related-to",
+			"is a": "is-a", "es un": "is-a", "es una": "is-a",
+			"is": "is", "es": "is", "has": "has", "tiene": "has",
+			"causes": "causes", "causa": "causes",
+		}[verb]
+		polarity := "positive"
+		lowerSubject := strings.ToLower(subject)
+		if strings.HasPrefix(lowerSubject, "not ") || strings.HasPrefix(lowerSubject, "no ") {
+			polarity = "negative"
+			subject = strings.TrimSpace(subject[strings.IndexFunc(subject, unicode.IsSpace):])
+		}
+		quantifier := "unspecified"
+		if strings.HasPrefix(strings.ToLower(subject), "all ") || strings.HasPrefix(strings.ToLower(subject), "todos ") || strings.HasPrefix(strings.ToLower(subject), "todas ") {
+			quantifier = "universal"
+		} else if strings.HasPrefix(strings.ToLower(subject), "some ") || strings.HasPrefix(strings.ToLower(subject), "algunos ") || strings.HasPrefix(strings.ToLower(subject), "algunas ") {
+			quantifier = "existential"
+		}
+		result.Assertions = append(result.Assertions, SemanticAssertion{
+			Subject: subject, Predicate: predicate, Object: object,
+			Polarity: polarity, Quantifier: quantifier, Modality: "asserted",
+			Value: per.ZyrionIndeterminate, Evidence: append([]string(nil), evidenceCIDs...),
+		})
+	}
+	result.Complete = len(result.Unresolved) == 0 && len(result.Assertions) > 0
+	return result, nil
+}
+
+func splitSentences(text string) []string {
+	return regexp.MustCompile(`[.!?]+\s*`).Split(strings.TrimSpace(text), -1)
+}
+
+func normalizeSemanticTerm(value string) string {
+	value = strings.TrimSpace(strings.Trim(value, " ,;:"))
+	fields := strings.Fields(value)
+	return strings.Join(fields, " ")
+}
