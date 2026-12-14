@@ -19,13 +19,13 @@ const (
 // EngineDescriptor is the implementation-independent contract exposed by an
 // intellectual engine. It describes conditions and limits, not source code.
 type EngineDescriptor struct {
-	ID             string             `json:"id"`
-	Version        uint64             `json:"version"`
-	Nature         IntellectualNature `json:"nature"`
-	Capabilities   []string           `json:"capabilities"`
-	RequiredInputs []string           `json:"required_inputs"`
-	Produces       []string           `json:"produces"`
-	Constraints    []string           `json:"constraints"`
+	ID                 string             `json:"id"`
+	Version            uint64             `json:"version"`
+	Nature             IntellectualNature `json:"nature"`
+	Capabilities       []string           `json:"capabilities"`
+	RequiredInputs     []string           `json:"required_inputs"`
+	Produces           []string           `json:"produces"`
+	Constraints        []string           `json:"constraints"`
 	EvidenceCIDs       []string           `json:"evidence_cids"`
 	SourceCapabilities []string           `json:"source_capabilities,omitempty"`
 }
