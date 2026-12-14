@@ -49,7 +49,7 @@ func InterpretLanguage(text, language string, evidenceCIDs []string) (LanguageIn
 // declarative grammar. It is a verified baseline, not a claim of unrestricted NLP.
 type NativeLanguageInterpreter struct{}
 
-var clausePattern = regexp.MustCompile(`(?i)^(.+?)\s+(is related to|se relaciona con|is a|es un|es una|es|is|has|tiene|causes|causa)\s+(.+?)\.?$`)
+var clausePattern = regexp.MustCompile(`(?i)^(.+?)\s+(is not related to|no se relaciona con|is related to|se relaciona con|is not a|no es un|no es una|is a|es un|es una|is not|no es|es|is|has|tiene|causes|causa)\s+(.+?)\.?$`)
 
 func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
 	if strings.TrimSpace(text) == "" {
@@ -86,7 +86,7 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			continue
 		}
 		predicate := map[string]string{
-			"is related to": "related-to", "se relaciona con": "related-to",
+			"is not related to": "related-to", "no se relaciona con": "related-to",\n\t\t\t"is related to": "related-to", "se relaciona con": "related-to",
 			"is a": "is-a", "es un": "is-a", "es una": "is-a",
 			"is": "is", "es": "is", "has": "has", "tiene": "has",
 			"causes": "causes", "causa": "causes",
