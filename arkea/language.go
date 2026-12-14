@@ -9,7 +9,7 @@ import (
 )
 
 // SemanticAssertion is an interpretation of what a sentence says, not a
-// declaration that the sentence is true. Quantifier and modality are preserved.
+// declaration that the sentence is true. Explicit quantifiers and polarity are preserved.
 type SemanticAssertion struct {
 	Subject   string          `json:"subject"`
 	Predicate string          `json:"predicate"`
