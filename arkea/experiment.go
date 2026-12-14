@@ -21,6 +21,8 @@ const (
 // capabilities or verify external evidence; it checks the submitted record.
 type TrialObservation struct {
 	TaskID            string          `json:"task_id"`
+	InputDigest       string          `json:"input_digest"`
+	BudgetProfileID   string          `json:"budget_profile_id"`
 	Value             per.ZyrionValue `json:"value"`
 	OutputDigest      string          `json:"output_digest"`
 	UsedCapabilityIDs []string        `json:"used_capability_ids"`
@@ -123,8 +125,10 @@ func EvaluateExperiment(
 	trialByTask := make(map[string]PairedTrial, len(trials))
 	for _, trial := range trials {
 		taskID := trial.Baseline.TaskID
-		if taskID == "" || taskID != trial.Candidate.TaskID {
-			return ExperimentReport{}, fmt.Errorf("arkea: paired trial task IDs must match")
+		if taskID == "" || taskID != trial.Candidate.TaskID ||
+			trial.Baseline.InputDigest == "" || trial.Baseline.InputDigest != trial.Candidate.InputDigest ||
+			trial.Baseline.BudgetProfileID == "" || trial.Baseline.BudgetProfileID != trial.Candidate.BudgetProfileID {
+			return ExperimentReport{}, fmt.Errorf("arkea: paired trials must use the same task input and resource budget")
 		}
 		if _, exists := trialByTask[taskID]; exists {
 			return ExperimentReport{}, fmt.Errorf("arkea: duplicate trial for task %q", taskID)
@@ -219,7 +223,8 @@ func EvaluateExperiment(
 }
 
 func validateObservation(observation TrialObservation) error {
-	if observation.TaskID == "" || !observation.Value.Valid() ||
+	if observation.TaskID == "" || strings.TrimSpace(observation.InputDigest) == "" ||
+		strings.TrimSpace(observation.BudgetProfileID) == "" || !observation.Value.Valid() ||
 		strings.TrimSpace(observation.OutputDigest) == "" ||
 		len(uniqueSorted(observation.UsedCapabilityIDs)) == 0 ||
 		len(uniqueSorted(observation.EvidenceCIDs)) == 0 {
