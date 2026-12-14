@@ -72,6 +72,7 @@ type ReasoningResult struct {
 	RootCID         per.RootCID     `json:"root_cid"`
 	ObservedVersion uint64          `json:"observed_version"`
 	Facts           []ReasoningFact `json:"facts"`
+	Contradictions  []Statement     `json:"contradictions,omitempty"`
 	Derivations     []Derivation    `json:"derivations"`
 	Rounds          int             `json:"rounds"`
 	Evaluations     int             `json:"evaluations"`
@@ -139,7 +140,8 @@ func Reason(ctx context.Context, request ReasoningRequest) (ReasoningResult, err
 		}
 		result.Rounds++
 		changed := false
-		factList := sortedFacts(facts)
+		factList, contradictions := reasoningSupportFacts(facts)
+		result.Contradictions = contradictions
 		for _, rule := range rules {
 			var matched []ReasoningFact
 			bindings := make(map[string]string)
@@ -238,6 +240,59 @@ func Reason(ctx context.Context, request ReasoningRequest) (ReasoningResult, err
 }
 
 var errReasoningBudget = fmt.Errorf("arkea: reasoning resource budget exhausted")
+
+
+func reasoningSupportFacts(facts map[string]ReasoningFact) ([]ReasoningFact, []Statement) {
+	type group struct {
+		statement Statement
+		hasTrue bool
+		hasFalse bool
+		hasIndeterminate bool
+		evidence []string
+	}
+	groups := make(map[string]*group, len(facts))
+	for _, fact := range facts {
+		key := statementKey(fact.Statement)
+		item := groups[key]
+		if item == nil {
+			item = &group{statement: fact.Statement}
+			groups[key] = item
+		}
+		switch fact.Value {
+		case per.ZyrionTrue:
+			item.hasTrue = true
+		case per.ZyrionFalse:
+			item.hasFalse = true
+		case per.ZyrionIndeterminate:
+			item.hasIndeterminate = true
+		}
+		item.evidence = append(item.evidence, fact.EvidenceCIDs...)
+	}
+	support := make([]ReasoningFact, 0, len(groups))
+	contradictions := make([]Statement, 0)
+	for _, item := range groups {
+		value := per.ZyrionFalse
+		switch {
+		case item.hasTrue && (item.hasFalse || item.hasIndeterminate):
+			value = per.ZyrionIndeterminate
+		case item.hasTrue:
+			value = per.ZyrionTrue
+		case item.hasIndeterminate:
+			value = per.ZyrionIndeterminate
+		}
+		if item.hasTrue && item.hasFalse {
+			contradictions = append(contradictions, item.statement)
+		}
+		support = append(support, ReasoningFact{
+			Statement: item.statement, Value: value, EvidenceCIDs: uniqueSorted(item.evidence),
+		})
+	}
+	sort.Slice(support, func(i, j int) bool { return factKey(support[i]) < factKey(support[j]) })
+	sort.Slice(contradictions, func(i, j int) bool {
+		return statementKey(contradictions[i]) < statementKey(contradictions[j])
+	})
+	return support, contradictions
+}
 
 func validateFact(fact ReasoningFact) error {
 	if strings.TrimSpace(fact.Statement.Subject) == "" ||
