@@ -152,7 +152,7 @@ func (p *PERCooperativeProtocol) commitEvent(ctx context.Context, state acipRegi
 	}
 	event := ACIPEvent{
 		Kind: kind, ContributionID: item.ID, OccurredAt: at.UTC(),
-		Contribution: cloneContribution(item),
+		Contribution:    cloneContribution(item),
 		PreviousEventID: previousID, PreviousEventCID: previousCID,
 	}
 	event.EventID = acipEventID(event.Kind, event.ContributionID, event.OccurredAt, event.Contribution, previousID, previousCID)
