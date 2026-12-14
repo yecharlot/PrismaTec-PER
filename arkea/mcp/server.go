@@ -158,6 +158,19 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(err), nil
 		}
 		value = result
+	case "arkea.select_engine":
+		var args struct {
+			Need    arkea.EngineNeed         `json:"need"`
+			Engines []arkea.EngineDescriptor `json:"engines"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		result, err := arkea.SelectIntellectualEngine(args.Need, args.Engines)
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
 	default:
 		return nil, &rpcError{Code: -32602, Message: "Unknown ARKEA tool"}
 	}
