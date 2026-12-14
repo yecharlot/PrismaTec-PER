@@ -69,7 +69,7 @@ Una dimensión no puede ser omitida por conveniencia contextual. El contexto det
 Esta fundación no implementa todavía:
 - un motor general de silogismo o un sistema completo de pruebas;
 - descubrimiento autónomo de evidencia;
-- generación automática de abstracciones hijas;
+- generación autónoma de abstracciones hijas con identidad PER propia;
 - aprendizaje o modificación autónoma de reglas;
 - validación externa universal;
 - demostración de inteligencia emergente.
@@ -91,6 +91,29 @@ ARKEA is a native recursive abstract-intelligence research architecture inside P
 - Las conclusiones conservan RootCID, versión observada, regla, premisas y evidencia de origen.
 - La clausura recursiva se detiene al alcanzar un punto fijo o un límite explícito de rondas, derivaciones o evaluaciones.
 - Los hechos falsos se conservan como información, pero no se utilizan como soporte positivo de una conclusión.
-- Los hechos indeterminados producen conclusiones indeterminadas; nunca se convierten silenciosamente en verdaderos.\n- Si una misma relación tiene soporte verdadero y falso, el motor la trata como indeterminada para inferir y expone la contradicción en el resultado.
+- Los hechos indeterminados producen conclusiones indeterminadas; nunca se convierten silenciosamente en verdaderos.
+- Si una misma relación tiene soporte verdadero y falso, el motor la trata como indeterminada para inferir y expone la contradicción en el resultado.
 
-El punto de entrada `ReasonForAbstraction` comprueba que la abstracción siga vinculada a la identidad y versión actuales de la entidad PER antes de iniciar el razonamiento. Una evolución posterior vuelve obsoleta esa descripción y exige reconstruir o actualizar su vínculo explícitamente.\n\nEste motor es deliberadamente acotado: ejecuta reglas relacionales declarativas, no interpreta lenguaje natural, no descubre por sí solo reglas nuevas y no prueba todavía la generación de abstracciones. Tampoco resuelve automáticamente contradicciones entre afirmaciones incompatibles. Es una primera base falsable para ampliar después el silogismo propio de cada abstracción.
+El punto de entrada `ReasonForAbstraction` comprueba que la abstracción siga vinculada a la identidad y versión actuales de la entidad PER antes de iniciar el razonamiento. Una evolución posterior vuelve obsoleta esa descripción y exige reconstruir o actualizar su vínculo explícitamente.
+
+Este motor es deliberadamente acotado: ejecuta reglas relacionales declarativas, no interpreta lenguaje natural, no descubre por sí solo reglas nuevas y no prueba todavía la generación de abstracciones. Tampoco resuelve automáticamente contradicciones entre afirmaciones incompatibles. Es una primera base falsable para ampliar después el silogismo propio de cada abstracción.
+
+
+## Generador de candidatas de abstracción 0.1
+
+`arkea.GenerateCandidate` introduce una primera generación estructurada y deliberadamente acotada:
+
+1. Recibe una necesidad intelectual tipada: problema observado, resultado requerido, identificador de capacidad, contexto y referencias de evidencia.
+2. Exige que la estructura actual haya sido evaluada en las tres dimensiones y que el unificador haya identificado una insuficiencia estructural. Una contradicción corregible o una mera indeterminación no autorizan esta etapa.
+3. Exige al menos dos capacidades subyacentes declaradas en abstracciones fuente válidas y versionadas. No inspecciona ni presupone sus implementaciones.
+4. Construye un descriptor candidato que compone las capacidades declaradas, conserva restricciones y registra la procedencia de las fuentes.
+5. Somete la candidata a una segunda validación independiente: interna, relacional y externa. Cada dimensión debe aportar evidencia referenciada.
+6. Solo marca la candidata como elegible cuando las tres dimensiones la aceptan. La indeterminación se conserva y no equivale a aprobación.
+
+El identificador `CandidateID` es una huella SHA-256 del contenido provisional. No es un RootCID, no crea una entidad PER, no confiere autoridad ni confirma una transición. La candidata permanece como propuesta hasta que un flujo PER autorizado decida si debe convertirse en una entidad persistente.
+
+### Límite científico de esta etapa
+
+Este generador no descubre por sí solo necesidades, no inventa capacidades a partir de lenguaje natural y no evalúa autónomamente la evidencia. La necesidad, las fuentes, la composición propuesta y las evaluaciones se entregan como entradas estructuradas. Por tanto, demuestra composición verificable y controlada de capacidades declaradas, no todavía la emergencia de una capacidad intelectual genuinamente nueva.
+
+La siguiente prueba debe comparar la capacidad de la estructura original con la candidata sobre una tarea previamente no resoluble, utilizando criterios y datos independientes, y comprobar que el resultado no sea una mera repetición de una regla preprogramada.
