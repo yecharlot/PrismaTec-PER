@@ -43,7 +43,7 @@ type toolCall struct {
 // tool: external models can inspect, reason, and propose, never commit authority.
 // ContributionAssessor is trusted local code. MCP callers cannot provide their
 // own assessments or install an assessor through the protocol.
-type ContributionAssessor func(context.Context, arkea.Contribution) ([]arkea.DimensionAssessment, error)
+type ContributionAssessor func(context.Context, arkea.Contribution) (uint64, []arkea.DimensionAssessment, error)
 
 type Server struct {
 	cooperation *arkea.CooperativeProtocol
@@ -134,7 +134,7 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.select_engine", "description": "Select a registered intellectual engine only when its declared contract exactly satisfies the requested nature, inputs, outputs, and capabilities.", "inputSchema": objectSchema(map[string]any{"need": map[string]any{"type": "object"}, "engines": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
 		{"name": "arkea.submit_contribution", "description": "Receive an external model contribution as untrusted claims with separately declared evidence references. Does not incorporate knowledge.", "inputSchema": objectSchema(map[string]any{"contribution": map[string]any{"type": "object"}})},
-		{"name": "arkea.evaluate_contribution", "description": "Ask ARKEA's configured trusted local assessor to evaluate a contribution. The MCP caller cannot supply or approve assessments.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}, "current_parent_version": map[string]any{"type": "integer"}})},
+		{"name": "arkea.evaluate_contribution", "description": "Ask ARKEA's configured trusted local assessor to evaluate a contribution. The MCP caller cannot supply or approve assessments.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 		{"name": "arkea.get_contribution", "description": "Read the state and provenance of a received contribution.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 		{"name": "arkea.propose_integration", "description": "Create a reviewable integration proposal for PER from an accepted contribution. Does not commit a transition.", "inputSchema": objectSchema(map[string]any{"contribution_id": map[string]any{"type": "string"}})},
 	}
@@ -204,8 +204,7 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.evaluate_contribution":
 		var args struct {
-			ContributionID       string `json:"contribution_id"`
-			CurrentParentVersion uint64 `json:"current_parent_version"`
+			ContributionID string `json:"contribution_id"`
 		}
 		if err := decodeArguments(call.Arguments, &args); err != nil {
 			return toolError(err), nil
@@ -217,11 +216,11 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		if !ok {
 			return toolError(fmt.Errorf("contribution not found")), nil
 		}
-		assessments, err := s.assessor(ctx, contribution)
+		currentVersion, assessments, err := s.assessor(ctx, contribution)
 		if err != nil {
 			return toolError(err), nil
 		}
-		result, err := s.cooperation.EvaluateContribution(args.ContributionID, args.CurrentParentVersion, assessments, time.Now().UTC())
+		result, err := s.cooperation.EvaluateContribution(args.ContributionID, currentVersion, assessments, time.Now().UTC())
 		if err != nil {
 			return toolError(err), nil
 		}
