@@ -89,7 +89,7 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			"is related to": "related-to", "se relaciona con": "related-to",
 			"is not a": "is-a", "no es un": "is-a", "no es una": "is-a",
 			"is a": "is-a", "es un": "is-a", "es una": "is-a",
-			"is not": "is", "no es": "is", "is not": "is", "no es": "is", "is": "is", "es": "is", "has": "has", "tiene": "has",
+			"is not": "is", "no es": "is", "is": "is", "es": "is", "has": "has", "tiene": "has",
 			"causes": "causes", "causa": "causes",
 		}[verb]
 		polarity := "positive"
