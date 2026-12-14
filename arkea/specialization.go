@@ -173,7 +173,6 @@ func cloneInferenceRule(rule InferenceRule) InferenceRule {
 	return rule
 }
 
-
 // validateInducedRuleEvidence checks the internal consistency of the supplied
 // discovery record. It cannot authenticate the referenced external evidence.
 func validateInducedRuleEvidence(discovered DiscoveredRule) error {
