@@ -15,31 +15,51 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
 	}, "\n")
 	var output bytes.Buffer
-	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
-	lines := strings.Split(strings.TrimSpace(output.String()),"\n")
-	if len(lines)!=2 { t.Fatalf("responses=%d, want initialize and tools/list",len(lines)) }
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(output.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("responses=%d, want initialize and tools/list", len(lines))
+	}
 	var init map[string]any
-	if err:=json.Unmarshal([]byte(lines[0]),&init); err!=nil { t.Fatal(err) }
-	result:=init["result"].(map[string]any)
-	if result["protocolVersion"]!=ProtocolVersion { t.Fatalf("unexpected protocol: %v",result["protocolVersion"]) }
+	if err := json.Unmarshal([]byte(lines[0]), &init); err != nil {
+		t.Fatal(err)
+	}
+	result := init["result"].(map[string]any)
+	if result["protocolVersion"] != ProtocolVersion {
+		t.Fatalf("unexpected protocol: %v", result["protocolVersion"])
+	}
 	var listed map[string]any
-	if err:=json.Unmarshal([]byte(lines[1]),&listed); err!=nil { t.Fatal(err) }
-	tools:=listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools)!=3 { t.Fatalf("tools=%d, want 4 read/proposal tools",len(tools)) }
-	for _, raw:=range tools {
-		name:=raw.(map[string]any)["name"].(string)
-		if strings.Contains(name,"commit") || strings.Contains(name,"custody") { t.Fatalf("unsafe authority tool exposed: %s",name) }
+	if err := json.Unmarshal([]byte(lines[1]), &listed); err != nil {
+		t.Fatal(err)
+	}
+	tools := listed["result"].(map[string]any)["tools"].([]any)
+	if len(tools) != 4 {
+		t.Fatalf("tools=%d, want 4 read/proposal tools", len(tools))
+	}
+	for _, raw := range tools {
+		name := raw.(map[string]any)["name"].(string)
+		if strings.Contains(name, "commit") || strings.Contains(name, "custody") {
+			t.Fatalf("unsafe authority tool exposed: %s", name)
+		}
 	}
 }
 
 func TestCallDescribeReturnsAuthorityBoundary(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":"d","method":"tools/call","params":{"name":"arkea.describe","arguments":{}}}`
 	var output bytes.Buffer
-	if err:=NewServer().Serve(context.Background(),strings.NewReader(input),&output); err!=nil { t.Fatal(err) }
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
 	var response map[string]any
-	if err:=json.Unmarshal(bytes.TrimSpace(output.Bytes()),&response); err!=nil { t.Fatal(err) }
-	content:=response["result"].(map[string]any)["structuredContent"].(map[string]any)
-	if content["isLLM"]!=false || content["authority"]=="" { t.Fatalf("unexpected description: %+v",content) }
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	content := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if content["isLLM"] != false || content["authority"] == "" {
+		t.Fatalf("unexpected description: %+v", content)
+	}
 }
 
 func TestUnknownToolIsRejected(t *testing.T) {
@@ -48,17 +68,27 @@ func TestUnknownToolIsRejected(t *testing.T) {
 	if err:=NewServer().Serve(context.Background(),strings.NewReader(input),&output); err!=nil { t.Fatal(err) }
 	var response map[string]any
 	if err:=json.Unmarshal(bytes.TrimSpace(output.Bytes()),&response); err!=nil { t.Fatal(err) }
-	if response["error"]==nil { t.Fatal("unknown tool was not rejected") }
+	if response["error"] == nil {
+		t.Fatal("unknown tool was not rejected")
+	}
 }
 
 func TestCallReasonRunsBoundedARKEAEngine(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"arkea.reason","arguments":{"request":{"root_cid":"root:mcp-test","observed_version":2,"facts":[{"statement":{"subject":"a","predicate":"knows","object":"b"},"value":1}],"rules":[],"options":{"max_rounds":2,"max_derivations":10,"max_evaluations":20}}}}}`
 	var output bytes.Buffer
-	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
 	var response map[string]any
-	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
 	result := response["result"].(map[string]any)
-	if result["isError"] != false { t.Fatalf("reason tool returned error: %+v", result) }
+	if result["isError"] != false {
+		t.Fatalf("reason tool returned error: %+v", result)
+	}
 	structured := result["structuredContent"].(map[string]any)
-	if structured["root_cid"] != "root:mcp-test" { t.Fatalf("wrong reasoning scope: %+v", structured) }
+	if structured["root_cid"] != "root:mcp-test" {
+		t.Fatalf("wrong reasoning scope: %+v", structured)
+	}
 }
