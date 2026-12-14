@@ -20,11 +20,11 @@ const (
 // TrialObservation is a recorded execution outcome. ARKEA does not execute
 // capabilities or verify external evidence; it checks the submitted record.
 type TrialObservation struct {
-	TaskID             string          `json:"task_id"`
-	Value              per.ZyrionValue `json:"value"`
-	OutputDigest       string          `json:"output_digest"`
-	UsedCapabilityIDs  []string        `json:"used_capability_ids"`
-	EvidenceCIDs       []string        `json:"evidence_cids"`
+	TaskID            string          `json:"task_id"`
+	Value             per.ZyrionValue `json:"value"`
+	OutputDigest      string          `json:"output_digest"`
+	UsedCapabilityIDs []string        `json:"used_capability_ids"`
+	EvidenceCIDs      []string        `json:"evidence_cids"`
 }
 
 // PairedTrial compares the original structure and the candidate on the same
