@@ -18,11 +18,13 @@ func contributionAssessments() []DimensionAssessment {
 func submitTestContribution(t *testing.T, protocol *CooperativeProtocol, now time.Time) Contribution {
 	t.Helper()
 	item, err := protocol.SubmitContribution(ContributionInput{
-		Origin: ExternalOrigin{Provider: "declared-provider", Model: "declared-model", Session: "session-1"},
+		Origin:        ExternalOrigin{Provider: "declared-provider", Model: "declared-model", Session: "session-1"},
 		ParentRootCID: "root:cooperation", ParentVersion: 4,
 		Claims: []ReasoningFact{{Statement: Statement{"entity", "has-property", "value"}, Value: per.ZyrionTrue}},
 	}, now)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	return item
 }
 
@@ -31,10 +33,14 @@ func TestContributionLifecycleSeparatesReceiptValidationAndIntegration(t *testin
 	protocol, err := NewCooperativeProtocol(8)
 	if err != nil { t.Fatal(err) }
 	item := submitTestContribution(t, protocol, now)
-	if item.Status != ContributionReceived { t.Fatalf("status=%s", item.Status) }
+	if item.Status != ContributionReceived {
+		t.Fatalf("status=%s", item.Status)
+	}
 	evaluated, err := protocol.EvaluateContribution(item.ID, 4, contributionAssessments(), now.Add(time.Second))
 	if err != nil { t.Fatal(err) }
-	if evaluated.Status != ContributionAccepted { t.Fatalf("status=%s", evaluated.Status) }
+	if evaluated.Status != ContributionAccepted {
+		t.Fatalf("status=%s", evaluated.Status)
+	}
 	proposal, err := protocol.ProposeIntegration(item.ID)
 	if err != nil { t.Fatal(err) }
 	if !proposal.RequiresPERApproval || proposal.ParentVersion != 4 {
@@ -51,7 +57,9 @@ func TestContributionSubmissionIsIdempotent(t *testing.T) {
 	protocol, _ := NewCooperativeProtocol(2)
 	first := submitTestContribution(t, protocol, now)
 	second := submitTestContribution(t, protocol, now)
-	if first.ID != second.ID { t.Fatalf("duplicate contribution IDs differ: %s != %s", first.ID, second.ID) }
+	if first.ID != second.ID {
+		t.Fatalf("duplicate contribution IDs differ: %s != %s", first.ID, second.ID)
+	}
 }
 
 func TestContributionDoesNotTreatModelClaimAsEvidence(t *testing.T) {
@@ -71,8 +79,12 @@ func TestContributionPreservesIndeterminateValidation(t *testing.T) {
 	assessments[2].Value = per.ZyrionIndeterminate
 	result, err := protocol.EvaluateContribution(item.ID, 4, assessments, now.Add(time.Second))
 	if err != nil { t.Fatal(err) }
-	if result.Status != ContributionIndeterminate { t.Fatalf("status=%s", result.Status) }
-	if result.Validation.Value != per.ZyrionIndeterminate { t.Fatal("indeterminate was not preserved") }
+	if result.Status != ContributionIndeterminate {
+		t.Fatalf("status=%s", result.Status)
+	}
+	if result.Validation.Value != per.ZyrionIndeterminate {
+		t.Fatal("indeterminate was not preserved")
+	}
 	if _, err := protocol.ProposeIntegration(item.ID); err == nil {
 		t.Fatal("indeterminate contribution produced an integration proposal")
 	}
@@ -87,7 +99,9 @@ func TestContributionContradictionIsRejected(t *testing.T) {
 	assessments[2].Failure = FailureCorrectable
 	result, err := protocol.EvaluateContribution(item.ID, 4, assessments, now.Add(time.Second))
 	if err != nil { t.Fatal(err) }
-	if result.Status != ContributionRejected { t.Fatalf("status=%s", result.Status) }
+	if result.Status != ContributionRejected {
+		t.Fatalf("status=%s", result.Status)
+	}
 }
 
 func TestStaleOrExpiredContributionCannotBeAccepted(t *testing.T) {
@@ -96,7 +110,9 @@ func TestStaleOrExpiredContributionCannotBeAccepted(t *testing.T) {
 	item := submitTestContribution(t, protocol, now)
 	result, err := protocol.EvaluateContribution(item.ID, 5, contributionAssessments(), now.Add(time.Second))
 	if err != nil { t.Fatal(err) }
-	if result.Status != ContributionSuperseded { t.Fatalf("status=%s", result.Status) }
+	if result.Status != ContributionSuperseded {
+		t.Fatalf("status=%s", result.Status)
+	}
 }
 
 func TestContributionLedgerEnforcesCapacity(t *testing.T) {
@@ -105,7 +121,9 @@ func TestContributionLedgerEnforcesCapacity(t *testing.T) {
 	submitTestContribution(t, protocol, now)
 	_, err := protocol.SubmitContribution(ContributionInput{
 		Origin: ExternalOrigin{Provider: "p", Model: "m"}, ParentRootCID: "root:other",
-		Claims: []ReasoningFact{{Statement: Statement{"s","p","o"}, Value: per.ZyrionTrue}},
+		Claims: []ReasoningFact{{Statement: Statement{"s", "p", "o"}, Value: per.ZyrionTrue}},
 	}, now)
-	if err == nil { t.Fatal("ledger capacity was not enforced") }
+	if err == nil {
+		t.Fatal("ledger capacity was not enforced")
+	}
 }
