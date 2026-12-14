@@ -53,14 +53,14 @@ type AbstractionSpec struct {
 // Abstraction is a version-scoped semantic descriptor bound to one PER entity.
 // It deliberately does not duplicate the entity's committed memory or identity.
 type Abstraction struct {
-	SchemaVersion uint8       `json:"schema_version"`
-	RootCID       per.RootCID  `json:"root_cid"`
-	EntityVersion uint64      `json:"entity_version"`
-	Label         string      `json:"label"`
-	Relations     []Relation  `json:"relations,omitempty"`
-	Capabilities  []Capability `json:"capabilities,omitempty"`
-	Constraints   []Constraint `json:"constraints,omitempty"`
-	Provenance    []Provenance `json:"provenance,omitempty"`
+	SchemaVersion uint8         `json:"schema_version"`
+	RootCID       per.RootCID   `json:"root_cid"`
+	EntityVersion uint64        `json:"entity_version"`
+	Label         string        `json:"label"`
+	Relations     []Relation    `json:"relations,omitempty"`
+	Capabilities  []Capability  `json:"capabilities,omitempty"`
+	Constraints   []Constraint  `json:"constraints,omitempty"`
+	Provenance    []Provenance  `json:"provenance,omitempty"`
 }
 
 // NewAbstraction binds a semantic descriptor to the current identity and
