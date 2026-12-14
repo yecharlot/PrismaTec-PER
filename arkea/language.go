@@ -60,6 +60,7 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 	if strings.TrimSpace(text) == "" {
 		return LanguageInterpretation{}, fmt.Errorf("arkea: natural-language input is empty")
 	}
+	if len(text) > 65536 || len(evidenceCIDs) > 128 { return LanguageInterpretation{}, fmt.Errorf("arkea: language input exceeds its bounded size") }
 	lang := strings.ToLower(strings.TrimSpace(language))
 	if lang != "es" && lang != "en" {
 		return LanguageInterpretation{}, fmt.Errorf("arkea: native interpreter supports declared languages es and en")
@@ -73,6 +74,7 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 		Language: lang, OriginalText: text, Interpreter: "arkea-native-declarative-0.1",
 	}
 	sentences := splitSentences(text)
+	if len(sentences) > 256 { return LanguageInterpretation{}, fmt.Errorf("arkea: language input contains too many clauses") }
 	for _, sentence := range sentences {
 		normalized := strings.TrimSpace(strings.Trim(sentence, " .!?\t\n"))
 		if normalized == "" {
@@ -84,6 +86,10 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			continue
 		}
 		subject := normalizeSemanticTerm(match[1])
+		quantifier := "unspecified"
+		for _, prefix := range []struct{ text, kind string }{{"all ", "universal"}, {"todos ", "universal"}, {"todas ", "universal"}, {"some ", "existential"}, {"algunos ", "existential"}, {"algunas ", "existential"}} {
+			if strings.HasPrefix(strings.ToLower(subject), prefix.text) { quantifier = prefix.kind; subject = strings.TrimSpace(subject[len(prefix.text):]); break }
+		}
 		verb := strings.ToLower(strings.TrimSpace(match[2]))
 		object := normalizeSemanticTerm(match[3])
 		if subject == "" || object == "" {
@@ -100,12 +106,6 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 		}[verb]
 		polarity := "positive"
 		if strings.Contains(verb, "not") || strings.HasPrefix(verb, "no ") { polarity = "negative" }
-		quantifier := "unspecified"
-		if strings.HasPrefix(strings.ToLower(subject), "all ") || strings.HasPrefix(strings.ToLower(subject), "todos ") || strings.HasPrefix(strings.ToLower(subject), "todas ") {
-			quantifier = "universal"
-		} else if strings.HasPrefix(strings.ToLower(subject), "some ") || strings.HasPrefix(strings.ToLower(subject), "algunos ") || strings.HasPrefix(strings.ToLower(subject), "algunas ") {
-			quantifier = "existential"
-		}
 		result.Assertions = append(result.Assertions, SemanticAssertion{
 			Subject: subject, Predicate: predicate, Object: object,
 			Polarity: polarity, Quantifier: quantifier, Modality: "asserted",
