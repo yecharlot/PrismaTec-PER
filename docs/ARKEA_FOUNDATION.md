@@ -139,3 +139,19 @@ La siguiente etapa debe ampliar la interpretación composicional (negación, cua
 La prueba automatizada utiliza tres cadenas de longitudes distintas y ejecuta ambas implementaciones reales del benchmark. Verifica que la candidata deriva la relación transitiva y que el protocolo conserva la incertidumbre del baseline. Es una demostración reproducible de composición recursiva acotada, no de una capacidad intelectual general ni de novedad científica. Las tareas están incluidas en el código de prueba, por lo que no constituyen un holdout secreto ni una evaluación externa independiente.
 
 La siguiente validación científica debe congelar implementaciones y tareas fuera del repositorio de desarrollo, usar un conjunto holdout custodiado por un tercero, capturar evidencia verificable de ejecución y obtener revisiones independientes autenticadas. Solo entonces podrá evaluarse una afirmación de novedad más fuerte.
+
+## Especialización ejecutable de hipótesis 0.1
+
+`SpecializeDiscoveredRule` convierte una hipótesis de transitividad inducida en un artefacto ejecutable especializado:
+
+- Solo acepta hipótesis indeterminadas, sin contraejemplos explícitos y con un umbral mínimo de cadenas observadas.
+- Verifica que la regla tenga la forma binaria de transitividad actualmente soportada.
+- Vincula la regla, dos o más capacidades fuente y referencias de evidencia en una huella SHA-256 determinista.
+- Produce un contrato RIE de naturaleza relacional con entradas, salidas, restricciones y procedencia declaradas.
+- El motor especializado ejecuta la regla ligada mediante el razonador recursivo, sobre un RootCID y versión observados por el solicitante.
+- El descriptor se devuelve mediante copia defensiva. La ejecución no modifica ni autoriza transiciones PER.
+- La hipótesis conserva valor Zyrion Indeterminate; compilarla para ejecución no demuestra que sea universalmente válida.
+
+La operación MCP `arkea.specialize_and_reason` permite que un modelo externo solicite la especialización y ejecute el motor en una misma llamada. No existe todavía un almacén persistente de motores especializados ni síntesis arbitraria de código. Esta etapa implementa especialización estructural acotada (partial evaluation) de una regla descubierta, no generación autónoma general de algoritmos.
+
+La prueba verifica que una regla inducida se convierte en un motor reproducible, que el motor deriva una relación nueva sobre hechos de entrada, que mantiene el RootCID/versión declarados y que una hipótesis contradicha o insuficientemente respaldada no puede especializarse.
