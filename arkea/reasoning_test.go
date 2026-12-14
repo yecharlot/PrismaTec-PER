@@ -67,7 +67,7 @@ func TestReasonPropagatesZyrionIndeterminate(t *testing.T) {
 			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionIndeterminate, EvidenceCIDs: []string{"cid-unknown"}},
 			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-known"}},
 		},
-		Rules: []InferenceRule{transitiveRule()},
+		Rules:   []InferenceRule{transitiveRule()},
 		Options: reasoningOptions(),
 	})
 	if err != nil {
@@ -90,7 +90,7 @@ func TestReasonDoesNotUseFalsePremisesAsPositiveSupport(t *testing.T) {
 			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionFalse},
 			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue},
 		},
-		Rules: []InferenceRule{transitiveRule()},
+		Rules:   []InferenceRule{transitiveRule()},
 		Options: reasoningOptions(),
 	})
 	if err != nil {
@@ -126,7 +126,7 @@ func TestReasonHonorsDerivationBudget(t *testing.T) {
 			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue},
 			{Statement: Statement{"c", "parent-of", "d"}, Value: per.ZyrionTrue},
 		},
-		Rules: []InferenceRule{transitiveRule()},
+		Rules:   []InferenceRule{transitiveRule()},
 		Options: options,
 	})
 	if err != nil {
@@ -158,7 +158,7 @@ func TestReasonReportsRoundBudgetExhaustion(t *testing.T) {
 			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue},
 			{Statement: Statement{"c", "parent-of", "d"}, Value: per.ZyrionTrue},
 		},
-		Rules: []InferenceRule{transitiveRule()},
+		Rules:   []InferenceRule{transitiveRule()},
 		Options: options,
 	})
 	if err != nil {
