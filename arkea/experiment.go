@@ -38,11 +38,11 @@ type PairedTrial struct {
 // than replay of a pre-existing rule. Reviewer identity is a declared reference,
 // not a cryptographically authenticated identity in this first protocol.
 type NoveltyReview struct {
-	ReviewerID string          `json:"reviewer_id"`
-	Independent bool           `json:"independent"`
-	Value      per.ZyrionValue `json:"value"`
-	Rationale  string          `json:"rationale"`
-	EvidenceCIDs []string      `json:"evidence_cids"`
+	ReviewerID   string          `json:"reviewer_id"`
+	Independent  bool            `json:"independent"`
+	Value        per.ZyrionValue `json:"value"`
+	Rationale    string          `json:"rationale"`
+	EvidenceCIDs []string        `json:"evidence_cids"`
 }
 
 // ExperimentPlan fixes the held-out tasks and baseline before evaluation.
