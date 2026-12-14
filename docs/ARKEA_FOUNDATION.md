@@ -83,3 +83,28 @@ El origen externo registra proveedor, modelo y sesión declarados. Estos campos 
 El registro de cooperación es local, en memoria y limitado por capacidad; no sobrevive al reinicio del proceso. No autentica proveedores, modelos, revisores ni evidencia externa. El servidor MCP predeterminado no configura un evaluador confiable; por ello, la herramienta de evaluación rechaza solicitudes hasta que la aplicación anfitriona inyecte un evaluador local de confianza. La versión padre actual la resuelve el evaluador local desde una fuente PER confiable, nunca desde argumentos del cliente MCP. La API de evaluación interna no debe exponerse directamente a clientes externos. No hay aprendizaje automático de parámetros ni incorporación persistente automática. La integración efectiva sigue dependiendo de una transición PER autorizada fuera de estas herramientas.
 
 ACIP establece un flujo de gobernanza intelectual, no una prueba de inteligencia general ni de novedad científica.
+
+
+## ACIP persistente sobre PER 0.2
+
+La implementación persistente usa dos niveles de compromiso:
+
+1. Cada recepción o evaluación se serializa como un bloque inmutable en el almacén content-addressed de PER. Cada bloque enlaza el CID y el identificador del evento anterior.
+2. ARKEA solicita a `Entity.RequestTransition` que actualice el CID de cabeza y el contador del registro ACIP. Solo después de que PER confirme esa transición el nuevo evento pasa a ser parte del estado recuperable del registro.
+
+Si la escritura del bloque tiene éxito pero la transición PER falla, el bloque queda sin referencia desde la cabeza y no se considera conocimiento registrado. El historial de transiciones PER conserva la evolución de la cabeza; la cadena de eventos ACIP conserva la evolución semántica de cada contribución. La recuperación verifica CID, digest del evento, enlaces, contador y proyección actual antes de devolver contribuciones.
+
+La integración no se produce al aceptar una contribución. El registro persistente conserva recepción y evaluación; la propuesta sigue siendo un artefacto revisable. La incorporación de conocimiento a otra entidad requiere una transición PER autorizada independiente.
+
+### Configuración del servidor MCP persistente
+
+`cmd/arkea-mcp` requiere estas variables de entorno:
+
+- `ARKEA_STORE_PATH`: ruta local del almacén Pebble/IPFS de PER.
+- `ARKEA_ROOT_CID`: identidad estable de la entidad-registro ARKEA.
+- `ARKEA_ACTOR_ID`: actor local configurado como propietario de la entidad-registro.
+- `ARKEA_ACIP_CAPABILITY`: opcional; por defecto `acip:append`.
+
+El ejecutable recupera la entidad mediante `RecoverEntity` y conecta ACIP al almacén local. La identidad del actor queda fijada por el proceso anfitrión; los clientes MCP no pueden escogerla. No se configura un evaluador confiable por defecto: recepción y consulta quedan disponibles, pero la evaluación falla cerrada hasta que la aplicación anfitriona inyecte un evaluador local que verifique evidencia y versión padre. El transporte sigue siendo stdio y no debe exponerse directamente a una red.
+
+El almacén es local y de un solo proceso propietario por ruta Pebble. El uso de bloques CID no implica por sí mismo replicación global de IPFS ni disponibilidad distribuida.
