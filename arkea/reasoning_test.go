@@ -168,3 +168,39 @@ func TestReasonReportsRoundBudgetExhaustion(t *testing.T) {
 		t.Fatalf("round budget exhaustion was not explicit: %+v", result)
 	}
 }
+
+func TestReasonForAbstractionUsesPERIdentityAndVersion(t *testing.T) {
+	entity := testEntity(t)
+	abstraction, err := NewAbstraction(entity, AbstractionSpec{Label: "test abstraction"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ReasonForAbstraction(context.Background(), entity, abstraction,
+		[]ReasoningFact{{Statement: Statement{"organism", "has", "identity"}, Value: per.ZyrionTrue}},
+		nil, reasoningOptions())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.RootCID != entity.Identity().RootCID || result.ObservedVersion != entity.Snapshot().Version {
+		t.Fatalf("reasoning escaped abstraction's PER scope: %+v", result)
+	}
+}
+
+func TestReasonForAbstractionRejectsStalePERVersion(t *testing.T) {
+	entity := testEntity(t)
+	abstraction, err := NewAbstraction(entity, AbstractionSpec{Label: "stale abstraction"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(context.Background(), per.TransitionRequest{
+		ID: "advance-reasoning", ActorID: "owner", Capability: "any",
+		ExpectedVersion: 0, Operation: testOperation{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = ReasonForAbstraction(context.Background(), entity, abstraction, nil, nil, reasoningOptions())
+	if err == nil {
+		t.Fatal("reasoning accepted an abstraction bound to a stale PER version")
+	}
+}
