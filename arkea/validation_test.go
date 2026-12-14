@@ -16,18 +16,24 @@ func assessments(internal, relational, external per.ZyrionValue) []DimensionAsse
 
 func TestUnifyValidationAcceptsOnlyThreeSupportedDimensions(t *testing.T) {
 	report, err := UnifyValidation(assessments(per.ZyrionTrue, per.ZyrionTrue, per.ZyrionTrue))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.Value != per.ZyrionTrue || report.Decision != DecisionAccept {
 		t.Fatalf("unexpected report: %+v", report)
 	}
-	if len(report.Assessments) != 3 { t.Fatalf("dimensions=%d, want 3", len(report.Assessments)) }
+	if len(report.Assessments) != 3 {
+		t.Fatalf("dimensions=%d, want 3", len(report.Assessments))
+	}
 }
 
 func TestUnifyValidationDoesNotMajorityVoteAwayContradiction(t *testing.T) {
 	items := assessments(per.ZyrionTrue, per.ZyrionTrue, per.ZyrionFalse)
 	items[2].Failure = FailureCorrectable
 	report, err := UnifyValidation(items)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.Value != per.ZyrionFalse || report.Decision != DecisionCorrect {
 		t.Fatalf("external contradiction was outvoted: %+v", report)
 	}
@@ -35,7 +41,9 @@ func TestUnifyValidationDoesNotMajorityVoteAwayContradiction(t *testing.T) {
 
 func TestUnifyValidationPreservesIndeterminate(t *testing.T) {
 	report, err := UnifyValidation(assessments(per.ZyrionTrue, per.ZyrionIndeterminate, per.ZyrionTrue))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.Value != per.ZyrionIndeterminate || report.Decision != DecisionGatherEvidence {
 		t.Fatalf("indeterminate was not preserved: %+v", report)
 	}
@@ -45,7 +53,9 @@ func TestUnifyValidationRequestsNewAbstractionForStructuralInsufficiency(t *test
 	items := assessments(per.ZyrionTrue, per.ZyrionFalse, per.ZyrionTrue)
 	items[1].Failure = FailureStructuralInsufficiency
 	report, err := UnifyValidation(items)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if report.Decision != DecisionGenerateAbstraction {
 		t.Fatalf("decision=%v, want generate abstraction", report.Decision)
 	}
