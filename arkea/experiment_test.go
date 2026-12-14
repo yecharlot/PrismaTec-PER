@@ -120,3 +120,25 @@ func TestEvaluateExperimentRequiresEvidenceAndPairedTasks(t *testing.T) {
 		t.Fatal("mismatched paired task IDs were accepted")
 	}
 }
+
+func TestEvaluateExperimentRequiresMatchedBaselineAndCandidateCapabilities(t *testing.T) {
+	candidate, plan, trials, reviews := supportedExperimentFixture(t)
+	trials[0].Baseline.UsedCapabilityIDs = []string{"recognize-relations"}
+	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
+		t.Fatal("baseline did not exercise every declared source capability")
+	}
+
+	candidate, plan, trials, reviews = supportedExperimentFixture(t)
+	trials[0].Candidate.UsedCapabilityIDs = append(trials[0].Candidate.UsedCapabilityIDs, "undeclared-capability")
+	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
+		t.Fatal("candidate used an undeclared capability")
+	}
+}
+
+func TestEvaluateExperimentRequiresDistinctCandidateCapability(t *testing.T) {
+	candidate, plan, trials, reviews := supportedExperimentFixture(t)
+	plan.CandidateCapabilityID = "recognize-relations"
+	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
+		t.Fatal("experiment treated a source capability as a new candidate capability")
+	}
+}
