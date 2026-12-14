@@ -45,23 +45,23 @@ func SpecializeDiscoveredRule(
 		len(discovered.Counterexamples) != 0 {
 		return SpecializedEngine{}, fmt.Errorf("arkea: only uncontradicted indeterminate hypotheses can be specialized")
 	}
-	if discovered.Support < options.MinimumSupport || len(discovered.Examples) < options.MinimumSupport {
-		return SpecializedEngine{}, fmt.Errorf("arkea: discovered rule does not meet the specialization support threshold")
+	if err := validateInducedRuleEvidence(discovered); err != nil {
+		return SpecializedEngine{}, err
 	}
-	if len(discovered.EvidenceCIDs) == 0 {
-		return SpecializedEngine{}, fmt.Errorf("arkea: discovered rule requires evidence provenance")
+	if discovered.Support < options.MinimumSupport {
+		return SpecializedEngine{}, fmt.Errorf("arkea: discovered rule does not meet the specialization support threshold")
 	}
 	if err := validateInducedTransitivity(discovered.Candidate); err != nil {
 		return SpecializedEngine{}, err
 	}
-	sources := uniqueSorted(sourceCapabilities)
-	if len(sources) < 2 {
-		return SpecializedEngine{}, fmt.Errorf("arkea: specialization requires at least two distinct source capabilities")
-	}
-	for _, source := range sources {
+	for _, source := range sourceCapabilities {
 		if strings.TrimSpace(source) == "" {
 			return SpecializedEngine{}, fmt.Errorf("arkea: empty source capability")
 		}
+	}
+	sources := uniqueSorted(sourceCapabilities)
+	if len(sources) < 2 {
+		return SpecializedEngine{}, fmt.Errorf("arkea: specialization requires at least two distinct source capabilities")
 	}
 	evidence := uniqueSorted(discovered.EvidenceCIDs)
 	if len(evidence) == 0 {
@@ -171,4 +171,52 @@ func validateInducedTransitivity(rule InferenceRule) error {
 func cloneInferenceRule(rule InferenceRule) InferenceRule {
 	rule.Premises = append([]Pattern(nil), rule.Premises...)
 	return rule
+}
+
+
+// validateInducedRuleEvidence checks the internal consistency of the supplied
+// discovery record. It cannot authenticate the referenced external evidence.
+func validateInducedRuleEvidence(discovered DiscoveredRule) error {
+	if len(discovered.EvidenceCIDs) == 0 || len(discovered.Examples) == 0 {
+		return fmt.Errorf("arkea: discovered rule requires examples and evidence provenance")
+	}
+	knownEvidence := make(map[string]struct{}, len(discovered.EvidenceCIDs))
+	for _, cid := range discovered.EvidenceCIDs {
+		if strings.TrimSpace(cid) == "" {
+			return fmt.Errorf("arkea: discovered rule contains empty evidence reference")
+		}
+		knownEvidence[cid] = struct{}{}
+	}
+	seenChains := make(map[string]struct{}, len(discovered.Examples))
+	for index, example := range discovered.Examples {
+		if err := validateFact(example.First); err != nil {
+			return fmt.Errorf("arkea: discovery example %d first premise: %w", index, err)
+		}
+		if err := validateFact(example.Second); err != nil {
+			return fmt.Errorf("arkea: discovery example %d second premise: %w", index, err)
+		}
+		if example.First.Value == per.ZyrionFalse || example.Second.Value == per.ZyrionFalse {
+			return fmt.Errorf("arkea: discovery example %d uses a false premise", index)
+		}
+		first, second := example.First.Statement, example.Second.Statement
+		expected := Statement{Subject: first.Subject, Predicate: first.Predicate, Object: second.Object}
+		if first.Predicate != second.Predicate || first.Object != second.Subject ||
+			first.Subject == second.Object || example.Conclusion != expected {
+			return fmt.Errorf("arkea: discovery example %d is not a valid relational chain", index)
+		}
+		key := factKey(example.First) + "\x00" + factKey(example.Second)
+		if _, exists := seenChains[key]; exists {
+			return fmt.Errorf("arkea: duplicate discovery example %d", index)
+		}
+		seenChains[key] = struct{}{}
+		for _, cid := range append(append([]string(nil), example.First.EvidenceCIDs...), example.Second.EvidenceCIDs...) {
+			if _, exists := knownEvidence[cid]; !exists {
+				return fmt.Errorf("arkea: discovery evidence summary omits reference %q", cid)
+			}
+		}
+	}
+	if discovered.Support != len(seenChains) {
+		return fmt.Errorf("arkea: discovery support does not match distinct validated examples")
+	}
+	return nil
 }
