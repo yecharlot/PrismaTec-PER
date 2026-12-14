@@ -39,7 +39,7 @@ func (e directPathExecutor) Execute(_ context.Context, input []byte) (ExecutionR
 	if err := validateConditionalPathTask(task); err != nil {
 		return ExecutionResult{}, err
 	}
-	value := per.ZyrionFalse
+	value := per.ZyrionIndeterminate
 	evidence := make([]string, 0)
 	for _, fact := range task.Facts {
 		if fact.Statement.Subject == task.From && fact.Statement.Predicate == "connected-to" &&
@@ -91,7 +91,7 @@ func (e recursivePathExecutor) Execute(ctx context.Context, input []byte) (Execu
 	if err != nil {
 		return ExecutionResult{}, err
 	}
-	value := per.ZyrionFalse
+	value := per.ZyrionIndeterminate
 	evidence := make([]string, 0)
 	for _, fact := range result.Facts {
 		if fact.Statement == (Statement{Subject: task.From, Predicate: "connected-to", Object: task.To}) {
