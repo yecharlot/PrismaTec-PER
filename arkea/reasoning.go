@@ -43,9 +43,9 @@ type InferenceRule struct {
 
 // ReasoningOptions bound recursive closure. Exhausting any budget is explicit.
 type ReasoningOptions struct {
-	MaxRounds       int
-	MaxDerivations  int
-	MaxEvaluations  int
+	MaxRounds      int
+	MaxDerivations int
+	MaxEvaluations int
 }
 
 // Derivation records the rule, exact premises, conclusion, ternary value,
@@ -55,7 +55,7 @@ type Derivation struct {
 	RootCID         per.RootCID     `json:"root_cid"`
 	ObservedVersion uint64          `json:"observed_version"`
 	Premises        []ReasoningFact `json:"premises"`
-	Conclusion     ReasoningFact   `json:"conclusion"`
+	Conclusion      ReasoningFact   `json:"conclusion"`
 }
 
 // ReasoningRequest is evaluated against one immutable PER snapshot boundary.
@@ -195,6 +195,9 @@ func Reason(ctx context.Context, request ReasoningRequest) (ReasoningResult, err
 		}
 		if result.Truncated || !changed {
 			break
+		}
+		if round == request.Options.MaxRounds-1 {
+			result.Truncated = true
 		}
 	}
 	result.Facts = sortedFacts(facts)
