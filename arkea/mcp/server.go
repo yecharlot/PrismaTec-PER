@@ -150,6 +150,7 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.reason", "description": "Run bounded relational reasoning over explicit facts and rules. Does not mutate PER.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.interpret", "description": "Interpret supported Spanish or English declarative text into semantic assertions; unsupported clauses remain unresolved and assertions remain factually indeterminate.", "inputSchema": objectSchema(map[string]any{"text": map[string]any{"type": "string"}, "language": map[string]any{"type": "string"}, "evidence_cids": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}})},
 		{"name": "arkea.discover_rules", "description": "Induce bounded transitivity rule hypotheses from observed relational chains. Hypotheses remain indeterminate unless contradicted and are never auto-installed.", "inputSchema": objectSchema(map[string]any{"facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "options": map[string]any{"type": "object"}})},
+		{"name": "arkea.specialize_and_reason", "description": "Compile an uncontradicted discovered transitivity hypothesis into a bounded executable engine and run it against a supplied PER-scoped fact set. The hypothesis remains indeterminate and no PER state is mutated.", "inputSchema": objectSchema(map[string]any{"discovered_rule": map[string]any{"type": "object"}, "source_capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "specialization_options": map[string]any{"type": "object"}, "root_cid": map[string]any{"type": "string"}, "version": map[string]any{"type": "integer"}, "facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "reasoning_options": map[string]any{"type": "object"}})},
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 		{"name": "arkea.select_engine", "description": "Select a registered intellectual engine only when its declared contract exactly satisfies the requested nature, inputs, outputs, and capabilities.", "inputSchema": objectSchema(map[string]any{"need": map[string]any{"type": "object"}, "engines": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
 		{"name": "arkea.submit_contribution", "description": "Receive an external model contribution as untrusted claims with separately declared evidence references. Does not incorporate knowledge.", "inputSchema": objectSchema(map[string]any{"contribution": map[string]any{"type": "object"}})},
@@ -168,8 +169,8 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 	case "arkea.describe":
 		value = map[string]any{
 			"name": "ARKEA", "kind": "PER-native recursive intellectual architecture", "isLLM": false,
-			"operations": []string{"bounded relational reasoning", "native bounded Spanish/English semantic interpretation", "inductive transitivity-rule hypothesis discovery", "validated abstraction-candidate generation", "intellectual-engine contract selection", "receive and evaluate external contributions", "propose PER-reviewed integration"},
-			"limits":     []string{"native language interpretation is limited to a declared Spanish/English declarative grammar; unrestricted language understanding is not implemented", "rule induction currently discovers transitivity hypotheses only; it does not autonomously invent arbitrary rule families", "no PER entity mutation or custody transfer through MCP", "no contribution evidence authentication by default", "no trusted contribution assessor is configured by default", "the default constructor uses a bounded in-memory ledger; persistence requires an injected PER-backed store", "no general-intelligence claim"},
+			"operations": []string{"bounded relational reasoning", "native bounded Spanish/English semantic interpretation", "inductive transitivity-rule hypothesis discovery", "specialize discovered transitivity hypotheses into executable engines", "validated abstraction-candidate generation", "intellectual-engine contract selection", "receive and evaluate external contributions", "propose PER-reviewed integration"},
+			"limits":     []string{"native language interpretation is limited to a declared Spanish/English declarative grammar; unrestricted language understanding is not implemented", "rule induction currently discovers transitivity hypotheses only; it does not autonomously invent arbitrary rule families", "specialization compiles only supported binary transitivity hypotheses into an executable bounded reasoning engine; it does not synthesize arbitrary source code or establish the hypothesis as true", "no PER entity mutation or custody transfer through MCP", "no contribution evidence authentication by default", "no trusted contribution assessor is configured by default", "the default constructor uses a bounded in-memory ledger; persistence requires an injected PER-backed store", "no general-intelligence claim"},
 			"authority":  "PER exclusively owns identity, persistence, custody and committed transitions",
 		}
 	case "arkea.interpret":
@@ -199,6 +200,33 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(err), nil
 		}
 		value = result
+	case "arkea.specialize_and_reason":
+		var args struct {
+			DiscoveredRule       arkea.DiscoveredRule       `json:"discovered_rule"`
+			SourceCapabilities   []string                   `json:"source_capabilities"`
+			SpecializationOptions arkea.SpecializationOptions `json:"specialization_options"`
+			RootCID              string                     `json:"root_cid"`
+			Version              uint64                     `json:"version"`
+			Facts                []arkea.ReasoningFact      `json:"facts"`
+			ReasoningOptions     arkea.ReasoningOptions     `json:"reasoning_options"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		engine, err := arkea.SpecializeDiscoveredRule(args.DiscoveredRule, args.SourceCapabilities, args.SpecializationOptions)
+		if err != nil {
+			return toolError(err), nil
+		}
+		result, err := engine.Execute(ctx, per.RootCID(args.RootCID), args.Version, args.Facts, args.ReasoningOptions)
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = map[string]any{
+			"engine_fingerprint": engine.Fingerprint(),
+			"engine_descriptor": engine.Descriptor(),
+			"hypothesis_value": engine.HypothesisValue(),
+			"reasoning_result": result,
+		}
 	case "arkea.reason":
 		var args struct {
 			Request arkea.ReasoningRequest `json:"request"`
