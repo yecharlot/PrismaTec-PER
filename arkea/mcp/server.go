@@ -154,13 +154,17 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(err), nil
 		}
 		result, err := arkea.GenerateCandidate(args.Request)
-		if err != nil { return toolError(err), nil }
+		if err != nil {
+			return toolError(err), nil
+		}
 		value = result
 	default:
 		return nil, &rpcError{Code: -32602, Message: "Unknown ARKEA tool"}
 	}
 	encoded, err := json.Marshal(value)
-	if err != nil { return toolError(err), nil }
+	if err != nil {
+		return toolError(err), nil
+	}
 	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(encoded)}}, "structuredContent": value, "isError": false}, nil
 }
 
