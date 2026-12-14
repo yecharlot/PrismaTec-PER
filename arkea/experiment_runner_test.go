@@ -11,7 +11,7 @@ import (
 
 type fixedExecutor struct {
 	result ExecutionResult
-	err error
+	err    error
 }
 
 func (e fixedExecutor) Execute(ctx context.Context, input []byte) (ExecutionResult, error) {
@@ -34,12 +34,12 @@ func TestRunPairedTrialsExecutesBothOnIdenticalFrozenInputs(t *testing.T) {
 	baseline := fixedExecutor{result: ExecutionResult{
 		Value: per.ZyrionFalse, Output: []byte("baseline-output"),
 		UsedCapabilityIDs: []string{"source-a", "source-b"},
-		EvidenceCIDs: []string{"baseline-artifact"},
+		EvidenceCIDs:      []string{"baseline-artifact"},
 	}}
 	candidate := fixedExecutor{result: ExecutionResult{
 		Value: per.ZyrionTrue, Output: []byte("candidate-output"),
 		UsedCapabilityIDs: []string{"new-capability", "source-a", "source-b"},
-		EvidenceCIDs: []string{"candidate-artifact"},
+		EvidenceCIDs:      []string{"candidate-artifact"},
 	}}
 
 	trials, err := RunPairedTrials(context.Background(), plan, tasks, baseline, candidate)
