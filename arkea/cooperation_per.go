@@ -254,22 +254,7 @@ func (p *PERCooperativeProtocol) ProposeIntegration(id string) (IntegrationPropo
 		return IntegrationProposal{}, fmt.Errorf("arkea: contribution not found")
 	}
 	helper, _ := NewCooperativeProtocol(1)
-	input := ContributionInput{
-		Origin: item.Origin, ParentRootCID: item.ParentRootCID,
-		ParentVersion: item.ParentVersion, Claims: item.Claims,
-		EvidenceCIDs: item.EvidenceCIDs, ExpiresAt: item.ExpiresAt,
-	}
-	recreated, err := helper.SubmitContribution(input, item.ReceivedAt)
-	if err != nil || recreated.ID != id {
-		return IntegrationProposal{}, fmt.Errorf("arkea: persisted contribution failed canonical verification")
-	}
-	if item.Validation != nil {
-		// Reconstruct the accepted projection only through the same validation gate.
-		updated, evalErr := helper.EvaluateContribution(id, item.ParentVersion, item.Validation.Assessments, item.Validation.AssessedAt)
-		if evalErr != nil || updated.Status != item.Status {
-			return IntegrationProposal{}, fmt.Errorf("arkea: persisted validation failed canonical verification")
-		}
-	}
+	helper.items[id] = cloneContribution(item)
 	return helper.ProposeIntegration(id)
 }
 
