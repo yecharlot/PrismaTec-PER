@@ -52,12 +52,12 @@ func TestSpecializeDiscoveredRuleBuildsExecutableEngine(t *testing.T) {
 	}
 	found := false
 	for _, fact := range result.Facts {
-		if fact.Statement == (Statement{"p", "connected-to", "r"}) && fact.Value == per.ZyrionTrue {
+		if fact.Statement == (Statement{"p", "connected-to", "r"}) && fact.Value == per.ZyrionIndeterminate {
 			found = true
 		}
 	}
 	if !found || len(result.Derivations) == 0 {
-		t.Fatalf("specialized engine did not execute its bound rule: %+v", result)
+		t.Fatalf("specialized engine did not execute its bound rule with preserved uncertainty: %+v", result)
 	}
 	if result.RootCID != "root:specialization-test" || result.ObservedVersion != 7 {
 		t.Fatalf("execution lost PER observation boundary: %+v", result)
