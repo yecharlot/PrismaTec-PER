@@ -69,7 +69,7 @@ func TestDiscoverRulesCountsDistinctChainsEvenWhenConclusionMatches(t *testing.T
 		{Statement: Statement{"a", "connected-to", "d"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
 		{Statement: Statement{"d", "connected-to", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
 		// An exact duplicate observation must not inflate the support count.
-		{Statement: Statement{"a", "connected-to", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"a", "connected-to", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1", "e5"}},
 	}
 	rules, err := DiscoverRules(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 10})
 	if err != nil {
@@ -82,10 +82,19 @@ func TestDiscoverRulesCountsDistinctChainsEvenWhenConclusionMatches(t *testing.T
 	if rule.Support != 2 || len(rule.Examples) != 2 {
 		t.Fatalf("distinct paths to the same conclusion were collapsed or duplicate facts inflated support: %+v", rule)
 	}
+	mergedProvenance := false
 	for _, example := range rule.Examples {
 		if example.Conclusion != (Statement{"a", "connected-to", "c"}) {
 			t.Fatalf("unexpected derived conclusion: %+v", example)
 		}
+		if example.First.Statement == (Statement{"a", "connected-to", "b"}) &&
+			len(example.First.EvidenceCIDs) == 2 &&
+			example.First.EvidenceCIDs[0] == "e1" && example.First.EvidenceCIDs[1] == "e5" {
+			mergedProvenance = true
+		}
+	}
+	if !mergedProvenance {
+		t.Fatalf("duplicate observations did not merge their evidence provenance: %+v", rule.Examples)
 	}
 }
 
