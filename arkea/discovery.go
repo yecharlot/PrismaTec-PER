@@ -8,14 +8,14 @@ import (
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
-// RuleDiscoveryOptions bound induction and define the minimum independent
-// relational chains needed before a hypothesis is emitted.
+// RuleDiscoveryOptions bounds induction and defines the minimum number of
+// distinct observed relational chains required before a hypothesis is emitted.
 type RuleDiscoveryOptions struct {
 	MinSupport    int `json:"min_support"`
 	MaxCandidates int `json:"max_candidates"`
 }
 
-// RuleExample records the observed path supporting a candidate rule.
+// RuleExample records one distinct observed path supporting a candidate rule.
 type RuleExample struct {
 	First      ReasoningFact `json:"first"`
 	Second     ReasoningFact `json:"second"`
@@ -36,7 +36,8 @@ type DiscoveredRule struct {
 }
 
 // DiscoverRules autonomously induces transitivity hypotheses from observed
-// same-predicate chains. It does not accept or install the resulting rules.
+// same-predicate chains. Support counts distinct observed chains, not
+// statistically independent evidence. It never accepts or installs a rule.
 func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]DiscoveredRule, error) {
 	if len(facts) > 2048 {
 		return nil, fmt.Errorf("arkea: rule discovery is limited to 2048 observations per request")
@@ -70,19 +71,22 @@ func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]Disco
 	for _, predicate := range predicates {
 		group := byPredicate[predicate]
 		examples := make([]RuleExample, 0)
-		seen := make(map[string]struct{})
+		seenChains := make(map[string]struct{})
 		for _, first := range group {
 			for _, second := range group {
 				if first.Statement.Object != second.Statement.Subject ||
 					first.Statement.Subject == second.Statement.Object {
 					continue
 				}
-				conclusion := Statement{Subject: first.Statement.Subject, Predicate: predicate, Object: second.Statement.Object}
-				key := statementKey(conclusion)
-				if _, ok := seen[key]; ok {
+				// Keep distinct paths even when they imply the same conclusion.
+				// factKey includes the Zyrion value and evidence references, so
+				// repeated identical observations cannot inflate support.
+				chainKey := factKey(first) + "\x00" + factKey(second)
+				if _, ok := seenChains[chainKey]; ok {
 					continue
 				}
-				seen[key] = struct{}{}
+				seenChains[chainKey] = struct{}{}
+				conclusion := Statement{Subject: first.Statement.Subject, Predicate: predicate, Object: second.Statement.Object}
 				examples = append(examples, RuleExample{First: cloneFact(first), Second: cloneFact(second), Conclusion: conclusion})
 			}
 		}
@@ -90,20 +94,30 @@ func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]Disco
 			continue
 		}
 		sort.Slice(examples, func(i, j int) bool {
-			return statementKey(examples[i].Conclusion) < statementKey(examples[j].Conclusion)
+			left := statementKey(examples[i].Conclusion) + "\x00" + factKey(examples[i].First) + "\x00" + factKey(examples[i].Second)
+			right := statementKey(examples[j].Conclusion) + "\x00" + factKey(examples[j].First) + "\x00" + factKey(examples[j].Second)
+			return left < right
 		})
 		rule := InferenceRule{ID: "induced-transitivity:" + predicate,
 			Premises:   []Pattern{{Subject: "$x", Predicate: predicate, Object: "$y"}, {Subject: "$y", Predicate: predicate, Object: "$z"}},
 			Conclusion: Pattern{Subject: "$x", Predicate: predicate, Object: "$z"}}
 		candidate := DiscoveredRule{Candidate: rule, Status: "indeterminate", Value: per.ZyrionIndeterminate,
 			Support: len(examples), Examples: examples,
-			Limitations: []string{"induced from a bounded finite observation set", "not proven universal", "requires independent validation before use"}}
+			Limitations: []string{"induced from a bounded finite observation set", "support counts distinct observed chains, not independent evidence", "not proven universal", "requires independent validation before use"}}
 		evidence := make([]string, 0)
+		seenCounterexamples := make(map[string]struct{})
 		for _, example := range examples {
 			evidence = append(evidence, example.First.EvidenceCIDs...)
 			evidence = append(evidence, example.Second.EvidenceCIDs...)
 			if refs := negative[statementKey(example.Conclusion)]; len(refs) > 0 {
-				candidate.Counterexamples = append(candidate.Counterexamples, cloneFact(refs[0]))
+				for _, ref := range refs {
+					key := factKey(ref)
+					if _, exists := seenCounterexamples[key]; exists {
+						continue
+					}
+					seenCounterexamples[key] = struct{}{}
+					candidate.Counterexamples = append(candidate.Counterexamples, cloneFact(ref))
+				}
 			}
 		}
 		candidate.EvidenceCIDs = uniqueSorted(evidence)
