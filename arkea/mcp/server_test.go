@@ -50,3 +50,15 @@ func TestUnknownToolIsRejected(t *testing.T) {
 	if err:=json.Unmarshal(bytes.TrimSpace(output.Bytes()),&response); err!=nil { t.Fatal(err) }
 	if response["error"]==nil { t.Fatal("unknown tool was not rejected") }
 }
+
+func TestCallReasonRunsBoundedARKEAEngine(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"arkea.reason","arguments":{"request":{"root_cid":"root:mcp-test","observed_version":2,"facts":[{"statement":{"subject":"a","predicate":"knows","object":"b"},"value":1}],"rules":[],"options":{"max_rounds":2,"max_derivations":10,"max_evaluations":20}}}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	result := response["result"].(map[string]any)
+	if result["isError"] != false { t.Fatalf("reason tool returned error: %+v", result) }
+	structured := result["structuredContent"].(map[string]any)
+	if structured["root_cid"] != "root:mcp-test" { t.Fatalf("wrong reasoning scope: %+v", structured) }
+}
