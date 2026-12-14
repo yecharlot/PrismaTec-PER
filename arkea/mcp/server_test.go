@@ -117,13 +117,25 @@ func TestMCPContributionLifecycleKeepsPERAuthoritySeparate(t *testing.T) {
 	server := NewServer()
 	input := `{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"arkea.submit_contribution","arguments":{"contribution":{"origin":{"provider":"test-provider","model":"test-model"},"parent_root_cid":"root:mcp-coop","parent_version":3,"claims":[{"statement":{"subject":"x","predicate":"relates-to","object":"y"},"value":1}]}}}}`
 	var output bytes.Buffer
-	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
 	var response map[string]any
-	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
 	result := response["result"].(map[string]any)
-	if result["isError"] != false { t.Fatalf("submit failed: %+v", result) }
+	if result["isError"] != false {
+		t.Fatalf("submit failed: %+v", result)
+	}
 	item := result["structuredContent"].(map[string]any)
-	if item["status"] != "received" { t.Fatalf("unexpected status: %+v", item) }
-	if item["evidence_cids"] != nil { t.Fatalf("model claim was converted to evidence: %+v", item) }
-	if item["id"] == nil { t.Fatal("missing contribution ID") }
+	if item["status"] != "received" {
+		t.Fatalf("unexpected status: %+v", item)
+	}
+	if item["evidence_cids"] != nil {
+		t.Fatalf("model claim was converted to evidence: %+v", item)
+	}
+	if item["id"] == nil {
+		t.Fatal("missing contribution ID")
+	}
 }
