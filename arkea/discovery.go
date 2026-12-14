@@ -79,8 +79,9 @@ func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]Disco
 					continue
 				}
 				// Keep distinct paths even when they imply the same conclusion.
-				// factKey includes the Zyrion value and evidence references, so
-				// repeated identical observations cannot inflate support.
+				// factKey includes the Zyrion value, so repeated identical semantic
+				// observations cannot inflate support. Evidence references are
+				// retained separately and are not treated as independent samples.
 				chainKey := factKey(first) + "\x00" + factKey(second)
 				if _, ok := seenChains[chainKey]; ok {
 					continue
