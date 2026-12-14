@@ -60,10 +60,10 @@ type Derivation struct {
 
 // ReasoningRequest is evaluated against one immutable PER snapshot boundary.
 type ReasoningRequest struct {
-	RootCID         per.RootCID     `json:"root_cid"`
-	ObservedVersion uint64          `json:"observed_version"`
-	Facts           []ReasoningFact `json:"facts"`
-	Rules           []InferenceRule `json:"rules"`
+	RootCID         per.RootCID      `json:"root_cid"`
+	ObservedVersion uint64           `json:"observed_version"`
+	Facts           []ReasoningFact  `json:"facts"`
+	Rules           []InferenceRule  `json:"rules"`
 	Options         ReasoningOptions `json:"options"`
 }
 
