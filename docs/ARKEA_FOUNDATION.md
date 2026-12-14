@@ -1,0 +1,81 @@
+# ARKEA — Fundamento de la arquitectura intelectual recursiva
+
+**Estado:** investigación y contrato inicial 0.1  
+**Ubicación:** subsistema nativo de PrismaTec-PER  
+**Implementación:** Go; consume los mecanismos públicos de `runtime`.
+
+## Propósito
+
+ARKEA investiga una arquitectura en la que una abstracción puede reconocer relaciones, razonar, generar nuevas abstracciones, validar sus creaciones y evolucionar sus propios mecanismos intelectuales. No se afirma todavía que produzca inteligencia emergente: esa afirmación requiere experimentos reproducibles.
+
+ARKEA nace dentro del modelo de existencia de PER. No implementa una segunda identidad, almacén, custodia, recuperación ni ruta de mutación. Cada abstracción que deba persistir como entidad debe utilizar los mecanismos de identidad y evolución de PER.
+
+## Principios fundacionales
+
+1. **Independencia intelectual:** una abstracción intelectual requiere identidad propia, autonomía operacional e intelectual y generatividad recursiva. Procedencia no equivale a dependencia.
+2. **Validación constitutiva:** crear no basta. Toda creación debe poder evaluarse y el mecanismo evaluador debe exponer sus criterios y límites.
+3. **Permanencia dimensional:** toda validación conserva tres dimensiones: interna, relacional y externa. Sus criterios, evidencias, interpretaciones y relaciones pueden evolucionar.
+4. **Resolución recursiva:** ante incompatibilidades se intenta compatibilizar, contextualizar y, si la estructura es insuficiente, reorganizar o generar una abstracción nueva.
+5. **Generación dual:** una abstracción puede generarse por necesidad (insuficiencia detectada) o por descubrimiento (posibilidad nueva).
+6. **Continuidad legítima:** identidad, procedencia y evolución deben respetar RootCID, autoridad, transiciones y recuperación de PER.
+
+## Integración nativa con PER
+
+ARKEA importa y reutiliza:
+- `runtime.Entity` y `runtime.Identity` para identidad y vinculación de una abstracción con una entidad persistente.
+- `runtime.Snapshot` para referenciar una versión observada, sin duplicar la memoria confirmada.
+- `runtime.RootCID` como identidad conceptual estable.
+- `runtime.ZyrionValue` para resultados ternarios explícitos.
+- Los contratos existentes de creencias, evidencia, registros cognitivos, Gene y `RequestTransition()` cuando el flujo requiera persistencia o mutación.
+
+ARKEA no puede autenticar actores, conceder capacidades, ejecutar Gene, escribir directamente en una entidad ni confirmar transiciones. Una propuesta intelectual no es autoridad. Toda mutación confirmada continúa pasando por `Entity.RequestTransition()`.
+
+El Mind existente en `runtime.EvaluateMind` se conserva como coordinador cognitivo implementado. ARKEA amplía el campo de investigación; no lo reemplaza ni atribuye a ese coordinador capacidades aún no implementadas.
+
+## Modelo semántico inicial
+
+Una abstracción ARKEA es un descriptor intelectual vinculado a una entidad PER:
+
+`A = (RootCID, EntityVersion, Label, Relations, Capabilities, Constraints, Provenance)`
+
+- `RootCID`: identidad persistente de la entidad PER.
+- `EntityVersion`: versión concreta cuyo estado fue observado.
+- `Relations`: relaciones semánticas que la abstracción declara.
+- `Capabilities`: capacidades descriptivas disponibles; no son permisos.
+- `Constraints`: condiciones y límites declarados.
+- `Provenance`: relación explícita con abstracciones o entidades de origen.
+
+El descriptor no copia el estado privado de PER ni pretende revelar la implementación de los mecanismos que describe. Su validez depende de la entidad y versión a las que está vinculado.
+
+## Validación Unificada (MVU)
+
+Las tres dimensiones son obligatorias y no se someten a votación:
+
+- **Interna:** coherencia de la abstracción con su estructura, identidad, reglas y restricciones.
+- **Relacional:** compatibilidad con las abstracciones y relaciones pertinentes.
+- **Externa:** correspondencia con evidencia y condiciones del entorno referido.
+
+Cada evaluación debe declarar contexto, resultado Zyrion, justificación y referencias de evidencia. La ausencia de evidencia se conserva como indeterminación, no se transforma en falsedad ni en verdad.
+
+El primer unificador es conservador:
+- Las tres dimensiones verdaderas → aceptación dentro del alcance declarado.
+- Alguna dimensión indeterminada y ninguna contradicha → solicitar evidencia o evaluación adicional.
+- Una dimensión contradicha → revisión; la naturaleza del fallo distingue corrección, reorganización o generación de una abstracción nueva.
+
+Una dimensión no puede ser omitida por conveniencia contextual. El contexto determina cómo se interpreta y qué evidencia es pertinente, no elimina la dimensión.
+
+## Límites de la primera versión
+
+Esta fundación no implementa todavía:
+- un motor general de silogismo o un sistema completo de pruebas;
+- descubrimiento autónomo de evidencia;
+- generación automática de abstracciones hijas;
+- aprendizaje o modificación autónoma de reglas;
+- validación externa universal;
+- demostración de inteligencia emergente.
+
+Esos mecanismos se incorporarán en etapas pequeñas y con pruebas falsables. No se confundirá una combinación de datos o reglas preprogramadas con una capacidad intelectual nueva.
+
+## English summary
+
+ARKEA is a native recursive abstract-intelligence research architecture inside PrismaTec-PER. It reuses PER identity, snapshots, Zyrion's explicit ternary values, evidence, cognitive records, and the sole authorized transition path. Its foundational hypothesis is that an abstraction can reason over relations, generate new abstractions, validate creations through permanent internal/relational/external dimensions, and recursively evolve its intellectual mechanisms. This is a research contract, not a claim that emergent intelligence has already been demonstrated.
