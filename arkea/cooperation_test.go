@@ -31,18 +31,24 @@ func submitTestContribution(t *testing.T, protocol *CooperativeProtocol, now tim
 func TestContributionLifecycleSeparatesReceiptValidationAndIntegration(t *testing.T) {
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	protocol, err := NewCooperativeProtocol(8)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	item := submitTestContribution(t, protocol, now)
 	if item.Status != ContributionReceived {
 		t.Fatalf("status=%s", item.Status)
 	}
 	evaluated, err := protocol.EvaluateContribution(item.ID, 4, contributionAssessments(), now.Add(time.Second))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if evaluated.Status != ContributionAccepted {
 		t.Fatalf("status=%s", evaluated.Status)
 	}
 	proposal, err := protocol.ProposeIntegration(item.ID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !proposal.RequiresPERApproval || proposal.ParentVersion != 4 {
 		t.Fatalf("unsafe integration proposal: %+v", proposal)
 	}
@@ -78,7 +84,9 @@ func TestContributionPreservesIndeterminateValidation(t *testing.T) {
 	assessments := contributionAssessments()
 	assessments[2].Value = per.ZyrionIndeterminate
 	result, err := protocol.EvaluateContribution(item.ID, 4, assessments, now.Add(time.Second))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if result.Status != ContributionIndeterminate {
 		t.Fatalf("status=%s", result.Status)
 	}
@@ -98,7 +106,9 @@ func TestContributionContradictionIsRejected(t *testing.T) {
 	assessments[2].Value = per.ZyrionFalse
 	assessments[2].Failure = FailureCorrectable
 	result, err := protocol.EvaluateContribution(item.ID, 4, assessments, now.Add(time.Second))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if result.Status != ContributionRejected {
 		t.Fatalf("status=%s", result.Status)
 	}
@@ -109,7 +119,9 @@ func TestStaleOrExpiredContributionCannotBeAccepted(t *testing.T) {
 	protocol, _ := NewCooperativeProtocol(2)
 	item := submitTestContribution(t, protocol, now)
 	result, err := protocol.EvaluateContribution(item.ID, 5, contributionAssessments(), now.Add(time.Second))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if result.Status != ContributionSuperseded {
 		t.Fatalf("status=%s", result.Status)
 	}
