@@ -20,7 +20,9 @@ func TestSelectIntellectualEngineRequiresExactContract(t *testing.T) {
 func TestSelectIntellectualEngineDoesNotGuessAcrossNatures(t *testing.T) {
 	engine := EngineDescriptor{ID: "relational", Version: 1, Nature: NatureRelationalInference, Capabilities: []string{"horn"}, RequiredInputs: []string{"facts"}, Produces: []string{"derivations"}, EvidenceCIDs: []string{"evidence"}}
 	got, err := SelectIntellectualEngine(EngineNeed{Nature: NatureStructuralAnalysis, RequiredCapabilities: []string{"horn"}, AvailableInputs: []string{"facts"}, RequiredOutputs: []string{"derivations"}}, []EngineDescriptor{engine})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got.Eligible {
 		t.Fatal("engine of a different intellectual nature was selected")
 	}
