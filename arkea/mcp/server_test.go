@@ -281,13 +281,21 @@ func TestMCPCompilesAndExecutesDiscoveredRuleWithoutPromotingItsTruth(t *testing
 func TestMCPDiscoversCrossPredicateComposition(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":51,"method":"tools/call","params":{"name":"arkea.discover_compositions","arguments":{"facts":[{"statement":{"subject":"a","predicate":"owns","object":"b"},"value":1,"evidence_cids":["e1"]},{"statement":{"subject":"b","predicate":"located-in","object":"c"},"value":1,"evidence_cids":["e2"]},{"statement":{"subject":"a","predicate":"eligible-for","object":"c"},"value":1,"evidence_cids":["e3"]},{"statement":{"subject":"d","predicate":"owns","object":"e"},"value":1,"evidence_cids":["e4"]},{"statement":{"subject":"e","predicate":"located-in","object":"f"},"value":1,"evidence_cids":["e5"]},{"statement":{"subject":"d","predicate":"eligible-for","object":"f"},"value":1,"evidence_cids":["e6"]}],"options":{"min_support":2,"max_candidates":16}}}}`
 	var output bytes.Buffer
-	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
 	var response map[string]any
-	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
 	result := response["result"].(map[string]any)
-	if result["isError"] != false { t.Fatalf("composition discovery failed: %+v", result) }
+	if result["isError"] != false {
+		t.Fatalf("composition discovery failed: %+v", result)
+	}
 	items := result["structuredContent"].([]any)
-	if len(items) != 1 { t.Fatalf("unexpected composition hypotheses: %+v", items) }
+	if len(items) != 1 {
+		t.Fatalf("unexpected composition hypotheses: %+v", items)
+	}
 	item := items[0].(map[string]any)
 	candidate := item["candidate"].(map[string]any)
 	if candidate["id"] != "induced-composition:owns+located-in->eligible-for" ||
