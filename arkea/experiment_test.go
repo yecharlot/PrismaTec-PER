@@ -26,12 +26,14 @@ func supportedExperimentFixture(t *testing.T) (AbstractionCandidate, ExperimentP
 	for _, taskID := range plan.HoldoutTaskIDs {
 		trials = append(trials, PairedTrial{
 			Baseline: TrialObservation{
-				TaskID: taskID, Value: per.ZyrionFalse, OutputDigest: "baseline-output-" + taskID,
+				TaskID: taskID, InputDigest: "input-" + taskID, BudgetProfileID: "budget-v1",
+				Value: per.ZyrionFalse, OutputDigest: "baseline-output-" + taskID,
 				UsedCapabilityIDs: []string{"recognize-relations", "evaluate-conditions"},
 				EvidenceCIDs:      []string{"baseline-evidence-" + taskID},
 			},
 			Candidate: TrialObservation{
-				TaskID: taskID, Value: per.ZyrionTrue, OutputDigest: "candidate-output-" + taskID,
+				TaskID: taskID, InputDigest: "input-" + taskID, BudgetProfileID: "budget-v1",
+				Value: per.ZyrionTrue, OutputDigest: "candidate-output-" + taskID,
 				UsedCapabilityIDs: []string{"conditional-relation-assessment", "recognize-relations", "evaluate-conditions"},
 				EvidenceCIDs:      []string{"candidate-evidence-" + taskID},
 			},
@@ -140,5 +142,19 @@ func TestEvaluateExperimentRequiresDistinctCandidateCapability(t *testing.T) {
 	plan.CandidateCapabilityID = "recognize-relations"
 	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
 		t.Fatal("experiment treated a source capability as a new candidate capability")
+	}
+}
+
+func TestEvaluateExperimentRequiresIdenticalInputsAndBudgets(t *testing.T) {
+	candidate, plan, trials, reviews := supportedExperimentFixture(t)
+	trials[0].Candidate.InputDigest = "different-input"
+	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
+		t.Fatal("paired trial accepted different task inputs")
+	}
+
+	candidate, plan, trials, reviews = supportedExperimentFixture(t)
+	trials[0].Candidate.BudgetProfileID = "larger-budget"
+	if _, err := EvaluateExperiment(candidate, plan, trials, reviews); err == nil {
+		t.Fatal("paired trial accepted different resource budgets")
 	}
 }
