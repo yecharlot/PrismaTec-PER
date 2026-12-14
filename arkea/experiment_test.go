@@ -15,12 +15,12 @@ func supportedExperimentFixture(t *testing.T) (AbstractionCandidate, ExperimentP
 		t.Fatal(err)
 	}
 	plan := ExperimentPlan{
-		ID: "experiment-conditional-relations-v1",
-		CandidateID: candidate.CandidateID,
+		ID:                    "experiment-conditional-relations-v1",
+		CandidateID:           candidate.CandidateID,
 		CandidateCapabilityID: "conditional-relation-assessment",
 		BaselineCapabilityIDs: []string{"recognize-relations", "evaluate-conditions"},
-		DevelopmentTaskIDs: []string{"dev-1", "dev-2"},
-		HoldoutTaskIDs: []string{"holdout-1", "holdout-2", "holdout-3"},
+		DevelopmentTaskIDs:    []string{"dev-1", "dev-2"},
+		HoldoutTaskIDs:        []string{"holdout-1", "holdout-2", "holdout-3"},
 	}
 	trials := make([]PairedTrial, 0, len(plan.HoldoutTaskIDs))
 	for _, taskID := range plan.HoldoutTaskIDs {
@@ -28,12 +28,12 @@ func supportedExperimentFixture(t *testing.T) (AbstractionCandidate, ExperimentP
 			Baseline: TrialObservation{
 				TaskID: taskID, Value: per.ZyrionFalse, OutputDigest: "baseline-output-" + taskID,
 				UsedCapabilityIDs: []string{"recognize-relations", "evaluate-conditions"},
-				EvidenceCIDs: []string{"baseline-evidence-" + taskID},
+				EvidenceCIDs:      []string{"baseline-evidence-" + taskID},
 			},
 			Candidate: TrialObservation{
 				TaskID: taskID, Value: per.ZyrionTrue, OutputDigest: "candidate-output-" + taskID,
 				UsedCapabilityIDs: []string{"conditional-relation-assessment", "recognize-relations", "evaluate-conditions"},
-				EvidenceCIDs: []string{"candidate-evidence-" + taskID},
+				EvidenceCIDs:      []string{"candidate-evidence-" + taskID},
 			},
 		})
 	}
