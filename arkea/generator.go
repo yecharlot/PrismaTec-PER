@@ -33,15 +33,15 @@ type CapabilitySource struct {
 // two declared source capabilities. All assessments are supplied explicitly;
 // this first generator does not pretend to be an autonomous evaluator.
 type CandidateRequest struct {
-	ParentRootCID       per.RootCID
-	ParentVersion       uint64
-	Need                IntellectualNeed
-	SourceAbstractions  []Abstraction
-	Sources             []CapabilitySource
-	ProposedCapability  Capability
-	Relations           []Relation
-	Constraints         []Constraint
-	NeedAssessments     []DimensionAssessment
+	ParentRootCID        per.RootCID
+	ParentVersion        uint64
+	Need                 IntellectualNeed
+	SourceAbstractions   []Abstraction
+	Sources              []CapabilitySource
+	ProposedCapability   Capability
+	Relations            []Relation
+	Constraints          []Constraint
+	NeedAssessments      []DimensionAssessment
 	CandidateAssessments []DimensionAssessment
 }
 
