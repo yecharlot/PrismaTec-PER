@@ -66,7 +66,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("recover ARKEA PER registry: %v", err)
 	}
-	protocol, err := arkea.NewPERCooperativeProtocol(entity, actorID, capability)
+	protocol, err := arkea.NewPERCooperativeProtocol(entity, store, actorID, capability)
 	if err != nil {
 		log.Fatalf("configure persistent ACIP registry: %v", err)
 	}
