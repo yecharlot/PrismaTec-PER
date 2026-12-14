@@ -62,6 +62,33 @@ func TestDiscoverRulesInducesTransitivityAndKeepsItIndeterminate(t *testing.T) {
 	}
 }
 
+func TestDiscoverRulesCountsDistinctChainsEvenWhenConclusionMatches(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "connected-to", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"b", "connected-to", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "connected-to", "d"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "connected-to", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		// An exact duplicate observation must not inflate the support count.
+		{Statement: Statement{"a", "connected-to", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+	}
+	rules, err := DiscoverRules(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != 1 {
+		t.Fatalf("expected one induced rule, got %+v", rules)
+	}
+	rule := rules[0]
+	if rule.Support != 2 || len(rule.Examples) != 2 {
+		t.Fatalf("distinct paths to the same conclusion were collapsed or duplicate facts inflated support: %+v", rule)
+	}
+	for _, example := range rule.Examples {
+		if example.Conclusion != (Statement{"a", "connected-to", "c"}) {
+			t.Fatalf("unexpected derived conclusion: %+v", example)
+		}
+	}
+}
+
 func TestDiscoverRulesMarksObservedCounterexample(t *testing.T) {
 	facts := []ReasoningFact{
 		{Statement: Statement{"a", "part-of", "b"}, Value: per.ZyrionTrue},
