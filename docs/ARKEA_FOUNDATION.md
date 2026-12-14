@@ -156,3 +156,16 @@ La siguiente validación científica debe congelar implementaciones y tareas fue
 La operación MCP `arkea.specialize_and_reason` permite que un modelo externo solicite la especialización y ejecute el motor en una misma llamada. No existe todavía un almacén persistente de motores especializados ni síntesis arbitraria de código. Esta etapa implementa especialización estructural acotada (partial evaluation) de una regla descubierta, no generación autónoma general de algoritmos.
 
 La prueba verifica que una regla inducida se convierte en un motor reproducible, que el motor deriva una relación nueva sobre hechos de entrada, que mantiene el RootCID/versión declarados y que una hipótesis contradicha o insuficientemente respaldada no puede especializarse.
+
+
+## Inducción relacional composicional 0.2
+
+Se añade `arkea.DiscoverCompositions` y la herramienta MCP `arkea.discover_compositions`. A diferencia de la inducción de transitividad 0.1, esta operación puede proponer reglas binarias con tres predicados diferentes:
+
+`p(x,y) AND q(y,z) => r(x,z)`
+
+La hipótesis solo se genera cuando los dos enlaces y la relación entre sus extremos aparecen como observaciones positivas. Cada ejemplo conserva las tres observaciones y sus referencias de evidencia. Las observaciones negativas explícitas para la relación de salida se conservan como contraejemplos y marcan la hipótesis como contradicha. Una conclusión ausente no se interpreta como falsa.
+
+El descubrimiento está acotado a 2048 hechos por solicitud, umbral mínimo de soporte configurable y máximo de candidatos. El soporte cuenta caminos observados distintos, no evidencia estadísticamente independiente. La operación descubre composiciones relacionales binarias; no implica que haya descubierto reglas arbitrarias, causalidad ni leyes universales. Los resultados siguen siendo hipótesis y no se instalan automáticamente.
+
+Ejemplo de forma posible: `owns(x,y) AND located-in(y,z) => eligible-for(x,z)`. La observación repetida de esta estructura puede sugerir una regla candidata, pero no prueba que sea válida fuera de los casos observados. La ausencia de evidencia no se transforma en negación.
