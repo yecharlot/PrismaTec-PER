@@ -51,7 +51,14 @@ func DiscoverRules(facts []ReasoningFact, options RuleDiscoveryOptions) ([]Disco
 			return nil, fmt.Errorf("arkea: discovery fact %d: %w", i, err)
 		}
 	}
-	ordered := append([]ReasoningFact(nil), facts...)
+	mergedFacts := make(map[string]ReasoningFact, len(facts))
+	for _, fact := range facts {
+		mergeFact(mergedFacts, fact)
+	}
+	ordered := make([]ReasoningFact, 0, len(mergedFacts))
+	for _, fact := range mergedFacts {
+		ordered = append(ordered, fact)
+	}
 	sort.Slice(ordered, func(i, j int) bool { return factKey(ordered[i]) < factKey(ordered[j]) })
 	byPredicate := make(map[string][]ReasoningFact)
 	negative := make(map[string][]ReasoningFact)
