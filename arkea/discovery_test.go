@@ -1,0 +1,75 @@
+package arkea
+
+import (
+	"testing"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
+)
+
+func TestNativeLanguageInterpreterExtractsMeaningWithoutClaimingTruth(t *testing.T) {
+	result, err := InterpretLanguage("La luz es buena. El fuego causa calor.", "es", []string{"cid:observation"})
+	if err != nil { t.Fatal(err) }
+	if !result.Complete || len(result.Assertions)!=2 { t.Fatalf("unexpected interpretation: %+v",result) }
+	first:=result.Assertions[0]
+	if first.Subject!="La luz" || first.Predicate!="is" || first.Object!="buena" ||
+		first.Value!=per.ZyrionIndeterminate || len(first.Evidence)!=1 {
+		t.Fatalf("semantic assertion lost meaning, evidence, or uncertainty: %+v",first)
+	}
+	second:=result.Assertions[1]
+	if second.Subject!="El fuego" || second.Predicate!="causes" || second.Object!="calor" {
+		t.Fatalf("causal relation not interpreted: %+v",second)
+	}
+}
+
+func TestNativeLanguageInterpreterPreservesUnresolvedText(t *testing.T) {
+	result,err:=InterpretLanguage("La luz es buena. Quizás mañana llueva.", "es", nil)
+	if err!=nil { t.Fatal(err) }
+	if result.Complete || len(result.Assertions)!=1 || len(result.Unresolved)!=1 {
+		t.Fatalf("unsupported clause was guessed or discarded: %+v",result)
+	}
+}
+
+func TestNativeLanguageInterpreterRejectsUnknownLanguage(t *testing.T) {
+	if _,err:=InterpretLanguage("The sun is bright.", "fr", nil); err==nil {
+		t.Fatal("unsupported language was silently accepted")
+	}
+}
+
+func TestDiscoverRulesInducesTransitivityAndKeepsItIndeterminate(t *testing.T) {
+	facts:=[]ReasoningFact{
+		{Statement:Statement{"a","connected-to","b"},Value:per.ZyrionTrue,EvidenceCIDs:[]string{"e1"}},
+		{Statement:Statement{"b","connected-to","c"},Value:per.ZyrionTrue,EvidenceCIDs:[]string{"e2"}},
+		{Statement:Statement{"d","connected-to","e"},Value:per.ZyrionTrue,EvidenceCIDs:[]string{"e3"}},
+		{Statement:Statement{"e","connected-to","f"},Value:per.ZyrionTrue,EvidenceCIDs:[]string{"e4"}},
+	}
+	rules,err:=DiscoverRules(facts,RuleDiscoveryOptions{MinSupport:2,MaxCandidates:10})
+	if err!=nil { t.Fatal(err) }
+	if len(rules)!=1 { t.Fatalf("expected one induced rule, got %+v",rules) }
+	rule:=rules[0]
+	if rule.Status!="indeterminate" || rule.Value!=per.ZyrionIndeterminate || rule.Support!=2 ||
+		rule.Candidate.ID!="induced-transitivity:connected-to" || len(rule.EvidenceCIDs)!=4 {
+		t.Fatalf("candidate rule was not properly scoped or overclaimed: %+v",rule)
+	}
+}
+
+func TestDiscoverRulesMarksObservedCounterexample(t *testing.T) {
+	facts:=[]ReasoningFact{
+		{Statement:Statement{"a","part-of","b"},Value:per.ZyrionTrue},
+		{Statement:Statement{"b","part-of","c"},Value:per.ZyrionTrue},
+		{Statement:Statement{"d","part-of","e"},Value:per.ZyrionTrue},
+		{Statement:Statement{"e","part-of","f"},Value:per.ZyrionTrue},
+		{Statement:Statement{"a","part-of","c"},Value:per.ZyrionFalse,EvidenceCIDs:[]string{"counterexample"}},
+	}
+	rules,err:=DiscoverRules(facts,RuleDiscoveryOptions{MinSupport:2,MaxCandidates:10})
+	if err!=nil { t.Fatal(err) }
+	if len(rules)!=1 || rules[0].Status!="contradicted" || rules[0].Value!=per.ZyrionFalse ||
+		len(rules[0].Counterexamples)!=1 {
+		t.Fatalf("counterexample did not constrain the induced rule: %+v",rules)
+	}
+}
+
+func TestDiscoverRulesRequiresBoundedValidOptions(t *testing.T) {
+	if _,err:=DiscoverRules(nil,RuleDiscoveryOptions{MinSupport:1,MaxCandidates:10}); err==nil {
+		t.Fatal("invalid support threshold accepted")
+	}
+}
