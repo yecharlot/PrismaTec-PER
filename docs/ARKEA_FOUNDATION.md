@@ -74,12 +74,12 @@ El origen externo registra proveedor, modelo y sesión declarados. Estos campos 
 ### Herramientas MCP
 
 - `arkea.submit_contribution`: recibe una contribución con identidad padre, versión, origen declarado, afirmaciones y referencias de evidencia.
-- `arkea.evaluate_contribution`: solicita evaluación a un evaluador local confiable configurado en el servidor. El cliente MCP no puede enviar sus propias evaluaciones ni aprobar su contribución. La versión padre actual debe obtenerse de una fuente PER confiable.
+- `arkea.evaluate_contribution`: solicita evaluación a un evaluador local confiable configurado en el servidor. El cliente MCP no puede enviar sus propias evaluaciones ni aprobar su contribución. El evaluador local obtiene la versión padre actual directamente de una fuente PER confiable; el cliente MCP no puede declarar esa versión.
 - `arkea.get_contribution`: recupera el estado y la procedencia.
 - `arkea.propose_integration`: prepara una propuesta para revisión y aprobación mediante PER.
 
 ### Límites de 0.1
 
-El registro de cooperación es local, en memoria y limitado por capacidad; no sobrevive al reinicio del proceso. No autentica proveedores, modelos, revisores ni evidencia externa. El servidor MCP predeterminado no configura un evaluador confiable; por ello, la herramienta de evaluación rechaza solicitudes hasta que la aplicación anfitriona inyecte un evaluador local de confianza. La versión padre actual es declarada por el host MCP y debe obtenerse de una fuente PER confiable. La API de evaluación interna no debe exponerse directamente a clientes externos. No hay aprendizaje automático de parámetros ni incorporación persistente automática. La integración efectiva sigue dependiendo de una transición PER autorizada fuera de estas herramientas.
+El registro de cooperación es local, en memoria y limitado por capacidad; no sobrevive al reinicio del proceso. No autentica proveedores, modelos, revisores ni evidencia externa. El servidor MCP predeterminado no configura un evaluador confiable; por ello, la herramienta de evaluación rechaza solicitudes hasta que la aplicación anfitriona inyecte un evaluador local de confianza. La versión padre actual la resuelve el evaluador local desde una fuente PER confiable, nunca desde argumentos del cliente MCP. La API de evaluación interna no debe exponerse directamente a clientes externos. No hay aprendizaje automático de parámetros ni incorporación persistente automática. La integración efectiva sigue dependiendo de una transición PER autorizada fuera de estas herramientas.
 
 ACIP establece un flujo de gobernanza intelectual, no una prueba de inteligencia general ni de novedad científica.
