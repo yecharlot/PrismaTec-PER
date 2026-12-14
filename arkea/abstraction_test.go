@@ -101,11 +101,11 @@ func TestAbstractionBindingRejectsStalePERVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = entity.RequestTransition(context.Background(), per.TransitionRequest{
-		ID:             "advance",
-		ActorID:        "owner",
-		Capability:     "any",
+		ID:              "advance",
+		ActorID:         "owner",
+		Capability:      "any",
 		ExpectedVersion: 0,
-		Operation:      testOperation{},
+		Operation:       testOperation{},
 	})
 	if err != nil {
 		t.Fatal(err)
