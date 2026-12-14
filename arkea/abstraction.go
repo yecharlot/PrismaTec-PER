@@ -53,14 +53,14 @@ type AbstractionSpec struct {
 // Abstraction is a version-scoped semantic descriptor bound to one PER entity.
 // It deliberately does not duplicate the entity's committed memory or identity.
 type Abstraction struct {
-	SchemaVersion uint8        `json:"schema_version"`
-	RootCID       per.RootCID   `json:"root_cid"`
-	EntityVersion uint64        `json:"entity_version"`
-	Label         string        `json:"label"`
-	Relations     []Relation    `json:"relations,omitempty"`
-	Capabilities  []Capability  `json:"capabilities,omitempty"`
-	Constraints   []Constraint  `json:"constraints,omitempty"`
-	Provenance    []Provenance  `json:"provenance,omitempty"`
+	SchemaVersion uint8       `json:"schema_version"`
+	RootCID       per.RootCID  `json:"root_cid"`
+	EntityVersion uint64      `json:"entity_version"`
+	Label         string      `json:"label"`
+	Relations     []Relation  `json:"relations,omitempty"`
+	Capabilities  []Capability `json:"capabilities,omitempty"`
+	Constraints   []Constraint `json:"constraints,omitempty"`
+	Provenance    []Provenance `json:"provenance,omitempty"`
 }
 
 // NewAbstraction binds a semantic descriptor to the current identity and
@@ -79,7 +79,7 @@ func NewAbstraction(entity *per.Entity, spec AbstractionSpec) (Abstraction, erro
 		Relations:     append([]Relation(nil), spec.Relations...),
 		Capabilities:  append([]Capability(nil), spec.Capabilities...),
 		Constraints:  append([]Constraint(nil), spec.Constraints...),
-		Provenance:   append([]Provenance(nil), spec.Provenance...),
+		Provenance:    append([]Provenance(nil), spec.Provenance...),
 	}
 	if err := abstraction.Validate(); err != nil {
 		return Abstraction{}, err
@@ -146,19 +146,25 @@ func (a Abstraction) ValidateBinding(entity *per.Entity) error {
 
 func relationIDs(items []Relation) []string {
 	ids := make([]string, len(items))
-	for i := range items { ids[i] = items[i].ID }
+	for i := range items {
+		ids[i] = items[i].ID
+	}
 	return ids
 }
 
 func capabilityIDs(items []Capability) []string {
 	ids := make([]string, len(items))
-	for i := range items { ids[i] = items[i].ID }
+	for i := range items {
+		ids[i] = items[i].ID
+	}
 	return ids
 }
 
 func constraintIDs(items []Constraint) []string {
 	ids := make([]string, len(items))
-	for i := range items { ids[i] = items[i].ID }
+	for i := range items {
+		ids[i] = items[i].ID
+	}
 	return ids
 }
 
