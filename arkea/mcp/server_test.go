@@ -65,9 +65,13 @@ func TestCallDescribeReturnsAuthorityBoundary(t *testing.T) {
 func TestUnknownToolIsRejected(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"per.commit","arguments":{}}}`
 	var output bytes.Buffer
-	if err:=NewServer().Serve(context.Background(),strings.NewReader(input),&output); err!=nil { t.Fatal(err) }
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
 	var response map[string]any
-	if err:=json.Unmarshal(bytes.TrimSpace(output.Bytes()),&response); err!=nil { t.Fatal(err) }
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
 	if response["error"] == nil {
 		t.Fatal("unknown tool was not rejected")
 	}
