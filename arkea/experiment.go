@@ -113,6 +113,12 @@ func EvaluateExperiment(
 	if len(sourceIDs) < 2 {
 		return ExperimentReport{}, fmt.Errorf("arkea: candidate provenance does not contain two source capabilities")
 	}
+	if containsAll(sourceIDs, []string{plan.CandidateCapabilityID}) {
+		return ExperimentReport{}, fmt.Errorf("arkea: candidate capability must differ from its source capabilities")
+	}
+	if !containsAll(plan.BaselineCapabilityIDs, sourceIDs) {
+		return ExperimentReport{}, fmt.Errorf("arkea: baseline must expose every source capability used by the candidate")
+	}
 
 	trialByTask := make(map[string]PairedTrial, len(trials))
 	for _, trial := range trials {
@@ -144,11 +150,14 @@ func EvaluateExperiment(
 		if err := validateObservation(trial.Candidate); err != nil {
 			return ExperimentReport{}, fmt.Errorf("arkea: candidate task %q: %w", taskID, err)
 		}
-		if !usesOnly(trial.Baseline.UsedCapabilityIDs, plan.BaselineCapabilityIDs) {
-			return ExperimentReport{}, fmt.Errorf("arkea: baseline task %q used undeclared capabilities", taskID)
+		if !usesOnly(trial.Baseline.UsedCapabilityIDs, plan.BaselineCapabilityIDs) ||
+			!containsAll(trial.Baseline.UsedCapabilityIDs, plan.BaselineCapabilityIDs) {
+			return ExperimentReport{}, fmt.Errorf("arkea: baseline task %q must use exactly its declared capabilities", taskID)
 		}
-		if !containsAll(trial.Candidate.UsedCapabilityIDs, append([]string{plan.CandidateCapabilityID}, sourceIDs...)) {
-			return ExperimentReport{}, fmt.Errorf("arkea: candidate task %q did not record the candidate and all source capabilities", taskID)
+		candidateCapabilities := append([]string{plan.CandidateCapabilityID}, sourceIDs...)
+		if !usesOnly(trial.Candidate.UsedCapabilityIDs, candidateCapabilities) ||
+			!containsAll(trial.Candidate.UsedCapabilityIDs, candidateCapabilities) {
+			return ExperimentReport{}, fmt.Errorf("arkea: candidate task %q must record exactly the candidate and all source capabilities", taskID)
 		}
 
 		switch {
