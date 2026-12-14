@@ -31,11 +31,11 @@ const (
 // Zyrion Indeterminate is preserved; missing evidence is never guessed.
 type DimensionAssessment struct {
 	Dimension    ValidationDimension `json:"dimension"`
-	Value        per.ZyrionValue      `json:"value"`
-	Context      string               `json:"context"`
-	Rationale    string               `json:"rationale"`
-	EvidenceCIDs []string             `json:"evidence_cids,omitempty"`
-	Failure      FailureMode          `json:"failure,omitempty"`
+	Value        per.ZyrionValue     `json:"value"`
+	Context      string              `json:"context"`
+	Rationale    string              `json:"rationale"`
+	EvidenceCIDs []string            `json:"evidence_cids,omitempty"`
+	Failure      FailureMode         `json:"failure,omitempty"`
 }
 
 // ValidationDecision is a recommendation, not permission to mutate a PER entity.
