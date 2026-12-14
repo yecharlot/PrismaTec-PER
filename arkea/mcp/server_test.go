@@ -96,3 +96,19 @@ func TestCallReasonRunsBoundedARKEAEngine(t *testing.T) {
 		t.Fatalf("wrong reasoning scope: %+v", structured)
 	}
 }
+
+func TestCallSelectEngineChecksDeclaredContract(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"arkea.select_engine","arguments":{"need":{"nature":"relational-inference","required_capabilities":["horn"],"available_inputs":["facts"],"required_outputs":["derivations"]},"engines":[{"id":"horn-v1","version":1,"nature":"relational-inference","capabilities":["horn"],"required_inputs":["facts"],"produces":["derivations"],"constraints":[],"evidence_cids":["evidence:engine"]}]}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)["structuredContent"].(map[string]any)
+	if result["eligible"] != true {
+		t.Fatalf("compatible engine was not selected: %+v", result)
+	}
+}
