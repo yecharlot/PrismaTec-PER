@@ -91,6 +91,6 @@ ARKEA is a native recursive abstract-intelligence research architecture inside P
 - Las conclusiones conservan RootCID, versión observada, regla, premisas y evidencia de origen.
 - La clausura recursiva se detiene al alcanzar un punto fijo o un límite explícito de rondas, derivaciones o evaluaciones.
 - Los hechos falsos se conservan como información, pero no se utilizan como soporte positivo de una conclusión.
-- Los hechos indeterminados producen conclusiones indeterminadas; nunca se convierten silenciosamente en verdaderos.
+- Los hechos indeterminados producen conclusiones indeterminadas; nunca se convierten silenciosamente en verdaderos.\n- Si una misma relación tiene soporte verdadero y falso, el motor la trata como indeterminada para inferir y expone la contradicción en el resultado.
 
 El punto de entrada `ReasonForAbstraction` comprueba que la abstracción siga vinculada a la identidad y versión actuales de la entidad PER antes de iniciar el razonamiento. Una evolución posterior vuelve obsoleta esa descripción y exige reconstruir o actualizar su vínculo explícitamente.\n\nEste motor es deliberadamente acotado: ejecuta reglas relacionales declarativas, no interpreta lenguaje natural, no descubre por sí solo reglas nuevas y no prueba todavía la generación de abstracciones. Tampoco resuelve automáticamente contradicciones entre afirmaciones incompatibles. Es una primera base falsable para ampliar después el silogismo propio de cada abstracción.
