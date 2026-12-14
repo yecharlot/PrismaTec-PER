@@ -140,13 +140,35 @@ func (e SpecializedEngine) Execute(
 	if e.fingerprint == "" || e.hypothesisValue != per.ZyrionIndeterminate {
 		return ReasoningResult{}, fmt.Errorf("arkea: invalid specialized engine state")
 	}
-	return Reason(ctx, ReasoningRequest{
+	result, err := Reason(ctx, ReasoningRequest{
 		RootCID:         rootCID,
 		ObservedVersion: version,
 		Facts:           facts,
 		Rules:           []InferenceRule{cloneInferenceRule(e.rule)},
 		Options:         options,
 	})
+	if err != nil {
+		return ReasoningResult{}, err
+	}
+
+	// A hypothesis is not a proven inference law. Combine its epistemic value
+	// with every derived conclusion so True premises cannot turn an unvalidated
+	// rule into a True conclusion.
+	rebuilt := make(map[string]ReasoningFact, len(facts)+len(result.Derivations))
+	for _, fact := range facts {
+		mergeFact(rebuilt, fact)
+	}
+	for index := range result.Derivations {
+		derivation := &result.Derivations[index]
+		value, err := per.ZyrionAnd(derivation.Conclusion.Value, e.hypothesisValue)
+		if err != nil {
+			return ReasoningResult{}, err
+		}
+		derivation.Conclusion.Value = value
+		mergeFact(rebuilt, derivation.Conclusion)
+	}
+	result.Facts, result.Contradictions = reasoningSupportFacts(rebuilt)
+	return result, nil
 }
 
 func validateInducedTransitivity(rule InferenceRule) error {
