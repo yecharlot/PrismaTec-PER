@@ -38,7 +38,8 @@ func TestSpecializeDiscoveredRuleBuildsExecutableEngine(t *testing.T) {
 	}
 	descriptor := engine.Descriptor()
 	if descriptor.ID == "" || descriptor.Nature != NatureRelationalInference ||
-		!has(descriptor.Capabilities, "transitivity:connected-to") {
+		!has(descriptor.Capabilities, "transitivity:connected-to") ||
+		!equalStrings(descriptor.SourceCapabilities, []string{"evaluate-conditions", "recognize-relations"}) {
 		t.Fatalf("specialized engine contract is incomplete: %+v", descriptor)
 	}
 	result, err := engine.Execute(context.Background(), "root:specialization-test", 7,
@@ -90,8 +91,9 @@ func TestSpecializedEngineDescriptorIsDefensivelyCopied(t *testing.T) {
 	}
 	first := engine.Descriptor()
 	first.Capabilities[0] = "tampered"
+	first.SourceCapabilities[0] = "tampered"
 	second := engine.Descriptor()
-	if has(second.Capabilities, "tampered") {
+	if has(second.Capabilities, "tampered") || has(second.SourceCapabilities, "tampered") {
 		t.Fatal("caller mutation changed the specialized engine descriptor")
 	}
 }
