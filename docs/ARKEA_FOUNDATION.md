@@ -125,7 +125,7 @@ La siguiente prueba debe comparar la capacidad de la estructura original con la 
 
 1. El plan identifica la candidata, la capacidad propuesta, las capacidades del sistema base y los conjuntos de desarrollo y evaluación.
 2. Exige al menos tres tareas reservadas (`holdout`) y prohíbe que una tarea de desarrollo aparezca también en evaluación.
-3. Para cada tarea reservada se registra una observación del sistema base y otra de la candidata, con el mismo identificador de tarea, resultado Zyrion, huella de salida, capacidades utilizadas y referencias de evidencia.
+3. Para cada tarea reservada se registra una observación del sistema base y otra de la candidata, con el mismo identificador de tarea, huella de entrada idéntica, perfil de presupuesto idéntico, resultado Zyrion, huella de salida, capacidades utilizadas y referencias de evidencia.
 4. La observación base debe limitarse a las capacidades declaradas. La observación candidata debe registrar la capacidad propuesta y todas las capacidades fuente declaradas.
 5. Se requieren dos revisiones de novedad declaradas independientes, con justificación y evidencia. La independencia es una declaración registrada, no una identidad autenticada criptográficamente en esta versión.
 6. Si el sistema base resuelve una tarea, la candidata no demuestra una nueva capacidad respecto a ese caso. Si la candidata falla, la afirmación se rechaza. Si hay indeterminación o faltan revisiones positivas, el resultado queda inconcluso.
