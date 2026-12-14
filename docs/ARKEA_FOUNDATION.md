@@ -79,3 +79,18 @@ Esos mecanismos se incorporarán en etapas pequeñas y con pruebas falsables. No
 ## English summary
 
 ARKEA is a native recursive abstract-intelligence research architecture inside PrismaTec-PER. It reuses PER identity, snapshots, Zyrion's explicit ternary values, evidence, cognitive records, and the sole authorized transition path. Its foundational hypothesis is that an abstraction can reason over relations, generate new abstractions, validate creations through permanent internal/relational/external dimensions, and recursively evolve its intellectual mechanisms. This is a research contract, not a claim that emergent intelligence has already been demonstrated.
+
+
+## Motor de razonamiento relacional 0.1
+
+`arkea.Reason` implementa el primer motor declarativo de silogismo relacional:
+
+- Una afirmación es una terna tipada `(subject, predicate, object)`, acompañada por un valor Zyrion y referencias de evidencia.
+- Una regla contiene una o más premisas y una conclusión; las variables se expresan como términos `$variable`.
+- El motor unifica variables, combina premisas mediante la conjunción ternaria de Zyrion y deriva nuevas afirmaciones.
+- Las conclusiones conservan RootCID, versión observada, regla, premisas y evidencia de origen.
+- La clausura recursiva se detiene al alcanzar un punto fijo o un límite explícito de rondas, derivaciones o evaluaciones.
+- Los hechos falsos se conservan como información, pero no se utilizan como soporte positivo de una conclusión.
+- Los hechos indeterminados producen conclusiones indeterminadas; nunca se convierten silenciosamente en verdaderos.
+
+Este motor es deliberadamente acotado: ejecuta reglas relacionales declarativas, no interpreta lenguaje natural, no descubre por sí solo reglas nuevas y no prueba todavía la generación de abstracciones. Tampoco resuelve automáticamente contradicciones entre afirmaciones incompatibles. Es una primera base falsable para ampliar después el silogismo propio de cada abstracción.
