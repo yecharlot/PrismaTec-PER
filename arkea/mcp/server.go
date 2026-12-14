@@ -150,7 +150,7 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = map[string]any{
 			"name": "ARKEA", "kind": "PER-native recursive intellectual architecture", "isLLM": false,
 			"operations": []string{"bounded relational reasoning", "validated abstraction-candidate generation", "intellectual-engine contract selection", "receive and evaluate external contributions", "propose PER-reviewed integration"},
-			"limits":     []string{"no natural-language understanding engine is implied", "no autonomous need discovery", "no PER entity mutation or custody transfer", "no contribution evidence authentication", "cooperation ledger is in-memory and bounded", "no general-intelligence claim"},
+			"limits":     []string{"no natural-language understanding engine is implied", "no autonomous need discovery", "no PER entity mutation or custody transfer", "no contribution evidence authentication", "no trusted contribution assessor is configured by default", "cooperation ledger is in-memory and bounded", "no general-intelligence claim"},
 			"authority":  "PER exclusively owns identity, persistence, custody and committed transitions",
 		}
 	case "arkea.reason":
