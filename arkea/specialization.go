@@ -16,12 +16,12 @@ import (
 // discovered relational hypothesis. It binds a rule and its provenance into
 // a reusable engine contract; it does not generate arbitrary source code.
 type SpecializedEngine struct {
-	descriptor        EngineDescriptor
-	rule              InferenceRule
+	descriptor         EngineDescriptor
+	rule               InferenceRule
 	sourceCapabilities []string
-	evidenceCIDs      []string
-	fingerprint       string
-	hypothesisValue   per.ZyrionValue
+	evidenceCIDs       []string
+	fingerprint        string
+	hypothesisValue    per.ZyrionValue
 }
 
 // SpecializationOptions bounds the evidence threshold required to compile a
@@ -69,10 +69,10 @@ func SpecializeDiscoveredRule(
 	}
 	rule := cloneInferenceRule(discovered.Candidate)
 	payload, err := json.Marshal(struct {
-		Rule       InferenceRule `json:"rule"`
-		Sources    []string      `json:"sources"`
-		Evidence   []string      `json:"evidence"`
-		Support    int           `json:"support"`
+		Rule     InferenceRule `json:"rule"`
+		Sources  []string      `json:"sources"`
+		Evidence []string      `json:"evidence"`
+		Support  int           `json:"support"`
 	}{rule, sources, evidence, discovered.Support})
 	if err != nil {
 		return SpecializedEngine{}, fmt.Errorf("arkea: encode specialized engine: %w", err)
@@ -141,11 +141,11 @@ func (e SpecializedEngine) Execute(
 		return ReasoningResult{}, fmt.Errorf("arkea: invalid specialized engine state")
 	}
 	return Reason(ctx, ReasoningRequest{
-		RootCID: rootCID,
+		RootCID:         rootCID,
 		ObservedVersion: version,
-		Facts: facts,
-		Rules: []InferenceRule{cloneInferenceRule(e.rule)},
-		Options: options,
+		Facts:           facts,
+		Rules:           []InferenceRule{cloneInferenceRule(e.rule)},
+		Options:         options,
 	})
 }
 
