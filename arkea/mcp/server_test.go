@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 8 {
-		t.Fatalf("tools=%d, want 8 read/proposal/cooperation tools", len(tools))
+	if len(tools) != 10 {
+		t.Fatalf("tools=%d, want 10 tools including interpretation and induction", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
