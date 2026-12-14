@@ -55,12 +55,12 @@ func main() {
 	}()
 
 	config := per.Config{
-		Identity: per.Identity{RootCID: rootCID, NodeID: per.NodeID("arkea-local"), PeerID: per.PeerID("arkea-mcp-stdio")},
-		Authority: per.NewAuthority(actorID, nil),
-		Initial: map[string]string{},
+		Identity:      per.Identity{RootCID: rootCID, NodeID: per.NodeID("arkea-local"), PeerID: per.PeerID("arkea-mcp-stdio")},
+		Authority:     per.NewAuthority(actorID, nil),
+		Initial:       map[string]string{},
 		Authenticator: configuredActorAuthenticator{actorID: actorID},
-		Persister: store,
-		Outbox: store,
+		Persister:     store,
+		Outbox:        store,
 	}
 	entity, err := per.RecoverEntity(ctx, config)
 	if err != nil {
