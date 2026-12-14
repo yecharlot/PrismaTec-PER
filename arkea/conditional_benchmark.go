@@ -75,9 +75,9 @@ func (e recursivePathExecutor) Execute(ctx context.Context, input []byte) (Execu
 		return ExecutionResult{}, err
 	}
 	result, err := Reason(ctx, ReasoningRequest{
-		RootCID: "arkea:conditional-path-benchmark",
+		RootCID:         "arkea:conditional-path-benchmark",
 		ObservedVersion: 1,
-		Facts: task.Facts,
+		Facts:           task.Facts,
 		Rules: []InferenceRule{{
 			ID: "conditional-path:transitivity",
 			Premises: []Pattern{
