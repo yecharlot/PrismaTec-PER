@@ -204,7 +204,7 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.discover_compositions":
 		var args struct {
-			Facts []arkea.ReasoningFact `json:"facts"`
+			Facts   []arkea.ReasoningFact      `json:"facts"`
 			Options arkea.RuleDiscoveryOptions `json:"options"`
 		}
 		if err := decodeArguments(call.Arguments, &args); err != nil {
