@@ -263,4 +263,17 @@ func TestMCPCompilesAndExecutesDiscoveredRuleWithoutPromotingItsTruth(t *testing
 	if reasoning["root_cid"] != "root:mcp-specialization" || reasoning["observed_version"].(float64) != 9 {
 		t.Fatalf("specialized execution lost PER scope: %+v", reasoning)
 	}
+	facts := reasoning["facts"].([]any)
+	foundIndeterminate := false
+	for _, raw := range facts {
+		fact := raw.(map[string]any)
+		statement := fact["statement"].(map[string]any)
+		if statement["subject"] == "u" && statement["predicate"] == "linked" &&
+			statement["object"] == "w" && fact["value"].(float64) == float64(per.ZyrionIndeterminate) {
+			foundIndeterminate = true
+		}
+	}
+	if !foundIndeterminate {
+		t.Fatalf("unvalidated rule produced no indeterminate derived relation: %+v", facts)
+	}
 }
