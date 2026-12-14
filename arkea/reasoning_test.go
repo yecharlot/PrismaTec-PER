@@ -204,3 +204,28 @@ func TestReasonForAbstractionRejectsStalePERVersion(t *testing.T) {
 		t.Fatal("reasoning accepted an abstraction bound to a stale PER version")
 	}
 }
+
+func TestReasonPreservesContradictoryPremiseAsIndeterminate(t *testing.T) {
+	result, err := Reason(context.Background(), ReasoningRequest{
+		RootCID: "root:contradiction",
+		Facts: []ReasoningFact{
+			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-positive"}},
+			{Statement: Statement{"a", "parent-of", "b"}, Value: per.ZyrionFalse, EvidenceCIDs: []string{"cid-negative"}},
+			{Statement: Statement{"b", "parent-of", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"cid-chain"}},
+		},
+		Rules:   []InferenceRule{transitiveRule()},
+		Options: reasoningOptions(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasFact(result.Facts, "a", "parent-of", "c", per.ZyrionIndeterminate) {
+		t.Fatalf("contradictory premise did not produce an indeterminate conclusion: %+v", result.Facts)
+	}
+	if hasFact(result.Facts, "a", "parent-of", "c", per.ZyrionTrue) {
+		t.Fatal("contradictory premise incorrectly supported a true conclusion")
+	}
+	if len(result.Contradictions) != 1 || result.Contradictions[0] != (Statement{"a", "parent-of", "b"}) {
+		t.Fatalf("contradiction was not retained in the result: %+v", result.Contradictions)
+	}
+}
