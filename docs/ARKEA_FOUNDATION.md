@@ -38,3 +38,16 @@ El servidor no expone herramientas para commit PER, transferencia de custodia, m
 El servidor es una primera implementación MCP mínima y acotada, no una certificación completa de conformidad con todas las capacidades opcionales del protocolo. La autenticación/autorización de clientes, transporte HTTP remoto, negociación avanzada, notificaciones de progreso y aislamiento de herramientas quedan fuera de esta etapa. El transporte stdio debe ejecutarse bajo el control del host MCP; no debe exponerse directamente a una red no confiable.
 
 Un modelo conectado puede solicitar operaciones, pero su identidad de modelo o sesión MCP no se convierte en identidad PER ni en autoridad sobre un organismo digital.
+
+
+### Conexión desde un host MCP
+
+Desde la raíz del repositorio, el proceso stdio puede iniciarse con:
+
+```sh
+go run ./cmd/arkea-mcp
+```
+
+El host MCP debe configurarlo como proceso hijo y mantener stdin/stdout reservados al protocolo; los diagnósticos del proceso se envían a stderr. El cliente no debe exponer el proceso directamente a una interfaz de red.
+
+La selección de motores de RIE se ofrece como herramienta `arkea.select_engine`. En esta versión el conjunto de descriptores se entrega en cada solicitud: todavía no existe un registro persistente y versionado de motores ni generación automática de implementaciones especializadas. La herramienta verifica compatibilidad declarada, no la corrección interna del código que implementa el motor.
