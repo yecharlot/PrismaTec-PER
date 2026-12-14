@@ -19,7 +19,7 @@ type RuleDiscoveryOptions struct {
 type RuleExample struct {
 	First      ReasoningFact `json:"first"`
 	Second     ReasoningFact `json:"second"`
-	Conclusion Statement    `json:"conclusion"`
+	Conclusion Statement     `json:"conclusion"`
 }
 
 // DiscoveredRule is a hypothesis, not an accepted inference rule. A lack of
