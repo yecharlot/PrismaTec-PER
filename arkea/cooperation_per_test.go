@@ -15,12 +15,12 @@ func (acipTestAuthenticator) Authenticate(context.Context, string) error { retur
 
 func acipPERConfig(store *per.IPFSStore) per.Config {
 	return per.Config{
-		Identity: per.Identity{RootCID: "root:arkea-acip-registry", NodeID: "node:test", PeerID: "peer:test"},
-		Authority: per.NewAuthority("arkea-owner", nil),
+		Identity:      per.Identity{RootCID: "root:arkea-acip-registry", NodeID: "node:test", PeerID: "peer:test"},
+		Authority:     per.NewAuthority("arkea-owner", nil),
 		Authenticator: acipTestAuthenticator{},
-		Persister: store,
-		Outbox: store,
-		Initial: map[string]string{},
+		Persister:     store,
+		Outbox:        store,
+		Initial:       map[string]string{},
 	}
 }
 
@@ -43,7 +43,7 @@ func TestPERCooperativeProtocolSurvivesRestartAndPreservesEventChain(t *testing.
 
 	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 	input := ContributionInput{
-		Origin: ExternalOrigin{Provider: "declared-provider", Model: "external-model", Session: "session-7"},
+		Origin:        ExternalOrigin{Provider: "declared-provider", Model: "external-model", Session: "session-7"},
 		ParentRootCID: "root:knowledge", ParentVersion: 4,
 		Claims: []ReasoningFact{{Statement: Statement{"entity", "has-property", "value"}, Value: per.ZyrionTrue}},
 	}
@@ -139,7 +139,7 @@ func TestPERCooperativeProtocolRequiresAuthorizedPERTransition(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = protocol.SubmitContributionContext(ctx, ContributionInput{
-		Origin: ExternalOrigin{Provider: "p", Model: "m"},
+		Origin:        ExternalOrigin{Provider: "p", Model: "m"},
 		ParentRootCID: "root:knowledge", ParentVersion: 1,
 		Claims: []ReasoningFact{{Statement: Statement{"s", "p", "o"}, Value: per.ZyrionTrue}},
 	}, time.Now().UTC())
