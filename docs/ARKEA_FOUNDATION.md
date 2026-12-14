@@ -124,3 +124,18 @@ La arquitectura deja un contrato `NaturalLanguageInterpreter` sustituible por mo
 ### Criterio de avance
 
 La siguiente etapa debe ampliar la interpretación composicional (negación, cuantificadores, modalidad, condicionales, referencias y contexto discursivo), y la inducción debe contrastar hipótesis con observaciones nuevas, contraejemplos y condiciones de aplicación. La incorporación de reglas seguirá requiriendo validación independiente y autorización PER; ningún cliente MCP puede convertir por sí mismo una hipótesis en conocimiento comprometido.
+
+## Primer benchmark ejecutable de composición condicional 0.1
+
+`arkea.RunConditionalPathBenchmark` ejecuta dos implementaciones concretas sobre tareas congeladas y pareadas:
+
+- Baseline: reconoce relaciones directas y evalúa su valor Zyrion.
+- Candidata: utiliza el mismo reconocimiento de hechos y la evaluación ternaria, y añade clausura relacional recursiva mediante `Reason`.
+- Ambas reciben los mismos bytes de entrada y el mismo presupuesto temporal declarado por tarea.
+- El runner registra huellas de entrada/salida, capacidades declaradas y referencias de evidencia.
+- La ausencia de una relación directa produce Indeterminate en el baseline; no se convierte en False por falta de observación.
+- Sin revisores independientes, el reporte final permanece Inconclusive aunque la candidata resuelva las tareas y el baseline no pueda determinar el resultado.
+
+La prueba automatizada utiliza tres cadenas de longitudes distintas y ejecuta ambas implementaciones reales del benchmark. Verifica que la candidata deriva la relación transitiva y que el protocolo conserva la incertidumbre del baseline. Es una demostración reproducible de composición recursiva acotada, no de una capacidad intelectual general ni de novedad científica. Las tareas están incluidas en el código de prueba, por lo que no constituyen un holdout secreto ni una evaluación externa independiente.
+
+La siguiente validación científica debe congelar implementaciones y tareas fuera del repositorio de desarrollo, usar un conjunto holdout custodiado por un tercero, capturar evidencia verificable de ejecución y obtener revisiones independientes autenticadas. Solo entonces podrá evaluarse una afirmación de novedad más fuerte.
