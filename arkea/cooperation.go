@@ -62,8 +62,8 @@ type Contribution struct {
 type IntegrationProposal struct {
 	ProposalID          string           `json:"proposal_id"`
 	ContributionID      string           `json:"contribution_id"`
-	ParentRootCID per.RootCID        `json:"parent_root_cid"`
-	ParentVersion uint64             `json:"parent_version"`
+	ParentRootCID per.RootCID `json:"parent_root_cid"`
+	ParentVersion uint64 `json:"parent_version"`
 	Claims        []ReasoningFact    `json:"claims"`
 	EvidenceCIDs  []string           `json:"evidence_cids"`
 	Validation          ValidationReport `json:"validation"`
