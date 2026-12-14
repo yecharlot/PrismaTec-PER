@@ -77,7 +77,8 @@ func TestPERCooperativeProtocolSurvivesRestartAndPreservesEventChain(t *testing.
 		t.Fatalf("events=%d err=%v, want two committed lifecycle events", len(events), err)
 	}
 	if events[0].Kind != "contribution.received" || events[1].Kind != "contribution.evaluated" ||
-		events[1].PreviousEvent != events[0].EventID {
+		events[0].EventCID == "" || events[1].EventCID == "" ||
+		events[1].PreviousEventID != events[0].EventID || events[1].PreviousEventCID != events[0].EventCID {
 		t.Fatalf("event chain is not append-only and linked: %+v", events)
 	}
 	if err := store.Close(); err != nil {
