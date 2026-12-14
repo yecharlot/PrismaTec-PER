@@ -11,25 +11,25 @@ import (
 // SemanticAssertion is an interpretation of what a sentence says, not a
 // declaration that the sentence is true. Explicit quantifiers and polarity are preserved.
 type SemanticAssertion struct {
-	Subject   string          `json:"subject"`
-	Predicate string          `json:"predicate"`
-	Object    string          `json:"object"`
-	Polarity  string          `json:"polarity"`
-	Quantifier string         `json:"quantifier"`
-	Modality  string          `json:"modality"`
-	Value     per.ZyrionValue `json:"value"`
-	Evidence  []string        `json:"evidence_cids,omitempty"`
+	Subject    string          `json:"subject"`
+	Predicate  string          `json:"predicate"`
+	Object     string          `json:"object"`
+	Polarity   string          `json:"polarity"`
+	Quantifier string          `json:"quantifier"`
+	Modality   string          `json:"modality"`
+	Value      per.ZyrionValue `json:"value"`
+	Evidence   []string        `json:"evidence_cids,omitempty"`
 }
 
 // LanguageInterpretation separates successfully interpreted clauses from text
 // that remains ambiguous or outside the interpreter's declared grammar.
 type LanguageInterpretation struct {
-	Language       string               `json:"language"`
-	OriginalText   string               `json:"original_text"`
-	Assertions     []SemanticAssertion  `json:"assertions"`
-	Unresolved     []string             `json:"unresolved,omitempty"`
-	Complete       bool                 `json:"complete"`
-	Interpreter    string               `json:"interpreter"`
+	Language     string              `json:"language"`
+	OriginalText string              `json:"original_text"`
+	Assertions   []SemanticAssertion `json:"assertions"`
+	Unresolved   []string            `json:"unresolved,omitempty"`
+	Complete     bool                `json:"complete"`
+	Interpreter  string              `json:"interpreter"`
 }
 
 // NaturalLanguageInterpreter is a replaceable RIE contract. Implementations
@@ -46,7 +46,9 @@ func InterpretLanguage(text, language string, evidenceCIDs []string) (LanguageIn
 
 // InterpretWith runs a selected RIE language engine behind the same semantic contract.
 func InterpretWith(interpreter NaturalLanguageInterpreter, text, language string, evidenceCIDs []string) (LanguageInterpretation, error) {
-	if interpreter == nil { return LanguageInterpretation{}, fmt.Errorf("arkea: language interpreter is required") }
+	if interpreter == nil {
+		return LanguageInterpretation{}, fmt.Errorf("arkea: language interpreter is required")
+	}
 	return interpreter.Interpret(text, language, evidenceCIDs)
 }
 
@@ -60,7 +62,9 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 	if strings.TrimSpace(text) == "" {
 		return LanguageInterpretation{}, fmt.Errorf("arkea: natural-language input is empty")
 	}
-	if len(text) > 65536 || len(evidenceCIDs) > 128 { return LanguageInterpretation{}, fmt.Errorf("arkea: language input exceeds its bounded size") }
+	if len(text) > 65536 || len(evidenceCIDs) > 128 {
+		return LanguageInterpretation{}, fmt.Errorf("arkea: language input exceeds its bounded size")
+	}
 	lang := strings.ToLower(strings.TrimSpace(language))
 	if lang != "es" && lang != "en" {
 		return LanguageInterpretation{}, fmt.Errorf("arkea: native interpreter supports declared languages es and en")
@@ -74,7 +78,9 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 		Language: lang, OriginalText: text, Interpreter: "arkea-native-declarative-0.1",
 	}
 	sentences := splitSentences(text)
-	if len(sentences) > 256 { return LanguageInterpretation{}, fmt.Errorf("arkea: language input contains too many clauses") }
+	if len(sentences) > 256 {
+		return LanguageInterpretation{}, fmt.Errorf("arkea: language input contains too many clauses")
+	}
 	for _, sentence := range sentences {
 		normalized := strings.TrimSpace(strings.Trim(sentence, " .!?\t\n"))
 		if normalized == "" {
@@ -87,8 +93,15 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 		}
 		subject := normalizeSemanticTerm(match[1])
 		quantifier := "unspecified"
-		for _, prefix := range []struct{ text, kind string }{{"all ", "universal"}, {"todos ", "universal"}, {"todas ", "universal"}, {"some ", "existential"}, {"algunos ", "existential"}, {"algunas ", "existential"}} {
-			if strings.HasPrefix(strings.ToLower(subject), prefix.text) { quantifier = prefix.kind; subject = strings.TrimSpace(subject[len(prefix.text):]); break }
+		for _, prefix := range []struct{ text, kind string }{
+			{"all ", "universal"}, {"todos ", "universal"}, {"todas ", "universal"},
+			{"some ", "existential"}, {"algunos ", "existential"}, {"algunas ", "existential"},
+		} {
+			if strings.HasPrefix(strings.ToLower(subject), prefix.text) {
+				quantifier = prefix.kind
+				subject = strings.TrimSpace(subject[len(prefix.text):])
+				break
+			}
 		}
 		verb := strings.ToLower(strings.TrimSpace(match[2]))
 		object := normalizeSemanticTerm(match[3])
@@ -101,11 +114,14 @@ func (NativeLanguageInterpreter) Interpret(text, language string, evidenceCIDs [
 			"is related to": "related-to", "se relaciona con": "related-to",
 			"is not a": "is-a", "no es un": "is-a", "no es una": "is-a",
 			"is a": "is-a", "es un": "is-a", "es una": "is-a",
-			"is not": "is", "no es": "is", "are": "is", "son": "is", "is": "is", "es": "is", "has": "has", "tiene": "has", "have": "has", "tienen": "has",
+			"is not": "is", "no es": "is", "are": "is", "son": "is", "is": "is", "es": "is",
+			"has": "has", "tiene": "has", "have": "has", "tienen": "has",
 			"causes": "causes", "causa": "causes",
 		}[verb]
 		polarity := "positive"
-		if strings.Contains(verb, "not") || strings.HasPrefix(verb, "no ") { polarity = "negative" }
+		if strings.Contains(verb, "not") || strings.HasPrefix(verb, "no ") {
+			polarity = "negative"
+		}
 		result.Assertions = append(result.Assertions, SemanticAssertion{
 			Subject: subject, Predicate: predicate, Object: object,
 			Polarity: polarity, Quantifier: quantifier, Modality: "asserted",
