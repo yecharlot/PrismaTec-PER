@@ -28,9 +28,15 @@ type response struct {
 	Result  any             `json:"result,omitempty"`
 	Error   *rpcError       `json:"error,omitempty"`
 }
-type rpcError struct { Code int `json:"code"`; Message string `json:"message"` }
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
 
-type toolCall struct { Name string `json:"name"`; Arguments json.RawMessage `json:"arguments"` }
+type toolCall struct {
+	Name      string          `json:"name"`
+	Arguments json.RawMessage `json:"arguments"`
+}
 
 // Server exposes bounded ARKEA operations over MCP. It has no PER mutation
 // tool: external models can inspect, reason, and propose, never commit authority.
@@ -40,29 +46,45 @@ func NewServer() *Server { return &Server{} }
 
 // Serve implements MCP's newline-delimited stdio JSON-RPC transport.
 func (s *Server) Serve(ctx context.Context, input io.Reader, output io.Writer) error {
-	if ctx == nil || input == nil || output == nil { return fmt.Errorf("arkea MCP: context, input and output are required") }
+	if ctx == nil || input == nil || output == nil {
+		return fmt.Errorf("arkea MCP: context, input and output are required")
+	}
 	scanner := bufio.NewScanner(input)
 	scanner.Buffer(make([]byte, 4096), 4*1024*1024)
 	writer := bufio.NewWriter(output)
 	for scanner.Scan() {
-		if err := ctx.Err(); err != nil { return err }
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		line := append([]byte(nil), scanner.Bytes()...)
 		var req request
 		if err := json.Unmarshal(line, &req); err != nil {
-			if err := writeResponse(writer, response{JSONRPC:"2.0", Error:&rpcError{Code:-32700, Message:"Parse error"}}); err != nil { return err }
+			if err := writeResponse(writer, response{JSONRPC: "2.0", Error: &rpcError{Code: -32700, Message: "Parse error"}}); err != nil {
+				return err
+			}
 			continue
 		}
 		if req.JSONRPC != "2.0" || req.Method == "" {
-			if len(req.ID) > 0 { if err := writeResponse(writer, response{JSONRPC:"2.0", ID:req.ID, Error:&rpcError{Code:-32600, Message:"Invalid request"}}); err != nil { return err } }
+			if len(req.ID) > 0 {
+				if err := writeResponse(writer, response{JSONRPC: "2.0", ID: req.ID, Error: &rpcError{Code: -32600, Message: "Invalid request"}}); err != nil {
+					return err
+				}
+			}
 			continue
 		}
 		result, rpcErr := s.dispatch(ctx, req.Method, req.Params)
 		// Notifications intentionally receive no response.
-		if len(req.ID) == 0 { continue }
-		resp := response{JSONRPC:"2.0", ID:req.ID, Result:result, Error:rpcErr}
-		if err := writeResponse(writer, resp); err != nil { return err }
+		if len(req.ID) == 0 {
+			continue
+		}
+		resp := response{JSONRPC: "2.0", ID: req.ID, Result: result, Error: rpcErr}
+		if err := writeResponse(writer, resp); err != nil {
+			return err
+		}
 	}
-	if err := scanner.Err(); err != nil { return err }
+	if err := scanner.Err(); err != nil {
+		return err
+	}
 	return writer.Flush()
 }
 
@@ -71,9 +93,9 @@ func (s *Server) dispatch(ctx context.Context, method string, params json.RawMes
 	case "initialize":
 		return map[string]any{
 			"protocolVersion": ProtocolVersion,
-			"capabilities": map[string]any{"tools": map[string]any{"listChanged":false}},
-			"serverInfo": map[string]any{"name":ServerName,"version":ServerVersion},
-			"instructions":"ARKEA reasons and proposes. PER alone controls identity, persistence, custody and committed transitions.",
+			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
+			"serverInfo":      map[string]any{"name": ServerName, "version": ServerVersion},
+			"instructions":    "ARKEA reasons and proposes. PER alone controls identity, persistence, custody and committed transitions.",
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -81,22 +103,24 @@ func (s *Server) dispatch(ctx context.Context, method string, params json.RawMes
 		return map[string]any{"tools": toolDefinitions()}, nil
 	case "tools/call":
 		var call toolCall
-		if err := json.Unmarshal(params, &call); err != nil { return nil, &rpcError{Code:-32602,Message:"Invalid tool arguments"} }
+		if err := json.Unmarshal(params, &call); err != nil {
+			return nil, &rpcError{Code: -32602, Message: "Invalid tool arguments"}
+		}
 		return s.callTool(ctx, call)
 	default:
-		return nil, &rpcError{Code:-32601,Message:"Method not found"}
+		return nil, &rpcError{Code: -32601, Message: "Method not found"}
 	}
 }
 
 func toolDefinitions() []map[string]any {
 	return []map[string]any{
-		{"name":"arkea.describe","description":"Describe ARKEA's bounded capabilities and authority boundary.","inputSchema":objectSchema(map[string]any{})},
-		{"name":"arkea.reason","description":"Run bounded relational reasoning over explicit facts and rules. Does not mutate PER.","inputSchema":objectSchema(map[string]any{"request":map[string]any{"type":"object"}})},
-		{"name":"arkea.generate_candidate","description":"Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.","inputSchema":objectSchema(map[string]any{"request":map[string]any{"type":"object"}})},
+		{"name": "arkea.describe", "description": "Describe ARKEA's bounded capabilities and authority boundary.", "inputSchema": objectSchema(map[string]any{})},
+		{"name": "arkea.reason", "description": "Run bounded relational reasoning over explicit facts and rules. Does not mutate PER.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
+		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
 	}
 }
 func objectSchema(properties map[string]any) map[string]any {
-	return map[string]any{"type":"object","properties":properties,"additionalProperties":false}
+	return map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
 }
 
 func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
@@ -104,44 +128,65 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 	switch call.Name {
 	case "arkea.describe":
 		value = map[string]any{
-			"name":"ARKEA","kind":"PER-native recursive intellectual architecture","isLLM":false,
-			"operations":[]string{"bounded relational reasoning","validated abstraction-candidate generation","intellectual-engine contract selection"},
-			"limits":[]string{"no natural-language understanding engine is implied","no autonomous need discovery","no PER entity mutation or custody transfer","no general-intelligence claim"},
-			"authority":"PER exclusively owns identity, persistence, custody and committed transitions",
+			"name": "ARKEA", "kind": "PER-native recursive intellectual architecture", "isLLM": false,
+			"operations": []string{"bounded relational reasoning", "validated abstraction-candidate generation", "intellectual-engine contract selection"},
+			"limits":     []string{"no natural-language understanding engine is implied", "no autonomous need discovery", "no PER entity mutation or custody transfer", "no general-intelligence claim"},
+			"authority":  "PER exclusively owns identity, persistence, custody and committed transitions",
 		}
 	case "arkea.reason":
-		var args struct { Request arkea.ReasoningRequest `json:"request"` }
-		if err := decodeArguments(call.Arguments, &args); err != nil { return toolError(err), nil }
+		var args struct {
+			Request arkea.ReasoningRequest `json:"request"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
 		result, err := arkea.Reason(ctx, args.Request)
-		if err != nil { return toolError(err), nil }
+		if err != nil {
+			return toolError(err), nil
+		}
 		value = result
 	case "arkea.generate_candidate":
-		var args struct { Request arkea.CandidateRequest `json:"request"` }
-		if err := decodeArguments(call.Arguments, &args); err != nil { return toolError(err), nil }
+		var args struct {
+			Request arkea.CandidateRequest `json:"request"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
 		result, err := arkea.GenerateCandidate(args.Request)
 		if err != nil { return toolError(err), nil }
 		value = result
 	default:
-		return nil, &rpcError{Code:-32602,Message:"Unknown ARKEA tool"}
+		return nil, &rpcError{Code: -32602, Message: "Unknown ARKEA tool"}
 	}
 	encoded, err := json.Marshal(value)
 	if err != nil { return toolError(err), nil }
-	return map[string]any{"content":[]any{map[string]any{"type":"text","text":string(encoded)}},"structuredContent":value,"isError":false}, nil
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": string(encoded)}}, "structuredContent": value, "isError": false}, nil
 }
 
 func decodeArguments(raw json.RawMessage, target any) error {
-	if len(raw)==0 { return fmt.Errorf("arguments are required") }
+	if len(raw) == 0 {
+		return fmt.Errorf("arguments are required")
+	}
 	decoder := json.NewDecoder(strings.NewReader(string(raw)))
 	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(target); err != nil { return fmt.Errorf("invalid arguments: %w",err) }
+	if err := decoder.Decode(target); err != nil {
+		return fmt.Errorf("invalid arguments: %w", err)
+	}
 	return nil
 }
 func toolError(err error) map[string]any {
-	return map[string]any{"content":[]any{map[string]any{"type":"text","text":err.Error()}},"isError":true}
+	return map[string]any{"content": []any{map[string]any{"type": "text", "text": err.Error()}}, "isError": true}
 }
 func writeResponse(writer *bufio.Writer, value response) error {
-	data, err := json.Marshal(value); if err != nil { return err }
-	if _, err := writer.Write(data); err != nil { return err }
-	if err := writer.WriteByte('\n'); err != nil { return err }
+	data, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	if _, err := writer.Write(data); err != nil {
+		return err
+	}
+	if err := writer.WriteByte('\n'); err != nil {
+		return err
+	}
 	return writer.Flush()
 }
