@@ -78,6 +78,29 @@ type ReasoningResult struct {
 	Truncated       bool            `json:"truncated"`
 }
 
+// ReasonForAbstraction verifies that an abstraction still names the current
+// PER entity version before evaluating its scoped facts and rules. The result
+// remains a proposal and does not mutate the entity.
+func ReasonForAbstraction(
+	ctx context.Context,
+	entity *per.Entity,
+	abstraction Abstraction,
+	facts []ReasoningFact,
+	rules []InferenceRule,
+	options ReasoningOptions,
+) (ReasoningResult, error) {
+	if entity == nil {
+		return ReasoningResult{}, fmt.Errorf("arkea: PER entity is required")
+	}
+	if err := abstraction.ValidateBinding(entity); err != nil {
+		return ReasoningResult{}, err
+	}
+	return Reason(ctx, ReasoningRequest{
+		RootCID: abstraction.RootCID, ObservedVersion: abstraction.EntityVersion,
+		Facts: facts, Rules: rules, Options: options,
+	})
+}
+
 // Reason recursively applies declarative relational syllogisms until a fixed
 // point or an explicit resource bound. Only True/Indeterminate premises support
 // a conclusion; Zyrion AND propagates uncertainty without coercion.
