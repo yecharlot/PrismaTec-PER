@@ -33,14 +33,14 @@ type CapabilitySource struct {
 // two declared source capabilities. All assessments are supplied explicitly;
 // this first generator does not pretend to be an autonomous evaluator.
 type CandidateRequest struct {
-	ParentRootCID        per.RootCID          `json:"parent_root_cid"`
-	ParentVersion        uint64               `json:"parent_version"`
-	Need                 IntellectualNeed     `json:"need"`
-	SourceAbstractions   []Abstraction        `json:"source_abstractions"`
-	Sources              []CapabilitySource   `json:"sources"`
-	ProposedCapability   Capability           `json:"proposed_capability"`
-	Relations            []Relation           `json:"relations"`
-	Constraints          []Constraint         `json:"constraints"`
+	ParentRootCID        per.RootCID           `json:"parent_root_cid"`
+	ParentVersion        uint64                `json:"parent_version"`
+	Need                 IntellectualNeed      `json:"need"`
+	SourceAbstractions   []Abstraction         `json:"source_abstractions"`
+	Sources              []CapabilitySource    `json:"sources"`
+	ProposedCapability   Capability            `json:"proposed_capability"`
+	Relations            []Relation            `json:"relations"`
+	Constraints          []Constraint          `json:"constraints"`
 	NeedAssessments      []DimensionAssessment `json:"need_assessments"`
 	CandidateAssessments []DimensionAssessment `json:"candidate_assessments"`
 }
