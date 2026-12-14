@@ -43,9 +43,9 @@ type InferenceRule struct {
 
 // ReasoningOptions bound recursive closure. Exhausting any budget is explicit.
 type ReasoningOptions struct {
-	MaxRounds      int
-	MaxDerivations int
-	MaxEvaluations int
+	MaxRounds      int `json:"max_rounds"`
+	MaxDerivations int `json:"max_derivations"`
+	MaxEvaluations int `json:"max_evaluations"`
 }
 
 // Derivation records the rule, exact premises, conclusion, ternary value,
@@ -60,11 +60,11 @@ type Derivation struct {
 
 // ReasoningRequest is evaluated against one immutable PER snapshot boundary.
 type ReasoningRequest struct {
-	RootCID         per.RootCID
-	ObservedVersion uint64
-	Facts           []ReasoningFact
-	Rules           []InferenceRule
-	Options         ReasoningOptions
+	RootCID         per.RootCID     `json:"root_cid"`
+	ObservedVersion uint64          `json:"observed_version"`
+	Facts           []ReasoningFact `json:"facts"`
+	Rules           []InferenceRule `json:"rules"`
+	Options         ReasoningOptions `json:"options"`
 }
 
 // ReasoningResult is a pure result; it never mutates or authorizes a PER entity.
