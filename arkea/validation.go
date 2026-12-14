@@ -12,9 +12,9 @@ import (
 type ValidationDimension string
 
 const (
-	DimensionInternal    ValidationDimension = "internal"
-	DimensionRelational  ValidationDimension = "relational"
-	DimensionExternal    ValidationDimension = "external"
+	DimensionInternal   ValidationDimension = "internal"
+	DimensionRelational ValidationDimension = "relational"
+	DimensionExternal   ValidationDimension = "external"
 )
 
 // FailureMode describes why a dimension rejected a creation.
@@ -30,12 +30,12 @@ const (
 // DimensionAssessment is a contextual, evidence-bearing assessment.
 // Zyrion Indeterminate is preserved; missing evidence is never guessed.
 type DimensionAssessment struct {
-	Dimension   ValidationDimension `json:"dimension"`
-	Value       per.ZyrionValue      `json:"value"`
-	Context     string               `json:"context"`
-	Rationale   string               `json:"rationale"`
-	EvidenceCIDs []string            `json:"evidence_cids,omitempty"`
-	Failure     FailureMode          `json:"failure,omitempty"`
+	Dimension    ValidationDimension `json:"dimension"`
+	Value        per.ZyrionValue      `json:"value"`
+	Context      string               `json:"context"`
+	Rationale    string               `json:"rationale"`
+	EvidenceCIDs []string             `json:"evidence_cids,omitempty"`
+	Failure      FailureMode          `json:"failure,omitempty"`
 }
 
 // ValidationDecision is a recommendation, not permission to mutate a PER entity.
@@ -65,9 +65,9 @@ func UnifyValidation(assessments []DimensionAssessment) (ValidationReport, error
 		return ValidationReport{}, fmt.Errorf("arkea: validation requires all three permanent dimensions")
 	}
 	expected := map[ValidationDimension]bool{
-		DimensionInternal: false,
+		DimensionInternal:   false,
 		DimensionRelational: false,
-		DimensionExternal: false,
+		DimensionExternal:   false,
 	}
 	report := ValidationReport{Value: per.ZyrionTrue}
 	hasIndeterminate := false
@@ -96,7 +96,9 @@ func UnifyValidation(assessments []DimensionAssessment) (ValidationReport, error
 		}
 		if assessment.Value == per.ZyrionFalse {
 			report.Value = per.ZyrionFalse
-			if assessment.Failure > highestFailure { highestFailure = assessment.Failure }
+			if assessment.Failure > highestFailure {
+				highestFailure = assessment.Failure
+			}
 		}
 		if assessment.Value == per.ZyrionIndeterminate {
 			hasIndeterminate = true
@@ -112,12 +114,16 @@ func UnifyValidation(assessments []DimensionAssessment) (ValidationReport, error
 		report.Assessments = append(report.Assessments, copyAssessment)
 	}
 	for dimension, present := range expected {
-		if !present { return ValidationReport{}, fmt.Errorf("arkea: missing validation dimension %q", dimension) }
+		if !present {
+			return ValidationReport{}, fmt.Errorf("arkea: missing validation dimension %q", dimension)
+		}
 	}
 	sort.Slice(report.Assessments, func(i, j int) bool {
 		return report.Assessments[i].Dimension < report.Assessments[j].Dimension
 	})
-	for cid := range evidence { report.EvidenceCIDs = append(report.EvidenceCIDs, cid) }
+	for cid := range evidence {
+		report.EvidenceCIDs = append(report.EvidenceCIDs, cid)
+	}
 	sort.Strings(report.EvidenceCIDs)
 
 	switch {
