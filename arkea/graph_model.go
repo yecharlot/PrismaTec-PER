@@ -196,6 +196,9 @@ func (g IntellectualGraph) Validate() error {
 		} else if relation.Value == nil || !relation.Value.Valid() {
 			return fmt.Errorf("arkea: relation %q requires a valid Zyrion value", relation.ID)
 		}
+		if err := validateNormalizedSet(relation.Scope, "relation scope"); err != nil {
+			return fmt.Errorf("arkea: relation %q: %w", relation.ID, err)
+		}
 		if err := resolve(relation.Source); err != nil {
 			return fmt.Errorf("arkea: relation %q source: %w", relation.ID, err)
 		}
@@ -221,23 +224,55 @@ func (g IntellectualGraph) Validate() error {
 		if derivation.RootCID != g.RootCID || strings.TrimSpace(derivation.ID) == "" || derivation.Version == 0 || !derivation.Value.Valid() {
 			return fmt.Errorf("arkea: derivation %d has invalid identity, owner, or Zyrion value", i)
 		}
-		premises, rules := 0, 0
+		premises, rules, engines, conclusions := 0, 0, 0, 0
+		participants := make(map[string]struct{}, len(derivation.Participants))
 		for _, participant := range derivation.Participants {
-			if strings.TrimSpace(participant.Role) == "" {
-				return fmt.Errorf("arkea: derivation %q has participant without role", derivation.ID)
+			if strings.TrimSpace(participant.Role) == "" || participant.Role != strings.TrimSpace(participant.Role) {
+				return fmt.Errorf("arkea: derivation %q has participant without a normalized role", derivation.ID)
 			}
-			switch participant.Role {
-			case "premise":
-				premises++
-			case "rule":
-				rules++
+			refKey := fmt.Sprintf("%s|%s|%d|%s", participant.Ref.RootCID, participant.Ref.ObjectID, participant.Ref.Version, participant.Role)
+			if _, exists := participants[refKey]; exists {
+				return fmt.Errorf("arkea: derivation %q has duplicate participant %q", derivation.ID, refKey)
 			}
+			participants[refKey] = struct{}{}
 			if err := resolve(participant.Ref); err != nil {
 				return fmt.Errorf("arkea: derivation %q participant: %w", derivation.ID, err)
 			}
+			if participant.Ref.External {
+				if participant.Role != "premise" {
+					return fmt.Errorf("arkea: derivation %q cannot assign role %q to an external participant", derivation.ID, participant.Role)
+				}
+				premises++
+				continue
+			}
+			object := objects[graphObjectKey(participant.Ref.ObjectID, participant.Ref.Version)]
+			switch participant.Role {
+			case "premise":
+				premises++
+				if object.Kind != GraphObjectObservation && object.Kind != GraphObjectEvidence && object.Kind != GraphObjectHypothesis {
+					return fmt.Errorf("arkea: derivation %q premise has incompatible object kind %q", derivation.ID, object.Kind)
+				}
+			case "rule":
+				rules++
+				if object.Kind != GraphObjectRule {
+					return fmt.Errorf("arkea: derivation %q rule participant is not a rule", derivation.ID)
+				}
+			case "engine":
+				engines++
+				if object.Kind != GraphObjectEngine {
+					return fmt.Errorf("arkea: derivation %q engine participant is not an intellectual engine", derivation.ID)
+				}
+			case "conclusion":
+				conclusions++
+				if object.Kind != GraphObjectHypothesis && object.Kind != GraphObjectCandidate && object.Kind != GraphObjectDecision {
+					return fmt.Errorf("arkea: derivation %q conclusion has incompatible object kind %q", derivation.ID, object.Kind)
+				}
+			default:
+				return fmt.Errorf("arkea: derivation %q has unknown participant role %q", derivation.ID, participant.Role)
+			}
 		}
-		if premises < 2 || rules != 1 {
-			return fmt.Errorf("arkea: derivation %q requires at least two premises and exactly one rule", derivation.ID)
+		if premises < 2 || rules != 1 || engines > 1 || conclusions > 1 {
+			return fmt.Errorf("arkea: derivation %q requires at least two premises, exactly one rule, and at most one engine and conclusion", derivation.ID)
 		}
 		key := graphObjectKey(derivation.ID, derivation.Version)
 		if _, exists := seenDerivations[key]; exists {
@@ -253,7 +288,7 @@ func (g IntellectualGraph) Validate() error {
 
 func validateGraphObject(object GraphObject, verifyDigest bool) error {
 	if strings.TrimSpace(string(object.RootCID)) == "" || strings.TrimSpace(object.ID) == "" ||
-		object.ID != strings.TrimSpace(object.ID) || object.Kind == "" || object.Version == 0 ||
+		object.ID != strings.TrimSpace(object.ID) || !validGraphObjectKind(object.Kind) || object.Version == 0 ||
 		len(object.Payload) == 0 || !json.Valid(object.Payload) {
 		return fmt.Errorf("invalid object identity, version, or JSON payload")
 	}
@@ -296,12 +331,34 @@ func graphObjectDigest(object GraphObject) (string, error) {
 }
 
 func validateEvidence(values []string) error {
+	return validateNormalizedSet(values, "evidence reference")
+}
+
+func validateNormalizedSet(values []string, label string) error {
+	seen := make(map[string]struct{}, len(values))
 	for _, value := range values {
 		if strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
-			return fmt.Errorf("empty or non-normalized evidence reference")
+			return fmt.Errorf("empty or non-normalized %s", label)
 		}
+		if _, exists := seen[value]; exists {
+			return fmt.Errorf("duplicate %s %q", label, value)
+		}
+		seen[value] = struct{}{}
 	}
 	return nil
+}
+
+func validGraphObjectKind(kind GraphObjectKind) bool {
+	switch kind {
+	case GraphObjectAbstraction, GraphObjectObservation, GraphObjectEvidence,
+		GraphObjectHypothesis, GraphObjectRule, GraphObjectDerivation,
+		GraphObjectInquiry, GraphObjectExperiment, GraphObjectValidation,
+		GraphObjectEngine, GraphObjectCandidate, GraphObjectContribution,
+		GraphObjectDecision:
+		return true
+	default:
+		return false
+	}
 }
 
 func canonicalStrings(values []string) []string {
