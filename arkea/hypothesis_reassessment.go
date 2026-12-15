@@ -91,8 +91,16 @@ func ReassessCompositionHypothesis(
 		PreviousStatus:         hypothesis.Status,
 		PreviousValue:          hypothesis.Value,
 		NewEvidenceCIDs:        newEvidence,
-		Observations:            cloneFacts(observations),
+		Observations:            cloneReasoningFacts(observations),
 		ObservationsConsidered: len(observations),
 		Changed:                changed,
 	}, nil
+}
+
+func cloneReasoningFacts(facts []ReasoningFact) []ReasoningFact {
+	cloned := make([]ReasoningFact, len(facts))
+	for i := range facts {
+		cloned[i] = cloneFact(facts[i])
+	}
+	return cloned
 }
