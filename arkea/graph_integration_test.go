@@ -103,7 +103,7 @@ func TestPERIntellectualGraphImportsACIPWithoutTakingSourceAuthority(t *testing.
 
 	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
 	input := ContributionInput{
-		Origin: ExternalOrigin{Provider: "declared-provider", Model: "external-model"},
+		Origin:        ExternalOrigin{Provider: "declared-provider", Model: "external-model"},
 		ParentRootCID: graphPersistenceRoot, ParentVersion: 4,
 		Claims: []ReasoningFact{{Statement: Statement{"entity", "has-property", "value"}, Value: per.ZyrionTrue}},
 	}
