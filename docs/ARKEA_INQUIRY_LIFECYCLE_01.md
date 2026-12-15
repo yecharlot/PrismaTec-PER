@@ -1,6 +1,6 @@
 # ARKEA — Active Inquiry and Observation Lifecycle 01
 
-Status: architecture specification for the next implementation increment. This document does not claim that the lifecycle described here is implemented.
+Status: evolving architecture specification. Multi-observation receipt and separate semantic/provenance assessment events are implemented in the ARKEA inquiry memory on the research branch. Consumption, hypothesis revision linkage, disposition, three-perspective validation, and graph projection remain future work.
 
 ## 1. Purpose
 
@@ -29,7 +29,7 @@ The durable stream should use append-only, owner-scoped events. Candidate event 
 - `inquiry.plan.committed`
 - `inquiry.observation.received`
 - `inquiry.observation.assessed`
-- `inquiry.observation.provenance_assessed`
+- `inquiry.provenance.assessed`
 - `inquiry.observation.consumed`
 - `inquiry.hypothesis.reassessed` (or an explicit reference to the existing intellectual-memory reassessment event)
 - `inquiry.dispositioned`
@@ -61,6 +61,17 @@ An assessment is a separate immutable record that identifies:
 A Zyrion value is not a substitute for a provenance verdict. A semantically True observation can have unauthenticated origin; an authenticated record can contain a False proposition. Neither dimension should overwrite the other.
 
 The existing three validation perspectives—internal, relational, and external—must remain separately inspectable. A future aggregate decision may combine them under an explicit policy, but must not hide disagreement or convert missing evidence into False.
+
+## 5.1 Implemented assessment slice
+
+The current research branch implements two independent append-only assessment event kinds:
+
+- `inquiry.observation.assessed`: a ternary semantic assessment of a previously received observation.
+- `inquiry.provenance.assessed`: a separate ternary assessment of the declared origin/custody evidence.
+
+Each record includes a stable evaluation ID, declared assessor ID, Zyrion value, rationale, evidence references, event ID, and event CID. Re-delivery with the same evaluation identity and canonical content is idempotent; reusing the identity with different content fails closed. Replay verifies that the referenced observation exists and that the evaluation identity is unique in its respective assessment stream.
+
+These records are caller-supplied evaluations. This increment does not autonomously establish truth, authenticate an assessor, execute a validation method, or implement the three separate internal/relational/external validation perspectives. The declared assessor ID is metadata, not cryptographic identity or authority. The semantic assessment does not rewrite the received observation, and provenance assessment does not overwrite semantic truth.
 
 ## 6. Consumption and hypothesis revision
 
@@ -110,7 +121,7 @@ Bounds are mandatory for event size, observations per inquiry, evidence referenc
 1. Reconcile this contract with the accumulated-observation semantics in PR #51.
 2. Repair formatting and complete CI for the existing PER-backed inquiry memory.
 3. Extend the event model from one answer to multiple independently identified observation receipts, preserving backward compatibility or providing an explicit migration.
-4. Add separate assessment and provenance-assessment records.
+4. Add separate assessment and provenance-assessment records. (Implemented on the research branch as caller-supplied ternary records; three-perspective validation remains pending.)
 5. Add explicit consumption references tied to reassessment commits.
 6. Integrate the complete lifecycle into the graph with recovery and idempotency tests.
 7. Only then consider observer dispatch, MCP transport, expiry scheduling, and automated reassessment.
