@@ -28,22 +28,22 @@ const (
 )
 
 type ActiveInquiryObservation struct {
-	ID          string         `json:"id"`
-	SourceID    string         `json:"source_id"`
-	Fact        ReasoningFact  `json:"fact"`
-	EventID     string         `json:"event_id"`
-	EventCID    string         `json:"event_cid"`
+	ID       string        `json:"id"`
+	SourceID string        `json:"source_id"`
+	Fact     ReasoningFact `json:"fact"`
+	EventID  string        `json:"event_id"`
+	EventCID string        `json:"event_cid"`
 }
 
 type ActiveInquiryRecord struct {
-	Question         InquiryQuestion           `json:"question"`
-	PlanID           string                    `json:"plan_id"`
-	Status           ActiveInquiryStatus       `json:"status"`
-	OpenedEventID    string                    `json:"opened_event_id"`
-	OpenedEventCID   string                    `json:"opened_event_cid"`
-	AnsweredEventID  string                    `json:"answered_event_id,omitempty"`
-	AnsweredEventCID string                    `json:"answered_event_cid,omitempty"`
-	Observation      *ReasoningFact            `json:"observation,omitempty"`
+	Question         InquiryQuestion            `json:"question"`
+	PlanID           string                     `json:"plan_id"`
+	Status           ActiveInquiryStatus        `json:"status"`
+	OpenedEventID    string                     `json:"opened_event_id"`
+	OpenedEventCID   string                     `json:"opened_event_cid"`
+	AnsweredEventID  string                     `json:"answered_event_id,omitempty"`
+	AnsweredEventCID string                     `json:"answered_event_cid,omitempty"`
+	Observation      *ReasoningFact             `json:"observation,omitempty"`
 	Observations     []ActiveInquiryObservation `json:"observations,omitempty"`
 }
 
@@ -420,7 +420,6 @@ func (m *PERActiveInquiryMemory) Events(ctx context.Context) ([]ActiveInquiryEve
 	_, events, _, _, err := m.read(ctx)
 	return events, err
 }
-
 
 // ReceiveObservation appends one independently identified observation without
 // closing the inquiry. SourceID is a declared source label, not proof of
