@@ -66,10 +66,6 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 	}
 	delta := GraphDelta{}
 	for _, sourceEvent := range events {
-		sourceID := "source-event:memory:" + sourceEvent.EventID
-		if _, ok := existing[sourceID]; ok {
-			continue
-		}
 		if sourceEvent.RootCID != m.entity.Identity().RootCID || sourceEvent.EventCID == "" {
 			return GraphImportResult{}, fmt.Errorf("arkea: intellectual-memory event has mismatched owner or missing CID")
 		}
@@ -77,7 +73,13 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 		if err != nil {
 			return GraphImportResult{}, err
 		}
+		// Use the canonical projected ID for both persisted and in-flight
+		// deduplication; the source namespace must match graphSourceEventObject.
+		if _, ok := existing[evidence.ID]; ok {
+			continue
+		}
 		delta.Objects = append(delta.Objects, evidence)
+		existing[evidence.ID] = struct{}{}
 		evidenceRef := GraphObjectRef{RootCID: graph.RootCID, ObjectID: evidence.ID, Version: evidence.Version}
 		hypothesisID := "memory-hypothesis:" + sourceEvent.HypothesisID
 		payload, err := json.Marshal(struct {
@@ -107,7 +109,7 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 		}
 		delta.Objects = append(delta.Objects, object)
 		existing[sourceID] = struct{}{}
-		latest[hypothesisID] = GraphObjectRef{RootCID: graph.RootCID, ObjectID: hypothesisID, Version: sourceEvent.Revision}
+		latest[hypothesisID] = GraphObjectRef{RootCID: graph.RootCID, ObjectID: hypothesisID, Version: graphVersion}
 	}
 	if len(delta.Objects) == 0 {
 		return GraphImportResult{}, nil
