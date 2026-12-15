@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	activeInquiryStateKey      = "arkea.active.inquiries.v1"
-	activeInquirySchema        = 1
-	maxActiveInquiryEvents     = 8192
-	maxActiveInquiryEventBytes = 8 << 20
-	maxObservationsPerInquiry    = 256
-	maxEvaluationsPerObservation = 64
-	maxInquiryEvaluationEvidence = 256
+	activeInquiryStateKey         = "arkea.active.inquiries.v1"
+	activeInquirySchema           = 1
+	maxActiveInquiryEvents        = 8192
+	maxActiveInquiryEventBytes    = 8 << 20
+	maxObservationsPerInquiry     = 256
+	maxEvaluationsPerObservation  = 64
+	maxInquiryEvaluationEvidence  = 256
 	maxInquiryEvaluationRationale = 4096
 )
 
@@ -553,7 +553,6 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 		Observation: &copy,
 	})
 }
-
 
 func cloneActiveInquiryEvaluations(values []ActiveInquiryEvaluation) []ActiveInquiryEvaluation {
 	cloned := make([]ActiveInquiryEvaluation, len(values))
