@@ -85,7 +85,7 @@ func TestIntellectualGraphRequiresExplicitExternalReference(t *testing.T) {
 
 func TestIntellectualGraphPreservesNonPropositionalRelation(t *testing.T) {
 	source := graphTestObject(t, "source", GraphObjectAbstraction)
-	target := graphTestObject(t, "target", GraphObjectCapability)
+	target := graphTestObject(t, "target", GraphObjectEngine)
 	graph := IntellectualGraph{
 		SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
 		Objects: []GraphObject{source, target},
