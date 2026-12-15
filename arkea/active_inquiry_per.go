@@ -83,7 +83,7 @@ type ActiveInquiryObservation struct {
 	Assessments            []ActiveInquiryEvaluation            `json:"assessments,omitempty"`
 	ProvenanceAssessments  []ActiveInquiryEvaluation            `json:"provenance_assessments,omitempty"`
 	PerspectiveAssessments []ActiveInquiryPerspectiveEvaluation `json:"perspective_assessments,omitempty"`
-	Consumptions           []ActiveInquiryConsumption             `json:"consumptions,omitempty"`
+	Consumptions           []ActiveInquiryConsumption           `json:"consumptions,omitempty"`
 }
 
 type ActiveInquiryRecord struct {
@@ -99,31 +99,31 @@ type ActiveInquiryRecord struct {
 }
 
 type ActiveInquiryEvent struct {
-	EventID             string                     `json:"event_id"`
-	EventCID            string                     `json:"-"`
-	PreviousEventID     string                     `json:"previous_event_id,omitempty"`
-	PreviousEventCID    string                     `json:"previous_event_cid,omitempty"`
-	RootCID             per.RootCID                `json:"root_cid"`
-	Sequence            uint64                     `json:"sequence"`
-	Kind                string                     `json:"kind"`
-	OccurredAt          time.Time                  `json:"occurred_at"`
-	PlanID              string                     `json:"plan_id,omitempty"`
-	Questions           []InquiryQuestion          `json:"questions,omitempty"`
-	QuestionID          string                     `json:"question_id,omitempty"`
-	ObservationID       string                     `json:"observation_id,omitempty"`
-	SourceID            string                     `json:"source_id,omitempty"`
-	Observation         *ReasoningFact             `json:"observation,omitempty"`
-	EvaluationID        string                     `json:"evaluation_id,omitempty"`
-	EvaluationDimension InquiryValidationDimension `json:"evaluation_dimension,omitempty"`
-	AssessorID          string                     `json:"assessor_id,omitempty"`
-	EvaluationValue     per.ZyrionValue            `json:"evaluation_value,omitempty"`
-	Rationale           string                     `json:"rationale,omitempty"`
-	EvidenceCIDs        []string                   `json:"evidence_cids,omitempty"`
-	ReassessmentEventID  string                   `json:"reassessment_event_id,omitempty"`
-	ReassessmentEventCID string                   `json:"reassessment_event_cid,omitempty"`
-	HypothesisID         string                   `json:"hypothesis_id,omitempty"`
-	HypothesisRevision   uint64                   `json:"hypothesis_revision,omitempty"`
-	AssessmentIDs        []string                 `json:"assessment_ids,omitempty"`
+	EventID              string                     `json:"event_id"`
+	EventCID             string                     `json:"-"`
+	PreviousEventID      string                     `json:"previous_event_id,omitempty"`
+	PreviousEventCID     string                     `json:"previous_event_cid,omitempty"`
+	RootCID              per.RootCID                `json:"root_cid"`
+	Sequence             uint64                     `json:"sequence"`
+	Kind                 string                     `json:"kind"`
+	OccurredAt           time.Time                  `json:"occurred_at"`
+	PlanID               string                     `json:"plan_id,omitempty"`
+	Questions            []InquiryQuestion          `json:"questions,omitempty"`
+	QuestionID           string                     `json:"question_id,omitempty"`
+	ObservationID        string                     `json:"observation_id,omitempty"`
+	SourceID             string                     `json:"source_id,omitempty"`
+	Observation          *ReasoningFact             `json:"observation,omitempty"`
+	EvaluationID         string                     `json:"evaluation_id,omitempty"`
+	EvaluationDimension  InquiryValidationDimension `json:"evaluation_dimension,omitempty"`
+	AssessorID           string                     `json:"assessor_id,omitempty"`
+	EvaluationValue      per.ZyrionValue            `json:"evaluation_value,omitempty"`
+	Rationale            string                     `json:"rationale,omitempty"`
+	EvidenceCIDs         []string                   `json:"evidence_cids,omitempty"`
+	ReassessmentEventID  string                     `json:"reassessment_event_id,omitempty"`
+	ReassessmentEventCID string                     `json:"reassessment_event_cid,omitempty"`
+	HypothesisID         string                     `json:"hypothesis_id,omitempty"`
+	HypothesisRevision   uint64                     `json:"hypothesis_revision,omitempty"`
+	AssessmentIDs        []string                   `json:"assessment_ids,omitempty"`
 }
 
 type activeInquiryManifest struct {
@@ -950,7 +950,6 @@ func (m *PERActiveInquiryMemory) SynthesizeObservationPerspectives(
 	}
 	return ActiveInquiryPerspectiveSynthesis{}, fmt.Errorf("arkea: observation not found")
 }
-
 
 func cloneActiveInquiryConsumptions(values []ActiveInquiryConsumption) []ActiveInquiryConsumption {
 	cloned := make([]ActiveInquiryConsumption, len(values))
