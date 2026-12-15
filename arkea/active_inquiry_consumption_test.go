@@ -81,7 +81,8 @@ func TestPERActiveInquiryConsumptionRequiresAndVerifiesCommittedReassessment(t *
 		t.Fatal(err)
 	}
 
-	reassessment, err := ReassessCompositionHypothesis(hypothesis, []ReasoningFact{observation})
+	reassessmentObservations := append(cloneReasoningFacts(question.Paths[0].Premises), observation)
+	reassessment, err := ReassessCompositionHypothesis(hypothesis, reassessmentObservations)
 	if err != nil {
 		t.Fatal(err)
 	}
