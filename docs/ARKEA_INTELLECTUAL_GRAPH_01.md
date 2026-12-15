@@ -400,3 +400,18 @@ arkea/graph_observation_import.go adds PERIntellectualGraph.ImportCommittedObser
 The corresponding test verifies that a pure active-inquiry plan produces no graph mutation, while a committed reassessment observation is imported with its source revision, Zyrion value, evidence, and provenance. It also verifies idempotent re-import.
 
 Active inquiry plans remain pure, deterministic calculations at this point. The graph schema has GraphObjectInquiry, but no PER-backed inquiry event stream or commit API yet exists. Persisting pending questions, their lifecycle, and answered/expired states is a separate implementation requirement before they can be described as durable inquiries. The PR #51 accumulated-observation semantics remain relevant to that lifecycle and must be reconciled before claiming pending/consumed correctness.
+
+
+### Phase D — PER-backed active inquiry lifecycle (initial implementation)
+
+`arkea/active_inquiry_per.go` introduces `PERActiveInquiryMemory`, a durable lifecycle for generated questions:
+
+- `CommitPlan` commits a bounded, non-truncated `ActiveInquiryPlan` as one immutable event. Each question becomes a `pending` record with its deterministic question ID, plan ID, and opening event provenance.
+- `RecordObservation` accepts an observation only for an existing pending question and only when its statement exactly matches the requested target. `True`, `False`, and `Indeterminate` are preserved as distinct Zyrion values.
+- An answer is a separate immutable event. A second answer or an answer for a different target is rejected.
+- The event chain is content-addressed and becomes recoverable only after the authorized PER `RequestTransition` commits the new manifest head. Reopening a new memory handle replays and validates the chain.
+- A truncated plan is rejected rather than silently persisting an incomplete research agenda.
+
+Tests cover pending state, answer transition, indeterminate preservation, target mismatch, duplicate answer rejection, stale entity versions, truncated plans, and recovery from the committed PER head.
+
+This is a first local persistence contract, not yet a full research scheduler: it does not dispatch questions to external observers, define timeout/expiry or cancellation, or automatically reassess hypotheses after an answer. It does not yet project inquiry lifecycle events into the intellectual graph; that is the next integration step. Event CIDs establish content integrity, not the truth or authenticity of an observation.
