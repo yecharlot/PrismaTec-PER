@@ -649,7 +649,7 @@ func (m *PERActiveInquiryMemory) recordEvaluation(
 			return ActiveInquiryEvent{}, fmt.Errorf("arkea: evaluation identity reused with different content")
 		}
 		for _, event := range events {
-			if event.EventID == prior.EventID {
+			if event.EventID == priorEventID {
 				return event, nil
 			}
 		}
