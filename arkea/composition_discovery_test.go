@@ -159,3 +159,66 @@ func TestReassessCompositionHypothesisDoesNotPromoteIndeterminateObservation(t *
 		t.Fatalf("indeterminate observation increased positive support: %+v", updated)
 	}
 }
+
+
+func TestReassessCompositionHypothesisDetectsEvidenceOnlyRevision(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+	}
+	hypotheses, err := DiscoverCompositions(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil || len(hypotheses) != 1 {
+		t.Fatalf("fixture discovery failed: hypotheses=%+v err=%v", hypotheses, err)
+	}
+	updated, err := ReassessCompositionHypothesis(hypotheses[0], []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1", "e1-independent"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !updated.Changed || updated.Hypothesis.Support != hypotheses[0].Support {
+		t.Fatalf("evidence-only revision was not detected: %+v", updated)
+	}
+	found := false
+	for _, cid := range updated.Hypothesis.EvidenceCIDs {
+		if cid == "e1-independent" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("new evidence reference was not incorporated: %+v", updated.Hypothesis.EvidenceCIDs)
+	}
+}
+
+func TestReassessAlreadyContradictedHypothesisDoesNotDuplicateCounterexamples(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionFalse, EvidenceCIDs: []string{"counter-a"}},
+	}
+	hypotheses, err := DiscoverCompositions(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil || len(hypotheses) != 1 || hypotheses[0].Status != "contradicted" {
+		t.Fatalf("contradicted fixture discovery failed: hypotheses=%+v err=%v", hypotheses, err)
+	}
+	before := len(hypotheses[0].Counterexamples)
+	updated, err := ReassessCompositionHypothesis(hypotheses[0], []ReasoningFact{
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionFalse, EvidenceCIDs: []string{"counter-a"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(updated.Hypothesis.Counterexamples) != before {
+		t.Fatalf("counterexamples duplicated during reassessment: before=%d after=%d", before, len(updated.Hypothesis.Counterexamples))
+	}
+	if updated.Hypothesis.Status != "contradicted" || updated.Hypothesis.Value != per.ZyrionFalse {
+		t.Fatalf("reassessment lost contradiction: %+v", updated.Hypothesis)
+	}
+}
