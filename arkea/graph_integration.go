@@ -118,8 +118,8 @@ func (m *PERIntellectualGraph) ImportACIP(ctx context.Context, protocol *PERCoop
 	if m == nil || m.entity == nil || m.store == nil || protocol == nil || ctx == nil || now.IsZero() {
 		return GraphImportResult{}, fmt.Errorf("arkea: invalid ACIP graph import")
 	}
-	if protocol.entity == nil || protocol.entity.Identity().RootCID != m.entity.Identity().RootCID {
-		return GraphImportResult{}, fmt.Errorf("arkea: ACIP registry and graph must share the owning RootCID")
+	if protocol.entity == nil {
+		return GraphImportResult{}, fmt.Errorf("arkea: ACIP registry is unavailable")
 	}
 	events, err := protocol.Events()
 	if err != nil {
