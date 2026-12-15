@@ -41,14 +41,38 @@ type ActiveInquiryEvaluation struct {
 	EventCID     string          `json:"event_cid"`
 }
 
+type InquiryValidationDimension string
+
+const (
+	InquiryValidationInternal   InquiryValidationDimension = "internal"
+	InquiryValidationRelational InquiryValidationDimension = "relational"
+	InquiryValidationExternal   InquiryValidationDimension = "external"
+)
+
+func (d InquiryValidationDimension) Valid() bool {
+	return d == InquiryValidationInternal || d == InquiryValidationRelational || d == InquiryValidationExternal
+}
+
+type ActiveInquiryPerspectiveEvaluation struct {
+	ID           string                     `json:"id"`
+	Dimension    InquiryValidationDimension `json:"dimension"`
+	AssessorID   string                     `json:"assessor_id"`
+	Value        per.ZyrionValue             `json:"value"`
+	Rationale    string                     `json:"rationale"`
+	EvidenceCIDs []string                   `json:"evidence_cids,omitempty"`
+	EventID      string                     `json:"event_id"`
+	EventCID     string                     `json:"event_cid"`
+}
+
 type ActiveInquiryObservation struct {
-	ID                    string                    `json:"id"`
-	SourceID              string                    `json:"source_id"`
-	Fact                  ReasoningFact             `json:"fact"`
-	EventID               string                    `json:"event_id"`
-	EventCID              string                    `json:"event_cid"`
-	Assessments           []ActiveInquiryEvaluation `json:"assessments,omitempty"`
-	ProvenanceAssessments []ActiveInquiryEvaluation `json:"provenance_assessments,omitempty"`
+	ID                    string                              `json:"id"`
+	SourceID              string                              `json:"source_id"`
+	Fact                  ReasoningFact                       `json:"fact"`
+	EventID               string                              `json:"event_id"`
+	EventCID              string                              `json:"event_cid"`
+	Assessments           []ActiveInquiryEvaluation           `json:"assessments,omitempty"`
+	ProvenanceAssessments []ActiveInquiryEvaluation           `json:"provenance_assessments,omitempty"`
+	PerspectiveAssessments []ActiveInquiryPerspectiveEvaluation `json:"perspective_assessments,omitempty"`
 }
 
 type ActiveInquiryRecord struct {
@@ -78,8 +102,9 @@ type ActiveInquiryEvent struct {
 	ObservationID    string            `json:"observation_id,omitempty"`
 	SourceID         string            `json:"source_id,omitempty"`
 	Observation      *ReasoningFact    `json:"observation,omitempty"`
-	EvaluationID     string            `json:"evaluation_id,omitempty"`
-	AssessorID       string            `json:"assessor_id,omitempty"`
+	EvaluationID        string                     `json:"evaluation_id,omitempty"`
+	EvaluationDimension InquiryValidationDimension `json:"evaluation_dimension,omitempty"`
+	AssessorID          string                     `json:"assessor_id,omitempty"`
 	EvaluationValue  per.ZyrionValue   `json:"evaluation_value,omitempty"`
 	Rationale        string            `json:"rationale,omitempty"`
 	EvidenceCIDs     []string          `json:"evidence_cids,omitempty"`
@@ -263,7 +288,7 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 				EventID: e.EventID, EventCID: e.EventCID,
 			})
 			records[e.QuestionID] = record
-		case "inquiry.observation.assessed", "inquiry.provenance.assessed":
+		case "inquiry.observation.assessed", "inquiry.provenance.assessed", "inquiry.observation.perspective.assessed":
 			record, exists := records[e.QuestionID]
 			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" ||
 				len(e.Questions) != 0 || e.Observation != nil || e.ObservationID == "" ||
@@ -288,6 +313,30 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 				return manifest, nil, nil, 0, fmt.Errorf("arkea: evaluation references unknown observation")
 			}
 			observation := &record.Observations[observationIndex]
+			if e.Kind == "inquiry.observation.perspective.assessed" {
+				if !e.EvaluationDimension.Valid() {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid inquiry validation dimension")
+				}
+				priorCount := 0
+				for _, prior := range observation.PerspectiveAssessments {
+					if prior.Dimension == e.EvaluationDimension {
+						priorCount++
+						if prior.ID == e.EvaluationID {
+							return manifest, nil, nil, 0, fmt.Errorf("arkea: duplicate perspective evaluation identity in event history")
+						}
+					}
+				}
+				if priorCount >= maxEvaluationsPerObservation {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: inquiry perspective evaluation capacity reached")
+				}
+				observation.PerspectiveAssessments = append(observation.PerspectiveAssessments, ActiveInquiryPerspectiveEvaluation{
+					ID: e.EvaluationID, Dimension: e.EvaluationDimension, AssessorID: e.AssessorID,
+					Value: e.EvaluationValue, Rationale: e.Rationale,
+					EvidenceCIDs: append([]string(nil), e.EvidenceCIDs...), EventID: e.EventID, EventCID: e.EventCID,
+				})
+				records[e.QuestionID] = record
+				break
+			}
 			evaluation := ActiveInquiryEvaluation{
 				ID: e.EvaluationID, AssessorID: e.AssessorID, Value: e.EvaluationValue,
 				Rationale: e.Rationale, EvidenceCIDs: append([]string(nil), e.EvidenceCIDs...),
@@ -459,6 +508,7 @@ func (m *PERActiveInquiryMemory) Records(ctx context.Context) ([]ActiveInquiryRe
 			copy.Observations[i].Fact = cloneFact(observation.Fact)
 			copy.Observations[i].Assessments = cloneActiveInquiryEvaluations(observation.Assessments)
 			copy.Observations[i].ProvenanceAssessments = cloneActiveInquiryEvaluations(observation.ProvenanceAssessments)
+		copy.Observations[i].PerspectiveAssessments = cloneActiveInquiryPerspectiveEvaluations(observation.PerspectiveAssessments)
 		}
 		result = append(result, copy)
 	}
@@ -665,4 +715,150 @@ func (m *PERActiveInquiryMemory) recordEvaluation(
 		EvaluationID: evaluationID, AssessorID: assessorID, EvaluationValue: value,
 		Rationale: rationale, EvidenceCIDs: evidence,
 	})
+}
+
+
+// cloneActiveInquiryPerspectiveEvaluations prevents callers from mutating persisted projections.
+func cloneActiveInquiryPerspectiveEvaluations(values []ActiveInquiryPerspectiveEvaluation) []ActiveInquiryPerspectiveEvaluation {
+	cloned := make([]ActiveInquiryPerspectiveEvaluation, len(values))
+	for i, value := range values {
+		cloned[i] = value
+		cloned[i].EvidenceCIDs = append([]string(nil), value.EvidenceCIDs...)
+	}
+	return cloned
+}
+
+// AssessObservationPerspective records one immutable validation perspective.
+// The three dimensions are never reduced by majority vote.
+func (m *PERActiveInquiryMemory) AssessObservationPerspective(
+	ctx context.Context, questionID, observationID, evaluationID, assessorID string,
+	dimension InquiryValidationDimension, value per.ZyrionValue, rationale string,
+	evidenceCIDs []string, expectedVersion uint64, now time.Time,
+) (ActiveInquiryEvent, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		questionID == "" || observationID == "" || evaluationID == "" || assessorID == "" ||
+		!dimension.Valid() || !value.Valid() || strings.TrimSpace(rationale) == "" ||
+		len(rationale) > maxInquiryEvaluationRationale ||
+		len(evidenceCIDs) > maxInquiryEvaluationEvidence || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: invalid inquiry perspective evaluation")
+	}
+	for _, cid := range evidenceCIDs {
+		if strings.TrimSpace(cid) == "" {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry perspective evaluation contains empty evidence reference")
+		}
+	}
+	evidence := uniqueSorted(append([]string(nil), evidenceCIDs...))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, events, records, version, err := m.read(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	record, ok := records[questionID]
+	if !ok || record.Status != ActiveInquiryPending {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or not open for perspective evaluation")
+	}
+	var prior []ActiveInquiryPerspectiveEvaluation
+	found := false
+	for _, observation := range record.Observations {
+		if observation.ID != observationID { continue }
+		found = true
+		for _, evaluation := range observation.PerspectiveAssessments {
+			if evaluation.Dimension == dimension { prior = append(prior, evaluation) }
+			if evaluation.ID == evaluationID {
+				candidate := ActiveInquiryPerspectiveEvaluation{
+					ID: evaluationID, Dimension: dimension, AssessorID: assessorID,
+					Value: value, Rationale: rationale, EvidenceCIDs: evidence,
+				}
+				priorCopy := evaluation
+				priorCopy.EventID, priorCopy.EventCID = "", ""
+				if evaluation.Dimension != dimension { return ActiveInquiryEvent{}, fmt.Errorf("arkea: perspective evaluation identity reused across dimensions") }
+				equal, compareErr := sameJSON(priorCopy, candidate)
+				if compareErr != nil { return ActiveInquiryEvent{}, compareErr }
+				if !equal { return ActiveInquiryEvent{}, fmt.Errorf("arkea: perspective evaluation identity reused with different content") }
+				for _, event := range events { if event.EventID == evaluation.EventID { return event, nil } }
+				return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed perspective evaluation event missing from history")
+			}
+		}
+	}
+	if !found { return ActiveInquiryEvent{}, fmt.Errorf("arkea: perspective evaluation references unknown observation") }
+	if version != expectedVersion { return ActiveInquiryEvent{}, per.ErrStaleVersion }
+	if len(prior) >= maxEvaluationsPerObservation { return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry perspective evaluation capacity reached") }
+	return m.append(ctx, manifest, events, version, ActiveInquiryEvent{
+		Kind: "inquiry.observation.perspective.assessed", OccurredAt: now,
+		QuestionID: questionID, ObservationID: observationID, EvaluationID: evaluationID,
+		EvaluationDimension: dimension, AssessorID: assessorID, EvaluationValue: value,
+		Rationale: rationale, EvidenceCIDs: evidence,
+	})
+}
+
+// ActiveInquiryPerspectiveSynthesis is a deterministic, conservative view over
+// committed perspective records. It is not a new authority or a truth oracle.
+type ActiveInquiryPerspectiveSynthesis struct {
+	InternalValue   per.ZyrionValue `json:"internal_value"`
+	RelationalValue per.ZyrionValue `json:"relational_value"`
+	ExternalValue   per.ZyrionValue `json:"external_value"`
+	UnifiedValue    per.ZyrionValue `json:"unified_value"`
+	Complete        bool            `json:"complete"`
+	Disagreement    bool            `json:"disagreement"`
+	Missing         []InquiryValidationDimension `json:"missing,omitempty"`
+	Assessments     []ActiveInquiryPerspectiveEvaluation `json:"assessments"`
+}
+
+func synthesizePerspectiveDimension(values []ActiveInquiryPerspectiveEvaluation, dimension InquiryValidationDimension) (per.ZyrionValue, bool) {
+	found := false
+	value := per.ZyrionIndeterminate
+	for _, evaluation := range values {
+		if evaluation.Dimension != dimension { continue }
+		if !found { value, found = evaluation.Value, true; continue }
+		if value != evaluation.Value { return per.ZyrionIndeterminate, true }
+	}
+	if !found { return per.ZyrionIndeterminate, false }
+	return value, true
+}
+
+// SynthesizeActiveInquiryPerspectives requires all three dimensions to agree
+// on the same definite value. Missing, Indeterminate, or conflicting
+// assessments remain Indeterminate; no majority or opaque score is used.
+func SynthesizeActiveInquiryPerspectives(values []ActiveInquiryPerspectiveEvaluation) ActiveInquiryPerspectiveSynthesis {
+	internal, hasInternal := synthesizePerspectiveDimension(values, InquiryValidationInternal)
+	relational, hasRelational := synthesizePerspectiveDimension(values, InquiryValidationRelational)
+	external, hasExternal := synthesizePerspectiveDimension(values, InquiryValidationExternal)
+	missing := make([]InquiryValidationDimension, 0, 3)
+	if !hasInternal { missing = append(missing, InquiryValidationInternal) }
+	if !hasRelational { missing = append(missing, InquiryValidationRelational) }
+	if !hasExternal { missing = append(missing, InquiryValidationExternal) }
+	complete := len(missing) == 0
+	disagreement := complete && (internal != relational || internal != external)
+	unified := per.ZyrionIndeterminate
+	if complete && !disagreement && internal != per.ZyrionIndeterminate {
+		unified = internal
+	}
+	return ActiveInquiryPerspectiveSynthesis{
+		InternalValue: internal, RelationalValue: relational, ExternalValue: external,
+		UnifiedValue: unified, Complete: complete, Disagreement: disagreement,
+		Missing: missing, Assessments: cloneActiveInquiryPerspectiveEvaluations(values),
+	}
+}
+
+// SynthesizeObservationPerspectives reads the validated durable records for one
+// observation and returns their conservative three-perspective synthesis.
+func (m *PERActiveInquiryMemory) SynthesizeObservationPerspectives(
+	ctx context.Context, questionID, observationID string,
+) (ActiveInquiryPerspectiveSynthesis, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil || questionID == "" || observationID == "" {
+		return ActiveInquiryPerspectiveSynthesis{}, fmt.Errorf("arkea: invalid perspective synthesis request")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	_, _, records, _, err := m.read(ctx)
+	if err != nil { return ActiveInquiryPerspectiveSynthesis{}, err }
+	record, ok := records[questionID]
+	if !ok { return ActiveInquiryPerspectiveSynthesis{}, fmt.Errorf("arkea: inquiry not found") }
+	for _, observation := range record.Observations {
+		if observation.ID == observationID {
+			return SynthesizeActiveInquiryPerspectives(observation.PerspectiveAssessments), nil
+		}
+	}
+	return ActiveInquiryPerspectiveSynthesis{}, fmt.Errorf("arkea: observation not found")
 }
