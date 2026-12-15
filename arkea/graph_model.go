@@ -1,0 +1,320 @@
+package arkea
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
+)
+
+// GraphSchemaVersion identifies the first executable semantic graph contract.
+const GraphSchemaVersion uint8 = 1
+
+type GraphObjectKind string
+
+const (
+	GraphObjectAbstraction       GraphObjectKind = "abstraction"
+	GraphObjectObservation       GraphObjectKind = "observation"
+	GraphObjectEvidence          GraphObjectKind = "evidence-reference"
+	GraphObjectHypothesis       GraphObjectKind = "hypothesis"
+	GraphObjectRule             GraphObjectKind = "rule"
+	GraphObjectDerivation       GraphObjectKind = "derivation"
+	GraphObjectInquiry          GraphObjectKind = "inquiry"
+	GraphObjectExperiment       GraphObjectKind = "experiment"
+	GraphObjectValidation       GraphObjectKind = "validation-assessment"
+	GraphObjectEngine           GraphObjectKind = "intellectual-engine"
+	GraphObjectCandidate        GraphObjectKind = "abstraction-candidate"
+	GraphObjectContribution    GraphObjectKind = "contribution"
+	GraphObjectDecision         GraphObjectKind = "decision-record"
+)
+
+// GraphObjectRef identifies one immutable version, not merely a logical object.
+// External must be explicit when RootCID differs from the graph's owner.
+type GraphObjectRef struct {
+	RootCID  per.RootCID `json:"root_cid"`
+	ObjectID string      `json:"object_id"`
+	Version  uint64      `json:"version"`
+	External bool        `json:"external,omitempty"`
+}
+
+// GraphObject separates stable logical identity from immutable content versions.
+// Payload is opaque to the graph model; kind-specific interpreters own its schema.
+type GraphObject struct {
+	RootCID       per.RootCID      `json:"root_cid"`
+	ID            string           `json:"id"`
+	Kind          GraphObjectKind  `json:"kind"`
+	Version       uint64           `json:"version"`
+	Payload       json.RawMessage  `json:"payload"`
+	Provenance    []GraphObjectRef `json:"provenance,omitempty"`
+	EvidenceCIDs  []string         `json:"evidence_cids,omitempty"`
+	ContentDigest string           `json:"content_digest"`
+}
+
+type GraphRelationKind string
+
+const (
+	GraphSupports             GraphRelationKind = "supports"
+	GraphContradicts          GraphRelationKind = "contradicts"
+	GraphObservedIn           GraphRelationKind = "observed-in"
+	GraphDerivedFrom          GraphRelationKind = "derived-from"
+	GraphUsesRule             GraphRelationKind = "uses-rule"
+	GraphExecutedByEngine     GraphRelationKind = "executed-by-engine"
+	GraphGeneratedInResponse  GraphRelationKind = "generated-in-response-to"
+	GraphTestsHypothesis      GraphRelationKind = "tests-hypothesis"
+	GraphAnswersInquiry       GraphRelationKind = "answers-inquiry"
+	GraphComposedFrom         GraphRelationKind = "composed-from"
+	GraphRequiresCapability   GraphRelationKind = "requires-capability"
+	GraphConstrainedBy        GraphRelationKind = "constrained-by"
+	GraphAssessedBy           GraphRelationKind = "assessed-by"
+	GraphSupersedes           GraphRelationKind = "supersedes"
+	GraphCommittedBy          GraphRelationKind = "committed-by"
+	GraphReferencesEvidence   GraphRelationKind = "references-evidence"
+	GraphBelongsToAbstraction GraphRelationKind = "belongs-to-abstraction"
+)
+
+// GraphRelation is a versioned assertion. NonPropositional distinguishes
+// structural links from propositions; otherwise Value must be a valid Zyrion value.
+type GraphRelation struct {
+	RootCID          per.RootCID       `json:"root_cid"`
+	ID               string            `json:"id"`
+	Kind             GraphRelationKind  `json:"kind"`
+	Version          uint64             `json:"version"`
+	Source           GraphObjectRef     `json:"source"`
+	Target           GraphObjectRef     `json:"target"`
+	Value            per.ZyrionValue    `json:"value"`
+	NonPropositional bool               `json:"non_propositional,omitempty"`
+	Scope            []string           `json:"scope,omitempty"`
+	Provenance       []GraphObjectRef   `json:"provenance,omitempty"`
+	EvidenceCIDs     []string           `json:"evidence_cids,omitempty"`
+}
+
+// DerivationParticipant preserves the role of each participant in an n-ary
+// inference. Multiple premises remain jointly represented by one derivation.
+type DerivationParticipant struct {
+	Role string         `json:"role"`
+	Ref  GraphObjectRef `json:"ref"`
+}
+
+type GraphDerivation struct {
+	RootCID      per.RootCID               `json:"root_cid"`
+	ID           string                    `json:"id"`
+	Version      uint64                    `json:"version"`
+	Participants []DerivationParticipant   `json:"participants"`
+	Value        per.ZyrionValue           `json:"value"`
+	EvidenceCIDs []string                  `json:"evidence_cids,omitempty"`
+}
+
+// IntellectualGraph is an in-memory, owner-scoped semantic projection.
+// It has no persistence or authority of its own; PER integration is a later phase.
+type IntellectualGraph struct {
+	SchemaVersion uint8             `json:"schema_version"`
+	RootCID       per.RootCID       `json:"root_cid"`
+	Objects       []GraphObject     `json:"objects"`
+	Relations     []GraphRelation  `json:"relations"`
+	Derivations   []GraphDerivation `json:"derivations"`
+}
+
+// NewGraphObject calculates a stable SHA-256 content digest over the immutable
+// semantic content. It does not authenticate the author or establish truth.
+func NewGraphObject(root per.RootCID, id string, kind GraphObjectKind, version uint64, payload json.RawMessage, provenance []GraphObjectRef, evidence []string) (GraphObject, error) {
+	object := GraphObject{
+		RootCID: root, ID: strings.TrimSpace(id), Kind: kind, Version: version,
+		Payload: append(json.RawMessage(nil), payload...),
+		Provenance: append([]GraphObjectRef(nil), provenance...),
+		EvidenceCIDs: canonicalStrings(evidence),
+	}
+	object.Provenance = canonicalRefs(object.Provenance)
+	if err := validateGraphObject(object, false); err != nil {
+		return GraphObject{}, err
+	}
+	digest, err := graphObjectDigest(object)
+	if err != nil {
+		return GraphObject{}, err
+	}
+	object.ContentDigest = digest
+	return object, nil
+}
+
+// Validate checks the complete graph deterministically without changing it.
+// Missing local endpoints are errors; absent relations are never interpreted as False.
+func (g IntellectualGraph) Validate() error {
+	if g.SchemaVersion != GraphSchemaVersion || strings.TrimSpace(string(g.RootCID)) == "" {
+		return fmt.Errorf("arkea: invalid graph schema or owner RootCID")
+	}
+	objects := make(map[string]GraphObject, len(g.Objects))
+	for i, object := range g.Objects {
+		if err := validateGraphObject(object, true); err != nil {
+			return fmt.Errorf("arkea: object %d: %w", i, err)
+		}
+		if object.RootCID != g.RootCID {
+			return fmt.Errorf("arkea: object %q belongs to another RootCID", object.ID)
+		}
+		key := graphObjectKey(object.ID, object.Version)
+		if _, exists := objects[key]; exists {
+			return fmt.Errorf("arkea: duplicate object identity/version %q", key)
+		}
+		objects[key] = object
+	}
+	resolve := func(ref GraphObjectRef) error {
+		if strings.TrimSpace(string(ref.RootCID)) == "" || strings.TrimSpace(ref.ObjectID) == "" || ref.Version == 0 {
+			return fmt.Errorf("arkea: incomplete object reference")
+		}
+		if ref.RootCID != g.RootCID {
+			if !ref.External {
+				return fmt.Errorf("arkea: cross-abstraction reference must be explicitly external")
+			}
+			return nil
+		}
+		if ref.External {
+			return fmt.Errorf("arkea: local reference cannot be marked external")
+		}
+		if _, ok := objects[graphObjectKey(ref.ObjectID, ref.Version)]; !ok {
+			return fmt.Errorf("arkea: unresolved local endpoint %q version %d", ref.ObjectID, ref.Version)
+		}
+		return nil
+	}
+	seenRelations := make(map[string]struct{}, len(g.Relations))
+	for i, relation := range g.Relations {
+		if relation.RootCID != g.RootCID || strings.TrimSpace(relation.ID) == "" || relation.Kind == "" || relation.Version == 0 {
+			return fmt.Errorf("arkea: relation %d has invalid identity or owner", i)
+		}
+		if relation.NonPropositional {
+			if relation.Value.Valid() && relation.Value != per.ZyrionIndeterminate {
+				return fmt.Errorf("arkea: non-propositional relation cannot carry a truth value")
+			}
+		} else if !relation.Value.Valid() {
+			return fmt.Errorf("arkea: relation %q has invalid Zyrion value", relation.ID)
+		}
+		if err := resolve(relation.Source); err != nil {
+			return fmt.Errorf("arkea: relation %q source: %w", relation.ID, err)
+		}
+		if err := resolve(relation.Target); err != nil {
+			return fmt.Errorf("arkea: relation %q target: %w", relation.ID, err)
+		}
+		for _, ref := range relation.Provenance {
+			if err := resolve(ref); err != nil {
+				return fmt.Errorf("arkea: relation %q provenance: %w", relation.ID, err)
+			}
+		}
+		key := graphObjectKey(relation.ID, relation.Version)
+		if _, exists := seenRelations[key]; exists {
+			return fmt.Errorf("arkea: duplicate relation identity/version %q", key)
+		}
+		seenRelations[key] = struct{}{}
+		if err := validateEvidence(relation.EvidenceCIDs); err != nil {
+			return fmt.Errorf("arkea: relation %q: %w", relation.ID, err)
+		}
+	}
+	seenDerivations := make(map[string]struct{}, len(g.Derivations))
+	for i, derivation := range g.Derivations {
+		if derivation.RootCID != g.RootCID || strings.TrimSpace(derivation.ID) == "" || derivation.Version == 0 || !derivation.Value.Valid() {
+			return fmt.Errorf("arkea: derivation %d has invalid identity, owner, or Zyrion value", i)
+		}
+		premises, rules := 0, 0
+		for _, participant := range derivation.Participants {
+			if strings.TrimSpace(participant.Role) == "" {
+				return fmt.Errorf("arkea: derivation %q has participant without role", derivation.ID)
+			}
+			switch participant.Role {
+			case "premise":
+				premises++
+			case "rule":
+				rules++
+			}
+			if err := resolve(participant.Ref); err != nil {
+				return fmt.Errorf("arkea: derivation %q participant: %w", derivation.ID, err)
+			}
+		}
+		if premises < 2 || rules != 1 {
+			return fmt.Errorf("arkea: derivation %q requires at least two premises and exactly one rule", derivation.ID)
+		}
+		key := graphObjectKey(derivation.ID, derivation.Version)
+		if _, exists := seenDerivations[key]; exists {
+			return fmt.Errorf("arkea: duplicate derivation identity/version %q", key)
+		}
+		seenDerivations[key] = struct{}{}
+		if err := validateEvidence(derivation.EvidenceCIDs); err != nil {
+			return fmt.Errorf("arkea: derivation %q: %w", derivation.ID, err)
+		}
+	}
+	return nil
+}
+
+func validateGraphObject(object GraphObject, verifyDigest bool) error {
+	if strings.TrimSpace(string(object.RootCID)) == "" || strings.TrimSpace(object.ID) == "" ||
+		object.ID != strings.TrimSpace(object.ID) || object.Kind == "" || object.Version == 0 ||
+		len(object.Payload) == 0 || !json.Valid(object.Payload) {
+		return fmt.Errorf("invalid object identity, version, or JSON payload")
+	}
+	for _, ref := range object.Provenance {
+		if strings.TrimSpace(string(ref.RootCID)) == "" || strings.TrimSpace(ref.ObjectID) == "" || ref.Version == 0 {
+			return fmt.Errorf("invalid provenance reference")
+		}
+	}
+	if err := validateEvidence(object.EvidenceCIDs); err != nil {
+		return err
+	}
+	if verifyDigest {
+		digest, err := graphObjectDigest(object)
+		if err != nil {
+			return err
+		}
+		if object.ContentDigest == "" || object.ContentDigest != digest {
+			return fmt.Errorf("content digest mismatch")
+		}
+	}
+	return nil
+}
+
+func graphObjectDigest(object GraphObject) (string, error) {
+	canonical := struct {
+		RootCID      per.RootCID      `json:"root_cid"`
+		ID           string           `json:"id"`
+		Kind         GraphObjectKind  `json:"kind"`
+		Version      uint64           `json:"version"`
+		Payload      json.RawMessage  `json:"payload"`
+		Provenance   []GraphObjectRef `json:"provenance,omitempty"`
+		EvidenceCIDs []string         `json:"evidence_cids,omitempty"`
+	}{object.RootCID, object.ID, object.Kind, object.Version, object.Payload, canonicalRefs(object.Provenance), canonicalStrings(object.EvidenceCIDs)}
+	data, err := json.Marshal(canonical)
+	if err != nil {
+		return "", fmt.Errorf("arkea: encode graph object: %w", err)
+	}
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+func validateEvidence(values []string) error {
+	for _, value := range values {
+		if strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
+			return fmt.Errorf("empty or non-normalized evidence reference")
+		}
+	}
+	return nil
+}
+
+func canonicalStrings(values []string) []string {
+	out := append([]string(nil), values...)
+	sort.Strings(out)
+	return out
+}
+
+func canonicalRefs(values []GraphObjectRef) []GraphObjectRef {
+	out := append([]GraphObjectRef(nil), values...)
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.RootCID != b.RootCID { return a.RootCID < b.RootCID }
+		if a.ObjectID != b.ObjectID { return a.ObjectID < b.ObjectID }
+		if a.Version != b.Version { return a.Version < b.Version }
+		return !a.External && b.External
+	})
+	return out
+}
+
+func graphObjectKey(id string, version uint64) string {
+	return fmt.Sprintf("%s\x00%d", id, version)
+}
