@@ -68,7 +68,7 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 	}
 
 	versionAfterTwo := entity.Snapshot().Version
-	retry, err := memory.ReceiveObservation(ctx, question.ID, "observation-a-001", "observer-a", first, versionAfterTwo, now.Add(3*time.Minute))
+	retry, err := memory.ReceiveObservation(ctx, question.ID, "observation-a-001", "observer-a", first, versionAfterTwo-1, now.Add(3*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
