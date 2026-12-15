@@ -1210,3 +1210,53 @@ func (m *PERActiveInquiryMemory) VerifyConsumptionLinks(
 	}
 	return nil
 }
+
+
+// DispositionInquiry explicitly closes, cancels, or expires an open inquiry.
+// Receiving or consuming observations never dispositions an inquiry implicitly.
+func (m *PERActiveInquiryMemory) DispositionInquiry(
+	ctx context.Context,
+	questionID string,
+	disposition ActiveInquiryStatus,
+	reason string,
+	expectedVersion uint64,
+	now time.Time,
+) (ActiveInquiryEvent, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		strings.TrimSpace(questionID) == "" || !disposition.IsDisposition() ||
+		reason == "" || reason != strings.TrimSpace(reason) ||
+		len(reason) > maxInquiryDispositionReason || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: invalid inquiry disposition request")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, events, records, version, err := m.read(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	record, exists := records[questionID]
+	if !exists {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry not found")
+	}
+	if record.Status == disposition && record.DispositionEventID != "" {
+		if record.DispositionReason != reason {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry disposition identity reused with different reason")
+		}
+		for _, event := range events {
+			if event.EventID == record.DispositionEventID {
+				return event, nil
+			}
+		}
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed inquiry disposition event is missing from history")
+	}
+	if record.Status != ActiveInquiryPending {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is already dispositioned or follows a legacy answered lifecycle")
+	}
+	if version != expectedVersion {
+		return ActiveInquiryEvent{}, per.ErrStaleVersion
+	}
+	return m.append(ctx, manifest, events, version, ActiveInquiryEvent{
+		Kind: "inquiry.dispositioned", OccurredAt: now.UTC(),
+		QuestionID: questionID, DispositionStatus: disposition, DispositionReason: reason,
+	})
+}
