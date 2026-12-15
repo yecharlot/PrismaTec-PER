@@ -213,3 +213,18 @@ Esta fase introduce investigación activa acotada, no autonomía científica gen
 - The operation is deterministic and bounded to 2048 combined facts; it does not authenticate evidence or persist the update.
 
 MCP exposes this operation as `arkea.reassess_hypothesis`. This closes the computational loop from an inquiry response to a revised hypothesis, but it is not yet persistent learning. Evidence authentication and the authorized PER transition needed to retain an intellectual-state revision remain separate responsibilities.
+
+
+## Memoria intelectual persistente de ARKEA sobre PER 0.1
+
+`PERIntellectualMemory` introduce continuidad recuperable para hipótesis de composición:
+
+- Cada hipótesis se registra como una primera revisión comprometida, identificada por el RootCID de la abstracción que mantiene esa memoria.
+- Cada reevaluación posterior debe partir exactamente de la última revisión comprometida. La operación vuelve a ejecutar `ReassessCompositionHypothesis` sobre las observaciones retenidas y rechaza resultados alterados o inconsistentes.
+- Las observaciones originales se conservan en cada revisión para permitir reproducción determinista. Las referencias CID se conservan como procedencia declarada; esta capa no autentica por sí misma el origen ni la verdad de los datos.
+- Las revisiones se almacenan como bloques inmutables enlazados por CID. La cabeza y el contador solo se hacen visibles tras `Entity.RequestTransition` autorizado.
+- Si se escribe el bloque y PER rechaza la transición, el bloque queda huérfano y no forma parte del estado intelectual comprometido.
+- `RecoverEntity` recupera la cabeza PER; `PERIntellectualMemory` valida los enlaces, reconstruye las revisiones y vuelve a ejecutar cada reevaluación para comprobar que el resultado persistido coincide.
+- El flujo no está expuesto como herramienta MCP de escritura. Los clientes MCP pueden proponer observaciones, pero no tienen una vía para confirmar revisiones intelectuales ni para concederse autoridad.
+
+Esta versión conserva hipótesis de composición y sus reevaluaciones. No representa todavía toda la memoria intelectual de ARKEA: no persiste descriptores RIE, motores especializados, objetivos de investigación, preguntas activas ni abstracciones candidatas como un grafo intelectual unificado. Tampoco autentica evidencia externa, sincroniza globalmente memorias entre nodos ni resuelve bifurcaciones concurrentes. La garantía es la continuidad local de la cadena comprometida por PER, bajo la autoridad y el almacén configurados para esa abstracción.
