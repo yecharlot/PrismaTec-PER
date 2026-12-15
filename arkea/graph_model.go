@@ -17,19 +17,19 @@ const GraphSchemaVersion uint8 = 1
 type GraphObjectKind string
 
 const (
-	GraphObjectAbstraction       GraphObjectKind = "abstraction"
-	GraphObjectObservation       GraphObjectKind = "observation"
-	GraphObjectEvidence          GraphObjectKind = "evidence-reference"
-	GraphObjectHypothesis       GraphObjectKind = "hypothesis"
-	GraphObjectRule             GraphObjectKind = "rule"
-	GraphObjectDerivation       GraphObjectKind = "derivation"
-	GraphObjectInquiry          GraphObjectKind = "inquiry"
-	GraphObjectExperiment       GraphObjectKind = "experiment"
-	GraphObjectValidation       GraphObjectKind = "validation-assessment"
-	GraphObjectEngine           GraphObjectKind = "intellectual-engine"
-	GraphObjectCandidate        GraphObjectKind = "abstraction-candidate"
-	GraphObjectContribution    GraphObjectKind = "contribution"
-	GraphObjectDecision         GraphObjectKind = "decision-record"
+	GraphObjectAbstraction  GraphObjectKind = "abstraction"
+	GraphObjectObservation  GraphObjectKind = "observation"
+	GraphObjectEvidence     GraphObjectKind = "evidence-reference"
+	GraphObjectHypothesis   GraphObjectKind = "hypothesis"
+	GraphObjectRule         GraphObjectKind = "rule"
+	GraphObjectDerivation   GraphObjectKind = "derivation"
+	GraphObjectInquiry      GraphObjectKind = "inquiry"
+	GraphObjectExperiment   GraphObjectKind = "experiment"
+	GraphObjectValidation   GraphObjectKind = "validation-assessment"
+	GraphObjectEngine       GraphObjectKind = "intellectual-engine"
+	GraphObjectCandidate    GraphObjectKind = "abstraction-candidate"
+	GraphObjectContribution GraphObjectKind = "contribution"
+	GraphObjectDecision     GraphObjectKind = "decision-record"
 )
 
 // GraphObjectRef identifies one immutable version, not merely a logical object.
@@ -81,15 +81,15 @@ const (
 type GraphRelation struct {
 	RootCID          per.RootCID       `json:"root_cid"`
 	ID               string            `json:"id"`
-	Kind             GraphRelationKind  `json:"kind"`
-	Version          uint64             `json:"version"`
-	Source           GraphObjectRef     `json:"source"`
-	Target           GraphObjectRef     `json:"target"`
-	Value            *per.ZyrionValue   `json:"value,omitempty"`
-	NonPropositional bool               `json:"non_propositional,omitempty"`
-	Scope            []string           `json:"scope,omitempty"`
-	Provenance       []GraphObjectRef   `json:"provenance,omitempty"`
-	EvidenceCIDs     []string           `json:"evidence_cids,omitempty"`
+	Kind             GraphRelationKind `json:"kind"`
+	Version          uint64            `json:"version"`
+	Source           GraphObjectRef    `json:"source"`
+	Target           GraphObjectRef    `json:"target"`
+	Value            *per.ZyrionValue  `json:"value,omitempty"`
+	NonPropositional bool              `json:"non_propositional,omitempty"`
+	Scope            []string          `json:"scope,omitempty"`
+	Provenance       []GraphObjectRef  `json:"provenance,omitempty"`
+	EvidenceCIDs     []string          `json:"evidence_cids,omitempty"`
 }
 
 // DerivationParticipant preserves the role of each participant in an n-ary
@@ -103,9 +103,9 @@ type GraphDerivation struct {
 	RootCID      per.RootCID               `json:"root_cid"`
 	ID           string                    `json:"id"`
 	Version      uint64                    `json:"version"`
-	Participants []DerivationParticipant   `json:"participants"`
-	Value        per.ZyrionValue           `json:"value"`
-	EvidenceCIDs []string                  `json:"evidence_cids,omitempty"`
+	Participants []DerivationParticipant `json:"participants"`
+	Value        per.ZyrionValue         `json:"value"`
+	EvidenceCIDs []string                `json:"evidence_cids,omitempty"`
 }
 
 // IntellectualGraph is an in-memory, owner-scoped semantic projection.
@@ -114,7 +114,7 @@ type IntellectualGraph struct {
 	SchemaVersion uint8             `json:"schema_version"`
 	RootCID       per.RootCID       `json:"root_cid"`
 	Objects       []GraphObject     `json:"objects"`
-	Relations     []GraphRelation  `json:"relations"`
+	Relations     []GraphRelation   `json:"relations"`
 	Derivations   []GraphDerivation `json:"derivations"`
 }
 
@@ -123,8 +123,8 @@ type IntellectualGraph struct {
 func NewGraphObject(root per.RootCID, id string, kind GraphObjectKind, version uint64, payload json.RawMessage, provenance []GraphObjectRef, evidence []string) (GraphObject, error) {
 	object := GraphObject{
 		RootCID: root, ID: strings.TrimSpace(id), Kind: kind, Version: version,
-		Payload: append(json.RawMessage(nil), payload...),
-		Provenance: append([]GraphObjectRef(nil), provenance...),
+		Payload:      append(json.RawMessage(nil), payload...),
+		Provenance:   append([]GraphObjectRef(nil), provenance...),
 		EvidenceCIDs: canonicalStrings(evidence),
 	}
 	object.Provenance = canonicalRefs(object.Provenance)
@@ -314,9 +314,15 @@ func canonicalRefs(values []GraphObjectRef) []GraphObjectRef {
 	out := append([]GraphObjectRef(nil), values...)
 	sort.Slice(out, func(i, j int) bool {
 		a, b := out[i], out[j]
-		if a.RootCID != b.RootCID { return a.RootCID < b.RootCID }
-		if a.ObjectID != b.ObjectID { return a.ObjectID < b.ObjectID }
-		if a.Version != b.Version { return a.Version < b.Version }
+		if a.RootCID != b.RootCID {
+			return a.RootCID < b.RootCID
+		}
+		if a.ObjectID != b.ObjectID {
+			return a.ObjectID < b.ObjectID
+		}
+		if a.Version != b.Version {
+			return a.Version < b.Version
+		}
 		return !a.External && b.External
 	})
 	return out
@@ -338,19 +344,55 @@ func validGraphRelationKind(kind GraphRelationKind) bool {
 // CanonicalJSON returns a deterministic representation after semantic validation.
 // It sorts set-like collections but does not rewrite payload bytes or infer missing links.
 func (g IntellectualGraph) CanonicalJSON() ([]byte, error) {
-	if err := g.Validate(); err != nil { return nil, err }
+	if err := g.Validate(); err != nil {
+		return nil, err
+	}
 	canonical := g
 	canonical.Objects = append([]GraphObject(nil), g.Objects...)
-	sort.Slice(canonical.Objects, func(i, j int) bool { if canonical.Objects[i].ID != canonical.Objects[j].ID { return canonical.Objects[i].ID < canonical.Objects[j].ID }; return canonical.Objects[i].Version < canonical.Objects[j].Version })
-	for i := range canonical.Objects { canonical.Objects[i].Provenance = canonicalRefs(canonical.Objects[i].Provenance); canonical.Objects[i].EvidenceCIDs = canonicalStrings(canonical.Objects[i].EvidenceCIDs) }
+	sort.Slice(canonical.Objects, func(i, j int) bool {
+		if canonical.Objects[i].ID != canonical.Objects[j].ID {
+			return canonical.Objects[i].ID < canonical.Objects[j].ID
+		}
+		return canonical.Objects[i].Version < canonical.Objects[j].Version
+	})
+	for i := range canonical.Objects {
+		canonical.Objects[i].Provenance = canonicalRefs(canonical.Objects[i].Provenance)
+		canonical.Objects[i].EvidenceCIDs = canonicalStrings(canonical.Objects[i].EvidenceCIDs)
+	}
 	canonical.Relations = append([]GraphRelation(nil), g.Relations...)
-	sort.Slice(canonical.Relations, func(i, j int) bool { if canonical.Relations[i].ID != canonical.Relations[j].ID { return canonical.Relations[i].ID < canonical.Relations[j].ID }; return canonical.Relations[i].Version < canonical.Relations[j].Version })
-	for i := range canonical.Relations { canonical.Relations[i].Scope = canonicalStrings(canonical.Relations[i].Scope); canonical.Relations[i].Provenance = canonicalRefs(canonical.Relations[i].Provenance); canonical.Relations[i].EvidenceCIDs = canonicalStrings(canonical.Relations[i].EvidenceCIDs) }
+	sort.Slice(canonical.Relations, func(i, j int) bool {
+		if canonical.Relations[i].ID != canonical.Relations[j].ID {
+			return canonical.Relations[i].ID < canonical.Relations[j].ID
+		}
+		return canonical.Relations[i].Version < canonical.Relations[j].Version
+	})
+	for i := range canonical.Relations {
+		canonical.Relations[i].Scope = canonicalStrings(canonical.Relations[i].Scope)
+		canonical.Relations[i].Provenance = canonicalRefs(canonical.Relations[i].Provenance)
+		canonical.Relations[i].EvidenceCIDs = canonicalStrings(canonical.Relations[i].EvidenceCIDs)
+	}
 	canonical.Derivations = append([]GraphDerivation(nil), g.Derivations...)
-	sort.Slice(canonical.Derivations, func(i, j int) bool { if canonical.Derivations[i].ID != canonical.Derivations[j].ID { return canonical.Derivations[i].ID < canonical.Derivations[j].ID }; return canonical.Derivations[i].Version < canonical.Derivations[j].Version })
+	sort.Slice(canonical.Derivations, func(i, j int) bool {
+		if canonical.Derivations[i].ID != canonical.Derivations[j].ID {
+			return canonical.Derivations[i].ID < canonical.Derivations[j].ID
+		}
+		return canonical.Derivations[i].Version < canonical.Derivations[j].Version
+	})
 	for i := range canonical.Derivations {
 		canonical.Derivations[i].Participants = append([]DerivationParticipant(nil), canonical.Derivations[i].Participants...)
-		sort.Slice(canonical.Derivations[i].Participants, func(a, b int) bool { left, right := canonical.Derivations[i].Participants[a], canonical.Derivations[i].Participants[b]; if left.Role != right.Role { return left.Role < right.Role }; if left.Ref.RootCID != right.Ref.RootCID { return left.Ref.RootCID < right.Ref.RootCID }; if left.Ref.ObjectID != right.Ref.ObjectID { return left.Ref.ObjectID < right.Ref.ObjectID }; return left.Ref.Version < right.Ref.Version })
+		sort.Slice(canonical.Derivations[i].Participants, func(a, b int) bool {
+			left, right := canonical.Derivations[i].Participants[a], canonical.Derivations[i].Participants[b]
+			if left.Role != right.Role {
+				return left.Role < right.Role
+			}
+			if left.Ref.RootCID != right.Ref.RootCID {
+				return left.Ref.RootCID < right.Ref.RootCID
+			}
+			if left.Ref.ObjectID != right.Ref.ObjectID {
+				return left.Ref.ObjectID < right.Ref.ObjectID
+			}
+			return left.Ref.Version < right.Ref.Version
+		})
 		canonical.Derivations[i].EvidenceCIDs = canonicalStrings(canonical.Derivations[i].EvidenceCIDs)
 	}
 	return json.Marshal(canonical)
