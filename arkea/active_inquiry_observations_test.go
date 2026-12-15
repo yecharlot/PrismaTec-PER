@@ -99,6 +99,12 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 	if assessmentRetry.EventID != semanticEvent.EventID || entity.Snapshot().Version != versionAfterTwo {
 		t.Fatal("assessment redelivery was not idempotent")
 	}
+	if _, err := memory.AssessObservation(
+		ctx, question.ID, "observation-a-001", "semantic-review-001", "arkea-semantic-reviewer",
+		per.ZyrionFalse, "Conflicting evaluation content.", nil, versionAfterTwo, now.Add(6*time.Minute),
+	); err == nil {
+		t.Fatal("evaluation identity reused with different content was accepted")
+	}
 	retry, err := memory.ReceiveObservation(ctx, question.ID, "observation-a-001", "observer-a", first, versionAfterTwo-1, now.Add(3*time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -165,8 +171,14 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 		t.Fatal(err)
 	}
 	for _, record := range recovered {
-		if record.Question.ID == question.ID && (record.Status != ActiveInquiryPending || len(record.Observations) != 2) {
+		if record.Question.ID != question.ID {
+			continue
+		}
+		if record.Status != ActiveInquiryPending || len(record.Observations) != 2 {
 			t.Fatalf("multi-observation lifecycle did not recover: %+v", record)
+		}
+		if len(record.Observations[0].Assessments) != 1 || len(record.Observations[0].ProvenanceAssessments) != 1 {
+			t.Fatal("semantic and provenance assessments did not survive recovery")
 		}
 	}
 }
