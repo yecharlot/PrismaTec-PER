@@ -17,19 +17,19 @@ const GraphSchemaVersion uint8 = 1
 type GraphObjectKind string
 
 const (
-	GraphObjectAbstraction  GraphObjectKind = "abstraction"
-	GraphObjectObservation  GraphObjectKind = "observation"
-	GraphObjectEvidence     GraphObjectKind = "evidence-reference"
-	GraphObjectHypothesis   GraphObjectKind = "hypothesis"
-	GraphObjectRule         GraphObjectKind = "rule"
-	GraphObjectDerivation   GraphObjectKind = "derivation"
-	GraphObjectInquiry      GraphObjectKind = "inquiry"
-	GraphObjectExperiment   GraphObjectKind = "experiment"
-	GraphObjectValidation   GraphObjectKind = "validation-assessment"
-	GraphObjectEngine       GraphObjectKind = "intellectual-engine"
-	GraphObjectCandidate    GraphObjectKind = "abstraction-candidate"
-	GraphObjectContribution GraphObjectKind = "contribution"
-	GraphObjectDecision     GraphObjectKind = "decision-record"
+	GraphObjectAbstraction        GraphObjectKind = "abstraction"
+	GraphObjectObservation        GraphObjectKind = "observation"
+	GraphObjectEvidence           GraphObjectKind = "evidence-reference"
+	GraphObjectHypothesis         GraphObjectKind = "hypothesis"
+	GraphObjectRule               GraphObjectKind = "rule"
+	GraphObjectDerivation         GraphObjectKind = "derivation"
+	GraphObjectInquiry            GraphObjectKind = "inquiry"
+	GraphObjectExperiment         GraphObjectKind = "experiment"
+	GraphObjectValidation         GraphObjectKind = "validation-assessment"
+	GraphObjectEngine             GraphObjectKind = "intellectual-engine"
+	GraphObjectCandidate          GraphObjectKind = "abstraction-candidate"
+	GraphObjectContribution       GraphObjectKind = "contribution"
+	GraphObjectDecision           GraphObjectKind = "decision-record"
 	GraphObjectInquiryConsumption GraphObjectKind = "inquiry-consumption"
 )
 
