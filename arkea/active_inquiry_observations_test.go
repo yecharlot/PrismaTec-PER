@@ -67,7 +67,38 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 		t.Fatal("independent observation identities collapsed into one event")
 	}
 
+	semanticEvent, err := memory.AssessObservation(
+		ctx, question.ID, "observation-a-001", "semantic-review-001", "arkea-semantic-reviewer",
+		per.ZyrionTrue, "The proposition is supported by the assessed semantic context.",
+		[]string{"semantic:evidence-1"}, entity.Snapshot().Version, now.Add(3*time.Minute),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	provenanceEvent, err := memory.AssessObservationProvenance(
+		ctx, question.ID, "observation-a-001", "provenance-review-001", "arkea-provenance-reviewer",
+		per.ZyrionIndeterminate, "The supplied reference does not establish the origin or custody.",
+		[]string{"provenance:check-1"}, entity.Snapshot().Version, now.Add(4*time.Minute),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if semanticEvent.Kind != "inquiry.observation.assessed" || provenanceEvent.Kind != "inquiry.provenance.assessed" {
+		t.Fatalf("semantic and provenance assessments were not separated: %s / %s", semanticEvent.Kind, provenanceEvent.Kind)
+	}
+
 	versionAfterTwo := entity.Snapshot().Version
+	assessmentRetry, err := memory.AssessObservation(
+		ctx, question.ID, "observation-a-001", "semantic-review-001", "arkea-semantic-reviewer",
+		per.ZyrionTrue, "The proposition is supported by the assessed semantic context.",
+		[]string{"semantic:evidence-1"}, versionAfterTwo-1, now.Add(5*time.Minute),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assessmentRetry.EventID != semanticEvent.EventID || entity.Snapshot().Version != versionAfterTwo {
+		t.Fatal("assessment redelivery was not idempotent")
+	}
 	retry, err := memory.ReceiveObservation(ctx, question.ID, "observation-a-001", "observer-a", first, versionAfterTwo-1, now.Add(3*time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -101,6 +132,14 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 		if len(record.Observations) != 2 {
 			t.Fatalf("stored observations=%d want=2", len(record.Observations))
 		}
+		if len(record.Observations[0].Assessments) != 1 || len(record.Observations[0].ProvenanceAssessments) != 1 {
+			t.Fatalf("semantic/provenance assessments were not retained separately: %+v", record.Observations[0])
+		}
+		if record.Observations[0].Assessments[0].Value != per.ZyrionTrue ||
+			record.Observations[0].ProvenanceAssessments[0].Value != per.ZyrionIndeterminate ||
+			record.Observations[0].Fact.Value != per.ZyrionTrue {
+			t.Fatal("assessment overwrote the received fact or collapsed provenance into semantic truth")
+		}
 		if record.Observations[0].SourceID == record.Observations[1].SourceID {
 			t.Fatal("independent declared sources were not preserved")
 		}
@@ -113,7 +152,7 @@ func TestPERActiveInquiryMemoryReceivesMultipleIndependentObservations(t *testin
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(events) != 3 || events[0].EventCID != opened.EventCID {
+	if len(events) != 5 || events[0].EventCID != opened.EventCID {
 		t.Fatalf("event history length/order invalid: %d", len(events))
 	}
 
