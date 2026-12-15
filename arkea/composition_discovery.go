@@ -62,11 +62,11 @@ func DiscoverCompositions(facts []ReasoningFact, options RuleDiscoveryOptions) (
 	groups := make(map[groupKey]*CompositionHypothesis)
 	seen := make(map[groupKey]map[string]struct{})
 	for _, first := range ordered {
-		if first.Value == per.ZyrionFalse {
+		if first.Value != per.ZyrionTrue {
 			continue
 		}
 		for _, second := range ordered {
-			if second.Value == per.ZyrionFalse || first.Statement.Object != second.Statement.Subject ||
+			if second.Value != per.ZyrionTrue || first.Statement.Object != second.Statement.Subject ||
 				first.Statement.Subject == second.Statement.Object {
 				continue
 			}
