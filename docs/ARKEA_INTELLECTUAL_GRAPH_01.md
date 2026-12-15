@@ -330,3 +330,6 @@ The initial executable semantic model is being introduced separately from this a
 - `IntellectualGraph.CanonicalJSON` produces a stable ordering for graph collections.
 - The model is pure and in-memory. It does not persist events, commit PER transitions, expose MCP graph tools, replicate across nodes, or autonomously establish truth.
 - A missing relation remains absent; it is not converted into a False assertion. Propositional relations preserve True, False, and Indeterminate independently.
+
+- The semantic validator rejects unknown object kinds, kind changes across versions of one logical object, duplicate evidence/scope references, duplicate derivation participants, and participant roles whose referenced object kinds do not match.
+- Derivations require at least two premises and exactly one rule; an engine and a conclusion are optional but unique when present. External participants are limited to premises because local semantics cannot verify the type of a remote object without resolving that abstraction's graph.
