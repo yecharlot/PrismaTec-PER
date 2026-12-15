@@ -25,10 +25,10 @@ type graphSourceEventPayload struct {
 	SourceRootCID per.RootCID `json:"source_root_cid"`
 }
 
-func graphSourceEventObject(root per.RootCID, source, eventID, eventCID, sourceKind string, occurredAt time.Time) (GraphObject, error) {
+func graphSourceEventObject(root, sourceRoot per.RootCID, source, eventID, eventCID, sourceKind string, occurredAt time.Time) (GraphObject, error) {
 	payload, err := json.Marshal(graphSourceEventPayload{
 		Source: source, EventID: eventID, EventCID: eventCID,
-		SourceKind: sourceKind, OccurredAt: occurredAt.UTC(), SourceRootCID: root,
+		SourceKind: sourceKind, OccurredAt: occurredAt.UTC(), SourceRootCID: sourceRoot,
 	})
 	if err != nil {
 		return GraphObject{}, err
@@ -73,7 +73,7 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 		if sourceEvent.RootCID != m.entity.Identity().RootCID || sourceEvent.EventCID == "" {
 			return GraphImportResult{}, fmt.Errorf("arkea: intellectual-memory event has mismatched owner or missing CID")
 		}
-		evidence, err := graphSourceEventObject(graph.RootCID, "intellectual-memory", sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Kind, sourceEvent.OccurredAt)
+		evidence, err := graphSourceEventObject(graph.RootCID, sourceEvent.RootCID, "intellectual-memory", sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Kind, sourceEvent.OccurredAt)
 		if err != nil {
 			return GraphImportResult{}, err
 		}
@@ -146,7 +146,7 @@ func (m *PERIntellectualGraph) ImportACIP(ctx context.Context, protocol *PERCoop
 		if sourceEvent.Contribution.ParentRootCID != graph.RootCID || sourceEvent.EventCID == "" {
 			return GraphImportResult{}, fmt.Errorf("arkea: ACIP event has mismatched parent or missing CID")
 		}
-		evidence, err := graphSourceEventObject(graph.RootCID, "acip", sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Kind, sourceEvent.OccurredAt)
+		evidence, err := graphSourceEventObject(graph.RootCID, protocol.entity.Identity().RootCID, "acip", sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Kind, sourceEvent.OccurredAt)
 		if err != nil {
 			return GraphImportResult{}, err
 		}
