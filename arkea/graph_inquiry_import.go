@@ -15,7 +15,7 @@ type inquiryGraphPayload struct {
 	SourceEventID     string              `json:"source_event_id"`
 	SourceEventCID    string              `json:"source_event_cid"`
 	Status            ActiveInquiryStatus `json:"status"`
-	DispositionReason string             `json:"disposition_reason,omitempty"`
+	DispositionReason string              `json:"disposition_reason,omitempty"`
 }
 
 type inquiryObservationGraphPayload struct {
