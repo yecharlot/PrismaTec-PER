@@ -186,8 +186,8 @@ func (g IntellectualGraph) Validate() error {
 	}
 	seenRelations := make(map[string]struct{}, len(g.Relations))
 	for i, relation := range g.Relations {
-		if relation.RootCID != g.RootCID || strings.TrimSpace(relation.ID) == "" || relation.Kind == "" || relation.Version == 0 {
-			return fmt.Errorf("arkea: relation %d has invalid identity or owner", i)
+		if relation.RootCID != g.RootCID || strings.TrimSpace(relation.ID) == "" || !validGraphRelationKind(relation.Kind) || relation.Version == 0 {
+			return fmt.Errorf("arkea: relation %d has invalid identity, kind, or owner", i)
 		}
 		if relation.NonPropositional {
 			if relation.Value != nil {
@@ -324,4 +324,34 @@ func canonicalRefs(values []GraphObjectRef) []GraphObjectRef {
 
 func graphObjectKey(id string, version uint64) string {
 	return fmt.Sprintf("%s\x00%d", id, version)
+}
+
+func validGraphRelationKind(kind GraphRelationKind) bool {
+	switch kind {
+	case GraphSupports, GraphContradicts, GraphObservedIn, GraphDerivedFrom, GraphUsesRule, GraphExecutedByEngine, GraphGeneratedInResponse, GraphTestsHypothesis, GraphAnswersInquiry, GraphComposedFrom, GraphRequiresCapability, GraphConstrainedBy, GraphAssessedBy, GraphSupersedes, GraphCommittedBy, GraphReferencesEvidence, GraphBelongsToAbstraction:
+		return true
+	default:
+		return false
+	}
+}
+
+// CanonicalJSON returns a deterministic representation after semantic validation.
+// It sorts set-like collections but does not rewrite payload bytes or infer missing links.
+func (g IntellectualGraph) CanonicalJSON() ([]byte, error) {
+	if err := g.Validate(); err != nil { return nil, err }
+	canonical := g
+	canonical.Objects = append([]GraphObject(nil), g.Objects...)
+	sort.Slice(canonical.Objects, func(i, j int) bool { if canonical.Objects[i].ID != canonical.Objects[j].ID { return canonical.Objects[i].ID < canonical.Objects[j].ID }; return canonical.Objects[i].Version < canonical.Objects[j].Version })
+	for i := range canonical.Objects { canonical.Objects[i].Provenance = canonicalRefs(canonical.Objects[i].Provenance); canonical.Objects[i].EvidenceCIDs = canonicalStrings(canonical.Objects[i].EvidenceCIDs) }
+	canonical.Relations = append([]GraphRelation(nil), g.Relations...)
+	sort.Slice(canonical.Relations, func(i, j int) bool { if canonical.Relations[i].ID != canonical.Relations[j].ID { return canonical.Relations[i].ID < canonical.Relations[j].ID }; return canonical.Relations[i].Version < canonical.Relations[j].Version })
+	for i := range canonical.Relations { canonical.Relations[i].Scope = canonicalStrings(canonical.Relations[i].Scope); canonical.Relations[i].Provenance = canonicalRefs(canonical.Relations[i].Provenance); canonical.Relations[i].EvidenceCIDs = canonicalStrings(canonical.Relations[i].EvidenceCIDs) }
+	canonical.Derivations = append([]GraphDerivation(nil), g.Derivations...)
+	sort.Slice(canonical.Derivations, func(i, j int) bool { if canonical.Derivations[i].ID != canonical.Derivations[j].ID { return canonical.Derivations[i].ID < canonical.Derivations[j].ID }; return canonical.Derivations[i].Version < canonical.Derivations[j].Version })
+	for i := range canonical.Derivations {
+		canonical.Derivations[i].Participants = append([]DerivationParticipant(nil), canonical.Derivations[i].Participants...)
+		sort.Slice(canonical.Derivations[i].Participants, func(a, b int) bool { left, right := canonical.Derivations[i].Participants[a], canonical.Derivations[i].Participants[b]; if left.Role != right.Role { return left.Role < right.Role }; if left.Ref.RootCID != right.Ref.RootCID { return left.Ref.RootCID < right.Ref.RootCID }; if left.Ref.ObjectID != right.Ref.ObjectID { return left.Ref.ObjectID < right.Ref.ObjectID }; return left.Ref.Version < right.Ref.Version })
+		canonical.Derivations[i].EvidenceCIDs = canonicalStrings(canonical.Derivations[i].EvidenceCIDs)
+	}
+	return json.Marshal(canonical)
 }
