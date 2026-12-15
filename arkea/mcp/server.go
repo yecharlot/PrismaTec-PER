@@ -218,13 +218,13 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.specialize_composition_and_reason":
 		var args struct {
-			Hypothesis           arkea.CompositionHypothesis `json:"hypothesis"`
-			SourceCapabilities   []string                     `json:"source_capabilities"`
+			Hypothesis            arkea.CompositionHypothesis `json:"hypothesis"`
+			SourceCapabilities    []string                    `json:"source_capabilities"`
 			SpecializationOptions arkea.SpecializationOptions `json:"specialization_options"`
-			RootCID              string                       `json:"root_cid"`
-			Version              uint64                       `json:"version"`
-			Facts                []arkea.ReasoningFact        `json:"facts"`
-			ReasoningOptions     arkea.ReasoningOptions       `json:"reasoning_options"`
+			RootCID               string                      `json:"root_cid"`
+			Version               uint64                      `json:"version"`
+			Facts                 []arkea.ReasoningFact       `json:"facts"`
+			ReasoningOptions      arkea.ReasoningOptions      `json:"reasoning_options"`
 		}
 		if err := decodeArguments(call.Arguments, &args); err != nil {
 			return toolError(err), nil
