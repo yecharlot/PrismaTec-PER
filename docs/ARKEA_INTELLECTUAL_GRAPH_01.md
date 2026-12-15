@@ -384,3 +384,19 @@ The initial graph integration adapter is implemented in `arkea/graph_integration
 - The source intellectual-memory and ACIP event streams remain authoritative for their own schemas and histories. The graph references them; it does not rewrite their immutable blocks or acquire their authority.
 
 Tests cover import of a hypothesis revision, ACIP receipt/evaluation versions, provenance links, and idempotent re-import. This is a local, same-store integration slice only. It does not yet integrate observations, active inquiries, RIE engine descriptors, derivations, candidates, or cross-node synchronization. Those remain open Phase C work.
+
+
+### Phase C implementation note — committed observation projection
+
+arkea/graph_observation_import.go adds PERIntellectualGraph.ImportCommittedObservations:
+
+- It reads the validated committed intellectual-memory event chain and selects only observations embedded in committed hypothesis.revised reassessment records.
+- Each observation becomes its own immutable GraphObjectObservation with the original statement, Zyrion value, hypothesis identity/revision, source EventID/CID, and stable observation index.
+- Every projected observation points through provenance to a graph evidence-reference object for the exact source event and retains the observation's evidence CIDs.
+- The import is incremental and idempotent. A repeated import appends no graph event.
+- It does not import facts that exist only in a transient reasoning request, nor questions from a transient ActiveInquiryPlan. It does not reinterpret a question as an observation.
+- The memory event stream remains authoritative; the graph is a provenance-preserving projection. CID integrity is not proof of truth or source authenticity.
+
+The corresponding test verifies that a pure active-inquiry plan produces no graph mutation, while a committed reassessment observation is imported with its source revision, Zyrion value, evidence, and provenance. It also verifies idempotent re-import.
+
+Active inquiry plans remain pure, deterministic calculations at this point. The graph schema has GraphObjectInquiry, but no PER-backed inquiry event stream or commit API yet exists. Persisting pending questions, their lifecycle, and answered/expired states is a separate implementation requirement before they can be described as durable inquiries. The PR #51 accumulated-observation semantics remain relevant to that lifecycle and must be reconciled before claiming pending/consumed correctness.
