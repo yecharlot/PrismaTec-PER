@@ -104,6 +104,7 @@ type ActiveInquiryEvent struct {
 	PreviousEventID      string                     `json:"previous_event_id,omitempty"`
 	PreviousEventCID     string                     `json:"previous_event_cid,omitempty"`
 	RootCID              per.RootCID                `json:"root_cid"`
+	SchemaVersion        int                        `json:"schema_version,omitempty"`
 	Sequence             uint64                     `json:"sequence"`
 	Kind                 string                     `json:"kind"`
 	OccurredAt           time.Time                  `json:"occurred_at"`
@@ -235,7 +236,9 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 		}
 		event.EventCID = cid
 		expected, err := activeInquiryEventID(event)
-		if err != nil || expected != event.EventID || event.RootCID != m.entity.Identity().RootCID || event.Sequence == 0 || event.OccurredAt.IsZero() {
+		if err != nil || expected != event.EventID || event.RootCID != m.entity.Identity().RootCID ||
+			(event.SchemaVersion != 0 && event.SchemaVersion != activeInquirySchema) ||
+			event.Sequence == 0 || event.OccurredAt.IsZero() {
 			return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid active inquiry event %s", cid)
 		}
 		reversed = append(reversed, event)
@@ -439,6 +442,7 @@ func (m *PERActiveInquiryMemory) append(ctx context.Context, manifest activeInqu
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: active inquiry event capacity reached")
 	}
 	event.RootCID = m.entity.Identity().RootCID
+	event.SchemaVersion = activeInquirySchema
 	event.Sequence = uint64(len(events) + 1)
 	event.OccurredAt = event.OccurredAt.UTC()
 	if len(events) > 0 {
