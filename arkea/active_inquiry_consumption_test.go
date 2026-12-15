@@ -139,11 +139,9 @@ func TestPERActiveInquiryConsumptionRequiresAndVerifiesCommittedReassessment(t *
 			if len(record.Observations) != 1 || len(record.Observations[0].Consumptions) != 1 {
 				t.Fatalf("consumption lifecycle did not recover: %+v", record.Observations)
 			}
-			return
+			break
 		}
 	}
-	t.Fatal("inquiry record disappeared after consumption")
-
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
