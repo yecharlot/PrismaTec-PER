@@ -180,6 +180,31 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
+	recoveredRecords, err := recoveredInquiries.Records(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var recoveredRecord *ActiveInquiryRecord
+	for i := range recoveredRecords {
+		if recoveredRecords[i].Question.ID == question.ID {
+			recoveredRecord = &recoveredRecords[i]
+			break
+		}
+	}
+	if recoveredRecord == nil || recoveredRecord.Status != ActiveInquiryClosed ||
+		recoveredRecord.DispositionReason != "Evidence review completed; no further observations are currently required." {
+		t.Fatalf("explicit disposition did not survive PER recovery: %+v", recoveredRecord)
+	}
+	dispositionRetry, err := recoveredInquiries.DispositionInquiry(ctx, question.ID, ActiveInquiryClosed,
+		"Evidence review completed; no further observations are currently required.",
+		recoveredEntity.Snapshot().Version-1, now.Add(13*time.Minute))
+	if err != nil || dispositionRetry.Kind != "inquiry.dispositioned" {
+		t.Fatalf("disposition retry after recovery was not idempotent: event=%+v err=%v", dispositionRetry, err)
+	}
+	if _, err := recoveredInquiries.ReceiveObservation(ctx, question.ID, "late-observation", "late-source",
+		observation, recoveredEntity.Snapshot().Version, now.Add(14*time.Minute)); err == nil {
+		t.Fatal("closed inquiry accepted a new observation")
+	}
 	recoveredGraph, err := NewPERIntellectualGraph(recoveredEntity, reopened, "arkea-owner", "arkea:graph:append")
 	if err != nil {
 		t.Fatal(err)
