@@ -17,7 +17,7 @@ const (
 	intellectualStateKey      = "arkea.intellectual.memory.v1"
 	intellectualSchema        = 1
 	maxIntellectualEvents     = 8192
-	maxIntellectualEventBytes   = 8 << 20
+	maxIntellectualEventBytes = 8 << 20
 )
 
 // IntellectualRevision is an immutable, replayable change to one abstraction's
