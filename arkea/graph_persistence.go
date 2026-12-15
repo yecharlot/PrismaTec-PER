@@ -141,6 +141,71 @@ func intellectualGraphEventID(event IntellectualGraphEvent) (string, error) {
 	return "arkea-graph:sha256:" + hex.EncodeToString(digest[:]), nil
 }
 
+// validateGraphDeltaProgression prevents skipped or rewritten immutable versions.
+// New logical objects start at version 1; each later version must be contiguous.
+func validateGraphDeltaProgression(graph IntellectualGraph, delta GraphDelta) error {
+	objectVersions := make(map[string]uint64, len(graph.Objects))
+	for _, object := range graph.Objects {
+		if object.Version > objectVersions[object.ID] {
+			objectVersions[object.ID] = object.Version
+		}
+	}
+	for _, object := range delta.Objects {
+		expected := uint64(1)
+		if latest := objectVersions[object.ID]; latest > 0 {
+			if latest == ^uint64(0) {
+				return fmt.Errorf("arkea: object %q version exhausted", object.ID)
+			}
+			expected = latest + 1
+		}
+		if object.Version != expected {
+			return fmt.Errorf("arkea: object %q version must be %d, got %d", object.ID, expected, object.Version)
+		}
+		objectVersions[object.ID] = object.Version
+	}
+
+	relationVersions := make(map[string]uint64, len(graph.Relations))
+	for _, relation := range graph.Relations {
+		if relation.Version > relationVersions[relation.ID] {
+			relationVersions[relation.ID] = relation.Version
+		}
+	}
+	for _, relation := range delta.Relations {
+		expected := uint64(1)
+		if latest := relationVersions[relation.ID]; latest > 0 {
+			if latest == ^uint64(0) {
+				return fmt.Errorf("arkea: relation %q version exhausted", relation.ID)
+			}
+			expected = latest + 1
+		}
+		if relation.Version != expected {
+			return fmt.Errorf("arkea: relation %q version must be %d, got %d", relation.ID, expected, relation.Version)
+		}
+		relationVersions[relation.ID] = relation.Version
+	}
+
+	derivationVersions := make(map[string]uint64, len(graph.Derivations))
+	for _, derivation := range graph.Derivations {
+		if derivation.Version > derivationVersions[derivation.ID] {
+			derivationVersions[derivation.ID] = derivation.Version
+		}
+	}
+	for _, derivation := range delta.Derivations {
+		expected := uint64(1)
+		if latest := derivationVersions[derivation.ID]; latest > 0 {
+			if latest == ^uint64(0) {
+				return fmt.Errorf("arkea: derivation %q version exhausted", derivation.ID)
+			}
+			expected = latest + 1
+		}
+		if derivation.Version != expected {
+			return fmt.Errorf("arkea: derivation %q version must be %d, got %d", derivation.ID, expected, derivation.Version)
+		}
+		derivationVersions[derivation.ID] = derivation.Version
+	}
+	return nil
+}
+
 func appendGraphDelta(graph IntellectualGraph, delta GraphDelta) IntellectualGraph {
 	graph.Objects = append(graph.Objects, delta.Objects...)
 	graph.Relations = append(graph.Relations, delta.Relations...)
@@ -211,6 +276,9 @@ func (m *PERIntellectualGraph) read(ctx context.Context) (intellectualGraphManif
 		if event.Sequence != uint64(index+1) || event.PreviousEventCID != previousCID || event.PreviousEventID != previousID {
 			return manifest, graph, nil, 0, fmt.Errorf("arkea: broken graph event linkage at sequence %d", index+1)
 		}
+		if err := validateGraphDeltaProgression(graph, event.Delta); err != nil {
+			return manifest, graph, nil, 0, fmt.Errorf("arkea: invalid graph version progression at sequence %d: %w", index+1, err)
+		}
 		graph = appendGraphDelta(graph, event.Delta)
 		if err := graph.Validate(); err != nil {
 			return manifest, graph, nil, 0, fmt.Errorf("arkea: invalid graph projection at sequence %d: %w", index+1, err)
@@ -241,6 +309,9 @@ func (m *PERIntellectualGraph) Commit(ctx context.Context, delta GraphDelta, exp
 	}
 	if len(events) >= maxIntellectualGraphEvents {
 		return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event capacity reached")
+	}
+	if err := validateGraphDeltaProgression(graph, delta); err != nil {
+		return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph delta version progression rejected: %w", err)
 	}
 	graph = appendGraphDelta(graph, delta)
 	if err := graph.Validate(); err != nil {
