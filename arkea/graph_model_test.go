@@ -141,9 +141,13 @@ func TestIntellectualGraphCanonicalJSONIgnoresCollectionOrder(t *testing.T) {
 	graph1 := IntellectualGraph{SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"), Objects: []GraphObject{a, b}}
 	graph2 := IntellectualGraph{SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"), Objects: []GraphObject{b, a}}
 	first, err := graph1.CanonicalJSON()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	second, err := graph2.CanonicalJSON()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if string(first) != string(second) {
 		t.Fatalf("canonical graph differs by collection order:\n%s\n%s", first, second)
 	}
