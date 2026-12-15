@@ -152,3 +152,56 @@ func TestIntellectualGraphCanonicalJSONIgnoresCollectionOrder(t *testing.T) {
 		t.Fatalf("canonical graph differs by collection order:\n%s\n%s", first, second)
 	}
 }
+
+func TestIntellectualGraphRejectsUnknownObjectKind(t *testing.T) {
+	object, err := NewGraphObject(per.RootCID("root-a"), "unknown", GraphObjectKind("mystery"), 1, json.RawMessage(`{"x":1}`), nil, nil)
+	if err == nil {
+		t.Fatal("unknown object kind was accepted")
+	}
+	if object.ID != "" {
+		t.Fatal("invalid object unexpectedly returned a value")
+	}
+}
+
+func TestIntellectualGraphRejectsDuplicateEvidenceAndScope(t *testing.T) {
+	object, err := NewGraphObject(per.RootCID("root-a"), "observation", GraphObjectObservation, 1, json.RawMessage(`{"x":1}`), nil, []string{"cid-a", "cid-a"})
+	if err == nil {
+		t.Fatal("duplicate evidence reference was accepted")
+	}
+	source := graphTestObject(t, "source", GraphObjectObservation)
+	target := graphTestObject(t, "target", GraphObjectHypothesis)
+	value := per.ZyrionTrue
+	graph := IntellectualGraph{
+		SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+		Objects: []GraphObject{source, target},
+		Relations: []GraphRelation{{
+			RootCID: per.RootCID("root-a"), ID: "r1", Kind: GraphSupports, Version: 1,
+			Source: graphTestRef(source.ID), Target: graphTestRef(target.ID), Value: &value,
+			Scope: []string{"domain-a", "domain-a"},
+		}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "duplicate relation scope") {
+		t.Fatalf("expected duplicate scope rejection, got %v", err)
+	}
+}
+
+func TestIntellectualGraphRejectsDerivationRoleKindMismatch(t *testing.T) {
+	p1 := graphTestObject(t, "premise-1", GraphObjectObservation)
+	p2 := graphTestObject(t, "premise-2", GraphObjectObservation)
+	notRule := graphTestObject(t, "not-a-rule", GraphObjectHypothesis)
+	graph := IntellectualGraph{
+		SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+		Objects: []GraphObject{p1, p2, notRule},
+		Derivations: []GraphDerivation{{
+			RootCID: per.RootCID("root-a"), ID: "d1", Version: 1, Value: per.ZyrionTrue,
+			Participants: []DerivationParticipant{
+				{Role: "premise", Ref: graphTestRef(p1.ID)},
+				{Role: "premise", Ref: graphTestRef(p2.ID)},
+				{Role: "rule", Ref: graphTestRef(notRule.ID)},
+			},
+		}},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "not a rule") {
+		t.Fatalf("expected typed rule rejection, got %v", err)
+	}
+}
