@@ -108,7 +108,6 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 			return GraphImportResult{}, err
 		}
 		delta.Objects = append(delta.Objects, object)
-		existing[sourceID] = struct{}{}
 		latest[hypothesisID] = GraphObjectRef{RootCID: graph.RootCID, ObjectID: hypothesisID, Version: graphVersion}
 	}
 	if len(delta.Objects) == 0 {
