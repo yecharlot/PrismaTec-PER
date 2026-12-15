@@ -357,9 +357,6 @@ func (m *PERActiveInquiryMemory) RecordObservation(ctx context.Context, question
 	if err != nil {
 		return ActiveInquiryEvent{}, err
 	}
-	if version != expectedVersion {
-		return ActiveInquiryEvent{}, per.ErrStaleVersion
-	}
 	record, ok := records[questionID]
 	if !ok || record.Status != ActiveInquiryPending {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or no longer pending")
@@ -475,6 +472,12 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 			}
 		}
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed observation event is missing from validated history")
+	}
+	// Resolve an already committed delivery before enforcing the caller's
+	// expected version. This makes retries safe when the first commit succeeded
+	// but its acknowledgement was lost.
+	if version != expectedVersion {
+		return ActiveInquiryEvent{}, per.ErrStaleVersion
 	}
 	if len(record.Observations) >= maxObservationsPerInquiry {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry observation capacity reached")
