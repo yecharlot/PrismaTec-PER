@@ -136,6 +136,8 @@ type ActiveInquiryEvent struct {
 	HypothesisID         string                     `json:"hypothesis_id,omitempty"`
 	HypothesisRevision   uint64                     `json:"hypothesis_revision,omitempty"`
 	AssessmentIDs        []string                   `json:"assessment_ids,omitempty"`
+	DispositionStatus    ActiveInquiryStatus        `json:"disposition_status,omitempty"`
+	DispositionReason    string                     `json:"disposition_reason,omitempty"`
 }
 
 type activeInquiryManifest struct {
