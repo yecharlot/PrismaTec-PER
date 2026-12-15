@@ -74,3 +74,88 @@ func TestDiscoverCompositionsBoundsInputAndOptions(t *testing.T) {
 		t.Fatal("invalid support threshold accepted")
 	}
 }
+
+func TestDiscoverCompositionsDoesNotPromoteIndeterminateFacts(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionIndeterminate, EvidenceCIDs: []string{"u1"}},
+		{Statement: Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+	}
+	rules, err := DiscoverCompositions(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rules) != 0 {
+		t.Fatalf("indeterminate premise was counted as positive support: %+v", rules)
+	}
+}
+
+func TestReassessCompositionHypothesisAddsSupportAndPreservesCounterevidence(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+	}
+	hypotheses, err := DiscoverCompositions(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil || len(hypotheses) != 1 {
+		t.Fatalf("fixture discovery failed: hypotheses=%+v err=%v", hypotheses, err)
+	}
+	hypothesis := hypotheses[0]
+	newFacts := []ReasoningFact{
+		{Statement: Statement{"g", "owns", "h"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e7"}},
+		{Statement: Statement{"h", "located-in", "i"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e8"}},
+		{Statement: Statement{"g", "eligible-for", "i"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e9"}},
+	}
+	updated, err := ReassessCompositionHypothesis(hypothesis, newFacts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Hypothesis.Support != 3 || updated.Hypothesis.Status != "indeterminate" ||
+		updated.Hypothesis.Value != per.ZyrionIndeterminate || !updated.Changed {
+		t.Fatalf("new positive observation was not incorporated as bounded support: %+v", updated)
+	}
+
+	counterFacts := []ReasoningFact{
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionFalse, EvidenceCIDs: []string{"counter-a"}},
+	}
+	contradicted, err := ReassessCompositionHypothesis(updated.Hypothesis, counterFacts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contradicted.Hypothesis.Status != "contradicted" || contradicted.Hypothesis.Value != per.ZyrionFalse ||
+		len(contradicted.Hypothesis.Counterexamples) == 0 {
+		t.Fatalf("explicit counterevidence was not preserved: %+v", contradicted)
+	}
+}
+
+func TestReassessCompositionHypothesisDoesNotPromoteIndeterminateObservation(t *testing.T) {
+	facts := []ReasoningFact{
+		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+	}
+	hypotheses, err := DiscoverCompositions(facts, RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil || len(hypotheses) != 1 {
+		t.Fatalf("fixture discovery failed: hypotheses=%+v err=%v", hypotheses, err)
+	}
+	updated, err := ReassessCompositionHypothesis(hypotheses[0], []ReasoningFact{
+		{Statement: Statement{"g", "owns", "h"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e7"}},
+		{Statement: Statement{"h", "located-in", "i"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e8"}},
+		{Statement: Statement{"g", "eligible-for", "i"}, Value: per.ZyrionIndeterminate, EvidenceCIDs: []string{"u9"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if updated.Hypothesis.Support != 2 || updated.Hypothesis.Value != per.ZyrionIndeterminate {
+		t.Fatalf("indeterminate observation increased positive support: %+v", updated)
+	}
+}
