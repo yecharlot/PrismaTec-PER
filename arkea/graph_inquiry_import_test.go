@@ -108,8 +108,9 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if imported.Event == nil || imported.ImportedObjects != 16 {
-		t.Fatalf("import result = %+v, want 16 source and lifecycle objects", imported)
+	wantObjects := 15 + len(plan.Questions)
+	if imported.Event == nil || imported.ImportedObjects != wantObjects {
+		t.Fatalf("import result = %+v, want %d source and lifecycle objects", imported, wantObjects)
 	}
 	projection, err := graph.Load(ctx)
 	if err != nil {
@@ -123,7 +124,7 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 			consumption = object
 		}
 	}
-	if counts[GraphObjectInquiry] != 1 || counts[GraphObjectObservation] != 1 ||
+	if counts[GraphObjectInquiry] != len(plan.Questions) || counts[GraphObjectObservation] != 1 ||
 		counts[GraphObjectValidation] != 4 || counts[GraphObjectInquiryConsumption] != 1 {
 		t.Fatalf("unexpected lifecycle projection counts: %+v", counts)
 	}
