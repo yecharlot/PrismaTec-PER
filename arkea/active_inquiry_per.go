@@ -973,35 +973,36 @@ func validConsumedAssessmentSet(observation *ActiveInquiryObservation, ids []str
 		return false
 	}
 	known := make(map[string]struct{})
-	hasSemantic := false
-	hasInternal, hasRelational, hasExternal := false, false, false
+	selectedDimensions := make(map[InquiryValidationDimension]bool)
+	hasSelectedSemantic := false
 	for _, evaluation := range observation.Assessments {
 		known[evaluation.ID] = struct{}{}
-		hasSemantic = true
 	}
 	for _, evaluation := range observation.ProvenanceAssessments {
 		known[evaluation.ID] = struct{}{}
 	}
 	for _, evaluation := range observation.PerspectiveAssessments {
 		known[evaluation.ID] = struct{}{}
-		switch evaluation.Dimension {
-		case InquiryValidationInternal:
-			hasInternal = true
-		case InquiryValidationRelational:
-			hasRelational = true
-		case InquiryValidationExternal:
-			hasExternal = true
-		}
-	}
-	if !hasSemantic || !hasInternal || !hasRelational || !hasExternal {
-		return false
 	}
 	for _, id := range wanted {
 		if _, ok := known[id]; !ok {
 			return false
 		}
+		for _, evaluation := range observation.Assessments {
+			if evaluation.ID == id {
+				hasSelectedSemantic = true
+			}
+		}
+		for _, evaluation := range observation.PerspectiveAssessments {
+			if evaluation.ID == id {
+				selectedDimensions[evaluation.Dimension] = true
+			}
+		}
 	}
-	return true
+	return hasSelectedSemantic &&
+		selectedDimensions[InquiryValidationInternal] &&
+		selectedDimensions[InquiryValidationRelational] &&
+		selectedDimensions[InquiryValidationExternal]
 }
 
 func findCommittedReassessment(events []IntellectualRevision, eventID string) (IntellectualRevision, bool) {
