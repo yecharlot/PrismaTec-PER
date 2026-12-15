@@ -333,3 +333,25 @@ The initial executable semantic model is being introduced separately from this a
 
 - The semantic validator rejects unknown object kinds, kind changes across versions of one logical object, duplicate evidence/scope references, duplicate derivation participants, and participant roles whose referenced object kinds do not match.
 - Derivations require at least two premises and exactly one rule; an engine and a conclusion are optional but unique when present. External participants are limited to premises because local semantics cannot verify the type of a remote object without resolving that abstraction's graph.
+
+
+### Phase A — relation endpoint contracts
+
+The executable validator now checks endpoint kinds and direction for the relation types whose meanings are unambiguous in schema v1:
+
+- `uses-rule`: derivation → rule.
+- `executed-by-engine`: derivation → intellectual engine.
+- `tests-hypothesis`: inquiry/experiment → hypothesis.
+- `answers-inquiry`: observation/experiment → inquiry.
+- `assessed-by`: any assessed object → validation assessment.
+- `references-evidence`: source object → evidence reference.
+- `belongs-to-abstraction`: member object → abstraction.
+- `observed-in`: observation → experiment/abstraction.
+- `composed-from`: abstraction candidate → abstraction/abstraction candidate.
+- `generated-in-response-to`: hypothesis/abstraction candidate → inquiry.
+- `committed-by`: governed object → decision record.
+- `supersedes`: newer immutable version → older version of the same logical object and kind.
+
+When either endpoint is explicitly external, the local graph validates the external reference contract but does not guess the remote endpoint kind. The following relations remain endpoint-type-flexible in v1 because their semantic contracts are intentionally broader or need a dedicated capability object/stronger domain definition: `supports`, `contradicts`, `derived-from`, `requires-capability`, and `constrained-by`. In particular, v1 has no standalone Capability object kind, so `requires-capability` must not pretend an intellectual engine or abstraction is itself a capability.
+
+These checks validate graph structure and direction only. They do not establish that a relation is true, that evidence is authentic, or that a decision has legitimate PER authority. Propositional truth remains represented independently through Zyrion; structural relations remain explicitly non-propositional.
