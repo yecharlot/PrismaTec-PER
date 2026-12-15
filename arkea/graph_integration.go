@@ -25,7 +25,7 @@ type graphSourceEventPayload struct {
 	SourceRootCID per.RootCID `json:"source_root_cid"`
 }
 
-func graphSourceEventObject(root, sourceRoot per.RootCID, source, eventID, eventCID, sourceKind        string, occurredAt time.Time) (GraphObject, error) {
+func graphSourceEventObject(root, sourceRoot per.RootCID, source, eventID, eventCID, sourceKind string, occurredAt time.Time) (GraphObject, error) {
 	payload, err := json.Marshal(graphSourceEventPayload{
 		Source: source, EventID: eventID, EventCID: eventCID,
 		SourceKind: sourceKind, OccurredAt: occurredAt.UTC(), SourceRootCID: sourceRoot,
@@ -82,10 +82,10 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 		hypothesisID := "memory-hypothesis:" + sourceEvent.HypothesisID
 		payload, err := json.Marshal(struct {
 			Hypothesis  CompositionHypothesis `json:"hypothesis"`
-			SourceEvent  string `json:"source_event_id"`
-			SourceCID   string `json:"source_event_cid"`
-			Revision    uint64 `json:"source_revision"`
-			Kind string `json:"source_kind"`
+			SourceEvent string                `json:"source_event_id"`
+			SourceCID   string                `json:"source_event_cid"`
+			Revision    uint64                `json:"source_revision"`
+			Kind        string                `json:"source_kind"`
 		}{sourceEvent.Hypothesis, sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Revision, sourceEvent.Kind})
 		if err != nil {
 			return GraphImportResult{}, err
@@ -155,9 +155,9 @@ func (m *PERIntellectualGraph) ImportACIP(ctx context.Context, protocol *PERCoop
 		contributionID := "acip-contribution:" + sourceEvent.ContributionID
 		payload, err := json.Marshal(struct {
 			Contribution Contribution `json:"contribution"`
-			SourceEvent string `json:"source_event_id"`
-			SourceCID    string `json:"source_event_cid"`
-			SourceKind   string `json:"source_kind"`
+			SourceEvent  string       `json:"source_event_id"`
+			SourceCID    string       `json:"source_event_cid"`
+			SourceKind   string       `json:"source_kind"`
 		}{sourceEvent.Contribution, sourceEvent.EventID, sourceEvent.EventCID, sourceEvent.Kind})
 		if err != nil {
 			return GraphImportResult{}, err
