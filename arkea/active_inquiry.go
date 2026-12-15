@@ -16,7 +16,7 @@ import (
 type InquiryMode string
 
 const (
-	InquiryTestPrediction InquiryMode = "test-prediction"
+	InquiryTestPrediction     InquiryMode = "test-prediction"
 	InquirySeekCounterexample InquiryMode = "seek-counterexample"
 )
 
@@ -78,7 +78,7 @@ func PlanActiveInquiries(
 	}
 
 	type questionKey struct {
-		mode InquiryMode
+		mode   InquiryMode
 		target string
 	}
 	questions := make(map[questionKey]*InquiryQuestion)
@@ -164,7 +164,7 @@ inquirySearch:
 				}
 				question.Paths = append(question.Paths, InquiryPath{
 					HypothesisID: id,
-					Premises: []ReasoningFact{cloneFact(first), cloneFact(second)},
+					Premises:     []ReasoningFact{cloneFact(first), cloneFact(second)},
 				})
 				question.EvidenceCIDs = append(question.EvidenceCIDs, first.EvidenceCIDs...)
 				question.EvidenceCIDs = append(question.EvidenceCIDs, second.EvidenceCIDs...)
@@ -193,9 +193,9 @@ inquirySearch:
 	plan := ActiveInquiryPlan{
 		HypothesesConsidered: considered,
 		UnresolvedHypotheses: unresolved,
-		Questions: make([]InquiryQuestion, 0, len(keys)),
-		Evaluations: min(evaluations, maxActiveInquiryEvaluations),
-		Truncated: truncated || questionLimitReached,
+		Questions:            make([]InquiryQuestion, 0, len(keys)),
+		Evaluations:          min(evaluations, maxActiveInquiryEvaluations),
+		Truncated:            truncated || questionLimitReached,
 	}
 	for _, key := range keys {
 		question := *questions[key]
@@ -206,18 +206,18 @@ inquirySearch:
 		})
 		question.EvidenceCIDs = uniqueSorted(question.EvidenceCIDs)
 		question.ID = activeInquiryDigest(struct {
-			Mode InquiryMode `json:"mode"`
-			Target Statement `json:"target"`
-			Paths []InquiryPath `json:"paths"`
+			Mode   InquiryMode   `json:"mode"`
+			Target Statement     `json:"target"`
+			Paths  []InquiryPath `json:"paths"`
 		}{question.Mode, question.Target, question.Paths})
 		plan.Questions = append(plan.Questions, question)
 	}
 	plan.ID = activeInquiryDigest(struct {
-		Hypotheses []string `json:"hypotheses"`
-		Unresolved []string `json:"unresolved"`
-		Questions []InquiryQuestion `json:"questions"`
-		Evaluations int `json:"evaluations"`
-		Truncated bool `json:"truncated"`
+		Hypotheses  []string          `json:"hypotheses"`
+		Unresolved  []string          `json:"unresolved"`
+		Questions   []InquiryQuestion `json:"questions"`
+		Evaluations int               `json:"evaluations"`
+		Truncated   bool              `json:"truncated"`
 	}{plan.HypothesesConsidered, plan.UnresolvedHypotheses, plan.Questions, plan.Evaluations, plan.Truncated})
 	return plan, nil
 }
