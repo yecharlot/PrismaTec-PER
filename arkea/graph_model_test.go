@@ -220,3 +220,104 @@ func TestIntellectualGraphKeepsKindStableAcrossVersions(t *testing.T) {
 		t.Fatalf("expected logical kind change rejection, got %v", err)
 	}
 }
+
+
+func TestIntellectualGraphValidatesRelationEndpointSemantics(t *testing.T) {
+	tests := []struct {
+		name       string
+		kind       GraphRelationKind
+		sourceKind GraphObjectKind
+		targetKind GraphObjectKind
+	}{
+		{"uses rule", GraphUsesRule, GraphObjectDerivation, GraphObjectRule},
+		{"executes engine", GraphExecutedByEngine, GraphObjectDerivation, GraphObjectEngine},
+		{"tests hypothesis", GraphTestsHypothesis, GraphObjectInquiry, GraphObjectHypothesis},
+		{"answers inquiry", GraphAnswersInquiry, GraphObjectObservation, GraphObjectInquiry},
+		{"assessed by", GraphAssessedBy, GraphObjectCandidate, GraphObjectValidation},
+		{"references evidence", GraphReferencesEvidence, GraphObjectObservation, GraphObjectEvidence},
+		{"belongs to abstraction", GraphBelongsToAbstraction, GraphObjectCandidate, GraphObjectAbstraction},
+		{"observed in", GraphObservedIn, GraphObjectObservation, GraphObjectExperiment},
+		{"composed from", GraphComposedFrom, GraphObjectCandidate, GraphObjectAbstraction},
+		{"generated in response", GraphGeneratedInResponse, GraphObjectHypothesis, GraphObjectInquiry},
+		{"committed by", GraphCommittedBy, GraphObjectCandidate, GraphObjectDecision},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := graphTestObject(t, "source", tt.sourceKind)
+			target := graphTestObject(t, "target", tt.targetKind)
+			value := per.ZyrionTrue
+			graph := IntellectualGraph{
+				SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+				Objects: []GraphObject{source, target},
+				Relations: []GraphRelation{{
+					RootCID: per.RootCID("root-a"), ID: "relation", Kind: tt.kind, Version: 1,
+					Source: graphTestRef(source.ID), Target: graphTestRef(target.ID), Value: &value,
+				}},
+			}
+			if err := graph.Validate(); err != nil {
+				t.Fatalf("valid endpoint types rejected: %v", err)
+			}
+		})
+	}
+}
+
+func TestIntellectualGraphRejectsInvalidRelationDirectionAndKinds(t *testing.T) {
+	tests := []struct {
+		name       string
+		kind       GraphRelationKind
+		sourceKind GraphObjectKind
+		targetKind GraphObjectKind
+	}{
+		{"uses-rule wrong source", GraphUsesRule, GraphObjectObservation, GraphObjectRule},
+		{"engine relation reversed", GraphExecutedByEngine, GraphObjectEngine, GraphObjectDerivation},
+		{"tests hypothesis wrong target", GraphTestsHypothesis, GraphObjectInquiry, GraphObjectRule},
+		{"answers inquiry reversed", GraphAnswersInquiry, GraphObjectInquiry, GraphObjectObservation},
+		{"evidence wrong target", GraphReferencesEvidence, GraphObjectObservation, GraphObjectHypothesis},
+		{"abstraction wrong target", GraphBelongsToAbstraction, GraphObjectCandidate, GraphObjectEngine},
+		{"composed-from wrong source", GraphComposedFrom, GraphObjectAbstraction, GraphObjectCandidate},
+		{"committed-by wrong target", GraphCommittedBy, GraphObjectCandidate, GraphObjectValidation},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			source := graphTestObject(t, "source", tt.sourceKind)
+			target := graphTestObject(t, "target", tt.targetKind)
+			value := per.ZyrionTrue
+			graph := IntellectualGraph{
+				SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+				Objects: []GraphObject{source, target},
+				Relations: []GraphRelation{{
+					RootCID: per.RootCID("root-a"), ID: "relation", Kind: tt.kind, Version: 1,
+					Source: graphTestRef(source.ID), Target: graphTestRef(target.ID), Value: &value,
+				}},
+			}
+			if err := graph.Validate(); err == nil {
+				t.Fatal("invalid relation endpoint semantics were accepted")
+			}
+		})
+	}
+}
+
+func TestIntellectualGraphSupersedesRequiresNewerVersionOfSameObject(t *testing.T) {
+	older := graphTestObject(t, "hypothesis", GraphObjectHypothesis)
+	newer, err := NewGraphObject(per.RootCID("root-a"), "hypothesis", GraphObjectHypothesis, 2, json.RawMessage(`{"version":2}`), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	value := per.ZyrionTrue
+	graph := IntellectualGraph{
+		SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+		Objects: []GraphObject{older, newer},
+		Relations: []GraphRelation{{
+			RootCID: per.RootCID("root-a"), ID: "supersedes", Kind: GraphSupersedes, Version: 1,
+			Source: graphTestRef("hypothesis"), Target: graphTestRef("hypothesis"), Value: &value,
+		}},
+	}
+	graph.Relations[0].Source.Version = 2
+	if err := graph.Validate(); err != nil {
+		t.Fatalf("newer version should supersede older version: %v", err)
+	}
+	graph.Relations[0].Source.Version = 1
+	if err := graph.Validate(); err == nil {
+		t.Fatal("same-version supersession was accepted")
+	}
+}
