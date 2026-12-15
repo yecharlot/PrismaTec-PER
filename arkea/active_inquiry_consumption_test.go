@@ -104,7 +104,8 @@ func TestPERActiveInquiryConsumptionRequiresAndVerifiesCommittedReassessment(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if consumed.Kind != "inquiry.observation.consumed" || consumed.ReassessmentEventCID != committed.EventCID ||
+	if consumed.Kind != "inquiry.observation.consumed" || consumed.SchemaVersion != activeInquirySchema ||
+		consumed.ReassessmentEventCID != committed.EventCID ||
 		consumed.HypothesisID != hypothesis.Candidate.ID || consumed.HypothesisRevision != committed.Revision {
 		t.Fatalf("consumption did not retain exact reassessment provenance: %+v", consumed)
 	}
