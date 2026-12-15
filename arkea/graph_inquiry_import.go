@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"time"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
@@ -100,7 +99,7 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 	delta := GraphDelta{}
 	addObject := func(id string, kind GraphObjectKind, payload any, provenance []GraphObjectRef, evidence []string) (GraphObjectRef, error) {
 		version := versions[id] + 1
-		if version == 0 || versions[id] == math.MaxUint64 {
+		if version == 0 || versions[id] == ^uint64(0) {
 			return GraphObjectRef{}, fmt.Errorf("arkea: graph object version exhausted for %q", id)
 		}
 		encoded, err := json.Marshal(payload)
