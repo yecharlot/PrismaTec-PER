@@ -89,8 +89,10 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 	}
 
 	objectsByID := make(map[string]GraphObjectRef, len(graph.Objects))
+	graphObjectsByKey := make(map[string]GraphObject, len(graph.Objects))
 	versions := make(map[string]uint64, len(graph.Objects))
 	for _, object := range graph.Objects {
+		graphObjectsByKey[graphObjectKey(object.ID, object.Version)] = object
 		if object.Version > versions[object.ID] {
 			versions[object.ID] = object.Version
 			objectsByID[object.ID] = GraphObjectRef{RootCID: object.RootCID, ObjectID: object.ID, Version: object.Version}
@@ -114,6 +116,7 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 		ref := GraphObjectRef{RootCID: owner, ObjectID: id, Version: version}
 		versions[id] = version
 		objectsByID[id] = ref
+		graphObjectsByKey[graphObjectKey(id, version)] = object
 		return ref, nil
 	}
 	addSourceEvent := func(event ActiveInquiryEvent) (GraphObjectRef, error) {
@@ -179,10 +182,19 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 			if event.Kind == "inquiry.answered" {
 				inquiryID := "active-inquiry:" + event.QuestionID
 				if previous, exists := objectsByID[inquiryID]; exists {
-					if _, err := addObject(inquiryID, GraphObjectInquiry, inquiryGraphPayload{
-						PlanID: "", SourceEventID: event.EventID, SourceEventCID: event.EventCID,
-						Status: ActiveInquiryAnswered,
-					}, []GraphObjectRef{eventRef, previous}, []string{event.EventCID}); err != nil {
+					previousObject, found := graphObjectsByKey[graphObjectKey(previous.ObjectID, previous.Version)]
+					if !found {
+						return GraphImportResult{}, fmt.Errorf("arkea: legacy answered inquiry has no prior graph version")
+					}
+					var inquiryPayload inquiryGraphPayload
+					if err := json.Unmarshal(previousObject.Payload, &inquiryPayload); err != nil {
+						return GraphImportResult{}, err
+					}
+					inquiryPayload.SourceEventID = event.EventID
+					inquiryPayload.SourceEventCID = event.EventCID
+					inquiryPayload.Status = ActiveInquiryAnswered
+					if _, err := addObject(inquiryID, GraphObjectInquiry, inquiryPayload,
+						[]GraphObjectRef{eventRef, previous}, []string{event.EventCID}); err != nil {
 						return GraphImportResult{}, err
 					}
 				}
