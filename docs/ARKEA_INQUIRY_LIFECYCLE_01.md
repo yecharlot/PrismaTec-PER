@@ -1,6 +1,6 @@
 # ARKEA — Active Inquiry and Observation Lifecycle 01
 
-Status: evolving architecture specification. Multi-observation receipt and separate semantic/provenance assessment events are implemented in the ARKEA inquiry memory on the research branch. Consumption, hypothesis revision linkage, disposition, three-perspective validation, and graph projection remain future work.
+Status: evolving architecture specification. Multi-observation receipt, semantic/provenance assessment, three-perspective validation, and explicit observation consumption linked to committed PER reassessments are implemented on the research branch. Graph projection, inquiry disposition, and autonomous validation criteria remain future work.
 
 ## 1. Purpose
 
@@ -94,6 +94,16 @@ Consumption must be explicit and scoped to one committed reassessment. The event
 An observation may be received and assessed without being consumed. A reassessment may conclude that no hypothesis revision is justified; in that case the observation remains recorded and assessed but is not silently discarded. If the same observation is used by a later reassessment, the later use must be represented as a distinct consumption reference rather than mutating the earlier event.
 
 A revision must preserve its complete premise set and provenance. It must not claim that every received observation supports the revised hypothesis; counterevidence and Indeterminate results remain first-class.
+
+### 6.1 Implemented consumption slice
+
+The research branch implements `inquiry.observation.consumed`. The commit API requires a reference to an already committed `hypothesis.revised` event in the same RootCID-owned intellectual memory. It verifies that the revision contains the exact received observation fact and records the revision EventID/CID, hypothesis ID/revision, and the exact evaluation IDs used.
+
+Consumption requires a selected semantic assessment plus selected internal, relational, and external perspective assessments. Provenance assessments may also be named, but they remain a separate dimension. An observation cannot be consumed merely because it was received or assessed. Re-delivery of the same observation/reassessment/evaluation set is idempotent; conflicting reuse fails closed.
+
+`VerifyConsumptionLinks` cross-checks the persisted inquiry consumption events against the intellectual revision stream after recovery. The inquiry stream stores references; it does not acquire authority to modify the intellectual revision. A revision that was not committed, belongs to another RootCID, or does not contain the exact observation cannot be consumed.
+
+This increment does not yet create consumption events for unchanged reassessments, because the existing intellectual-memory contract persists only changed hypothesis revisions. It also does not yet project consumption into the intellectual graph.
 
 ## 7. Inquiry disposition
 
