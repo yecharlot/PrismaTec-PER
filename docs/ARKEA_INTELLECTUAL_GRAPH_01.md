@@ -318,3 +318,15 @@ This specification does not claim:
 ## Central acceptance question
 
 Can another process recover the same intellectual structure—including its observations, contradictions, hypotheses, derivations, engines, inquiries, and abstraction lineage—and continue its legitimate evolution through PER without changing its identity, losing provenance, or inventing authority?
+
+
+## Phase A implementation note
+
+The initial executable semantic model is being introduced separately from this architecture specification:
+
+- `arkea/graph_model.go` defines owner-scoped intellectual objects, typed versioned relations, explicit external references, and n-ary derivation participants.
+- Object content digests are deterministic SHA-256 integrity checks. They do not authenticate an origin or prove a proposition.
+- `IntellectualGraph.Validate` checks local endpoint resolution, provenance references, schema/owner consistency, relation semantics, and derivation participant requirements.
+- `IntellectualGraph.CanonicalJSON` produces a stable ordering for graph collections.
+- The model is pure and in-memory. It does not persist events, commit PER transitions, expose MCP graph tools, replicate across nodes, or autonomously establish truth.
+- A missing relation remains absent; it is not converted into a False assertion. Propositional relations preserve True, False, and Indeterminate independently.
