@@ -110,7 +110,7 @@ type GraphDerivation struct {
 }
 
 // IntellectualGraph is an in-memory, owner-scoped semantic projection.
-// It has no persistence or authority of its own; PER integration is a later phase.
+// PERIntellectualGraph persists its committed deltas; this value is only the materialized view.
 type IntellectualGraph struct {
 	SchemaVersion uint8             `json:"schema_version"`
 	RootCID       per.RootCID       `json:"root_cid"`
