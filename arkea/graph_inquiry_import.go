@@ -10,33 +10,33 @@ import (
 )
 
 type inquiryGraphPayload struct {
-	Question      InquiryQuestion `json:"question"`
-	PlanID        string           `json:"plan_id"`
-	SourceEventID string           `json:"source_event_id"`
-	SourceEventCID string          `json:"source_event_cid"`
-	Status        ActiveInquiryStatus `json:"status"`
+	Question       InquiryQuestion     `json:"question"`
+	PlanID         string              `json:"plan_id"`
+	SourceEventID  string              `json:"source_event_id"`
+	SourceEventCID string              `json:"source_event_cid"`
+	Status         ActiveInquiryStatus `json:"status"`
 }
 
 type inquiryObservationGraphPayload struct {
-	QuestionID    string        `json:"question_id"`
-	ObservationID string        `json:"observation_id"`
-	SourceID      string        `json:"source_id"`
-	Fact          ReasoningFact `json:"fact"`
-	SourceEventID string        `json:"source_event_id"`
+	QuestionID     string        `json:"question_id"`
+	ObservationID  string        `json:"observation_id"`
+	SourceID       string        `json:"source_id"`
+	Fact           ReasoningFact `json:"fact"`
+	SourceEventID  string        `json:"source_event_id"`
 	SourceEventCID string       `json:"source_event_cid"`
 }
 
 type inquiryAssessmentGraphPayload struct {
 	QuestionID    string                     `json:"question_id"`
 	ObservationID string                     `json:"observation_id"`
-	EvaluationID  string                     `json:"evaluation_id"`
-	AssessmentKind string                    `json:"assessment_kind"`
-	Dimension     InquiryValidationDimension `json:"dimension,omitempty"`
-	AssessorID    string                     `json:"assessor_id"`
-	Value         per.ZyrionValue            `json:"value"`
-	Rationale     string                     `json:"rationale"`
-	EvidenceCIDs  []string                   `json:"evidence_cids,omitempty"`
-	SourceEventID string                     `json:"source_event_id"`
+	EvaluationID   string                     `json:"evaluation_id"`
+	AssessmentKind string                     `json:"assessment_kind"`
+	Dimension      InquiryValidationDimension `json:"dimension,omitempty"`
+	AssessorID     string                     `json:"assessor_id"`
+	Value          per.ZyrionValue            `json:"value"`
+	Rationale      string                     `json:"rationale"`
+	EvidenceCIDs   []string                   `json:"evidence_cids,omitempty"`
+	SourceEventID  string                     `json:"source_event_id"`
 	SourceEventCID string                    `json:"source_event_cid"`
 }
 
@@ -241,7 +241,7 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 				QuestionID: event.QuestionID, ObservationID: event.ObservationID,
 				EvaluationID: event.EvaluationID, AssessmentKind: kind, Dimension: event.EvaluationDimension,
 				AssessorID: event.AssessorID, Value: event.EvaluationValue, Rationale: event.Rationale,
-				EvidenceCIDs: append([]string(nil), event.EvidenceCIDs...),
+				EvidenceCIDs:  append([]string(nil), event.EvidenceCIDs...),
 				SourceEventID: event.EventID, SourceEventCID: event.EventCID,
 			}, []GraphObjectRef{eventRef, observationRef}, append([]string(nil), event.EvidenceCIDs...)); err != nil {
 				return GraphImportResult{}, err
