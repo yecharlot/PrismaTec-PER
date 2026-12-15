@@ -23,12 +23,12 @@ type inquiryObservationGraphPayload struct {
 	SourceID       string        `json:"source_id"`
 	Fact           ReasoningFact `json:"fact"`
 	SourceEventID  string        `json:"source_event_id"`
-	SourceEventCID string       `json:"source_event_cid"`
+	SourceEventCID string        `json:"source_event_cid"`
 }
 
 type inquiryAssessmentGraphPayload struct {
-	QuestionID    string                     `json:"question_id"`
-	ObservationID string                     `json:"observation_id"`
+	QuestionID     string                     `json:"question_id"`
+	ObservationID  string                     `json:"observation_id"`
 	EvaluationID   string                     `json:"evaluation_id"`
 	AssessmentKind string                     `json:"assessment_kind"`
 	Dimension      InquiryValidationDimension `json:"dimension,omitempty"`
@@ -37,7 +37,7 @@ type inquiryAssessmentGraphPayload struct {
 	Rationale      string                     `json:"rationale"`
 	EvidenceCIDs   []string                   `json:"evidence_cids,omitempty"`
 	SourceEventID  string                     `json:"source_event_id"`
-	SourceEventCID string                    `json:"source_event_cid"`
+	SourceEventCID string                     `json:"source_event_cid"`
 }
 
 type inquiryConsumptionGraphPayload struct {
