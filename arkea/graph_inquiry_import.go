@@ -13,8 +13,9 @@ type inquiryGraphPayload struct {
 	Question       InquiryQuestion     `json:"question"`
 	PlanID         string              `json:"plan_id"`
 	SourceEventID  string              `json:"source_event_id"`
-	SourceEventCID string              `json:"source_event_cid"`
-	Status         ActiveInquiryStatus `json:"status"`
+	SourceEventCID   string              `json:"source_event_cid"`
+	Status           ActiveInquiryStatus `json:"status"`
+	DispositionReason string             `json:"disposition_reason,omitempty"`
 }
 
 type inquiryObservationGraphPayload struct {
@@ -177,6 +178,28 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 				}, []GraphObjectRef{eventRef}, []string{event.EventCID}); err != nil {
 					return GraphImportResult{}, err
 				}
+			}
+		case "inquiry.dispositioned":
+			inquiryID := "active-inquiry:" + event.QuestionID
+			previous, exists := objectsByID[inquiryID]
+			if !exists {
+				return GraphImportResult{}, fmt.Errorf("arkea: disposition event %q has no projected inquiry", event.EventID)
+			}
+			previousObject, found := graphObjectsByKey[graphObjectKey(previous.ObjectID, previous.Version)]
+			if !found {
+				return GraphImportResult{}, fmt.Errorf("arkea: disposition event %q has no prior inquiry graph version", event.EventID)
+			}
+			var inquiryPayload inquiryGraphPayload
+			if err := json.Unmarshal(previousObject.Payload, &inquiryPayload); err != nil {
+				return GraphImportResult{}, err
+			}
+			inquiryPayload.SourceEventID = event.EventID
+			inquiryPayload.SourceEventCID = event.EventCID
+			inquiryPayload.Status = event.DispositionStatus
+			inquiryPayload.DispositionReason = event.DispositionReason
+			if _, err := addObject(inquiryID, GraphObjectInquiry, inquiryPayload,
+				[]GraphObjectRef{eventRef, previous}, []string{event.EventCID}); err != nil {
+				return GraphImportResult{}, err
 			}
 		case "inquiry.observation.received", "inquiry.answered":
 			if event.Kind == "inquiry.answered" {
