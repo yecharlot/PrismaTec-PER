@@ -58,7 +58,7 @@ func TestPERIntellectualGraphImportsIntellectualMemoryByReference(t *testing.T) 
 		if object.Kind == GraphObjectHypothesis {
 			foundHypothesis = true
 			if object.Version != created.Revision || len(object.Provenance) != 1 ||
-				object.Provenance[0].ObjectID != "source-event:memory:"+created.EventID {
+				object.Provenance[0].ObjectID != "source-event:intellectual-memory:"+created.EventID {
 				t.Fatalf("hypothesis graph reference lost source provenance: %+v", object)
 			}
 		}
