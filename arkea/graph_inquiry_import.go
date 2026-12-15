@@ -176,6 +176,17 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 				}
 			}
 		case "inquiry.observation.received", "inquiry.answered":
+			if event.Kind == "inquiry.answered" {
+				inquiryID := "active-inquiry:" + event.QuestionID
+				if previous, exists := objectsByID[inquiryID]; exists {
+					if _, err := addObject(inquiryID, GraphObjectInquiry, inquiryGraphPayload{
+						PlanID: "", SourceEventID: event.EventID, SourceEventCID: event.EventCID,
+						Status: ActiveInquiryAnswered,
+					}, []GraphObjectRef{eventRef, previous}, []string{event.EventCID}); err != nil {
+						return GraphImportResult{}, err
+					}
+				}
+			}
 			if event.Observation == nil {
 				return GraphImportResult{}, fmt.Errorf("arkea: inquiry observation event %q has no observation payload", event.EventID)
 			}
@@ -254,6 +265,8 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 			}, provenance, []string{event.EventCID, event.ReassessmentEventCID}); err != nil {
 				return GraphImportResult{}, err
 			}
+		default:
+			return GraphImportResult{}, fmt.Errorf("arkea: unsupported active-inquiry event kind %q", event.Kind)
 		}
 	}
 	if len(delta.Objects) == 0 {
