@@ -157,6 +157,32 @@ func validateCompositionHypothesis(hypothesis CompositionHypothesis) error {
 			}
 		}
 	}
+	for index, example := range hypothesis.Counterexamples {
+		for _, fact := range []ReasoningFact{example.First, example.Second, example.Conclusion} {
+			if err := validateFact(fact); err != nil {
+				return fmt.Errorf("arkea: composition counterexample %d: %w", index, err)
+			}
+		}
+		a, b, c := example.First.Statement, example.Second.Statement, example.Conclusion.Statement
+		if example.First.Value != per.ZyrionTrue || example.Second.Value != per.ZyrionTrue ||
+			example.Conclusion.Value != per.ZyrionFalse || a.Predicate != first.Predicate ||
+			b.Predicate != second.Predicate || c.Predicate != conclusion.Predicate ||
+			a.Object != b.Subject || a.Subject != c.Subject || b.Object != c.Object ||
+			a.Subject == b.Object {
+			return fmt.Errorf("arkea: composition counterexample %d does not refute the candidate rule", index)
+		}
+		for _, references := range [][]string{example.First.EvidenceCIDs, example.Second.EvidenceCIDs, example.Conclusion.EvidenceCIDs} {
+			if len(references) == 0 {
+				return fmt.Errorf("arkea: composition counterexample %d contains a fact without evidence provenance", index)
+			}
+			for _, cid := range references {
+				if _, exists := knownEvidence[cid]; !exists {
+					return fmt.Errorf("arkea: composition evidence summary omits counterexample reference %q", cid)
+				}
+				observedEvidence = append(observedEvidence, cid)
+			}
+		}
+	}
 	if !equalStrings(uniqueSorted(observedEvidence), uniqueSorted(hypothesis.EvidenceCIDs)) {
 		return fmt.Errorf("arkea: composition evidence summary does not exactly match example provenance")
 	}
