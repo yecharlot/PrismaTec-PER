@@ -38,7 +38,7 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 12 {
+	if len(tools) != 13 {
 		t.Fatalf("tools=%d, want 12 tools including composition induction", len(tools))
 	}
 	for _, raw := range tools {
