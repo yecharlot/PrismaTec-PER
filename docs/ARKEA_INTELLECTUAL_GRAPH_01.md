@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This document specifies the first architecture for an integrated, persistent intellectual graph in ARKEA. It is a design proposal, not an implementation claim. It is based on the ARKEA + ACIP work and the accumulated-observation memory specification in PR #51.
+This document specifies the architecture and current implementation boundary for ARKEA's persistent intellectual graph. The semantic model, PER-backed append-only graph persistence, and reference imports from intellectual memory, ACIP, committed observations, and active inquiry are implemented on the research branch in PR #53. Read-only graph queries, graph MCP exposure, distributed synchronization, and autonomous evaluation remain future work.
 
 The graph is not intended to be a generic graph database, a vector store, or a replacement for PER. It is ARKEA's semantic structure for relating intellectual objects while preserving their identity, version, provenance, uncertainty, and legitimate evolution.
 
@@ -248,7 +248,22 @@ The current intellectual-memory adapter and ACIP persistence use their own manif
 
 The graph can initially reference their committed event heads and object identities as external typed substreams. A later migration may introduce a unified graph event stream with explicit import/reference events. Every import must preserve original CIDs, source RootCID, source schema version, and provenance.
 
-The accumulated-observation design in PR #51 remains a prerequisite for correct pending/consumed observation semantics. The graph specification does not claim that PR #51's behavior is implemented.
+The PER-backed active-inquiry stream now supports multiple independently identified observations, separate semantic and provenance assessments, three caller-supplied validation perspectives, and explicit consumption references to already committed hypothesis revisions. The graph import projects committed inquiry plans, observations, assessment records, and consumption records as immutable typed objects with source-event provenance. Consumption imports are cross-checked against the intellectual-memory stream before projection. These implementations do not yet provide inquiry disposition, autonomous validation, or graph-native lifecycle scheduling.
+
+### Implemented active-inquiry projection slice
+
+The research branch adds `ImportActiveInquiry`, which requires the inquiry memory and intellectual memory to share the graph owner's RootCID. It verifies all persisted consumption links against committed intellectual revisions before constructing a graph delta.
+
+The projection creates:
+- an `inquiry` object for each committed plan question;
+- an `observation` object for each committed observation receipt;
+- a distinct `validation-assessment` object for semantic, provenance, and each internal/relational/external assessment;
+- an `inquiry-consumption` object for each explicit consumption event;
+- evidence-reference objects for source events, including the exact intellectual revision used by a consumption event.
+
+Each projected object preserves source EventID/CID and links to its source-event evidence object. Consumption provenance also links the exact observation, exact selected assessment objects, and the committed reassessment event. The import is incremental and idempotent; graph state is committed only through the existing PER graph transition. Unknown inquiry event kinds fail closed. Legacy `inquiry.answered` events remain readable and project an answered inquiry version; receipt of a modern multi-observation does not close the inquiry.
+
+The graph stores a projection, not a second authority. The inquiry and intellectual-memory event streams remain authoritative for their own records. A content CID preserves integrity/reference, not authenticity or semantic truth. Caller-supplied assessor labels and values are not independently authenticated or executed by an autonomous evaluator.
 
 ## 14. Phased implementation
 
@@ -269,7 +284,7 @@ The accumulated-observation design in PR #51 remains a prerequisite for correct 
 ### Phase C — integration with existing ARKEA capabilities
 - Link observations and hypothesis revisions from intellectual memory.
 - Link ACIP contributions and evaluations.
-- Link active inquiries, experiment records, RIE descriptors, derivations, and abstraction candidates.
+- Link active inquiries, experiment records, RIE descriptors, derivations, and abstraction candidates. (Active inquiry plans, observations, assessments, and consumption are now projected; experiment/RIE/derivation/candidate imports remain pending.)
 - Preserve source stream CIDs and do not duplicate their authority.
 
 ### Phase D — read-only MCP and bounded query
