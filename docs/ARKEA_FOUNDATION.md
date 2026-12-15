@@ -199,3 +199,17 @@ Las pruebas cubren ejecución con relaciones no presentes en los ejemplos de ind
 La herramienta MCP `arkea.plan_active_inquiries` expone la planificación. Esta operación no ejecuta experimentos, no verifica la autenticidad de las observaciones, no decide qué fuente externa es confiable y no modifica entidades PER. La ejecución y evaluación de experimentos continúa separada en `CapabilityExecutor`, `RunPairedTrials` y `EvaluateExperiment`.
 
 Esta fase introduce investigación activa acotada, no autonomía científica general. Todavía no selecciona automáticamente sensores, fuentes de datos, experimentos físicos ni presupuestos; tampoco demuestra causalidad. El siguiente paso será recibir resultados observacionales con procedencia verificable, actualizar el estado de hipótesis sin borrar contradicciones y evaluar los resultados con separación entre datos de descubrimiento y validación.
+
+
+## Reassessment from new observations 0.1
+
+`ReassessCompositionHypothesis` takes one previously discovered composition hypothesis and a bounded set of new, provenance-bearing observations. It reconstructs the evidence context and re-runs the same rule induction against the combined facts.
+
+- Only explicit `True` facts can contribute positive support. `Indeterminate` premises or conclusions do not count as positive examples.
+- Explicit `False` conclusions are retained as counterexamples when they contradict a previously observed positive path.
+- Missing observations remain missing; they are not converted into negative facts.
+- The original rule identity is retained. The result reports the previous status/value, new evidence references, observation count and whether the hypothesis changed.
+- A contradicted hypothesis remains contradicted when its counterevidence is present in the reconstructed evidence context.
+- The operation is deterministic and bounded to 2048 combined facts; it does not authenticate evidence or persist the update.
+
+MCP exposes this operation as `arkea.reassess_hypothesis`. This closes the computational loop from an inquiry response to a revised hypothesis, but it is not yet persistent learning. Evidence authentication and the authorized PER transition needed to retain an intellectual-state revision remain separate responsibilities.
