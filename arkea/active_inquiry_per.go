@@ -64,6 +64,16 @@ type ActiveInquiryPerspectiveEvaluation struct {
 	EventCID     string                     `json:"event_cid"`
 }
 
+type ActiveInquiryConsumption struct {
+	ReassessmentEventID  string   `json:"reassessment_event_id"`
+	ReassessmentEventCID string   `json:"reassessment_event_cid"`
+	HypothesisID         string   `json:"hypothesis_id"`
+	HypothesisRevision   uint64   `json:"hypothesis_revision"`
+	AssessmentIDs        []string `json:"assessment_ids,omitempty"`
+	EventID              string   `json:"event_id"`
+	EventCID             string   `json:"event_cid"`
+}
+
 type ActiveInquiryObservation struct {
 	ID                     string                               `json:"id"`
 	SourceID               string                               `json:"source_id"`
@@ -73,6 +83,7 @@ type ActiveInquiryObservation struct {
 	Assessments            []ActiveInquiryEvaluation            `json:"assessments,omitempty"`
 	ProvenanceAssessments  []ActiveInquiryEvaluation            `json:"provenance_assessments,omitempty"`
 	PerspectiveAssessments []ActiveInquiryPerspectiveEvaluation `json:"perspective_assessments,omitempty"`
+	Consumptions           []ActiveInquiryConsumption             `json:"consumptions,omitempty"`
 }
 
 type ActiveInquiryRecord struct {
@@ -108,6 +119,11 @@ type ActiveInquiryEvent struct {
 	EvaluationValue     per.ZyrionValue            `json:"evaluation_value,omitempty"`
 	Rationale           string                     `json:"rationale,omitempty"`
 	EvidenceCIDs        []string                   `json:"evidence_cids,omitempty"`
+	ReassessmentEventID  string                   `json:"reassessment_event_id,omitempty"`
+	ReassessmentEventCID string                   `json:"reassessment_event_cid,omitempty"`
+	HypothesisID         string                   `json:"hypothesis_id,omitempty"`
+	HypothesisRevision   uint64                   `json:"hypothesis_revision,omitempty"`
+	AssessmentIDs        []string                 `json:"assessment_ids,omitempty"`
 }
 
 type activeInquiryManifest struct {
@@ -356,6 +372,39 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 			}
 			*target = append(*target, evaluation)
 			records[e.QuestionID] = record
+		case "inquiry.observation.consumed":
+			record, exists := records[e.QuestionID]
+			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" ||
+				len(e.Questions) != 0 || e.Observation != nil || e.ObservationID == "" ||
+				e.ReassessmentEventID == "" || e.ReassessmentEventCID == "" ||
+				e.HypothesisID == "" || e.HypothesisRevision == 0 {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid inquiry observation consumption")
+			}
+			observationIndex := -1
+			for index := range record.Observations {
+				if record.Observations[index].ID == e.ObservationID {
+					observationIndex = index
+					break
+				}
+			}
+			if observationIndex < 0 {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: consumption references unknown observation")
+			}
+			observation := &record.Observations[observationIndex]
+			if !validConsumedAssessmentSet(observation, e.AssessmentIDs) {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: consumption assessment references are incomplete or invalid")
+			}
+			for _, prior := range observation.Consumptions {
+				if prior.ReassessmentEventID == e.ReassessmentEventID {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: observation consumed twice by the same reassessment")
+				}
+			}
+			observation.Consumptions = append(observation.Consumptions, ActiveInquiryConsumption{
+				ReassessmentEventID: e.ReassessmentEventID, ReassessmentEventCID: e.ReassessmentEventCID,
+				HypothesisID: e.HypothesisID, HypothesisRevision: e.HypothesisRevision,
+				AssessmentIDs: append([]string(nil), e.AssessmentIDs...), EventID: e.EventID, EventCID: e.EventCID,
+			})
+			records[e.QuestionID] = record
 		case "inquiry.answered":
 			record, exists := records[e.QuestionID]
 			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" || len(e.Questions) != 0 || e.Observation == nil {
@@ -509,6 +558,7 @@ func (m *PERActiveInquiryMemory) Records(ctx context.Context) ([]ActiveInquiryRe
 			copy.Observations[i].Assessments = cloneActiveInquiryEvaluations(observation.Assessments)
 			copy.Observations[i].ProvenanceAssessments = cloneActiveInquiryEvaluations(observation.ProvenanceAssessments)
 			copy.Observations[i].PerspectiveAssessments = cloneActiveInquiryPerspectiveEvaluations(observation.PerspectiveAssessments)
+			copy.Observations[i].Consumptions = cloneActiveInquiryConsumptions(observation.Consumptions)
 		}
 		result = append(result, copy)
 	}
@@ -899,4 +949,232 @@ func (m *PERActiveInquiryMemory) SynthesizeObservationPerspectives(
 		}
 	}
 	return ActiveInquiryPerspectiveSynthesis{}, fmt.Errorf("arkea: observation not found")
+}
+
+
+func cloneActiveInquiryConsumptions(values []ActiveInquiryConsumption) []ActiveInquiryConsumption {
+	cloned := make([]ActiveInquiryConsumption, len(values))
+	for i, value := range values {
+		cloned[i] = value
+		cloned[i].AssessmentIDs = append([]string(nil), value.AssessmentIDs...)
+	}
+	return cloned
+}
+
+// validConsumedAssessmentSet requires the semantic assessment and all three
+// validation perspectives to be explicitly named. Provenance evaluations may
+// also be included, but remain a separate evidence dimension.
+func validConsumedAssessmentSet(observation *ActiveInquiryObservation, ids []string) bool {
+	if observation == nil || len(ids) == 0 || len(ids) > maxInquiryEvaluationEvidence {
+		return false
+	}
+	wanted := uniqueSorted(append([]string(nil), ids...))
+	if len(wanted) != len(ids) {
+		return false
+	}
+	known := make(map[string]struct{})
+	hasSemantic := false
+	hasInternal, hasRelational, hasExternal := false, false, false
+	for _, evaluation := range observation.Assessments {
+		known[evaluation.ID] = struct{}{}
+		hasSemantic = true
+	}
+	for _, evaluation := range observation.ProvenanceAssessments {
+		known[evaluation.ID] = struct{}{}
+	}
+	for _, evaluation := range observation.PerspectiveAssessments {
+		known[evaluation.ID] = struct{}{}
+		switch evaluation.Dimension {
+		case InquiryValidationInternal:
+			hasInternal = true
+		case InquiryValidationRelational:
+			hasRelational = true
+		case InquiryValidationExternal:
+			hasExternal = true
+		}
+	}
+	if !hasSemantic || !hasInternal || !hasRelational || !hasExternal {
+		return false
+	}
+	for _, id := range wanted {
+		if _, ok := known[id]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func findCommittedReassessment(events []IntellectualRevision, eventID string) (IntellectualRevision, bool) {
+	for _, event := range events {
+		if event.EventID == eventID && event.Kind == "hypothesis.revised" && event.Reassessment != nil {
+			return event, true
+		}
+	}
+	return IntellectualRevision{}, false
+}
+
+func reassessmentContainsFact(revision IntellectualRevision, fact ReasoningFact) (bool, error) {
+	if revision.Reassessment == nil {
+		return false, nil
+	}
+	for _, observation := range revision.Reassessment.Observations {
+		equal, err := sameJSON(observation, fact)
+		if err != nil {
+			return false, err
+		}
+		if equal {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// ConsumeObservation records that a specific committed reassessment used this
+// observation and the named semantic/three-perspective evaluations. The
+// intellectual revision must already exist in PER; this operation cannot
+// create or alter that revision.
+func (m *PERActiveInquiryMemory) ConsumeObservation(
+	ctx context.Context, intellectualMemory *PERIntellectualMemory,
+	questionID, observationID, reassessmentEventID string, assessmentIDs []string,
+	expectedVersion uint64, now time.Time,
+) (ActiveInquiryEvent, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		intellectualMemory == nil || intellectualMemory.entity == nil ||
+		questionID == "" || observationID == "" || reassessmentEventID == "" || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: invalid inquiry consumption request")
+	}
+	if intellectualMemory.entity.Identity().RootCID != m.entity.Identity().RootCID {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry and intellectual memory have different owners")
+	}
+	ids := uniqueSorted(append([]string(nil), assessmentIDs...))
+	if len(ids) != len(assessmentIDs) || len(ids) == 0 {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: consumption requires unique assessment IDs")
+	}
+	intellectualEvents, err := intellectualMemory.Events(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	revision, ok := findCommittedReassessment(intellectualEvents, reassessmentEventID)
+	if !ok || revision.RootCID != m.entity.Identity().RootCID {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: referenced committed reassessment does not exist for this owner")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, events, records, version, err := m.read(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	record, ok := records[questionID]
+	if !ok || record.Status != ActiveInquiryPending {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or not open for consumption")
+	}
+	var observation *ActiveInquiryObservation
+	for index := range record.Observations {
+		if record.Observations[index].ID == observationID {
+			observation = &record.Observations[index]
+			break
+		}
+	}
+	if observation == nil {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation to consume does not exist")
+	}
+	if !validConsumedAssessmentSet(observation, ids) {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: consumption requires a semantic assessment and all three perspective assessments")
+	}
+	contains, err := reassessmentContainsFact(revision, observation.Fact)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	if !contains {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed reassessment does not contain the exact observation fact")
+	}
+	for _, prior := range observation.Consumptions {
+		if prior.ReassessmentEventID != reassessmentEventID {
+			continue
+		}
+		if prior.ReassessmentEventCID != revision.EventCID || prior.HypothesisID != revision.HypothesisID ||
+			prior.HypothesisRevision != revision.Revision || !sameStringSlices(prior.AssessmentIDs, ids) {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation consumption identity conflicts with prior content")
+		}
+		for _, event := range events {
+			if event.EventID == prior.EventID {
+				return event, nil
+			}
+		}
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed consumption event is missing from validated history")
+	}
+	if version != expectedVersion {
+		return ActiveInquiryEvent{}, per.ErrStaleVersion
+	}
+	return m.append(ctx, manifest, events, version, ActiveInquiryEvent{
+		Kind: "inquiry.observation.consumed", OccurredAt: now.UTC(),
+		QuestionID: questionID, ObservationID: observationID,
+		ReassessmentEventID: revision.EventID, ReassessmentEventCID: revision.EventCID,
+		HypothesisID: revision.HypothesisID, HypothesisRevision: revision.Revision,
+		AssessmentIDs: ids,
+	})
+}
+
+func sameStringSlices(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// VerifyConsumptionLinks cross-checks every inquiry consumption against the
+// authoritative intellectual revision stream after recovery.
+func (m *PERActiveInquiryMemory) VerifyConsumptionLinks(
+	ctx context.Context, intellectualMemory *PERIntellectualMemory,
+) error {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		intellectualMemory == nil || intellectualMemory.entity == nil ||
+		intellectualMemory.entity.Identity().RootCID != m.entity.Identity().RootCID {
+		return fmt.Errorf("arkea: invalid inquiry consumption verification context")
+	}
+	inquiryEvents, err := m.Events(ctx)
+	if err != nil {
+		return err
+	}
+	intellectualEvents, err := intellectualMemory.Events(ctx)
+	if err != nil {
+		return err
+	}
+	records, err := m.Records(ctx)
+	if err != nil {
+		return err
+	}
+	observations := make(map[string]ReasoningFact)
+	for _, record := range records {
+		for _, observation := range record.Observations {
+			observations[record.Question.ID+"\x00"+observation.ID] = observation.Fact
+		}
+	}
+	for _, event := range inquiryEvents {
+		if event.Kind != "inquiry.observation.consumed" {
+			continue
+		}
+		revision, ok := findCommittedReassessment(intellectualEvents, event.ReassessmentEventID)
+		if !ok || revision.EventCID != event.ReassessmentEventCID ||
+			revision.HypothesisID != event.HypothesisID || revision.Revision != event.HypothesisRevision {
+			return fmt.Errorf("arkea: inquiry consumption references a missing or mismatched intellectual revision")
+		}
+		fact, ok := observations[event.QuestionID+"\x00"+event.ObservationID]
+		if !ok {
+			return fmt.Errorf("arkea: consumed observation is missing")
+		}
+		contains, err := reassessmentContainsFact(revision, fact)
+		if err != nil {
+			return err
+		}
+		if !contains {
+			return fmt.Errorf("arkea: consumed observation is not present in its referenced reassessment")
+		}
+	}
+	return nil
 }
