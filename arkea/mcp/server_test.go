@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 13 {
-		t.Fatalf("tools=%d, want 13 tools including composition specialization", len(tools))
+	if len(tools) != 14 {
+		t.Fatalf("tools=%d, want 14 tools including active inquiry planning", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -301,5 +301,63 @@ func TestMCPDiscoversCrossPredicateComposition(t *testing.T) {
 	if candidate["id"] != "induced-composition:owns+located-in->eligible-for" ||
 		item["status"] != "indeterminate" {
 		t.Fatalf("MCP returned an invalid or overclaimed rule: %+v", item)
+	}
+}
+
+func TestMCPPlansActiveInquiryAndCounterexampleSearch(t *testing.T) {
+	hypothesis := arkea.CompositionHypothesis{
+		Candidate: arkea.InferenceRule{
+			ID: "induced-composition:owns+located-in->eligible-for",
+			Premises: []arkea.Pattern{
+				{Subject: "$x", Predicate: "owns", Object: "$y"},
+				{Subject: "$y", Predicate: "located-in", Object: "$z"},
+			},
+			Conclusion: arkea.Pattern{Subject: "$x", Predicate: "eligible-for", Object: "$z"},
+		},
+		Status: "indeterminate", Value: per.ZyrionIndeterminate, Support: 2,
+		Examples: []arkea.CompositionExample{
+			{
+				First: arkea.ReasoningFact{Statement: arkea.Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+				Second: arkea.ReasoningFact{Statement: arkea.Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+			},
+			{
+				First: arkea.ReasoningFact{Statement: arkea.Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+				Second: arkea.ReasoningFact{Statement: arkea.Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+			},
+		},
+		EvidenceCIDs: []string{"e1", "e2", "e3", "e4", "e5", "e6"},
+	}
+	inputValue := map[string]any{
+		"hypotheses": []any{hypothesis},
+		"facts": []any{
+			arkea.ReasoningFact{Statement: arkea.Statement{"u", "owns", "v"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:1"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{"v", "located-in", "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:2"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{"x", "owns", "y"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:3"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{"y", "located-in", "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:4"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{"x", "eligible-for", "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:5"}},
+		},
+		"max_questions": 8,
+	}
+	encoded, err := json.Marshal(inputValue)
+	if err != nil { t.Fatal(err) }
+	input := `{"jsonrpc":"2.0","id":61,"method":"tools/call","params":{"name":"arkea.plan_active_inquiries","arguments":` + string(encoded) + `}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil { t.Fatal(err) }
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil { t.Fatal(err) }
+	result := response["result"].(map[string]any)
+	if result["isError"] != false { t.Fatalf("active inquiry tool failed: %+v", result) }
+	plan := result["structuredContent"].(map[string]any)
+	questions := plan["questions"].([]any)
+	if len(questions) != 2 { t.Fatalf("expected one prediction test and one counterexample search: %+v", plan) }
+	modes := map[string]bool{}
+	for _, raw := range questions {
+		question := raw.(map[string]any)
+		modes[question["mode"].(string)] = true
+	}
+	if !modes["test-prediction"] || !modes["seek-counterexample"] {
+		t.Fatalf("MCP did not expose both inquiry modes: %+v", modes)
 	}
 }
