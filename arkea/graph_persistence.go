@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	intellectualGraphStateKey = "arkea.intellectual.graph.v1"
-	intellectualGraphSchema   = 1
-	maxIntellectualGraphEvents = 8192
+	intellectualGraphStateKey      = "arkea.intellectual.graph.v1"
+	intellectualGraphSchema        = 1
+	maxIntellectualGraphEvents     = 8192
 	maxIntellectualGraphEventBytes = 16 << 20
 )
 
@@ -32,15 +32,15 @@ type GraphDelta struct {
 // IntellectualGraphEvent is an immutable append-only graph change.
 // EventCID is assigned by the content-addressed store and is not part of its payload.
 type IntellectualGraphEvent struct {
-	EventID          string       `json:"event_id"`
-	EventCID         string       `json:"-"`
-	PreviousEventID  string       `json:"previous_event_id,omitempty"`
-	PreviousEventCID string       `json:"previous_event_cid,omitempty"`
-	RootCID          per.RootCID  `json:"root_cid"`
-	Sequence         uint64       `json:"sequence"`
-	Kind             string       `json:"kind"`
-	OccurredAt       time.Time    `json:"occurred_at"`
-	Delta            GraphDelta   `json:"delta"`
+	EventID          string      `json:"event_id"`
+	EventCID         string      `json:"-"`
+	PreviousEventID  string      `json:"previous_event_id,omitempty"`
+	PreviousEventCID string      `json:"previous_event_cid,omitempty"`
+	RootCID          per.RootCID `json:"root_cid"`
+	Sequence         uint64      `json:"sequence"`
+	Kind             string      `json:"kind"`
+	OccurredAt       time.Time   `json:"occurred_at"`
+	Delta            GraphDelta  `json:"delta"`
 }
 
 type intellectualGraphManifest struct {
@@ -76,8 +76,8 @@ func NewPERIntellectualGraph(entity *per.Entity, store *per.IPFSStore, actorID, 
 
 func canonicalGraphDelta(delta GraphDelta) GraphDelta {
 	out := GraphDelta{
-		Objects: append([]GraphObject(nil), delta.Objects...),
-		Relations: append([]GraphRelation(nil), delta.Relations...),
+		Objects:     append([]GraphObject(nil), delta.Objects...),
+		Relations:   append([]GraphRelation(nil), delta.Relations...),
 		Derivations: append([]GraphDerivation(nil), delta.Derivations...),
 	}
 	for i := range out.Objects {
@@ -85,7 +85,9 @@ func canonicalGraphDelta(delta GraphDelta) GraphDelta {
 		out.Objects[i].EvidenceCIDs = canonicalStrings(out.Objects[i].EvidenceCIDs)
 	}
 	sort.Slice(out.Objects, func(i, j int) bool {
-		if out.Objects[i].ID != out.Objects[j].ID { return out.Objects[i].ID < out.Objects[j].ID }
+		if out.Objects[i].ID != out.Objects[j].ID {
+			return out.Objects[i].ID < out.Objects[j].ID
+		}
 		return out.Objects[i].Version < out.Objects[j].Version
 	})
 	for i := range out.Relations {
@@ -94,7 +96,9 @@ func canonicalGraphDelta(delta GraphDelta) GraphDelta {
 		out.Relations[i].EvidenceCIDs = canonicalStrings(out.Relations[i].EvidenceCIDs)
 	}
 	sort.Slice(out.Relations, func(i, j int) bool {
-		if out.Relations[i].ID != out.Relations[j].ID { return out.Relations[i].ID < out.Relations[j].ID }
+		if out.Relations[i].ID != out.Relations[j].ID {
+			return out.Relations[i].ID < out.Relations[j].ID
+		}
 		return out.Relations[i].Version < out.Relations[j].Version
 	})
 	for i := range out.Derivations {
@@ -102,15 +106,25 @@ func canonicalGraphDelta(delta GraphDelta) GraphDelta {
 		out.Derivations[i].Participants = append([]DerivationParticipant(nil), out.Derivations[i].Participants...)
 		sort.Slice(out.Derivations[i].Participants, func(a, b int) bool {
 			left, right := out.Derivations[i].Participants[a], out.Derivations[i].Participants[b]
-			if left.Role != right.Role { return left.Role < right.Role }
-			if left.Ref.RootCID != right.Ref.RootCID { return left.Ref.RootCID < right.Ref.RootCID }
-			if left.Ref.ObjectID != right.Ref.ObjectID { return left.Ref.ObjectID < right.Ref.ObjectID }
-			if left.Ref.Version != right.Ref.Version { return left.Ref.Version < right.Ref.Version }
+			if left.Role != right.Role {
+				return left.Role < right.Role
+			}
+			if left.Ref.RootCID != right.Ref.RootCID {
+				return left.Ref.RootCID < right.Ref.RootCID
+			}
+			if left.Ref.ObjectID != right.Ref.ObjectID {
+				return left.Ref.ObjectID < right.Ref.ObjectID
+			}
+			if left.Ref.Version != right.Ref.Version {
+				return left.Ref.Version < right.Ref.Version
+			}
 			return !left.Ref.External && right.Ref.External
 		})
 	}
 	sort.Slice(out.Derivations, func(i, j int) bool {
-		if out.Derivations[i].ID != out.Derivations[j].ID { return out.Derivations[i].ID < out.Derivations[j].ID }
+		if out.Derivations[i].ID != out.Derivations[j].ID {
+			return out.Derivations[i].ID < out.Derivations[j].ID
+		}
 		return out.Derivations[i].Version < out.Derivations[j].Version
 	})
 	return out
@@ -120,7 +134,9 @@ func intellectualGraphEventID(event IntellectualGraphEvent) (string, error) {
 	event.EventID, event.EventCID = "", ""
 	event.Delta = canonicalGraphDelta(event.Delta)
 	payload, err := json.Marshal(event)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	digest := sha256.Sum256(payload)
 	return "arkea-graph:sha256:" + hex.EncodeToString(digest[:]), nil
 }
@@ -159,7 +175,9 @@ func (m *PERIntellectualGraph) read(ctx context.Context) (intellectualGraphManif
 		}
 		seen[current] = struct{}{}
 		payload, err := m.store.GetBlock(ctx, current)
-		if err != nil { return manifest, graph, nil, 0, fmt.Errorf("arkea: read graph event: %w", err) }
+		if err != nil {
+			return manifest, graph, nil, 0, fmt.Errorf("arkea: read graph event: %w", err)
+		}
 		if len(payload) > maxIntellectualGraphEventBytes {
 			return manifest, graph, nil, 0, fmt.Errorf("arkea: graph event exceeds size limit")
 		}
@@ -213,7 +231,9 @@ func (m *PERIntellectualGraph) Commit(ctx context.Context, delta GraphDelta, exp
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	manifest, graph, events, version, err := m.read(ctx)
-	if err != nil { return IntellectualGraphEvent{}, err }
+	if err != nil {
+		return IntellectualGraphEvent{}, err
+	}
 	if version != expectedVersion { return IntellectualGraphEvent{}, per.ErrStaleVersion }
 	if len(events) >= maxIntellectualGraphEvents { return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event capacity reached") }
 	graph = appendGraphDelta(graph, delta)
@@ -228,16 +248,24 @@ func (m *PERIntellectualGraph) Commit(ctx context.Context, delta GraphDelta, exp
 		event.PreviousEventCID, event.PreviousEventID = last.EventCID, last.EventID
 	}
 	event.EventID, err = intellectualGraphEventID(event)
-	if err != nil { return IntellectualGraphEvent{}, err }
+	if err != nil {
+		return IntellectualGraphEvent{}, err
+	}
 	payload, err := json.Marshal(event)
-	if err != nil { return IntellectualGraphEvent{}, err }
+	if err != nil {
+		return IntellectualGraphEvent{}, err
+	}
 	if len(payload) > maxIntellectualGraphEventBytes { return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event exceeds size limit") }
 	cid, err := m.store.PutBlock(ctx, payload)
-	if err != nil { return IntellectualGraphEvent{}, fmt.Errorf("arkea: persist immutable graph event: %w", err) }
+	if err != nil {
+		return IntellectualGraphEvent{}, fmt.Errorf("arkea: persist immutable graph event: %w", err)
+	}
 	event.EventCID = cid
 	manifest.HeadCID, manifest.EventCount = cid, manifest.EventCount+1
 	manifestPayload, err := json.Marshal(manifest)
-	if err != nil { return IntellectualGraphEvent{}, err }
+	if err != nil {
+		return IntellectualGraphEvent{}, err
+	}
 	_, err = m.entity.RequestTransition(ctx, per.TransitionRequest{
 		ID: "arkea-graph-" + event.EventID, ActorID: m.actorID, Capability: m.capability,
 		ExpectedVersion: version, Operation: intellectualGraphOperation{payload: string(manifestPayload)},
