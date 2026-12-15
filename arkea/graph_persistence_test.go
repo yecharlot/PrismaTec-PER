@@ -66,7 +66,7 @@ func TestPERIntellectualGraphCommitsDeltasAndRecoversAfterRestart(t *testing.T) 
 		RootCID: graphPersistenceRoot, ID: "support-1", Kind: GraphSupports, Version: 1,
 		Source: GraphObjectRef{RootCID: graphPersistenceRoot, ObjectID: observation.ID, Version: 1},
 		Target: GraphObjectRef{RootCID: graphPersistenceRoot, ObjectID: hypothesis.ID, Version: 1},
-		Value: &truth,
+		Value:  &truth,
 	}
 	second, err := graphStore.Commit(ctx, GraphDelta{Relations: []GraphRelation{relation}}, 1, now.Add(time.Minute))
 	if err != nil {
@@ -115,7 +115,9 @@ func TestPERIntellectualGraphCommitsDeltasAndRecoversAfterRestart(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if string(before) != string(after) { t.Fatalf("recovered graph differs:\n%s\n%s", before, after) }
+	if string(before) != string(after) {
+		t.Fatalf("recovered graph differs:\n%s\n%s", before, after)
+	}
 	if recovered.Snapshot().Version != 2 || len(recovered.History()) != 2 {
 		t.Fatalf("recovered PER version/history = %d/%d", recovered.Snapshot().Version, len(recovered.History()))
 	}
@@ -178,9 +180,9 @@ func TestPERIntellectualGraphRejectsInvalidAndStaleDeltas(t *testing.T) {
 		Source: GraphObjectRef{RootCID: graphPersistenceRoot, ObjectID: observation.ID, Version: 1},
 		Target: GraphObjectRef{RootCID: graphPersistenceRoot, ObjectID: hypothesis.ID, Version: 1},
 		Value: func() *per.ZyrionValue {
-				value := per.ZyrionTrue
-				return &value
-			}(),
+			value := per.ZyrionTrue
+			return &value
+		}(),
 	}}}, 0, time.Now().UTC()); err == nil {
 		t.Fatal("delta with unresolved local endpoint was accepted")
 	}
