@@ -169,3 +169,17 @@ La hipótesis solo se genera cuando los dos enlaces y la relación entre sus ext
 El descubrimiento está acotado a 2048 hechos por solicitud, umbral mínimo de soporte configurable y máximo de candidatos. El soporte cuenta caminos observados distintos, no evidencia estadísticamente independiente. La operación descubre composiciones relacionales binarias; no implica que haya descubierto reglas arbitrarias, causalidad ni leyes universales. Los resultados siguen siendo hipótesis y no se instalan automáticamente.
 
 Ejemplo de forma posible: `owns(x,y) AND located-in(y,z) => eligible-for(x,z)`. La observación repetida de esta estructura puede sugerir una regla candidata, pero no prueba que sea válida fuera de los casos observados. La ausencia de evidencia no se transforma en negación.
+
+
+## Especialización ejecutable de composiciones 0.1
+
+`SpecializeCompositionHypothesis` convierte una hipótesis composicional binaria entre predicados distintos en un motor especializado que reutiliza el razonador relacional:
+
+- Solo acepta hipótesis indeterminadas y sin contraejemplos explícitos.
+- Comprueba la estructura `p(x,y) AND q(y,z) => r(x,z)` y valida cada ejemplo contra sus tres predicados y extremos.
+- Verifica que el soporte declarado coincida con los ejemplos distintos y que la procedencia de evidencia esté completa.
+- Exige capacidades fuente y un umbral mínimo de soporte; produce una huella SHA-256 determinista y un descriptor RIE con capacidades, entradas, salidas, restricciones y procedencia.
+- Ejecuta la regla sobre hechos nuevos, con RootCID y versión observados. La hipótesis continúa en Zyrion Indeterminate y esa incertidumbre se combina con las conclusiones derivadas.
+- La herramienta MCP `arkea.specialize_composition_and_reason` permite solicitar especialización y ejecución en una llamada. No modifica entidades PER ni instala motores persistentemente.
+
+Las pruebas cubren ejecución con relaciones no presentes en los ejemplos de inducción, rechazo de hipótesis contradichas o con soporte insuficiente, rechazo de ejemplos/procedencia manipulados, huella determinista e invocación MCP. La ejecución demuestra que el mecanismo aplica una regla candidata a datos nuevos; no demuestra que la regla sea universal ni autentica externamente los CIDs citados.
