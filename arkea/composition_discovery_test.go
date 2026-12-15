@@ -160,7 +160,6 @@ func TestReassessCompositionHypothesisDoesNotPromoteIndeterminateObservation(t *
 	}
 }
 
-
 func TestReassessCompositionHypothesisDetectsEvidenceOnlyRevision(t *testing.T) {
 	facts := []ReasoningFact{
 		{Statement: Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
