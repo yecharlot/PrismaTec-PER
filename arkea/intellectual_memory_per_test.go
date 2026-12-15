@@ -169,7 +169,7 @@ func TestPERIntellectualMemoryRejectsForgedRevisionPayload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	result.Hypothesis.Support++
+	result.NewEvidenceCIDs = []string{"forged-evidence"}
 	if _, err := memory.CommitReassessment(ctx, initial, result, 1, time.Now().UTC()); err == nil {
 		t.Fatal("forged hypothesis result was committed")
 	}
