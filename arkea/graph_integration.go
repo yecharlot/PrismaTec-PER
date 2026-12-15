@@ -91,10 +91,17 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 			return GraphImportResult{}, err
 		}
 		provenance := []GraphObjectRef{evidenceRef}
+		graphVersion := uint64(1)
 		if previous, ok := latest[hypothesisID]; ok {
 			provenance = append(provenance, previous)
+			if previous.Version == ^uint64(0) {
+				return GraphImportResult{}, fmt.Errorf("arkea: graph hypothesis version exhausted")
+			}
+			graphVersion = previous.Version + 1
 		}
-		object, err := NewGraphObject(graph.RootCID, hypothesisID, GraphObjectHypothesis, sourceEvent.Revision, payload, provenance, []string{sourceEvent.EventCID})
+		// Graph versions are local projection versions. The source revision is
+		// retained in the payload and must not be used as the graph's sequence.
+		object, err := NewGraphObject(graph.RootCID, hypothesisID, GraphObjectHypothesis, graphVersion, payload, provenance, []string{sourceEvent.EventCID})
 		if err != nil {
 			return GraphImportResult{}, err
 		}
