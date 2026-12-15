@@ -53,6 +53,7 @@ The first graph version should recognize these object kinds:
 11. **Abstraction candidate** — a proposed new abstraction with source abstractions, composed capabilities, constraints, and validation report.
 12. **Contribution** — an externally submitted ACIP proposal with declared origin, claims, evidence references, evaluation, and disposition.
 13. **Decision record** — a record of a governed decision, including the authority and exact PER transition that committed it.
+14. **Inquiry consumption** — an immutable usage record linking one exact observation, the exact assessments selected, and the committed intellectual-memory reassessment that consumed it. It does not imply endorsement or truth.
 
 A node is not a free-form text blob. Every kind has a typed payload and validation rules. Unknown extension kinds may be preserved as opaque references, but cannot participate in inference until a compatible semantic contract is registered.
 
@@ -255,13 +256,13 @@ The PER-backed active-inquiry stream now supports multiple independently identif
 The research branch adds `ImportActiveInquiry`, which requires the inquiry memory and intellectual memory to share the graph owner's RootCID. It verifies all persisted consumption links against committed intellectual revisions before constructing a graph delta.
 
 The projection creates:
-- an `inquiry` object for each committed plan question;
+- an `inquiry` object for each committed plan question, with a new immutable version for explicit closed/cancelled/expired disposition;
 - an `observation` object for each committed observation receipt;
 - a distinct `validation-assessment` object for semantic, provenance, and each internal/relational/external assessment;
 - an `inquiry-consumption` object for each explicit consumption event;
 - evidence-reference objects for source events, including the exact intellectual revision used by a consumption event.
 
-Each projected object preserves source EventID/CID and links to its source-event evidence object. Consumption provenance also links the exact observation, exact selected assessment objects, and the committed reassessment event. The import is incremental and idempotent; graph state is committed only through the existing PER graph transition. Unknown inquiry event kinds fail closed. Legacy `inquiry.answered` events remain readable and project an answered inquiry version; receipt of a modern multi-observation does not close the inquiry.
+Each projected object preserves source EventID/CID and links to its source-event evidence object. Consumption provenance also links the exact observation, exact selected assessment objects, and the committed reassessment event. The import is incremental and idempotent; graph state is committed only through the existing PER graph transition. Unknown inquiry event kinds fail closed. Legacy `inquiry.answered` events remain readable and project an answered inquiry version; receipt of a modern multi-observation does not close the inquiry. Modern inquiry disposition is a separate committed event, persists its reason, and prevents later receipts without rewriting earlier inquiry versions.
 
 The graph stores a projection, not a second authority. The inquiry and intellectual-memory event streams remain authoritative for their own records. A content CID preserves integrity/reference, not authenticity or semantic truth. Caller-supplied assessor labels and values are not independently authenticated or executed by an autonomous evaluator.
 
@@ -306,7 +307,7 @@ The first complete implementation is acceptable only if:
 3. Contradictions and Indeterminate states survive restart and query.
 4. Derivations are traceable to exact premises, rule, engine, RootCID, and version.
 5. Hypothesis revisions preserve earlier versions and their evidence context.
-6. Pending observations and inquiries remain distinct from consumed/answered items.
+6. Pending observations and inquiries remain distinct from consumed/answered items; terminal inquiry disposition is explicit and recoverable.
 7. Abstraction candidates preserve source lineage without acquiring source authority.
 8. External claims never become evidence merely by entering ACIP.
 9. CID integrity is never described as proof of truth or authenticity.
