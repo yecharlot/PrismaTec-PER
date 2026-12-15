@@ -219,13 +219,17 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 		value = result
 	case "arkea.plan_active_inquiries":
 		var args struct {
-			Hypotheses []arkea.CompositionHypothesis `json:"hypotheses"`
-			Facts []arkea.ReasoningFact `json:"facts"`
-			MaxQuestions int `json:"max_questions"`
+			Hypotheses   []arkea.CompositionHypothesis `json:"hypotheses"`
+			Facts        []arkea.ReasoningFact         `json:"facts"`
+			MaxQuestions int                           `json:"max_questions"`
 		}
-		if err := decodeArguments(call.Arguments, &args); err != nil { return toolError(err), nil }
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
 		result, err := arkea.PlanActiveInquiries(args.Hypotheses, args.Facts, args.MaxQuestions)
-		if err != nil { return toolError(err), nil }
+		if err != nil {
+			return toolError(err), nil
+		}
 		value = result
 	case "arkea.specialize_composition_and_reason":
 		var args struct {
