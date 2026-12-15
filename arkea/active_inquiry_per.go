@@ -17,6 +17,7 @@ const (
 	activeInquirySchema        = 1
 	maxActiveInquiryEvents     = 8192
 	maxActiveInquiryEventBytes = 8 << 20
+	maxObservationsPerInquiry  = 256
 )
 
 type ActiveInquiryStatus string
@@ -26,15 +27,24 @@ const (
 	ActiveInquiryAnswered ActiveInquiryStatus = "answered"
 )
 
+type ActiveInquiryObservation struct {
+	ID          string         `json:"id"`
+	SourceID    string         `json:"source_id"`
+	Fact        ReasoningFact  `json:"fact"`
+	EventID     string         `json:"event_id"`
+	EventCID    string         `json:"event_cid"`
+}
+
 type ActiveInquiryRecord struct {
-	Question         InquiryQuestion     `json:"question"`
-	PlanID           string              `json:"plan_id"`
-	Status           ActiveInquiryStatus `json:"status"`
-	OpenedEventID    string              `json:"opened_event_id"`
-	OpenedEventCID   string              `json:"opened_event_cid"`
-	AnsweredEventID  string              `json:"answered_event_id,omitempty"`
-	AnsweredEventCID string              `json:"answered_event_cid,omitempty"`
-	Observation      *ReasoningFact      `json:"observation,omitempty"`
+	Question         InquiryQuestion           `json:"question"`
+	PlanID           string                    `json:"plan_id"`
+	Status           ActiveInquiryStatus       `json:"status"`
+	OpenedEventID    string                    `json:"opened_event_id"`
+	OpenedEventCID   string                    `json:"opened_event_cid"`
+	AnsweredEventID  string                    `json:"answered_event_id,omitempty"`
+	AnsweredEventCID string                    `json:"answered_event_cid,omitempty"`
+	Observation      *ReasoningFact            `json:"observation,omitempty"`
+	Observations     []ActiveInquiryObservation `json:"observations,omitempty"`
 }
 
 type ActiveInquiryEvent struct {
@@ -49,6 +59,8 @@ type ActiveInquiryEvent struct {
 	PlanID           string            `json:"plan_id,omitempty"`
 	Questions        []InquiryQuestion `json:"questions,omitempty"`
 	QuestionID       string            `json:"question_id,omitempty"`
+	ObservationID    string            `json:"observation_id,omitempty"`
+	SourceID         string            `json:"source_id,omitempty"`
 	Observation      *ReasoningFact    `json:"observation,omitempty"`
 }
 
@@ -205,6 +217,31 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 				seenQuestions[q.ID] = struct{}{}
 				records[q.ID] = ActiveInquiryRecord{Question: q, PlanID: e.PlanID, Status: ActiveInquiryPending, OpenedEventID: e.EventID, OpenedEventCID: e.EventCID}
 			}
+		case "inquiry.observation.received":
+			record, exists := records[e.QuestionID]
+			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" || len(e.Questions) != 0 ||
+				e.Observation == nil || e.ObservationID == "" || e.SourceID == "" {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid inquiry observation receipt")
+			}
+			if err := validateFact(*e.Observation); err != nil {
+				return manifest, nil, nil, 0, err
+			}
+			if e.Observation.Statement != record.Question.Target {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: inquiry observation does not match question target")
+			}
+			if len(record.Observations) >= maxObservationsPerInquiry {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: inquiry observation capacity reached")
+			}
+			for _, prior := range record.Observations {
+				if prior.ID == e.ObservationID {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: duplicate inquiry observation identity in event history")
+				}
+			}
+			record.Observations = append(record.Observations, ActiveInquiryObservation{
+				ID: e.ObservationID, SourceID: e.SourceID, Fact: cloneFact(*e.Observation),
+				EventID: e.EventID, EventCID: e.EventCID,
+			})
+			records[e.QuestionID] = record
 		case "inquiry.answered":
 			record, exists := records[e.QuestionID]
 			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" || len(e.Questions) != 0 || e.Observation == nil {
@@ -221,6 +258,10 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 			record.AnsweredEventCID = e.EventCID
 			observation := cloneFact(*e.Observation)
 			record.Observation = &observation
+			record.Observations = append(record.Observations, ActiveInquiryObservation{
+				ID: "legacy:" + e.EventID, SourceID: "legacy", Fact: observation,
+				EventID: e.EventID, EventCID: e.EventCID,
+			})
 			records[e.QuestionID] = record
 		default:
 			return manifest, nil, nil, 0, fmt.Errorf("arkea: unknown active inquiry event kind %q", e.Kind)
@@ -350,6 +391,11 @@ func (m *PERActiveInquiryMemory) Records(ctx context.Context) ([]ActiveInquiryRe
 			observation := cloneFact(*record.Observation)
 			copy.Observation = &observation
 		}
+		copy.Observations = make([]ActiveInquiryObservation, len(record.Observations))
+		for i, observation := range record.Observations {
+			copy.Observations[i] = observation
+			copy.Observations[i].Fact = cloneFact(observation.Fact)
+		}
 		result = append(result, copy)
 	}
 	sortActiveInquiryRecords(result)
@@ -373,4 +419,71 @@ func (m *PERActiveInquiryMemory) Events(ctx context.Context) ([]ActiveInquiryEve
 	defer m.mu.Unlock()
 	_, events, _, _, err := m.read(ctx)
 	return events, err
+}
+
+
+// ReceiveObservation appends one independently identified observation without
+// closing the inquiry. SourceID is a declared source label, not proof of
+// identity, authenticity, independence, or truth. Re-delivery is idempotent
+// only when both identity and canonical content match exactly.
+func (m *PERActiveInquiryMemory) ReceiveObservation(
+	ctx context.Context,
+	questionID, observationID, sourceID string,
+	observation ReasoningFact,
+	expectedVersion uint64,
+	now time.Time,
+) (ActiveInquiryEvent, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		questionID == "" || observationID == "" || sourceID == "" || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: invalid active inquiry observation receipt")
+	}
+	if err := validateFact(observation); err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, events, records, version, err := m.read(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	if version != expectedVersion {
+		return ActiveInquiryEvent{}, per.ErrStaleVersion
+	}
+	record, ok := records[questionID]
+	if !ok || record.Status != ActiveInquiryPending {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or not open for observations")
+	}
+	if observation.Statement != record.Question.Target {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation target differs from inquiry target")
+	}
+	for _, prior := range record.Observations {
+		if prior.ID != observationID {
+			continue
+		}
+		if prior.SourceID != sourceID {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation identity reused by a different declared source")
+		}
+		equal, compareErr := sameJSON(prior.Fact, observation)
+		if compareErr != nil {
+			return ActiveInquiryEvent{}, compareErr
+		}
+		if !equal {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation identity reused with different content")
+		}
+		for _, event := range events {
+			if event.EventID == prior.EventID {
+				return event, nil
+			}
+		}
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed observation event is missing from validated history")
+	}
+	if len(record.Observations) >= maxObservationsPerInquiry {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry observation capacity reached")
+	}
+	copy := cloneFact(observation)
+	return m.append(ctx, manifest, events, version, ActiveInquiryEvent{
+		Kind: "inquiry.observation.received", OccurredAt: now,
+		QuestionID: questionID, ObservationID: observationID, SourceID: sourceID,
+		Observation: &copy,
+	})
 }
