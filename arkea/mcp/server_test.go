@@ -317,14 +317,14 @@ func TestMCPPlansActiveInquiryAndCounterexampleSearch(t *testing.T) {
 		Status: "indeterminate", Value: per.ZyrionIndeterminate, Support: 2,
 		Examples: []arkea.CompositionExample{
 			{
-				First:      arkea.ReasoningFact{Statement: arkea.Statement{"a", "owns", "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
-				Second:     arkea.ReasoningFact{Statement: arkea.Statement{"b", "located-in", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
-				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{"a", "eligible-for", "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+				First:      arkea.ReasoningFact{Statement: arkea.Statement{Subject: "a", Predicate: "owns", Object: "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+				Second:     arkea.ReasoningFact{Statement: arkea.Statement{Subject: "b", Predicate: "located-in", Object: "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{Subject: "a", Predicate: "eligible-for", Object: "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
 			},
 			{
-				First:      arkea.ReasoningFact{Statement: arkea.Statement{"d", "owns", "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
-				Second:     arkea.ReasoningFact{Statement: arkea.Statement{"e", "located-in", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
-				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{"d", "eligible-for", "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+				First:      arkea.ReasoningFact{Statement: arkea.Statement{Subject: "d", Predicate: "owns", Object: "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+				Second:     arkea.ReasoningFact{Statement: arkea.Statement{Subject: "e", Predicate: "located-in", Object: "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+				Conclusion: arkea.ReasoningFact{Statement: arkea.Statement{Subject: "d", Predicate: "eligible-for", Object: "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
 			},
 		},
 		EvidenceCIDs: []string{"e1", "e2", "e3", "e4", "e5", "e6"},
@@ -332,11 +332,11 @@ func TestMCPPlansActiveInquiryAndCounterexampleSearch(t *testing.T) {
 	inputValue := map[string]any{
 		"hypotheses": []any{hypothesis},
 		"facts": []any{
-			arkea.ReasoningFact{Statement: arkea.Statement{"u", "owns", "v"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:1"}},
-			arkea.ReasoningFact{Statement: arkea.Statement{"v", "located-in", "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:2"}},
-			arkea.ReasoningFact{Statement: arkea.Statement{"x", "owns", "y"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:3"}},
-			arkea.ReasoningFact{Statement: arkea.Statement{"y", "located-in", "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:4"}},
-			arkea.ReasoningFact{Statement: arkea.Statement{"x", "eligible-for", "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:5"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{Subject: "u", Predicate: "owns", Object: "v"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:1"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{Subject: "v", Predicate: "located-in", Object: "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:2"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{Subject: "x", Predicate: "owns", Object: "y"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:3"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{Subject: "y", Predicate: "located-in", Object: "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:4"}},
+			arkea.ReasoningFact{Statement: arkea.Statement{Subject: "x", Predicate: "eligible-for", Object: "z"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"new:5"}},
 		},
 		"max_questions": 8,
 	}
