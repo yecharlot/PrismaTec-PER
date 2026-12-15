@@ -193,6 +193,12 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 			if err := json.Unmarshal(previousObject.Payload, &inquiryPayload); err != nil {
 				return GraphImportResult{}, err
 			}
+			if inquiryPayload.SourceEventID == event.EventID {
+				if inquiryPayload.Status != event.DispositionStatus || inquiryPayload.DispositionReason != event.DispositionReason {
+					return GraphImportResult{}, fmt.Errorf("arkea: inquiry disposition graph identity conflicts with committed event")
+				}
+				continue
+			}
 			inquiryPayload.SourceEventID = event.EventID
 			inquiryPayload.SourceEventCID = event.EventCID
 			inquiryPayload.Status = event.DispositionStatus
@@ -212,6 +218,9 @@ func (m *PERIntellectualGraph) ImportActiveInquiry(
 					var inquiryPayload inquiryGraphPayload
 					if err := json.Unmarshal(previousObject.Payload, &inquiryPayload); err != nil {
 						return GraphImportResult{}, err
+					}
+					if inquiryPayload.SourceEventID == event.EventID {
+						continue
 					}
 					inquiryPayload.SourceEventID = event.EventID
 					inquiryPayload.SourceEventCID = event.EventCID
