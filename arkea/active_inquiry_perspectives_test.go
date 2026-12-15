@@ -21,14 +21,18 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 		t.Fatal(err)
 	}
 	memory, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	hypothesis := intellectualTestHypothesis(t)
 	plan, err := PlanActiveInquiries([]CompositionHypothesis{hypothesis}, []ReasoningFact{
 		{Statement: Statement{"u", "owns", "v"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"premise:1"}},
 		{Statement: Statement{"v", "located-in", "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"premise:2"}},
 	}, 8)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(plan.Questions) == 0 {
 		t.Fatal("fixture must generate an inquiry")
 	}
@@ -57,7 +61,9 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 	add("external-1", InquiryValidationExternal, per.ZyrionFalse, 4)
 
 	synthesis, err := memory.SynthesizeObservationPerspectives(ctx, question.ID, "obs-perspective-1")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !synthesis.Complete || !synthesis.Disagreement || synthesis.UnifiedValue != per.ZyrionIndeterminate {
 		t.Fatalf("disagreement must remain Indeterminate: %+v", synthesis)
 	}
@@ -90,9 +96,13 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 	retry, err := memory.AssessObservationPerspective(ctx, question.ID, "obs-perspective-1", "internal-1", "reviewer-internal",
 		InquiryValidationInternal, per.ZyrionTrue, "Assessment under the declared internal validation perspective.",
 		[]string{"assessment:internal-1"}, version-2, now.Add(5*time.Minute))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	events, err := memory.Events(ctx)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	found := false
 	for _, event := range events {
 		if event.EventID == retry.EventID && event.Kind == "inquiry.observation.perspective.assessed" {
@@ -104,9 +114,13 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 	}
 
 	restarted, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	recovered, err := restarted.SynthesizeObservationPerspectives(ctx, question.ID, "obs-perspective-1")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if recovered.UnifiedValue != per.ZyrionIndeterminate || !recovered.Disagreement || len(recovered.Assessments) != 3 {
 		t.Fatalf("perspective records did not survive replay: %+v", recovered)
 	}
