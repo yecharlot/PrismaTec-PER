@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 14 {
-		t.Fatalf("tools=%d, want 14 tools including active inquiry planning", len(tools))
+	if len(tools) != 15 {
+		t.Fatalf("tools=%d, want 15 tools including hypothesis reassessment", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -369,5 +369,47 @@ func TestMCPPlansActiveInquiryAndCounterexampleSearch(t *testing.T) {
 	}
 	if !modes["test-prediction"] || !modes["seek-counterexample"] {
 		t.Fatalf("MCP did not expose both inquiry modes: %+v", modes)
+	}
+}
+
+func TestMCPReassessesHypothesisFromNewObservations(t *testing.T) {
+	facts := []arkea.ReasoningFact{
+		{Statement: arkea.Statement{Subject: "a", Predicate: "owns", Object: "b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: arkea.Statement{Subject: "b", Predicate: "located-in", Object: "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: arkea.Statement{Subject: "a", Predicate: "eligible-for", Object: "c"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
+		{Statement: arkea.Statement{Subject: "d", Predicate: "owns", Object: "e"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
+		{Statement: arkea.Statement{Subject: "e", Predicate: "located-in", Object: "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: arkea.Statement{Subject: "d", Predicate: "eligible-for", Object: "f"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
+	}
+	hypotheses, err := arkea.DiscoverCompositions(facts, arkea.RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
+	if err != nil || len(hypotheses) != 1 {
+		t.Fatalf("fixture discovery failed: hypotheses=%+v err=%v", hypotheses, err)
+	}
+	args, err := json.Marshal(map[string]any{
+		"hypothesis": hypotheses[0],
+		"observations": []arkea.ReasoningFact{
+			{Statement: arkea.Statement{Subject: "a", Predicate: "eligible-for", Object: "c"}, Value: per.ZyrionFalse, EvidenceCIDs: []string{"counter-evidence"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := `{"jsonrpc":"2.0","id":62,"method":"tools/call","params":{"name":"arkea.reassess_hypothesis","arguments":` + string(args) + `}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != false {
+		t.Fatalf("reassessment tool failed: %+v", result)
+	}
+	report := result["structuredContent"].(map[string]any)
+	updated := report["hypothesis"].(map[string]any)
+	if updated["status"] != "contradicted" || updated["value"] != float64(per.ZyrionFalse) {
+		t.Fatalf("MCP did not preserve explicit counterevidence: %+v", report)
 	}
 }
