@@ -22,14 +22,22 @@ const (
 	maxEvaluationsPerObservation  = 64
 	maxInquiryEvaluationEvidence  = 256
 	maxInquiryEvaluationRationale = 4096
+	maxInquiryDispositionReason = 4096
 )
 
 type ActiveInquiryStatus string
 
 const (
-	ActiveInquiryPending  ActiveInquiryStatus = "pending"
-	ActiveInquiryAnswered ActiveInquiryStatus = "answered"
+	ActiveInquiryPending   ActiveInquiryStatus = "pending"
+	ActiveInquiryAnswered  ActiveInquiryStatus = "answered" // legacy single-answer lifecycle
+	ActiveInquiryClosed    ActiveInquiryStatus = "closed"
+	ActiveInquiryCancelled ActiveInquiryStatus = "cancelled"
+	ActiveInquiryExpired   ActiveInquiryStatus = "expired"
 )
+
+func (s ActiveInquiryStatus) IsDisposition() bool {
+	return s == ActiveInquiryClosed || s == ActiveInquiryCancelled || s == ActiveInquiryExpired
+}
 
 type ActiveInquiryEvaluation struct {
 	ID           string          `json:"id"`
@@ -92,9 +100,12 @@ type ActiveInquiryRecord struct {
 	Status           ActiveInquiryStatus        `json:"status"`
 	OpenedEventID    string                     `json:"opened_event_id"`
 	OpenedEventCID   string                     `json:"opened_event_cid"`
-	AnsweredEventID  string                     `json:"answered_event_id,omitempty"`
-	AnsweredEventCID string                     `json:"answered_event_cid,omitempty"`
-	Observation      *ReasoningFact             `json:"observation,omitempty"`
+	AnsweredEventID      string                     `json:"answered_event_id,omitempty"`
+	AnsweredEventCID     string                     `json:"answered_event_cid,omitempty"`
+	DispositionEventID   string                     `json:"disposition_event_id,omitempty"`
+	DispositionEventCID  string                     `json:"disposition_event_cid,omitempty"`
+	DispositionReason    string                     `json:"disposition_reason,omitempty"`
+	Observation          *ReasoningFact             `json:"observation,omitempty"`
 	Observations     []ActiveInquiryObservation `json:"observations,omitempty"`
 }
 
@@ -407,6 +418,21 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 				HypothesisID: e.HypothesisID, HypothesisRevision: e.HypothesisRevision,
 				AssessmentIDs: append([]string(nil), e.AssessmentIDs...), EventID: e.EventID, EventCID: e.EventCID,
 			})
+			records[e.QuestionID] = record
+		case "inquiry.dispositioned":
+			record, exists := records[e.QuestionID]
+			if !exists || record.Status != ActiveInquiryPending || !e.DispositionStatus.IsDisposition() ||
+				strings.TrimSpace(e.DispositionReason) == "" || len(e.DispositionReason) > maxInquiryDispositionReason ||
+				e.PlanID != "" || len(e.Questions) != 0 || e.Observation != nil ||
+				e.ObservationID != "" || e.EvaluationID != "" || e.AssessorID != "" ||
+				e.ReassessmentEventID != "" || e.HypothesisID != "" || e.HypothesisRevision != 0 ||
+				len(e.AssessmentIDs) != 0 || len(e.EvidenceCIDs) != 0 {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid inquiry disposition event")
+			}
+			record.Status = e.DispositionStatus
+			record.DispositionEventID = e.EventID
+			record.DispositionEventCID = e.EventCID
+			record.DispositionReason = e.DispositionReason
 			records[e.QuestionID] = record
 		case "inquiry.answered":
 			record, exists := records[e.QuestionID]
