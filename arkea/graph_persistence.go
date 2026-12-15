@@ -202,7 +202,9 @@ func (m *PERIntellectualGraph) read(ctx context.Context) (intellectualGraphManif
 		return manifest, graph, nil, 0, fmt.Errorf("arkea: graph event count mismatch")
 	}
 	events := make([]IntellectualGraphEvent, len(reversed))
-	for i := range reversed { events[len(reversed)-1-i] = reversed[i] }
+	for i := range reversed {
+		events[len(reversed)-1-i] = reversed[i]
+	}
 	previousCID, previousID := "", ""
 	for index := range events {
 		event := &events[index]
@@ -234,13 +236,19 @@ func (m *PERIntellectualGraph) Commit(ctx context.Context, delta GraphDelta, exp
 	if err != nil {
 		return IntellectualGraphEvent{}, err
 	}
-	if version != expectedVersion { return IntellectualGraphEvent{}, per.ErrStaleVersion }
-	if len(events) >= maxIntellectualGraphEvents { return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event capacity reached") }
+	if version != expectedVersion {
+		return IntellectualGraphEvent{}, per.ErrStaleVersion
+	}
+	if len(events) >= maxIntellectualGraphEvents {
+		return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event capacity reached")
+	}
 	graph = appendGraphDelta(graph, delta)
-	if err := graph.Validate(); err != nil { return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph delta rejected: %w", err) }
+	if err := graph.Validate(); err != nil {
+		return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph delta rejected: %w", err)
+	}
 
 	event := IntellectualGraphEvent{
-		RootCID: m.entity.Identity().RootCID, Sequence: uint64(len(events)+1),
+		RootCID: m.entity.Identity().RootCID, Sequence: uint64(len(events) + 1),
 		Kind: "graph.delta.appended", OccurredAt: occurredAt.UTC(), Delta: delta,
 	}
 	if len(events) > 0 {
@@ -255,7 +263,9 @@ func (m *PERIntellectualGraph) Commit(ctx context.Context, delta GraphDelta, exp
 	if err != nil {
 		return IntellectualGraphEvent{}, err
 	}
-	if len(payload) > maxIntellectualGraphEventBytes { return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event exceeds size limit") }
+	if len(payload) > maxIntellectualGraphEventBytes {
+		return IntellectualGraphEvent{}, fmt.Errorf("arkea: graph event exceeds size limit")
+	}
 	cid, err := m.store.PutBlock(ctx, payload)
 	if err != nil {
 		return IntellectualGraphEvent{}, fmt.Errorf("arkea: persist immutable graph event: %w", err)
