@@ -186,15 +186,16 @@ inquirySearch:
 		}
 		return keys[i].target < keys[j].target
 	})
-	if len(keys) > maxQuestions {
+	questionLimitReached := len(keys) > maxQuestions
+	if questionLimitReached {
 		keys = keys[:maxQuestions]
 	}
 	plan := ActiveInquiryPlan{
 		HypothesesConsidered: considered,
 		UnresolvedHypotheses: unresolved,
 		Questions: make([]InquiryQuestion, 0, len(keys)),
-		Evaluations: evaluations,
-		Truncated: truncated || len(keys) > maxQuestions,
+		Evaluations: min(evaluations, maxActiveInquiryEvaluations),
+		Truncated: truncated || questionLimitReached,
 	}
 	for _, key := range keys {
 		question := *questions[key]
@@ -215,7 +216,9 @@ inquirySearch:
 		Hypotheses []string `json:"hypotheses"`
 		Unresolved []string `json:"unresolved"`
 		Questions []InquiryQuestion `json:"questions"`
-	}{plan.HypothesesConsidered, plan.UnresolvedHypotheses, plan.Questions})
+		Evaluations int `json:"evaluations"`
+		Truncated bool `json:"truncated"`
+	}{plan.HypothesesConsidered, plan.UnresolvedHypotheses, plan.Questions, plan.Evaluations, plan.Truncated})
 	return plan, nil
 }
 
