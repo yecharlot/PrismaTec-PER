@@ -211,6 +211,13 @@ func (g IntellectualGraph) Validate() error {
 		if err := resolve(relation.Target); err != nil {
 			return fmt.Errorf("arkea: relation %q target: %w", relation.ID, err)
 		}
+		if !relation.Source.External && !relation.Target.External {
+			source := objects[graphObjectKey(relation.Source.ObjectID, relation.Source.Version)]
+			target := objects[graphObjectKey(relation.Target.ObjectID, relation.Target.Version)]
+			if err := validateRelationEndpointKinds(relation, source, target); err != nil {
+				return fmt.Errorf("arkea: relation %q: %w", relation.ID, err)
+			}
+		}
 		for _, ref := range relation.Provenance {
 			if err := resolve(ref); err != nil {
 				return fmt.Errorf("arkea: relation %q provenance: %w", relation.ID, err)
@@ -354,6 +361,70 @@ func validateNormalizedSet(values []string, label string) error {
 			return fmt.Errorf("duplicate %s %q", label, value)
 		}
 		seen[value] = struct{}{}
+	}
+	return nil
+}
+
+// validateRelationEndpointKinds enforces only relation contracts whose endpoint
+// semantics are explicit in schema v1. Generic relations remain type-flexible.
+func validateRelationEndpointKinds(relation GraphRelation, source, target GraphObject) error {
+	allows := func(kind GraphObjectKind, accepted ...GraphObjectKind) bool {
+		for _, candidate := range accepted {
+			if kind == candidate {
+				return true
+			}
+		}
+		return false
+	}
+	switch relation.Kind {
+	case GraphUsesRule:
+		if source.Kind != GraphObjectDerivation || target.Kind != GraphObjectRule {
+			return fmt.Errorf("uses-rule requires derivation -> rule, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphExecutedByEngine:
+		if source.Kind != GraphObjectDerivation || target.Kind != GraphObjectEngine {
+			return fmt.Errorf("executed-by-engine requires derivation -> intellectual-engine, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphTestsHypothesis:
+		if !allows(source.Kind, GraphObjectInquiry, GraphObjectExperiment) || target.Kind != GraphObjectHypothesis {
+			return fmt.Errorf("tests-hypothesis requires inquiry/experiment -> hypothesis, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphAnswersInquiry:
+		if !allows(source.Kind, GraphObjectObservation, GraphObjectExperiment) || target.Kind != GraphObjectInquiry {
+			return fmt.Errorf("answers-inquiry requires observation/experiment -> inquiry, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphAssessedBy:
+		if target.Kind != GraphObjectValidation {
+			return fmt.Errorf("assessed-by target must be validation-assessment, got %q", target.Kind)
+		}
+	case GraphReferencesEvidence:
+		if target.Kind != GraphObjectEvidence {
+			return fmt.Errorf("references-evidence target must be evidence-reference, got %q", target.Kind)
+		}
+	case GraphBelongsToAbstraction:
+		if target.Kind != GraphObjectAbstraction {
+			return fmt.Errorf("belongs-to-abstraction target must be abstraction, got %q", target.Kind)
+		}
+	case GraphObservedIn:
+		if source.Kind != GraphObjectObservation || !allows(target.Kind, GraphObjectExperiment, GraphObjectAbstraction) {
+			return fmt.Errorf("observed-in requires observation -> experiment/abstraction, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphComposedFrom:
+		if source.Kind != GraphObjectCandidate || !allows(target.Kind, GraphObjectAbstraction, GraphObjectCandidate) {
+			return fmt.Errorf("composed-from requires abstraction-candidate -> abstraction/candidate, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphGeneratedInResponse:
+		if !allows(source.Kind, GraphObjectCandidate, GraphObjectHypothesis) || target.Kind != GraphObjectInquiry {
+			return fmt.Errorf("generated-in-response-to requires candidate/hypothesis -> inquiry, got %q -> %q", source.Kind, target.Kind)
+		}
+	case GraphCommittedBy:
+		if target.Kind != GraphObjectDecision {
+			return fmt.Errorf("committed-by target must be decision-record, got %q", target.Kind)
+		}
+	case GraphSupersedes:
+		if source.ID != target.ID || source.Kind != target.Kind || source.Version <= target.Version {
+			return fmt.Errorf("supersedes requires a newer version of the same logical object")
+		}
 	}
 	return nil
 }
