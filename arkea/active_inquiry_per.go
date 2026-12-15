@@ -442,9 +442,6 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 	if err != nil {
 		return ActiveInquiryEvent{}, err
 	}
-	if version != expectedVersion {
-		return ActiveInquiryEvent{}, per.ErrStaleVersion
-	}
 	record, ok := records[questionID]
 	if !ok || record.Status != ActiveInquiryPending {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or not open for observations")
