@@ -40,16 +40,20 @@ type InquiryQuestion struct {
 // ActiveInquiryPlan is a deterministic, bounded research agenda. It proposes
 // questions only; it does not execute experiments or alter PER state.
 type ActiveInquiryPlan struct {
-	ID                       string            `json:"id"`
-	HypothesesConsidered     []string          `json:"hypotheses_considered"`
-	UnresolvedHypotheses     []string          `json:"unresolved_hypotheses,omitempty"`
-	Questions                []InquiryQuestion `json:"questions"`
+	ID                   string            `json:"id"`
+	HypothesesConsidered []string          `json:"hypotheses_considered"`
+	UnresolvedHypotheses []string          `json:"unresolved_hypotheses,omitempty"`
+	Questions            []InquiryQuestion `json:"questions"`
+	Evaluations          int               `json:"evaluations"`
+	Truncated            bool              `json:"truncated"`
 }
 
 // PlanActiveInquiries derives discriminating observations from supported
 // composition hypotheses and current facts. Existing positive conclusions
 // trigger falsification searches; missing or indeterminate conclusions trigger
 // prediction tests; explicit negative conclusions suppress further queries.
+const maxActiveInquiryEvaluations = 100000
+
 func PlanActiveInquiries(
 	hypotheses []CompositionHypothesis,
 	facts []ReasoningFact,
@@ -81,11 +85,14 @@ func PlanActiveInquiries(
 	considered := make([]string, 0, len(hypotheses))
 	unresolved := make([]string, 0)
 	seenHypotheses := make(map[string]struct{}, len(hypotheses))
+	evaluations := 0
+	truncated := false
 
 	orderedHypotheses := append([]CompositionHypothesis(nil), hypotheses...)
 	sort.Slice(orderedHypotheses, func(i, j int) bool {
 		return orderedHypotheses[i].Candidate.ID < orderedHypotheses[j].Candidate.ID
 	})
+inquirySearch:
 	for _, hypothesis := range orderedHypotheses {
 		id := strings.TrimSpace(hypothesis.Candidate.ID)
 		if id == "" {
@@ -114,6 +121,11 @@ func PlanActiveInquiries(
 				continue
 			}
 			for _, second := range supportFacts {
+				evaluations++
+				if evaluations > maxActiveInquiryEvaluations {
+					truncated = true
+					break inquirySearch
+				}
 				if second.Value == per.ZyrionFalse {
 					continue
 				}
@@ -159,7 +171,7 @@ func PlanActiveInquiries(
 				foundPath = true
 			}
 		}
-		if !foundPath {
+		if !foundPath && !truncated {
 			unresolved = append(unresolved, id)
 		}
 	}
@@ -181,6 +193,8 @@ func PlanActiveInquiries(
 		HypothesesConsidered: considered,
 		UnresolvedHypotheses: unresolved,
 		Questions: make([]InquiryQuestion, 0, len(keys)),
+		Evaluations: evaluations,
+		Truncated: truncated || len(keys) > maxQuestions,
 	}
 	for _, key := range keys {
 		question := *questions[key]
