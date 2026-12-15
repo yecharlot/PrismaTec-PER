@@ -22,7 +22,7 @@ const (
 	maxEvaluationsPerObservation  = 64
 	maxInquiryEvaluationEvidence  = 256
 	maxInquiryEvaluationRationale = 4096
-	maxInquiryDispositionReason = 4096
+	maxInquiryDispositionReason   = 4096
 )
 
 type ActiveInquiryStatus string
@@ -95,18 +95,18 @@ type ActiveInquiryObservation struct {
 }
 
 type ActiveInquiryRecord struct {
-	Question         InquiryQuestion            `json:"question"`
-	PlanID           string                     `json:"plan_id"`
-	Status           ActiveInquiryStatus        `json:"status"`
-	OpenedEventID    string                     `json:"opened_event_id"`
-	OpenedEventCID   string                     `json:"opened_event_cid"`
-	AnsweredEventID      string                     `json:"answered_event_id,omitempty"`
-	AnsweredEventCID     string                     `json:"answered_event_cid,omitempty"`
-	DispositionEventID   string                     `json:"disposition_event_id,omitempty"`
-	DispositionEventCID  string                     `json:"disposition_event_cid,omitempty"`
-	DispositionReason    string                     `json:"disposition_reason,omitempty"`
-	Observation          *ReasoningFact             `json:"observation,omitempty"`
-	Observations     []ActiveInquiryObservation `json:"observations,omitempty"`
+	Question            InquiryQuestion            `json:"question"`
+	PlanID              string                     `json:"plan_id"`
+	Status              ActiveInquiryStatus        `json:"status"`
+	OpenedEventID       string                     `json:"opened_event_id"`
+	OpenedEventCID      string                     `json:"opened_event_cid"`
+	AnsweredEventID     string                     `json:"answered_event_id,omitempty"`
+	AnsweredEventCID    string                     `json:"answered_event_cid,omitempty"`
+	DispositionEventID  string                     `json:"disposition_event_id,omitempty"`
+	DispositionEventCID string                     `json:"disposition_event_cid,omitempty"`
+	DispositionReason   string                     `json:"disposition_reason,omitempty"`
+	Observation         *ReasoningFact             `json:"observation,omitempty"`
+	Observations        []ActiveInquiryObservation `json:"observations,omitempty"`
 }
 
 type ActiveInquiryEvent struct {
@@ -1210,7 +1210,6 @@ func (m *PERActiveInquiryMemory) VerifyConsumptionLinks(
 	}
 	return nil
 }
-
 
 // DispositionInquiry explicitly closes, cancels, or expires an open inquiry.
 // Receiving or consuming observations never dispositions an inquiry implicitly.
