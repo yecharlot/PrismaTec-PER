@@ -11,12 +11,12 @@ import (
 
 func intellectualTestConfig(store *per.IPFSStore) per.Config {
 	return per.Config{
-		Identity:       per.Identity{RootCID: "root:arkea-intellectual-test", NodeID: "node:test", PeerID: "peer:test"},
-		Authority:      per.NewAuthority("arkea-owner", nil),
-		Authenticator:  acipTestAuthenticator{},
-		Persister:      store,
-		Outbox:         store,
-		Initial:        map[string]string{},
+		Identity:      per.Identity{RootCID: "root:arkea-intellectual-test", NodeID: "node:test", PeerID: "peer:test"},
+		Authority:     per.NewAuthority("arkea-owner", nil),
+		Authenticator: acipTestAuthenticator{},
+		Persister:     store,
+		Outbox:        store,
+		Initial:       map[string]string{},
 	}
 }
 
