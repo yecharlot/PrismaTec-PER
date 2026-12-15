@@ -39,7 +39,7 @@ func graphSourceEventObject(root, sourceRoot per.RootCID, source, eventID, event
 // ImportIntellectualMemory projects committed hypothesis revisions into the
 // graph as references. It never rewrites or takes authority over memory events.
 func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, memory *PERIntellectualMemory, expectedVersion uint64, now time.Time) (GraphImportResult, error) {
-	if m == nil || memory == nil || ctx == nil || now.IsZero() {
+	if m == nil || m.entity == nil || m.store == nil || memory == nil || memory.entity == nil || ctx == nil || now.IsZero() {
 		return GraphImportResult{}, fmt.Errorf("arkea: invalid intellectual-memory graph import")
 	}
 	if memory.entity == nil || memory.entity.Identity().RootCID != m.entity.Identity().RootCID {
@@ -115,7 +115,7 @@ func (m *PERIntellectualGraph) ImportIntellectualMemory(ctx context.Context, mem
 // ImportACIP projects committed contribution lifecycle events into the graph.
 // Claims remain claims; the source event CID is provenance, not proof of truth.
 func (m *PERIntellectualGraph) ImportACIP(ctx context.Context, protocol *PERCooperativeProtocol, expectedVersion uint64, now time.Time) (GraphImportResult, error) {
-	if m == nil || protocol == nil || ctx == nil || now.IsZero() {
+	if m == nil || m.entity == nil || m.store == nil || protocol == nil || ctx == nil || now.IsZero() {
 		return GraphImportResult{}, fmt.Errorf("arkea: invalid ACIP graph import")
 	}
 	if protocol.entity == nil || protocol.entity.Identity().RootCID != m.entity.Identity().RootCID {
