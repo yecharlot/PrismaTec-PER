@@ -164,7 +164,7 @@ func TestIntellectualGraphRejectsUnknownObjectKind(t *testing.T) {
 }
 
 func TestIntellectualGraphRejectsDuplicateEvidenceAndScope(t *testing.T) {
-	object, err := NewGraphObject(per.RootCID("root-a"), "observation", GraphObjectObservation, 1, json.RawMessage(`{"x":1}`), nil, []string{"cid-a", "cid-a"})
+	_, err := NewGraphObject(per.RootCID("root-a"), "observation", GraphObjectObservation, 1, json.RawMessage(`{"x":1}`), nil, []string{"cid-a", "cid-a"})
 	if err == nil {
 		t.Fatal("duplicate evidence reference was accepted")
 	}
