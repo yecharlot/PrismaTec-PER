@@ -30,6 +30,7 @@ const (
 	GraphObjectCandidate    GraphObjectKind = "abstraction-candidate"
 	GraphObjectContribution GraphObjectKind = "contribution"
 	GraphObjectDecision     GraphObjectKind = "decision-record"
+	GraphObjectInquiryConsumption GraphObjectKind = "inquiry-consumption"
 )
 
 // GraphObjectRef identifies one immutable version, not merely a logical object.
@@ -435,7 +436,7 @@ func validGraphObjectKind(kind GraphObjectKind) bool {
 		GraphObjectHypothesis, GraphObjectRule, GraphObjectDerivation,
 		GraphObjectInquiry, GraphObjectExperiment, GraphObjectValidation,
 		GraphObjectEngine, GraphObjectCandidate, GraphObjectContribution,
-		GraphObjectDecision:
+		GraphObjectDecision, GraphObjectInquiryConsumption:
 		return true
 	default:
 		return false
