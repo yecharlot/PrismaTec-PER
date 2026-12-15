@@ -355,3 +355,18 @@ The executable validator now checks endpoint kinds and direction for the relatio
 When either endpoint is explicitly external, the local graph validates the external reference contract but does not guess the remote endpoint kind. The following relations remain endpoint-type-flexible in v1 because their semantic contracts are intentionally broader or need a dedicated capability object/stronger domain definition: `supports`, `contradicts`, `derived-from`, `requires-capability`, and `constrained-by`. In particular, v1 has no standalone Capability object kind, so `requires-capability` must not pretend an intellectual engine or abstraction is itself a capability.
 
 These checks validate graph structure and direction only. They do not establish that a relation is true, that evidence is authentic, or that a decision has legitimate PER authority. Propositional truth remains represented independently through Zyrion; structural relations remain explicitly non-propositional.
+
+
+## Phase B implementation note — initial PER-backed append-only graph history
+
+The first persistence slice is implemented in `arkea/graph_persistence.go`:
+
+- `PERIntellectualGraph` appends immutable `graph.delta.appended` events. Each delta may add object versions, relation versions, and n-ary derivations; it cannot overwrite or delete prior versions.
+- Each event carries the owning RootCID, monotonic sequence, previous event ID/CID, timestamp, and canonicalized delta. Its semantic EventID is SHA-256 over the event payload; the block is stored through PER's `IPFSStore` and receives a CIDv1.
+- The current graph manifest contains only schema version, committed head CID, and event count. It is written into the owning entity's PER state by `RequestTransition()` using the configured actor and capability.
+- A block written before a rejected PER transition remains unreachable from the committed manifest and is not part of the recoverable graph.
+- Recovery follows the committed head backwards, verifies each block CID and EventID, validates event sequence and previous links, then replays every delta in order. The graph projection is semantically validated after each event, not only at the final head.
+- Resource limits are explicit: 8,192 events and 16 MiB per event. A stale expected PER version is rejected.
+- Tests cover multi-event append, restart through `RecoverEntity`, identical canonical graph reconstruction, unauthorized commit rejection, stale versions, and invalid deltas.
+
+This slice reuses existing PER state and the generic `IPFSStore` content-block API; it adds no ARKEA-specific persistence mechanism to the runtime. The local Pebble-backed store remains local storage: this implementation does not yet prove cross-node graph synchronization or global availability. It also does not yet expose graph MCP read tools, integrate the intellectual-memory/ACIP/observation streams, implement compaction, or commit a graph-specific decision authority. Those remain later integration steps.
