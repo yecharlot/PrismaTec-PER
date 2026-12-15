@@ -108,12 +108,17 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 		revision.EventID, assessmentIDs, entity.Snapshot().Version, now.Add(8*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := inquiries.DispositionInquiry(ctx, question.ID, ActiveInquiryClosed,
+		"Evidence review completed; no further observations are currently required.",
+		entity.Snapshot().Version, now.Add(9*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 
-	imported, err := graph.ImportActiveInquiry(ctx, inquiries, memory, entity.Snapshot().Version, now.Add(9*time.Minute))
+	imported, err := graph.ImportActiveInquiry(ctx, inquiries, memory, entity.Snapshot().Version, now.Add(10*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantObjects := 15 + len(plan.Questions)
+	wantObjects := 17 + len(plan.Questions)
 	if imported.Event == nil || imported.ImportedObjects != wantObjects {
 		t.Fatalf("import result = %+v, want %d source and lifecycle objects", imported, wantObjects)
 	}
@@ -129,7 +134,7 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 			consumption = object
 		}
 	}
-	if counts[GraphObjectInquiry] != len(plan.Questions) || counts[GraphObjectObservation] != 1 ||
+	if counts[GraphObjectInquiry] != len(plan.Questions)+1 || counts[GraphObjectObservation] != 1 ||
 		counts[GraphObjectValidation] != 4 || counts[GraphObjectInquiryConsumption] != 1 {
 		t.Fatalf("unexpected lifecycle projection counts: %+v", counts)
 	}
@@ -146,7 +151,7 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 		t.Fatalf("consumption projection lost committed revision/evaluation references: %+v", payload)
 	}
 
-	repeated, err := graph.ImportActiveInquiry(ctx, inquiries, memory, entity.Snapshot().Version, now.Add(10*time.Minute))
+	repeated, err := graph.ImportActiveInquiry(ctx, inquiries, memory, entity.Snapshot().Version, now.Add(11*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +192,7 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 		t.Fatalf("graph projection changed after PER recovery: got %d objects, want %d", len(recoveredProjection.Objects), len(projection.Objects))
 	}
 	recoveredImport, err := recoveredGraph.ImportActiveInquiry(ctx, recoveredInquiries, recoveredMemory,
-		recoveredEntity.Snapshot().Version, now.Add(11*time.Minute))
+		recoveredEntity.Snapshot().Version, now.Add(12*time.Minute))
 	if err != nil {
 		t.Fatal(err)
 	}
