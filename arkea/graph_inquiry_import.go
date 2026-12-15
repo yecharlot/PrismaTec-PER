@@ -10,11 +10,11 @@ import (
 )
 
 type inquiryGraphPayload struct {
-	Question       InquiryQuestion     `json:"question"`
-	PlanID         string              `json:"plan_id"`
-	SourceEventID  string              `json:"source_event_id"`
-	SourceEventCID   string              `json:"source_event_cid"`
-	Status           ActiveInquiryStatus `json:"status"`
+	Question          InquiryQuestion     `json:"question"`
+	PlanID            string              `json:"plan_id"`
+	SourceEventID     string              `json:"source_event_id"`
+	SourceEventCID    string              `json:"source_event_cid"`
+	Status            ActiveInquiryStatus `json:"status"`
 	DispositionReason string             `json:"disposition_reason,omitempty"`
 }
 
