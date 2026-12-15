@@ -205,3 +205,18 @@ func TestIntellectualGraphRejectsDerivationRoleKindMismatch(t *testing.T) {
 		t.Fatalf("expected typed rule rejection, got %v", err)
 	}
 }
+
+func TestIntellectualGraphKeepsKindStableAcrossVersions(t *testing.T) {
+	v1 := graphTestObject(t, "stable-id", GraphObjectHypothesis)
+	v2, err := NewGraphObject(per.RootCID("root-a"), "stable-id", GraphObjectRule, 2, json.RawMessage(`{"version":2}`), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph := IntellectualGraph{
+		SchemaVersion: GraphSchemaVersion, RootCID: per.RootCID("root-a"),
+		Objects: []GraphObject{v1, v2},
+	}
+	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "changed kind") {
+		t.Fatalf("expected logical kind change rejection, got %v", err)
+	}
+}
