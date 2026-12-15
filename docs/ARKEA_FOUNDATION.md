@@ -183,3 +183,19 @@ Ejemplo de forma posible: `owns(x,y) AND located-in(y,z) => eligible-for(x,z)`. 
 - La herramienta MCP `arkea.specialize_composition_and_reason` permite solicitar especialización y ejecución en una llamada. No modifica entidades PER ni instala motores persistentemente.
 
 Las pruebas cubren ejecución con relaciones no presentes en los ejemplos de inducción, rechazo de hipótesis contradichas o con soporte insuficiente, rechazo de ejemplos/procedencia manipulados, huella determinista e invocación MCP. La ejecución demuestra que el mecanismo aplica una regla candidata a datos nuevos; no demuestra que la regla sea universal ni autentica externamente los CIDs citados.
+
+
+## Investigación activa y planificación de consultas 0.1
+
+`PlanActiveInquiries` convierte hipótesis composicionales indeterminadas en una agenda acotada de observaciones discriminantes:
+
+- Si las premisas de una hipótesis predicen una relación aún no observada, propone una consulta para comprobar esa predicción.
+- Si la relación ya aparece como verdadera, propone buscar activamente un contraejemplo, evitando que el proceso acumule solo confirmaciones.
+- Si existe evidencia explícita falsa para la conclusión, no genera una consulta de confirmación para ese caso.
+- Si una premisa o conclusión permanece indeterminada, conserva la incertidumbre y solicita observación; no transforma la ausencia de datos en falsedad.
+- Cada pregunta conserva los caminos de premisas, los identificadores de hipótesis y las referencias de evidencia que motivaron su generación.
+- Los identificadores y el plan son deterministas para entradas equivalentes; las cantidades de hipótesis, hechos y preguntas están limitadas.
+
+La herramienta MCP `arkea.plan_active_inquiries` expone la planificación. Esta operación no ejecuta experimentos, no verifica la autenticidad de las observaciones, no decide qué fuente externa es confiable y no modifica entidades PER. La ejecución y evaluación de experimentos continúa separada en `CapabilityExecutor`, `RunPairedTrials` y `EvaluateExperiment`.
+
+Esta fase introduce investigación activa acotada, no autonomía científica general. Todavía no selecciona automáticamente sensores, fuentes de datos, experimentos físicos ni presupuestos; tampoco demuestra causalidad. El siguiente paso será recibir resultados observacionales con procedencia verificable, actualizar el estado de hipótesis sin borrar contradicciones y evaluar los resultados con separación entre datos de descubrimiento y validación.
