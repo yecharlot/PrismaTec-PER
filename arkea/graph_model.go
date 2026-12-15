@@ -100,9 +100,9 @@ type DerivationParticipant struct {
 }
 
 type GraphDerivation struct {
-	RootCID      per.RootCID               `json:"root_cid"`
-	ID           string                    `json:"id"`
-	Version      uint64                    `json:"version"`
+	RootCID      per.RootCID             `json:"root_cid"`
+	ID           string                  `json:"id"`
+	Version      uint64                  `json:"version"`
 	Participants []DerivationParticipant `json:"participants"`
 	Value        per.ZyrionValue         `json:"value"`
 	EvidenceCIDs []string                `json:"evidence_cids,omitempty"`
