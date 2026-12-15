@@ -1,6 +1,6 @@
 # ARKEA — Active Inquiry and Observation Lifecycle 01
 
-Status: evolving architecture specification. Multi-observation receipt, semantic/provenance assessment, three-perspective validation, and explicit observation consumption linked to committed PER reassessments are implemented on the research branch. Graph projection, inquiry disposition, and autonomous validation criteria remain future work.
+Status: evolving architecture specification. Multi-observation receipt, semantic/provenance assessment, three-perspective validation, explicit consumption linked to committed PER reassessments, terminal inquiry disposition, and graph projection are implemented on the research branch. Autonomous validation criteria, scheduling, and external dispatch remain future work.
 
 ## 1. Purpose
 
@@ -107,16 +107,17 @@ This increment does not yet create consumption events for unchanged reassessment
 
 Pending is not the same as unanswered forever. The lifecycle needs explicit terminal or non-terminal dispositions:
 
-- open: more observations may arrive;
+- pending (open): more observations may arrive;
 - closed: no further observations are accepted under this inquiry identity;
 - cancelled: the inquiry was intentionally withdrawn;
 - expired: its declared validity window ended.
+- answered: retained only for backward compatibility with the legacy single-answer event.
 
-Expiry and cancellation require explicit policy and committed events. They must not be inferred from local wall-clock state during replay. Reopening should create a new inquiry identity or an explicitly versioned successor linked to the original; it must not erase history.
+The research branch implements `inquiry.dispositioned` and the `DispositionInquiry` API for closed, cancelled, and expired states. A disposition requires a non-empty reason and is committed through PER. Repeating the same disposition and reason is idempotent; changing the terminal state or reason conflicts. Once dispositioned, further observation receipt, assessment, or consumption fails closed. Expiry is not inferred from wall-clock time; an authorized caller must explicitly commit it. Reopening requires a new inquiry identity or an explicitly versioned successor and never erases history.
 
 ## 8. Intellectual graph projection
 
-The graph should project each stage as immutable, typed objects:
+The research branch implements `ImportActiveInquiry` and projects each committed stage as immutable, typed objects:
 
 - inquiry plan/question → `GraphObjectInquiry`;
 - receipt → `GraphObjectObservation` plus a source-event evidence reference;
@@ -124,9 +125,9 @@ The graph should project each stage as immutable, typed objects:
 - provenance assessment → a distinct validation object with provenance-focused criteria;
 - consumption → an immutable usage/derivation object or typed relation to the exact observation and assessment versions;
 - hypothesis revision → `GraphObjectHypothesis` version linked to the reassessment event;
-- disposition → a new inquiry object version or explicit lifecycle object.
+- disposition → a new inquiry object version retaining the disposition reason and source event.
 
-Do not overwrite a pending inquiry object when an answer arrives. Preserve the pending version and append a later version or lifecycle event. The graph import must be incremental and idempotent by source event identity, retain the source stream RootCID, and never acquire authority over the source stream.
+Do not overwrite a pending inquiry object when an answer arrives. Preserve the pending version and append a later version or lifecycle event. The graph import is incremental and idempotent by source event identity, retains the source stream RootCID, and never acquires authority over the source stream. The import validates consumption references against the committed intellectual-memory stream before projecting them.
 
 Graph references to observations and evidence must preserve the distinction between source CID integrity and source authenticity. A CID alone is not proof of truth, identity, independence, or relevance.
 
@@ -146,8 +147,8 @@ Bounds are mandatory for event size, observations per inquiry, evidence referenc
 4. Add separate semantic and provenance assessment records. (Implemented on the research branch as caller-supplied ternary records.)
 5. Persist internal, relational, and external perspective assessments with conservative ternary synthesis. (Implemented on the research branch; autonomous criteria execution remains pending.)
 6. Add explicit consumption references tied to reassessment commits. (Implemented with cross-stream verification after PER entity recovery.)
-7. Integrate the complete lifecycle into the graph with recovery and idempotency tests.
-8. Only then consider observer dispatch, MCP transport, expiry scheduling, and automated reassessment.
+7. Integrate the complete lifecycle into the graph with recovery and idempotency tests. (Implemented for plans, receipts, assessments, consumption, and terminal disposition.)
+8. Next, consider observer dispatch, MCP transport, a policy-controlled expiry scheduler, and automated reassessment.
 
 ## 11. Non-goals for this increment
 
