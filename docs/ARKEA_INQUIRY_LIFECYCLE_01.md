@@ -40,11 +40,9 @@ Event sequence and hypothesis revision sequence are different domains. Receiving
 
 ## 4. Observation identity and multiplicity
 
-The current one-answer-per-question API is a useful first persistence slice, but it is too restrictive for a research process that may receive independent observations from multiple observers or sources.
+The research branch supports multiple independently identified observations for one inquiry, each with its own immutable receipt event. Idempotency is based on the stable observation ID, declared source ID, and canonical content, not on statement text alone. Two independent observers may report the same statement; they are not automatically duplicates.
 
-The next contract should permit multiple observations for one inquiry, each with a stable observation ID and its own immutable receipt event. Idempotency must be based on a stable source/observation identity and canonical content, not on statement text alone. Two independent observers may report the same statement; they are not automatically duplicates.
-
-A repeated delivery of the same observation identity and same content is idempotent. Reuse of the same identity with different content is a conflict and must fail closed. The system must preserve observer/source declarations without treating a PeerID or transport identity as semantic authority.
+A repeated delivery of the same observation identity and same content is idempotent. Reuse of the same identity with different content, or reuse by a different declared source, is a conflict and fails closed. The system preserves observer/source declarations without treating a PeerID or transport identity as semantic authority.
 
 ## 5. Assessment semantics
 
@@ -143,11 +141,11 @@ Bounds are mandatory for event size, observations per inquiry, evidence referenc
 ## 10. Implementation sequence
 
 1. Reconcile this contract with the accumulated-observation semantics in PR #51.
-2. Repair formatting and complete CI for the existing PER-backed inquiry memory.
-3. Extend the event model from one answer to multiple independently identified observation receipts, preserving backward compatibility or providing an explicit migration.
+2. Repair formatting and complete CI for the PER-backed inquiry memory. (Verified on the research branch.)
+3. Extend the event model from one answer to multiple independently identified observation receipts. (Implemented with legacy replay compatibility.)
 4. Add separate semantic and provenance assessment records. (Implemented on the research branch as caller-supplied ternary records.)
 5. Persist internal, relational, and external perspective assessments with conservative ternary synthesis. (Implemented on the research branch; autonomous criteria execution remains pending.)
-6. Add explicit consumption references tied to reassessment commits.
+6. Add explicit consumption references tied to reassessment commits. (Implemented with cross-stream verification after PER entity recovery.)
 7. Integrate the complete lifecycle into the graph with recovery and idempotency tests.
 8. Only then consider observer dispatch, MCP transport, expiry scheduling, and automated reassessment.
 
