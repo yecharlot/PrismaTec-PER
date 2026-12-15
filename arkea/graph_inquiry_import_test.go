@@ -12,11 +12,16 @@ import (
 
 func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing.T) {
 	ctx := context.Background()
-	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "active-inquiry-graph-import"))
+	storePath := filepath.Join(t.TempDir(), "active-inquiry-graph-import")
+	store, err := per.OpenIPFSStore(storePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if store != nil {
+			_ = store.Close()
+		}
+	}()
 	entity, err := per.NewEntity(intellectualTestConfig(store))
 	if err != nil {
 		t.Fatal(err)
@@ -147,5 +152,46 @@ func TestPERIntellectualGraphImportsActiveInquiryLifecycleByReference(t *testing
 	}
 	if repeated.Event != nil || repeated.ImportedObjects != 0 {
 		t.Fatalf("active inquiry import was not idempotent: %+v", repeated)
+	}
+
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store = nil
+	reopened, err := per.OpenIPFSStore(storePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	recoveredEntity, err := per.RecoverEntity(ctx, intellectualTestConfig(reopened))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredMemory, err := NewPERIntellectualMemory(recoveredEntity, reopened, "arkea-owner", "arkea:intellectual:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredInquiries, err := NewPERActiveInquiryMemory(recoveredEntity, reopened, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredGraph, err := NewPERIntellectualGraph(recoveredEntity, reopened, "arkea-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredProjection, err := recoveredGraph.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recoveredProjection.Objects) != len(projection.Objects) {
+		t.Fatalf("graph projection changed after PER recovery: got %d objects, want %d", len(recoveredProjection.Objects), len(projection.Objects))
+	}
+	recoveredImport, err := recoveredGraph.ImportActiveInquiry(ctx, recoveredInquiries, recoveredMemory,
+		recoveredEntity.Snapshot().Version, now.Add(11*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recoveredImport.Event != nil || recoveredImport.ImportedObjects != 0 {
+		t.Fatalf("recovered inquiry import was not idempotent: %+v", recoveredImport)
 	}
 }
