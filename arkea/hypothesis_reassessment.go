@@ -15,7 +15,7 @@ type HypothesisReassessment struct {
 	PreviousStatus         string                `json:"previous_status"`
 	PreviousValue          per.ZyrionValue       `json:"previous_value"`
 	NewEvidenceCIDs        []string              `json:"new_evidence_cids,omitempty"`
-	Observations            []ReasoningFact       `json:"observations"`
+	Observations           []ReasoningFact       `json:"observations"`
 	ObservationsConsidered int                   `json:"observations_considered"`
 	Changed                bool                  `json:"changed"`
 }
@@ -91,7 +91,7 @@ func ReassessCompositionHypothesis(
 		PreviousStatus:         hypothesis.Status,
 		PreviousValue:          hypothesis.Value,
 		NewEvidenceCIDs:        newEvidence,
-		Observations:            cloneReasoningFacts(observations),
+		Observations:           cloneReasoningFacts(observations),
 		ObservationsConsidered: len(observations),
 		Changed:                changed,
 	}, nil
