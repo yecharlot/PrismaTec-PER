@@ -12,10 +12,14 @@ import (
 func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(t *testing.T) {
 	ctx := context.Background()
 	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "three-perspective-inquiry"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	entity, err := per.NewEntity(intellectualTestConfig(store))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	memory, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
 	if err != nil { t.Fatal(err) }
 
@@ -25,19 +29,27 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 		{Statement: Statement{"v", "located-in", "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"premise:2"}},
 	}, 8)
 	if err != nil { t.Fatal(err) }
-	if len(plan.Questions) == 0 { t.Fatal("fixture must generate an inquiry") }
+	if len(plan.Questions) == 0 {
+		t.Fatal("fixture must generate an inquiry")
+	}
 	question := plan.Questions[0]
 	now := time.Date(2026, 12, 15, 19, 0, 0, 0, time.UTC)
-	if _, err := memory.CommitPlan(ctx, plan, entity.Snapshot().Version, now); err != nil { t.Fatal(err) }
+	if _, err := memory.CommitPlan(ctx, plan, entity.Snapshot().Version, now); err != nil {
+		t.Fatal(err)
+	}
 
 	obs := ReasoningFact{Statement: question.Target, Value: per.ZyrionIndeterminate, EvidenceCIDs: []string{"field:obs-1"}}
-	if _, err := memory.ReceiveObservation(ctx, question.ID, "obs-perspective-1", "field-source", obs, entity.Snapshot().Version, now.Add(time.Minute)); err != nil { t.Fatal(err) }
+	if _, err := memory.ReceiveObservation(ctx, question.ID, "obs-perspective-1", "field-source", obs, entity.Snapshot().Version, now.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
 
 	add := func(id string, dimension InquiryValidationDimension, value per.ZyrionValue, minute int) ActiveInquiryEvent {
 		event, addErr := memory.AssessObservationPerspective(ctx, question.ID, "obs-perspective-1", id, "reviewer-"+string(dimension),
 			dimension, value, "Assessment under the declared "+string(dimension)+" validation perspective.",
 			[]string{"assessment:" + id}, entity.Snapshot().Version, now.Add(time.Duration(minute)*time.Minute))
-		if addErr != nil { t.Fatal(addErr) }
+		if addErr != nil {
+			t.Fatal(addErr)
+		}
 		return event
 	}
 	add("internal-1", InquiryValidationInternal, per.ZyrionTrue, 2)
@@ -55,8 +67,8 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 
 	// A missing dimension is not treated as False or silently ignored.
 	partial := SynthesizeActiveInquiryPerspectives([]ActiveInquiryPerspectiveEvaluation{
-		{ID:"i", Dimension:InquiryValidationInternal, Value:per.ZyrionTrue},
-		{ID:"r", Dimension:InquiryValidationRelational, Value:per.ZyrionTrue},
+		{ID: "i", Dimension: InquiryValidationInternal, Value: per.ZyrionTrue},
+		{ID: "r", Dimension: InquiryValidationRelational, Value: per.ZyrionTrue},
 	})
 	if partial.Complete || partial.UnifiedValue != per.ZyrionIndeterminate || len(partial.Missing) != 1 || partial.Missing[0] != InquiryValidationExternal {
 		t.Fatalf("missing perspective must remain explicitly Indeterminate: %+v", partial)
@@ -64,10 +76,10 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 
 	// Conflicting assessors within one dimension also remain Indeterminate.
 	conflicting := SynthesizeActiveInquiryPerspectives([]ActiveInquiryPerspectiveEvaluation{
-		{ID:"i1", Dimension:InquiryValidationInternal, Value:per.ZyrionTrue},
-		{ID:"i2", Dimension:InquiryValidationInternal, Value:per.ZyrionFalse},
-		{ID:"r1", Dimension:InquiryValidationRelational, Value:per.ZyrionTrue},
-		{ID:"e1", Dimension:InquiryValidationExternal, Value:per.ZyrionTrue},
+		{ID: "i1", Dimension: InquiryValidationInternal, Value: per.ZyrionTrue},
+		{ID: "i2", Dimension: InquiryValidationInternal, Value: per.ZyrionFalse},
+		{ID: "r1", Dimension: InquiryValidationRelational, Value: per.ZyrionTrue},
+		{ID: "e1", Dimension: InquiryValidationExternal, Value: per.ZyrionTrue},
 	})
 	if conflicting.UnifiedValue != per.ZyrionIndeterminate || conflicting.InternalValue != per.ZyrionIndeterminate {
 		t.Fatalf("within-dimension conflict was hidden: %+v", conflicting)
@@ -82,8 +94,14 @@ func TestPERActiveInquiryThreePerspectiveValidationIsConservativeAndRecoverable(
 	events, err := memory.Events(ctx)
 	if err != nil { t.Fatal(err) }
 	found := false
-	for _, event := range events { if event.EventID == retry.EventID && event.Kind == "inquiry.observation.perspective.assessed" { found = true } }
-	if !found { t.Fatal("idempotent retry did not return the committed event") }
+	for _, event := range events {
+		if event.EventID == retry.EventID && event.Kind == "inquiry.observation.perspective.assessed" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("idempotent retry did not return the committed event")
+	}
 
 	restarted, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
 	if err != nil { t.Fatal(err) }
