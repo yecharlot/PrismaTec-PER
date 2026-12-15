@@ -11,11 +11,16 @@ import (
 
 func TestPERActiveInquiryConsumptionRequiresAndVerifiesCommittedReassessment(t *testing.T) {
 	ctx := context.Background()
-	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "inquiry-consumption"))
+	storePath := filepath.Join(t.TempDir(), "inquiry-consumption")
+	store, err := per.OpenIPFSStore(storePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer store.Close()
+	defer func() {
+		if store != nil {
+			_ = store.Close()
+		}
+	}()
 	entity, err := per.NewEntity(intellectualTestConfig(store))
 	if err != nil {
 		t.Fatal(err)
@@ -137,4 +142,29 @@ func TestPERActiveInquiryConsumptionRequiresAndVerifiesCommittedReassessment(t *
 		}
 	}
 	t.Fatal("inquiry record disappeared after consumption")
+
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store = nil
+	reopened, err := per.OpenIPFSStore(storePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	recoveredEntity, err := per.RecoverEntity(ctx, intellectualTestConfig(reopened))
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredIntellectual, err := NewPERIntellectualMemory(recoveredEntity, reopened, "arkea-owner", "arkea:intellectual:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredInquiries, err := NewPERActiveInquiryMemory(recoveredEntity, reopened, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := recoveredInquiries.VerifyConsumptionLinks(ctx, recoveredIntellectual); err != nil {
+		t.Fatalf("cross-stream consumption did not survive PER entity recovery: %v", err)
+	}
 }
