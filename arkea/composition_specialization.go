@@ -107,6 +107,10 @@ func validateCompositionHypothesis(hypothesis CompositionHypothesis) error {
 		second.Predicate == "" || conclusion.Predicate == "" {
 		return fmt.Errorf("arkea: discovered rule is not a supported cross-predicate composition")
 	}
+	expectedID := "induced-composition:" + first.Predicate + "+" + second.Predicate + "->" + conclusion.Predicate
+	if rule.ID != expectedID {
+		return fmt.Errorf("arkea: composition candidate identity does not match its rule")
+	}
 	if len(hypothesis.Examples) == 0 || hypothesis.Support != len(hypothesis.Examples) {
 		return fmt.Errorf("arkea: composition support does not match its examples")
 	}
@@ -118,6 +122,7 @@ func validateCompositionHypothesis(hypothesis CompositionHypothesis) error {
 		knownEvidence[cid] = struct{}{}
 	}
 	seen := make(map[string]struct{}, len(hypothesis.Examples))
+	observedEvidence := make([]string, 0)
 	for index, example := range hypothesis.Examples {
 		for _, fact := range []ReasoningFact{example.First, example.Second, example.Conclusion} {
 			if err := validateFact(fact); err != nil {
@@ -140,11 +145,20 @@ func validateCompositionHypothesis(hypothesis CompositionHypothesis) error {
 			return fmt.Errorf("arkea: duplicate composition example %d", index)
 		}
 		seen[key] = struct{}{}
-		for _, cid := range append(append(append([]string(nil), example.First.EvidenceCIDs...), example.Second.EvidenceCIDs...), example.Conclusion.EvidenceCIDs...) {
-			if _, exists := knownEvidence[cid]; !exists {
-				return fmt.Errorf("arkea: composition evidence summary omits reference %q", cid)
+		for _, references := range [][]string{example.First.EvidenceCIDs, example.Second.EvidenceCIDs, example.Conclusion.EvidenceCIDs} {
+			if len(references) == 0 {
+				return fmt.Errorf("arkea: composition example %d contains a fact without evidence provenance", index)
+			}
+			for _, cid := range references {
+				if _, exists := knownEvidence[cid]; !exists {
+					return fmt.Errorf("arkea: composition evidence summary omits reference %q", cid)
+				}
+				observedEvidence = append(observedEvidence, cid)
 			}
 		}
+	}
+	if !equalStrings(uniqueSorted(observedEvidence), uniqueSorted(hypothesis.EvidenceCIDs)) {
+		return fmt.Errorf("arkea: composition evidence summary does not exactly match example provenance")
 	}
 	return nil
 }
