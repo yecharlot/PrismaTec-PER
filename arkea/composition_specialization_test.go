@@ -103,3 +103,13 @@ func TestSpecializedCompositionFingerprintIsDeterministic(t *testing.T) {
 		t.Fatal("equivalent source capabilities produced different fingerprints")
 	}
 }
+
+func TestSpecializeCompositionRejectsEvidenceDetachedFromExamples(t *testing.T) {
+	hypothesis := compositionHypothesisForTest(t)
+	hypothesis.Examples[0].First.EvidenceCIDs = nil
+	hypothesis.EvidenceCIDs = append(hypothesis.EvidenceCIDs, "detached:claim")
+	if _, err := SpecializeCompositionHypothesis(hypothesis,
+		[]string{"recognize", "resolve"}, SpecializationOptions{MinimumSupport: 2}); err == nil {
+		t.Fatal("composition with detached summary evidence and an unsupported example was accepted")
+	}
+}
