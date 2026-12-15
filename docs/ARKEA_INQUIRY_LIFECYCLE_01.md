@@ -73,6 +73,20 @@ Each record includes a stable evaluation ID, declared assessor ID, Zyrion value,
 
 These records are caller-supplied evaluations. This increment does not autonomously establish truth, authenticate an assessor, execute a validation method, or implement the three separate internal/relational/external validation perspectives. The declared assessor ID is metadata, not cryptographic identity or authority. The semantic assessment does not rewrite the received observation, and provenance assessment does not overwrite semantic truth.
 
+## 5.2 Implemented three-perspective validation slice
+
+The research branch now supports a third event kind, `inquiry.observation.perspective.assessed`, with one explicit dimension per record:
+
+- `internal`: consistency with the abstraction's own committed model and constraints;
+- `relational`: consistency with other abstractions and declared relationships;
+- `external`: correspondence with evidence supplied from the environment.
+
+Each perspective record is append-only and carries its own evaluation ID, declared assessor, ternary value, rationale, evidence references, and event provenance. These records are distinct from the existing semantic assessment and the separate provenance assessment. They do not overwrite the received fact.
+
+The deterministic synthesis is deliberately conservative. Each dimension is Indeterminate when it has no assessment, contains Indeterminate, or contains conflicting values. The unified result is True or False only when all three dimensions are present, each dimension is internally consistent, and all three agree on the same definite value. Any missing dimension, Indeterminate result, or disagreement produces unified Indeterminate. No majority vote or opaque score is used. The synthesis is a projection over committed records, not a separately authoritative event.
+
+This implementation persists caller-supplied evaluations; it does not yet implement autonomous criteria execution, assessor authentication, or a mechanism that independently discovers whether a source is trustworthy.
+
 ## 6. Consumption and hypothesis revision
 
 Consumption must be explicit and scoped to one committed reassessment. The event identifies the exact observation and assessment versions used, the hypothesis identity and prior revision, the resulting revision (if any), and the PER event that committed the change.
@@ -121,10 +135,11 @@ Bounds are mandatory for event size, observations per inquiry, evidence referenc
 1. Reconcile this contract with the accumulated-observation semantics in PR #51.
 2. Repair formatting and complete CI for the existing PER-backed inquiry memory.
 3. Extend the event model from one answer to multiple independently identified observation receipts, preserving backward compatibility or providing an explicit migration.
-4. Add separate assessment and provenance-assessment records. (Implemented on the research branch as caller-supplied ternary records; three-perspective validation remains pending.)
-5. Add explicit consumption references tied to reassessment commits.
-6. Integrate the complete lifecycle into the graph with recovery and idempotency tests.
-7. Only then consider observer dispatch, MCP transport, expiry scheduling, and automated reassessment.
+4. Add separate semantic and provenance assessment records. (Implemented on the research branch as caller-supplied ternary records.)
+5. Persist internal, relational, and external perspective assessments with conservative ternary synthesis. (Implemented on the research branch; autonomous criteria execution remains pending.)
+6. Add explicit consumption references tied to reassessment commits.
+7. Integrate the complete lifecycle into the graph with recovery and idempotency tests.
+8. Only then consider observer dispatch, MCP transport, expiry scheduling, and automated reassessment.
 
 ## 11. Non-goals for this increment
 
