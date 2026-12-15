@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -17,7 +18,10 @@ const (
 	activeInquirySchema        = 1
 	maxActiveInquiryEvents     = 8192
 	maxActiveInquiryEventBytes = 8 << 20
-	maxObservationsPerInquiry  = 256
+	maxObservationsPerInquiry    = 256
+	maxEvaluationsPerObservation = 64
+	maxInquiryEvaluationEvidence = 256
+	maxInquiryEvaluationRationale = 4096
 )
 
 type ActiveInquiryStatus string
@@ -27,12 +31,24 @@ const (
 	ActiveInquiryAnswered ActiveInquiryStatus = "answered"
 )
 
+type ActiveInquiryEvaluation struct {
+	ID           string          `json:"id"`
+	AssessorID   string          `json:"assessor_id"`
+	Value        per.ZyrionValue `json:"value"`
+	Rationale    string          `json:"rationale"`
+	EvidenceCIDs []string        `json:"evidence_cids,omitempty"`
+	EventID      string          `json:"event_id"`
+	EventCID     string          `json:"event_cid"`
+}
+
 type ActiveInquiryObservation struct {
-	ID       string        `json:"id"`
-	SourceID string        `json:"source_id"`
-	Fact     ReasoningFact `json:"fact"`
-	EventID  string        `json:"event_id"`
-	EventCID string        `json:"event_cid"`
+	ID                    string                    `json:"id"`
+	SourceID              string                    `json:"source_id"`
+	Fact                  ReasoningFact             `json:"fact"`
+	EventID               string                    `json:"event_id"`
+	EventCID              string                    `json:"event_cid"`
+	Assessments           []ActiveInquiryEvaluation `json:"assessments,omitempty"`
+	ProvenanceAssessments []ActiveInquiryEvaluation `json:"provenance_assessments,omitempty"`
 }
 
 type ActiveInquiryRecord struct {
@@ -62,6 +78,11 @@ type ActiveInquiryEvent struct {
 	ObservationID    string            `json:"observation_id,omitempty"`
 	SourceID         string            `json:"source_id,omitempty"`
 	Observation      *ReasoningFact    `json:"observation,omitempty"`
+	EvaluationID     string            `json:"evaluation_id,omitempty"`
+	AssessorID       string            `json:"assessor_id,omitempty"`
+	EvaluationValue  per.ZyrionValue   `json:"evaluation_value,omitempty"`
+	Rationale        string            `json:"rationale,omitempty"`
+	EvidenceCIDs     []string          `json:"evidence_cids,omitempty"`
 }
 
 type activeInquiryManifest struct {
@@ -242,6 +263,50 @@ func (m *PERActiveInquiryMemory) read(ctx context.Context) (activeInquiryManifes
 				EventID: e.EventID, EventCID: e.EventCID,
 			})
 			records[e.QuestionID] = record
+		case "inquiry.observation.assessed", "inquiry.provenance.assessed":
+			record, exists := records[e.QuestionID]
+			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" ||
+				len(e.Questions) != 0 || e.Observation != nil || e.ObservationID == "" ||
+				e.EvaluationID == "" || e.AssessorID == "" || !e.EvaluationValue.Valid() ||
+				e.Rationale == "" || len(e.Rationale) > maxInquiryEvaluationRationale ||
+				len(e.EvidenceCIDs) > maxInquiryEvaluationEvidence {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: invalid inquiry evaluation event")
+			}
+			for _, cid := range e.EvidenceCIDs {
+				if strings.TrimSpace(cid) == "" {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: inquiry evaluation contains empty evidence reference")
+				}
+			}
+			observationIndex := -1
+			for index := range record.Observations {
+				if record.Observations[index].ID == e.ObservationID {
+					observationIndex = index
+					break
+				}
+			}
+			if observationIndex < 0 {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: evaluation references unknown observation")
+			}
+			observation := &record.Observations[observationIndex]
+			evaluation := ActiveInquiryEvaluation{
+				ID: e.EvaluationID, AssessorID: e.AssessorID, Value: e.EvaluationValue,
+				Rationale: e.Rationale, EvidenceCIDs: append([]string(nil), e.EvidenceCIDs...),
+				EventID: e.EventID, EventCID: e.EventCID,
+			}
+			target := &observation.Assessments
+			if e.Kind == "inquiry.provenance.assessed" {
+				target = &observation.ProvenanceAssessments
+			}
+			if len(*target) >= maxEvaluationsPerObservation {
+				return manifest, nil, nil, 0, fmt.Errorf("arkea: inquiry evaluation capacity reached")
+			}
+			for _, prior := range *target {
+				if prior.ID == evaluation.ID {
+					return manifest, nil, nil, 0, fmt.Errorf("arkea: duplicate inquiry evaluation identity in event history")
+				}
+			}
+			*target = append(*target, evaluation)
+			records[e.QuestionID] = record
 		case "inquiry.answered":
 			record, exists := records[e.QuestionID]
 			if !exists || record.Status != ActiveInquiryPending || e.PlanID != "" || len(e.Questions) != 0 || e.Observation == nil {
@@ -392,6 +457,8 @@ func (m *PERActiveInquiryMemory) Records(ctx context.Context) ([]ActiveInquiryRe
 		for i, observation := range record.Observations {
 			copy.Observations[i] = observation
 			copy.Observations[i].Fact = cloneFact(observation.Fact)
+			copy.Observations[i].Assessments = cloneActiveInquiryEvaluations(observation.Assessments)
+			copy.Observations[i].ProvenanceAssessments = cloneActiveInquiryEvaluations(observation.ProvenanceAssessments)
 		}
 		result = append(result, copy)
 	}
@@ -484,5 +551,118 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 		Kind: "inquiry.observation.received", OccurredAt: now,
 		QuestionID: questionID, ObservationID: observationID, SourceID: sourceID,
 		Observation: &copy,
+	})
+}
+
+
+func cloneActiveInquiryEvaluations(values []ActiveInquiryEvaluation) []ActiveInquiryEvaluation {
+	cloned := make([]ActiveInquiryEvaluation, len(values))
+	for i, value := range values {
+		cloned[i] = value
+		cloned[i].EvidenceCIDs = append([]string(nil), value.EvidenceCIDs...)
+	}
+	return cloned
+}
+
+// AssessObservation records a semantic assessment. It does not rewrite the
+// received fact and does not assert that the declared source is authentic.
+func (m *PERActiveInquiryMemory) AssessObservation(
+	ctx context.Context, questionID, observationID, evaluationID, assessorID string,
+	value per.ZyrionValue, rationale string, evidenceCIDs []string,
+	expectedVersion uint64, now time.Time,
+) (ActiveInquiryEvent, error) {
+	return m.recordEvaluation(ctx, "inquiry.observation.assessed", questionID, observationID,
+		evaluationID, assessorID, value, rationale, evidenceCIDs, expectedVersion, now)
+}
+
+// AssessObservationProvenance records an independent assessment of origin,
+// custody, signatures, or other provenance evidence. It is not semantic truth.
+func (m *PERActiveInquiryMemory) AssessObservationProvenance(
+	ctx context.Context, questionID, observationID, evaluationID, assessorID string,
+	value per.ZyrionValue, rationale string, evidenceCIDs []string,
+	expectedVersion uint64, now time.Time,
+) (ActiveInquiryEvent, error) {
+	return m.recordEvaluation(ctx, "inquiry.provenance.assessed", questionID, observationID,
+		evaluationID, assessorID, value, rationale, evidenceCIDs, expectedVersion, now)
+}
+
+func (m *PERActiveInquiryMemory) recordEvaluation(
+	ctx context.Context, kind, questionID, observationID, evaluationID, assessorID string,
+	value per.ZyrionValue, rationale string, evidenceCIDs []string,
+	expectedVersion uint64, now time.Time,
+) (ActiveInquiryEvent, error) {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		(kind != "inquiry.observation.assessed" && kind != "inquiry.provenance.assessed") ||
+		questionID == "" || observationID == "" || evaluationID == "" || assessorID == "" ||
+		!value.Valid() || strings.TrimSpace(rationale) == "" ||
+		len(rationale) > maxInquiryEvaluationRationale ||
+		len(evidenceCIDs) > maxInquiryEvaluationEvidence || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: invalid inquiry evaluation")
+	}
+	for _, cid := range evidenceCIDs {
+		if strings.TrimSpace(cid) == "" {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry evaluation contains empty evidence reference")
+		}
+	}
+	evidence := uniqueSorted(append([]string(nil), evidenceCIDs...))
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, events, records, version, err := m.read(ctx)
+	if err != nil {
+		return ActiveInquiryEvent{}, err
+	}
+	record, ok := records[questionID]
+	if !ok || record.Status != ActiveInquiryPending {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry is absent or not open for evaluation")
+	}
+	var priorEvaluations []ActiveInquiryEvaluation
+	observationFound := false
+	for _, observation := range record.Observations {
+		if observation.ID != observationID {
+			continue
+		}
+		observationFound = true
+		priorEvaluations = observation.Assessments
+		if kind == "inquiry.provenance.assessed" {
+			priorEvaluations = observation.ProvenanceAssessments
+		}
+		break
+	}
+	if !observationFound {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: evaluation references unknown observation")
+	}
+	candidate := ActiveInquiryEvaluation{
+		ID: evaluationID, AssessorID: assessorID, Value: value,
+		Rationale: rationale, EvidenceCIDs: evidence,
+	}
+	for _, prior := range priorEvaluations {
+		if prior.ID != evaluationID {
+			continue
+		}
+		prior.EventID, prior.EventCID = "", ""
+		equal, compareErr := sameJSON(prior, candidate)
+		if compareErr != nil {
+			return ActiveInquiryEvent{}, compareErr
+		}
+		if !equal {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: evaluation identity reused with different content")
+		}
+		for _, event := range events {
+			if event.EventID == prior.EventID {
+				return event, nil
+			}
+		}
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: committed evaluation event is missing from validated history")
+	}
+	if version != expectedVersion {
+		return ActiveInquiryEvent{}, per.ErrStaleVersion
+	}
+	if len(priorEvaluations) >= maxEvaluationsPerObservation {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry evaluation capacity reached")
+	}
+	return m.append(ctx, manifest, events, version, ActiveInquiryEvent{
+		Kind: kind, OccurredAt: now, QuestionID: questionID, ObservationID: observationID,
+		EvaluationID: evaluationID, AssessorID: assessorID, EvaluationValue: value,
+		Rationale: rationale, EvidenceCIDs: evidence,
 	})
 }
