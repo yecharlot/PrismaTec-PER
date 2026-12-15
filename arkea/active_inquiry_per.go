@@ -374,7 +374,6 @@ func (m *PERActiveInquiryMemory) Events(ctx context.Context) ([]ActiveInquiryEve
 	_, events, _, _, err := m.read(ctx)
 	return events, err
 }
-++ arkea/active_inquiry_per_test.go
 )
 
 func TestPERActiveInquiryMemoryPersistsPendingAndAnsweredLifecycle(t *testing.T) {
