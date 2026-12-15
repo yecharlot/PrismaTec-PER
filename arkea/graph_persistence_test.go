@@ -191,7 +191,6 @@ func TestPERIntellectualGraphRejectsInvalidAndStaleDeltas(t *testing.T) {
 	}
 }
 
-
 func TestPERIntellectualGraphRejectsSkippedObjectVersions(t *testing.T) {
 	ctx := context.Background()
 	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "graph-version-gap"))
