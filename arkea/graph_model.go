@@ -85,7 +85,7 @@ type GraphRelation struct {
 	Version          uint64             `json:"version"`
 	Source           GraphObjectRef     `json:"source"`
 	Target           GraphObjectRef     `json:"target"`
-	Value            per.ZyrionValue    `json:"value"`
+	Value            *per.ZyrionValue   `json:"value,omitempty"`
 	NonPropositional bool               `json:"non_propositional,omitempty"`
 	Scope            []string           `json:"scope,omitempty"`
 	Provenance       []GraphObjectRef   `json:"provenance,omitempty"`
@@ -177,17 +177,24 @@ func (g IntellectualGraph) Validate() error {
 		}
 		return nil
 	}
+	for _, object := range g.Objects {
+		for _, ref := range object.Provenance {
+			if err := resolve(ref); err != nil {
+				return fmt.Errorf("arkea: object %q provenance: %w", object.ID, err)
+			}
+		}
+	}
 	seenRelations := make(map[string]struct{}, len(g.Relations))
 	for i, relation := range g.Relations {
 		if relation.RootCID != g.RootCID || strings.TrimSpace(relation.ID) == "" || relation.Kind == "" || relation.Version == 0 {
 			return fmt.Errorf("arkea: relation %d has invalid identity or owner", i)
 		}
 		if relation.NonPropositional {
-			if relation.Value.Valid() && relation.Value != per.ZyrionIndeterminate {
+			if relation.Value != nil {
 				return fmt.Errorf("arkea: non-propositional relation cannot carry a truth value")
 			}
-		} else if !relation.Value.Valid() {
-			return fmt.Errorf("arkea: relation %q has invalid Zyrion value", relation.ID)
+		} else if relation.Value == nil || !relation.Value.Valid() {
+			return fmt.Errorf("arkea: relation %q requires a valid Zyrion value", relation.ID)
 		}
 		if err := resolve(relation.Source); err != nil {
 			return fmt.Errorf("arkea: relation %q source: %w", relation.ID, err)
