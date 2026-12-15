@@ -146,6 +146,7 @@ func (g IntellectualGraph) Validate() error {
 		return fmt.Errorf("arkea: invalid graph schema or owner RootCID")
 	}
 	objects := make(map[string]GraphObject, len(g.Objects))
+	objectKinds := make(map[string]GraphObjectKind, len(g.Objects))
 	for i, object := range g.Objects {
 		if err := validateGraphObject(object, true); err != nil {
 			return fmt.Errorf("arkea: object %d: %w", i, err)
@@ -153,6 +154,10 @@ func (g IntellectualGraph) Validate() error {
 		if object.RootCID != g.RootCID {
 			return fmt.Errorf("arkea: object %q belongs to another RootCID", object.ID)
 		}
+		if priorKind, exists := objectKinds[object.ID]; exists && priorKind != object.Kind {
+			return fmt.Errorf("arkea: logical object %q changed kind from %q to %q", object.ID, priorKind, object.Kind)
+		}
+		objectKinds[object.ID] = object.Kind
 		key := graphObjectKey(object.ID, object.Version)
 		if _, exists := objects[key]; exists {
 			return fmt.Errorf("arkea: duplicate object identity/version %q", key)
@@ -185,6 +190,7 @@ func (g IntellectualGraph) Validate() error {
 		}
 	}
 	seenRelations := make(map[string]struct{}, len(g.Relations))
+	relationKinds := make(map[string]GraphRelationKind, len(g.Relations))
 	for i, relation := range g.Relations {
 		if relation.RootCID != g.RootCID || strings.TrimSpace(relation.ID) == "" || !validGraphRelationKind(relation.Kind) || relation.Version == 0 {
 			return fmt.Errorf("arkea: relation %d has invalid identity, kind, or owner", i)
@@ -210,6 +216,10 @@ func (g IntellectualGraph) Validate() error {
 				return fmt.Errorf("arkea: relation %q provenance: %w", relation.ID, err)
 			}
 		}
+		if priorKind, exists := relationKinds[relation.ID]; exists && priorKind != relation.Kind {
+			return fmt.Errorf("arkea: logical relation %q changed kind from %q to %q", relation.ID, priorKind, relation.Kind)
+		}
+		relationKinds[relation.ID] = relation.Kind
 		key := graphObjectKey(relation.ID, relation.Version)
 		if _, exists := seenRelations[key]; exists {
 			return fmt.Errorf("arkea: duplicate relation identity/version %q", key)
