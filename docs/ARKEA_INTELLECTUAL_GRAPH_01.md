@@ -370,3 +370,17 @@ The first persistence slice is implemented in `arkea/graph_persistence.go`:
 - Tests cover multi-event append, restart through `RecoverEntity`, identical canonical graph reconstruction, unauthorized commit rejection, stale versions, and invalid deltas.
 
 This slice reuses existing PER state and the generic `IPFSStore` content-block API; it adds no ARKEA-specific persistence mechanism to the runtime. The local Pebble-backed store remains local storage: this implementation does not yet prove cross-node graph synchronization or global availability. It also does not yet expose graph MCP read tools, integrate the intellectual-memory/ACIP/observation streams, implement compaction, or commit a graph-specific decision authority. Those remain later integration steps.
+
+### Phase C implementation note — source-stream imports
+
+The initial graph integration adapter is implemented in `arkea/graph_integration.go`:
+
+- `ImportIntellectualMemory` reads the validated committed intellectual-memory event chain and projects each hypothesis revision into an immutable graph object.
+- `ImportACIP` reads the validated ACIP event chain and projects each contribution lifecycle version into an immutable graph object.
+- Each imported source event is represented by a graph evidence-reference object containing its source stream, source RootCID, EventID, EventCID, kind, and timestamp. The semantic hypothesis/contribution object points to that reference through provenance and retains the source EventCID.
+- ACIP registry ownership and contribution parent ownership remain distinct. The graph is scoped to the contribution's parent RootCID; the ACIP source event records the registry RootCID rather than pretending the registry and target abstraction are the same entity.
+- Imports are idempotent by source EventID. Re-importing already represented events appends no graph event. New imports append one graph delta through the existing PER-authorized transition.
+- Imported claims remain claims. An event CID identifies the source record and supports integrity/provenance checks; it does not authenticate the external origin or establish the truth of its claims.
+- The source intellectual-memory and ACIP event streams remain authoritative for their own schemas and histories. The graph references them; it does not rewrite their immutable blocks or acquire their authority.
+
+Tests cover import of a hypothesis revision, ACIP receipt/evaluation versions, provenance links, and idempotent re-import. This is a local, same-store integration slice only. It does not yet integrate observations, active inquiries, RIE engine descriptors, derivations, candidates, or cross-node synchronization. Those remain open Phase C work.
