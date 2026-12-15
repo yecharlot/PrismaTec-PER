@@ -59,7 +59,7 @@ func TestIntellectualGraphRejectsMissingLocalEndpoint(t *testing.T) {
 		Objects: []GraphObject{source, target},
 		Relations: []GraphRelation{{
 			RootCID: per.RootCID("root-a"), ID: "r1", Kind: GraphSupports, Version: 1,
-			Source: graphTestRef("missing"), Target: graphTestRef(target.ID), Value:  &value,
+			Source: graphTestRef("missing"), Target: graphTestRef(target.ID), Value: &value,
 		}},
 	}
 	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "unresolved local endpoint") {
@@ -77,7 +77,7 @@ func TestIntellectualGraphRequiresExplicitExternalReference(t *testing.T) {
 			RootCID: per.RootCID("root-a"), ID: "r1", Kind: GraphReferencesEvidence, Version: 1,
 			Source: graphTestRef(source.ID),
 			Target: GraphObjectRef{RootCID: per.RootCID("root-b"), ObjectID: "remote", Version: 2},
-			Value: &value,
+			Value:  &value,
 		}},
 	}
 	if err := graph.Validate(); err == nil || !strings.Contains(err.Error(), "explicitly external") {
@@ -118,7 +118,9 @@ func TestNewGraphObjectDigestIsOrderIndependentForSetFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	second, err := NewGraphObject(per.RootCID("root-a"), "object", GraphObjectHypothesis, 1, json.RawMessage(`{"x":1}`), []GraphObjectRef{refB, refA}, []string{"cid-a", "cid-b"})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if first.ContentDigest != second.ContentDigest {
 		t.Fatalf("digest depends on set ordering: %s != %s", first.ContentDigest, second.ContentDigest)
 	}
