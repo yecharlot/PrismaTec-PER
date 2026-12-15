@@ -1,6 +1,7 @@
 package arkea
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 
@@ -73,8 +74,17 @@ func ReassessCompositionHypothesis(
 		return factKey(updated.Examples[i].First)+"\x00"+factKey(updated.Examples[i].Second)+"\x00"+factKey(updated.Examples[i].Conclusion) <
 			factKey(updated.Examples[j].First)+"\x00"+factKey(updated.Examples[j].Second)+"\x00"+factKey(updated.Examples[j].Conclusion)
 	})
-	changed := updated.Status != hypothesis.Status || updated.Value != hypothesis.Value ||
-		updated.Support != hypothesis.Support || len(updated.Counterexamples) != len(hypothesis.Counterexamples)
+	// Compare the complete canonical result, not just its headline status.
+	// Evidence-only revisions are meaningful intellectual-state changes.
+	before, err := json.Marshal(hypothesis)
+	if err != nil {
+		return HypothesisReassessment{}, fmt.Errorf("arkea: encode previous hypothesis: %w", err)
+	}
+	after, err := json.Marshal(*updated)
+	if err != nil {
+		return HypothesisReassessment{}, fmt.Errorf("arkea: encode reassessed hypothesis: %w", err)
+	}
+	changed := string(before) != string(after)
 	return HypothesisReassessment{
 		Hypothesis:             *updated,
 		PreviousStatus:         hypothesis.Status,
