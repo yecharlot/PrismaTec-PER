@@ -531,7 +531,7 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 			return ActiveInquiryEvent{}, fmt.Errorf("arkea: observation identity reused with different content")
 		}
 		for _, event := range events {
-			if event.EventID == prior.EventID {
+			if event.EventID == priorEventID {
 				return event, nil
 			}
 		}
@@ -639,6 +639,7 @@ func (m *PERActiveInquiryMemory) recordEvaluation(
 		if prior.ID != evaluationID {
 			continue
 		}
+		priorEventID := prior.EventID
 		prior.EventID, prior.EventCID = "", ""
 		equal, compareErr := sameJSON(prior, candidate)
 		if compareErr != nil {
