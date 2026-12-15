@@ -190,3 +190,35 @@ func TestPERIntellectualGraphRejectsInvalidAndStaleDeltas(t *testing.T) {
 		t.Fatal("invalid graph delta changed PER state")
 	}
 }
+
+
+func TestPERIntellectualGraphRejectsSkippedObjectVersions(t *testing.T) {
+	ctx := context.Background()
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "graph-version-gap"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	entity, err := per.NewEntity(graphPersistenceConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphStore, err := NewPERIntellectualGraph(entity, store, "graph-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observation, _ := graphPersistenceObjects(t)
+	if _, err := graphStore.Commit(ctx, GraphDelta{Objects: []GraphObject{observation}}, 0, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	skipped, err := NewGraphObject(graphPersistenceRoot, observation.ID, GraphObjectObservation, 3, []byte(`{"statement":"skipped version"}`), nil, []string{"evidence:2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := graphStore.Commit(ctx, GraphDelta{Objects: []GraphObject{skipped}}, 1, time.Now().UTC()); err == nil {
+		t.Fatal("skipped immutable object version was accepted")
+	}
+	if entity.Snapshot().Version != 1 {
+		t.Fatal("rejected version gap changed committed PER state")
+	}
+}
