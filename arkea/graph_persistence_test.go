@@ -79,9 +79,7 @@ func TestPERIntellectualGraphCommitsDeltasAndRecoversAfterRestart(t *testing.T) 
 	if err != nil { t.Fatal(err) }
 	after, err := recoveredGraph.CanonicalJSON()
 	if err != nil { t.Fatal(err) }
-	if string(before) != string(after) { t.Fatalf("recovered graph differs:
-%s
-%s", before, after) }
+	if string(before) != string(after) { t.Fatalf("recovered graph differs:\n%s\n%s", before, after) }
 	if recovered.Snapshot().Version != 2 || len(recovered.History()) != 2 {
 		t.Fatalf("recovered PER version/history = %d/%d", recovered.Snapshot().Version, len(recovered.History()))
 	}
