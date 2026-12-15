@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	intellectualStateKey        = "arkea.intellectual.memory.v1"
-	intellectualSchema          = 1
-	maxIntellectualEvents       = 8192
+	intellectualStateKey      = "arkea.intellectual.memory.v1"
+	intellectualSchema        = 1
+	maxIntellectualEvents     = 8192
 	maxIntellectualEventBytes   = 8 << 20
 )
 
