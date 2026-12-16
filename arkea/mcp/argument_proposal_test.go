@@ -126,7 +126,7 @@ func TestBuildToolArgumentProposalRejectsStalePlanAndTampering(t *testing.T) {
 	question := researchTestQuestion()
 	plan := client.PlanResearch(question)
 	plan.ID = "stale"
-	if _, err := client.BuildToolArgumentProposal(question, "inquiry-plan-cid", "opened-event-cid", plan); err == nil {
+	if _, err := client.buildToolArgumentProposal(question, "inquiry-plan-cid", "opened-event-cid", plan); err == nil {
 		t.Fatal("stale or modified plan was accepted")
 	}
 
