@@ -505,6 +505,10 @@ func (p *fixedArgumentProposer) ProposeArguments(questionID string) (ToolArgumen
 	return p.proposal, nil
 }
 
+func (p *fixedArgumentProposer) PlanResearch(questionID string) (ToolResearchPlan, error) {
+	return ToolResearchPlan{QuestionID: questionID, Decision: "no-match", RequiresReview: true}, nil
+}
+
 func TestMCPArgumentProposalRequiresTrustedLocalProposer(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":81,"method":"tools/call","params":{"name":"arkea.propose_mcp_arguments","arguments":{"question_id":"inquiry-1"}}}`
 	var output bytes.Buffer
