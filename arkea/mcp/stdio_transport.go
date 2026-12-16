@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -248,5 +247,5 @@ func (t *StdioTransport) Close() error {
 		}
 		<-t.waitDone
 	})
-	return t.waitErr
+	return nil
 }
