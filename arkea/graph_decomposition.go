@@ -25,6 +25,7 @@ type GraphDecompositionOptions struct {
 type GraphCapabilityMatch struct {
 	AbstractionRef GraphObjectRef `json:"abstraction_ref"`
 	Capability     Capability    `json:"capability"`
+	SourceAbstraction Abstraction `json:"source_abstraction"`
 	MatchedTerms   []string      `json:"matched_terms"`
 	EvidenceCIDs   []string      `json:"evidence_cids"`
 	Score          int           `json:"score"`
@@ -48,14 +49,14 @@ type GraphDecompositionProposal struct {
 // intellectual graph for capability pairs relevant to a structured need.
 // Matching is intentionally lexical and explainable: it proposes candidates,
 // never infers truth, structural insufficiency, or semantic completeness.
-func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed, parentVersion uint64, options GraphDecompositionOptions) ([]GraphDecompositionProposal, error) {
+func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed, parentRootCID per.RootCID, parentVersion uint64, options GraphDecompositionOptions) ([]GraphDecompositionProposal, error) {
 	if err := graph.Validate(); err != nil {
 		return nil, fmt.Errorf("arkea: invalid intellectual graph: %w", err)
 	}
 	if err := validateIntellectualNeed(need); err != nil {
 		return nil, err
 	}
-	if options.MaxCandidates < 1 || options.MaxCandidates > maxGraphDecompositionCandidates {
+	if strings.TrimSpace(string(parentRootCID)) == "" {\n\t\treturn nil, fmt.Errorf("arkea: parent RootCID is required")\n\t}\n\tif options.MaxCandidates < 1 || options.MaxCandidates > maxGraphDecompositionCandidates {
 		return nil, fmt.Errorf("arkea: graph decomposition candidate budget must be between 1 and %d", maxGraphDecompositionCandidates)
 	}
 	queryTerms := graphNeedTerms(need)
@@ -83,7 +84,7 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 				continue
 			}
 			matches = append(matches, GraphCapabilityMatch{
-				AbstractionRef: ref, Capability: capability, MatchedTerms: overlap,
+				AbstractionRef: ref, Capability: capability, SourceAbstraction: abstraction, MatchedTerms: overlap,
 				EvidenceCIDs: append([]string(nil), object.EvidenceCIDs...), Score: len(overlap),
 			})
 		}
@@ -120,7 +121,7 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 			}
 			sort.Slice(childNeeds, func(a, b int) bool { return childNeeds[a].ID < childNeeds[b].ID })
 			proposal := GraphDecompositionProposal{
-				NeedID: need.ID, ParentRootCID: graph.RootCID, ParentVersion: parentVersion,
+				NeedID: need.ID, ParentRootCID: parentRootCID, ParentVersion: parentVersion,
 				Components: []GraphCapabilityMatch{first, second}, ChildNeeds: childNeeds,
 				ProposedCapability: Capability{
 					ID: need.RequiredCapabilityID,
@@ -162,7 +163,7 @@ func graphComponentNeed(parent IntellectualNeed, match GraphCapabilityMatch) Int
 func graphProposalKey(proposal GraphDecompositionProposal) string {
 	parts := make([]string, 0, len(proposal.Components))
 	for _, component := range proposal.Components {
-		parts = append(parts, string(component.AbstrationKey()))
+		parts = append(parts, component.abstractionKey())
 	}
 	sort.Strings(parts)
 	return strings.Join(parts, "|")
