@@ -2,6 +2,8 @@ package arkea
 
 import (
 	"encoding/json"
+	"context"
+	"path/filepath"
 	"testing"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
@@ -66,5 +68,46 @@ func TestReasoningFactsFromGraphRejectsUnrepresentedEvidence(t *testing.T) {
 	graph := IntellectualGraph{SchemaVersion: GraphSchemaVersion, RootCID: root, Objects: []GraphObject{observation}}
 	if _, err := ReasoningFactsFromGraph(graph); err == nil {
 		t.Fatal("projection accepted evidence not represented by a graph evidence object")
+	}
+}
+
+func TestReasoningFactsFromGraphWithEvidenceVerifiesContentBytes(t *testing.T) {
+	ctx := context.Background()
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "blocks"))
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	root := per.RootCID("agent:evidence-verified")
+	evidencePayload := GraphReasoningEvidence{
+		ObservationID: "observation-7", SourceID: "scout-7",
+		Statement: Statement{Subject: "network", Predicate: "signal", Object: "weak"},
+		Value: per.ZyrionTrue, Description: "synthetic observation",
+	}
+	block, err := json.Marshal(evidencePayload)
+	if err != nil { t.Fatal(err) }
+	cid, err := store.PutBlock(ctx, block)
+	if err != nil { t.Fatal(err) }
+	reference, _ := json.Marshal(GraphEvidenceReference{ObservationID: evidencePayload.ObservationID, SourceID: evidencePayload.SourceID, ContentCID: cid})
+	evidence, err := NewGraphObject(root, "evidence:7", GraphObjectEvidence, 1, reference, nil, []string{cid})
+	if err != nil { t.Fatal(err) }
+	observationPayload, _ := json.Marshal(GraphReasoningObservation{
+		ObservationID: evidencePayload.ObservationID, SourceID: evidencePayload.SourceID,
+		Statement: evidencePayload.Statement, Value: evidencePayload.Value,
+	})
+	observation, err := NewGraphObject(root, "observation:7", GraphObjectObservation, 1, observationPayload, nil, []string{cid})
+	if err != nil { t.Fatal(err) }
+	graph := IntellectualGraph{SchemaVersion: GraphSchemaVersion, RootCID: root, Objects: []GraphObject{evidence, observation}}
+	facts, err := ReasoningFactsFromGraphWithEvidence(ctx, graph, store)
+	if err != nil { t.Fatal(err) }
+	if len(facts) != 1 || facts[0].Value != per.ZyrionTrue { t.Fatalf("unexpected verified facts: %+v", facts) }
+
+	tamperedPayload, _ := json.Marshal(GraphReasoningObservation{
+		ObservationID: evidencePayload.ObservationID, SourceID: evidencePayload.SourceID,
+		Statement: evidencePayload.Statement, Value: per.ZyrionFalse,
+	})
+	tampered, err := NewGraphObject(root, "observation:7", GraphObjectObservation, 2, tamperedPayload, nil, []string{cid})
+	if err != nil { t.Fatal(err) }
+	graph.Objects = append(graph.Objects, tampered)
+	if _, err := ReasoningFactsFromGraphWithEvidence(ctx, graph, store); err == nil {
+		t.Fatal("projection accepted a graph claim that disagrees with the CID-addressed evidence bytes")
 	}
 }
