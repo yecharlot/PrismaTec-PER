@@ -221,13 +221,15 @@ func activeInquiryPlanDigest(plan ActiveInquiryPlan) string {
 
 func graphActiveInquiryBindingDigest(plan GraphActiveInquiryPlan) string {
 	payload, err := json.Marshal(struct {
-		RootCID string `json:"root_cid"`
-		EntityVersion uint64 `json:"entity_version"`
-		GraphDigest string `json:"graph_digest"`
-		PlanID string `json:"plan_id"`
+		RootCID        string           `json:"root_cid"`
+		EntityVersion  uint64           `json:"entity_version"`
+		GraphDigest    string           `json:"graph_digest"`
+		PlanID         string           `json:"plan_id"`
 		HypothesisRefs []GraphObjectRef `json:"hypothesis_refs"`
 	}{plan.RootCID, plan.EntityVersion, plan.GraphDigest, plan.Plan.ID, plan.HypothesisRefs})
-	if err != nil { return "" }
+	if err != nil {
+		return ""
+	}
 	digest := sha256.Sum256(payload)
 	return hex.EncodeToString(digest[:])
 }
