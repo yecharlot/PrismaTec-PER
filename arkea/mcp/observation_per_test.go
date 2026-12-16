@@ -84,11 +84,11 @@ func TestPersistToolObservationCommitsSourceEvidenceThroughPER(t *testing.T) {
 	now := time.Date(2026, 12, 15, 18, 5, 0, 0, time.UTC)
 	observation := ToolObservation{
 		InvocationID: "invocation-42",
-		ServerID: "inventory",
-		ServerName: "inventory-service",
-		ToolName: "lookup",
-		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor.\"}]"),
-		Structured: json.RawMessage("{\"record_id\":\"sensor-42\"}"),
+		ServerID:     "inventory",
+		ServerName:   "inventory-service",
+		ToolName:     "lookup",
+		Content:      json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor.\"}]"),
+		Structured:   json.RawMessage("{\"record_id\":\"sensor-42\"}"),
 	}
 	persisted, err := PersistToolObservation(ctx, memory, question.ID, observation, "en", entity.Snapshot().Version, now)
 	if err != nil {
@@ -154,10 +154,10 @@ func TestPersistToolObservationRejectsMismatchAndLossyInterpretation(t *testing.
 	now := time.Date(2026, 12, 15, 18, 10, 0, 0, time.UTC)
 	base := ToolObservation{
 		InvocationID: "invocation-mismatch",
-		ServerID: "inventory",
-		ServerName: "inventory-service",
-		ToolName: "lookup",
-		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The controller is a controller.\"}]"),
+		ServerID:     "inventory",
+		ServerName:   "inventory-service",
+		ToolName:     "lookup",
+		Content:      json.RawMessage("[{\"type\":\"text\",\"text\":\"The controller is a controller.\"}]"),
 	}
 	if _, err := PersistToolObservation(ctx, memory, question.ID, base, "en", entity.Snapshot().Version, now); err == nil {
 		t.Fatal("assertion unrelated to inquiry target must not be persisted")
