@@ -75,6 +75,7 @@ const (
 	GraphCommittedBy          GraphRelationKind = "committed-by"
 	GraphReferencesEvidence   GraphRelationKind = "references-evidence"
 	GraphBelongsToAbstraction GraphRelationKind = "belongs-to-abstraction"
+	GraphDecomposesInto    GraphRelationKind = "decomposes-into"
 )
 
 // GraphRelation is a versioned assertion. NonPropositional distinguishes
@@ -422,6 +423,11 @@ func validateRelationEndpointKinds(relation GraphRelation, source, target GraphO
 		if target.Kind != GraphObjectDecision {
 			return fmt.Errorf("committed-by target must be decision-record, got %q", target.Kind)
 		}
+	case GraphDecomposesInto:
+		if source.Kind != GraphObjectCandidate || target.Kind != GraphObjectCandidate ||
+			(source.ID == target.ID && source.Version == target.Version) {
+			return fmt.Errorf("decomposes-into requires distinct candidate proposal endpoints")
+		}
 	case GraphSupersedes:
 		if source.ID != target.ID || source.Kind != target.Kind || source.Version <= target.Version {
 			return fmt.Errorf("supersedes requires a newer version of the same logical object")
@@ -473,7 +479,7 @@ func graphObjectKey(id string, version uint64) string {
 
 func validGraphRelationKind(kind GraphRelationKind) bool {
 	switch kind {
-	case GraphSupports, GraphContradicts, GraphObservedIn, GraphDerivedFrom, GraphUsesRule, GraphExecutedByEngine, GraphGeneratedInResponse, GraphTestsHypothesis, GraphAnswersInquiry, GraphComposedFrom, GraphRequiresCapability, GraphConstrainedBy, GraphAssessedBy, GraphSupersedes, GraphCommittedBy, GraphReferencesEvidence, GraphBelongsToAbstraction:
+	case GraphSupports, GraphContradicts, GraphObservedIn, GraphDerivedFrom, GraphUsesRule, GraphExecutedByEngine, GraphGeneratedInResponse, GraphTestsHypothesis, GraphAnswersInquiry, GraphComposedFrom, GraphRequiresCapability, GraphConstrainedBy, GraphAssessedBy, GraphSupersedes, GraphCommittedBy, GraphReferencesEvidence, GraphBelongsToAbstraction, GraphDecomposesInto:
 		return true
 	default:
 		return false
