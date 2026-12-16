@@ -98,7 +98,7 @@ func newWorld(path string) (*world, error) {
 		return nil, err
 	}
 	w := &world{path: path, store: store, agents: make(map[string]*agent)}
-	roles := []struct{ id, role }{
+	roles := []struct{ id, role string }{
 		{"scout", "field observer"},
 		{"analyst", "relational analyst"},
 		{"synthesizer", "hypothesis synthesizer"},
