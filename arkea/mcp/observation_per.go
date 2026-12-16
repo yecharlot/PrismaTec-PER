@@ -87,10 +87,10 @@ func PersistToolObservation(
 	}
 
 	evidence := toolObservationEvidence{
-		SchemaVersion: 1,
-		Observation: observation,
+		SchemaVersion:  1,
+		Observation:    observation,
 		Interpretation: interpreted,
-		Language: language,
+		Language:       language,
 	}
 	payload, err := json.Marshal(evidence)
 	if err != nil {
