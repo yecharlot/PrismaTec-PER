@@ -78,7 +78,7 @@ ARKEA proposes and evaluates abstractions. PER alone grants persistent identity,
 
 ## Interpretation
 
-The practical achievement is a bounded recursive proposal tree whose provenance and uncertainty remain inspectable. It is a first executable slice of Recursive Abstraction, not proof of a universal self-generating intelligence.
+The practical achievement is bounded graph-backed retrieval, recursive proposal expansion, and independent validation while provenance and uncertainty remain inspectable. It is an executable slice of Recursive Abstraction, not proof of a universal self-generating intelligence.
 
 
 ## Graph-backed recursive discovery 0.2
