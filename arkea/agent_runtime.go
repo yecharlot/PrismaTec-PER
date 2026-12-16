@@ -76,12 +76,12 @@ type AgentDecision struct {
 }
 
 type PersistentAgentState struct {
-	SchemaVersion uint8              `json:"schema_version"`
-	RootCID       per.RootCID        `json:"root_cid"`
-	Goals         []AgentGoal        `json:"goals"`
-	Capabilities  []AgentCapability  `json:"capabilities"`
-	LastDecision  *AgentDecision     `json:"last_decision,omitempty"`
-	DecisionCount uint64             `json:"decision_count"`
+	SchemaVersion uint8             `json:"schema_version"`
+	RootCID       per.RootCID       `json:"root_cid"`
+	Goals         []AgentGoal       `json:"goals"`
+	Capabilities  []AgentCapability `json:"capabilities"`
+	LastDecision  *AgentDecision    `json:"last_decision,omitempty"`
+	DecisionCount uint64            `json:"decision_count"`
 }
 
 type agentStateOperation struct{ payload string }
@@ -266,7 +266,7 @@ func CommitPersistentAgentState(ctx context.Context, entity *per.Entity, actorID
 		return err
 	}
 	_, err = entity.RequestTransition(ctx, per.TransitionRequest{
-		ID: fmt.Sprintf("arkea-agent:%s:state:%d", state.RootCID, expectedVersion+1),
+		ID:      fmt.Sprintf("arkea-agent:%s:state:%d", state.RootCID, expectedVersion+1),
 		ActorID: actorID, Capability: capability, ExpectedVersion: expectedVersion,
 		Operation: agentStateOperation{payload: string(payload)},
 	})
