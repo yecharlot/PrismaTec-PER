@@ -132,12 +132,12 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 				NeedID: need.ID, Need: cloneNeed(need), ParentRootCID: parentRootCID, ParentVersion: parentVersion,
 				Components: []GraphCapabilityMatch{first, second}, ChildNeeds: childNeeds,
 				ProposedCapability: Capability{
-					ID: need.RequiredCapabilityID,
+					ID:          need.RequiredCapabilityID,
 					Description: "Proposed composition of " + first.Capability.Description + " and " + second.Capability.Description,
-					Contract: "Unvalidated composition proposal for outcome: " + need.RequiredOutcome,
+					Contract:    "Unvalidated composition proposal for outcome: " + need.RequiredOutcome,
 				},
-				UncoveredTerms: uncovered,
-				Score: first.Score + second.Score,
+				UncoveredTerms:     uncovered,
+				Score:              first.Score + second.Score,
 				RequiresAssessment: true,
 			}
 			proposals = append(proposals, proposal)
@@ -159,12 +159,12 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 
 func graphComponentNeed(parent IntellectualNeed, match GraphCapabilityMatch) IntellectualNeed {
 	return IntellectualNeed{
-		ID: parent.ID + "/component/" + string(match.AbstractionRef.RootCID) + "/" + match.AbstractionRef.ObjectID + "/" + fmt.Sprint(match.AbstractionRef.Version) + "/" + match.Capability.ID,
-		Problem: "Determine whether capability " + match.Capability.ID + " contributes to the parent problem: " + parent.Problem + " and outcome: " + parent.RequiredOutcome + ".",
-		RequiredOutcome: match.Capability.Contract,
+		ID:                   parent.ID + "/component/" + string(match.AbstractionRef.RootCID) + "/" + match.AbstractionRef.ObjectID + "/" + fmt.Sprint(match.AbstractionRef.Version) + "/" + match.Capability.ID,
+		Problem:              "Determine whether capability " + match.Capability.ID + " contributes to the parent problem: " + parent.Problem + " and outcome: " + parent.RequiredOutcome + ".",
+		RequiredOutcome:      match.Capability.Contract,
 		RequiredCapabilityID: match.Capability.ID,
-		Context: parent.Context + " / recursive component of " + parent.ID,
-		EvidenceCIDs: append([]string(nil), match.EvidenceCIDs...),
+		Context:              parent.Context + " / recursive component of " + parent.ID,
+		EvidenceCIDs:         append([]string(nil), match.EvidenceCIDs...),
 	}
 }
 
@@ -246,7 +246,6 @@ func differenceTerms(left, right []string) []string {
 	}
 	return out
 }
-
 
 // BuildCandidateRequest converts a graph proposal into the existing candidate
 // generator contract. Assessments are supplied by an independent evaluator;
