@@ -427,7 +427,9 @@ func canonicalGraphCompositionContract(contract GraphCompositionContract) GraphC
 		contract.Components[i].Inputs = append([]GraphCompositionPort(nil), contract.Components[i].Inputs...)
 		contract.Components[i].Outputs = append([]GraphCompositionPort(nil), contract.Components[i].Outputs...)
 		sort.Slice(contract.Components[i].Inputs, func(a, b int) bool { return contract.Components[i].Inputs[a].ID < contract.Components[i].Inputs[b].ID })
-		sort.Slice(contract.Components[i].Outputs, func(a, b int) bool { return contract.Components[i].Outputs[a].ID < contract.Components[i].Outputs[b].ID })
+		sort.Slice(contract.Components[i].Outputs, func(a, b int) bool {
+			return contract.Components[i].Outputs[a].ID < contract.Components[i].Outputs[b].ID
+		})
 	}
 	sort.Slice(contract.Components, func(i, j int) bool { return contract.Components[i].CapabilityID < contract.Components[j].CapabilityID })
 	sort.Slice(contract.Bindings, func(i, j int) bool {
@@ -447,11 +449,11 @@ func GraphCompositionContractFromProposal(proposal GraphDecompositionProposal, p
 		return GraphCompositionContract{}, fmt.Errorf("arkea: graph proposal requires exactly two source capabilities")
 	}
 	contract := GraphCompositionContract{
-		ParentCapabilityID: proposal.ProposedCapability.ID,
-		ParentInputs: append([]GraphCompositionPort(nil), parentInputs...),
-		ParentOutputs: append([]GraphCompositionPort(nil), parentOutputs...),
-		Bindings: append([]GraphCompositionBinding(nil), bindings...),
-		RequiredConstraintIDs: append([]string(nil), requiredConstraints...),
+		ParentCapabilityID:     proposal.ProposedCapability.ID,
+		ParentInputs:           append([]GraphCompositionPort(nil), parentInputs...),
+		ParentOutputs:          append([]GraphCompositionPort(nil), parentOutputs...),
+		Bindings:               append([]GraphCompositionBinding(nil), bindings...),
+		RequiredConstraintIDs:  append([]string(nil), requiredConstraints...),
 		PreservedConstraintIDs: append([]string(nil), preservedConstraints...),
 	}
 	seen := make(map[string]struct{}, len(proposal.Components))
@@ -473,9 +475,9 @@ func GraphCompositionContractFromProposal(proposal GraphDecompositionProposal, p
 		}
 		contract.Components = append(contract.Components, GraphCompositionComponent{
 			CapabilityID: capabilityID,
-			SourceRef: match.AbstractionRef,
-			Inputs: append([]GraphCompositionPort(nil), sourceInterface.Inputs...),
-			Outputs: append([]GraphCompositionPort(nil), sourceInterface.Outputs...),
+			SourceRef:    match.AbstractionRef,
+			Inputs:       append([]GraphCompositionPort(nil), sourceInterface.Inputs...),
+			Outputs:      append([]GraphCompositionPort(nil), sourceInterface.Outputs...),
 		})
 	}
 	return canonicalGraphCompositionContract(contract), nil
