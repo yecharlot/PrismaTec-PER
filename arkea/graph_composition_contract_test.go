@@ -73,7 +73,6 @@ func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Components[0].Inputs[0].DataType = "report"
 	contract.ParentInputs[0].DataType = "report"
-	contract.Components[1].Outputs[0].DataType = "record"
 	contract.ParentOutputs[0].DataType = "record"
 	contract.Bindings = append(contract.Bindings,
 		GraphCompositionBinding{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
