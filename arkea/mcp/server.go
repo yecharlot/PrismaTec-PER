@@ -64,9 +64,9 @@ type ArgumentProposer interface {
 }
 
 type Server struct {
-	cooperation     CooperationStore
-	assessor        ContributionAssessor
-	researchPlanner ResearchPlanner
+	cooperation      CooperationStore
+	assessor         ContributionAssessor
+	researchPlanner  ResearchPlanner
 	argumentProposer ArgumentProposer
 }
 
