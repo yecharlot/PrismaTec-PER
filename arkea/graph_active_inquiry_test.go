@@ -11,6 +11,10 @@ import (
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
+type graphInquiryAuthenticator struct{}
+
+func (graphInquiryAuthenticator) Authenticate(context.Context, string) error { return nil }
+
 func graphInquiryFixture(t *testing.T) (*PERIntellectualGraph, *PERActiveInquiryMemory, *per.Entity, CompositionHypothesis, []ReasoningFact) {
 	t.Helper()
 	ctx := context.Background()
@@ -19,7 +23,14 @@ func graphInquiryFixture(t *testing.T) (*PERIntellectualGraph, *PERActiveInquiry
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	entity, err := per.NewEntity(intellectualTestConfig(store))
+	entity, err := per.NewEntity(per.Config{
+		Identity: per.Identity{RootCID: "root:arkea-graph-inquiry-test", NodeID: "node:graph-inquiry-test", PeerID: "peer:graph-inquiry-test"},
+		Authority: per.NewAuthority("arkea-owner", map[string][]string{
+			"arkea-owner": {"arkea:graph:append", "arkea:inquiry:append"},
+		}),
+		Authenticator: graphInquiryAuthenticator{},
+		Persister: store, Outbox: store, Initial: map[string]string{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +42,7 @@ func graphInquiryFixture(t *testing.T) (*PERIntellectualGraph, *PERActiveInquiry
 	if err != nil {
 		t.Fatal(err)
 	}
-	hypothesis := intellectualTestHypothesis(t)
+	hypothesis := compositionHypothesisForTest(t)
 	payload, err := json.Marshal(struct {
 		Hypothesis CompositionHypothesis `json:"hypothesis"`
 		SourceEvent string                `json:"source_event_id"`
@@ -70,7 +81,7 @@ func TestGraphActiveInquiryPlanBindsCommittedGraphAndPersistsThroughPER(t *testi
 	}
 	for _, question := range plan.Plan.Questions {
 		if !strings.Contains(question.Rationale, plan.GraphDigest) ||
-			!containsString(question.EvidenceCIDs, "memory-event-cid-1") {
+			!graphInquiryContainsString(question.EvidenceCIDs, "memory-event-cid-1") {
 			t.Fatalf("question omitted graph provenance: %+v", question)
 		}
 	}
@@ -137,7 +148,7 @@ func TestGraphActiveInquiryCommitRejectsTamperedPlan(t *testing.T) {
 	}
 }
 
-func containsString(values []string, target string) bool {
+func graphInquiryContainsString(values []string, target string) bool {
 	for _, value := range values {
 		if value == target {
 			return true
