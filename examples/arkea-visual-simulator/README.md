@@ -20,7 +20,7 @@ Open http://127.0.0.1:8789.
    - It also derives `warehouse-x supplies warehouse-z` as Indeterminate because one premise lacks evidence.
    - The three-dimensional validator returns `GATHER_EVIDENCE`.
    - PER commits the experiment marker through `RequestTransition`, advancing the entity version and adding causal evidence.
-2. Click **Aportar evidencia faltante**.
+2. Click **Simular evidencia positiva**.
    - The experiment changes only the declared value of the missing route from Indeterminate to True.
    - ARKEA recomputes the closure; the X-to-Z relation becomes True.
    - The external assessment is now True and the validation unifier returns `ACCEPT`.
