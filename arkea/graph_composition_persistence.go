@@ -44,7 +44,7 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	if err != nil {
 		return GraphCompositionPersistenceResult{}, err
 	}
-	proposalRef := GraphObjectRef{RootCID:          graph.RootCID, ObjectID: proposalID, Version: 1}
+	proposalRef := GraphObjectRef{RootCID: graph.RootCID, ObjectID: proposalID, Version: 1}
 	var persistedProposal *GraphObject
 	for i := range graph.Objects {
 		object := &graph.Objects[i]
