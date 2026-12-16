@@ -61,7 +61,7 @@ This is not the final recursive-abstraction engine. The following are deliberate
 2. Capability discovery: the current generator still receives source abstractions/capabilities and the proposed capability explicitly; it does not independently discover all useful combinations from the graph.
 3. Recursive candidate promotion: no automatic conversion of an eligible candidate into a child PER entity, nor automatic parent-child authority relationship.
 4. Graph-native execution: this increment does not yet persist the whole recursive plan as graph objects/events or expose it through MCP.
-5. Cross-level semantic proof: parent candidate eligibility is not a proof that all child candidates are sufficient; each candidate has its own report, and the aggregate has no automatic acceptance rule.
+5. Cross-level semantic proof: the current aggregate is conservative (a contradiction rejects; indeterminacy or truncation prevents acceptance), but it does not prove that the chosen decomposition is semantically complete or that child outputs compose correctly.
 6. Empirical generality: no benchmark yet establishes that this mechanism outperforms existing symbolic planners or agent frameworks.
 
 ## Required next increments
