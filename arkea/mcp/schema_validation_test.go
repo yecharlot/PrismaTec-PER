@@ -38,7 +38,7 @@ func TestValidateToolArgumentsRejectsNestedAndConstraintViolations(t *testing.T)
 		"required":["device","priority","mode"],
 		"additionalProperties":false
 	}`)
-	cases := []struct{name, arguments string}{
+	cases := []struct{ name, arguments string }{
 		{"missing nested required", `{"device":{},"priority":3,"mode":"read"}`},
 		{"nested additional property", `{"device":{"id":"abc","secret":true},"priority":3,"mode":"read"}`},
 		{"minimum", `{"device":{"id":"abc"},"priority":0,"mode":"read"}`},
