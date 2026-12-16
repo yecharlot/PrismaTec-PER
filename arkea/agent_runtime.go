@@ -193,7 +193,24 @@ func validateAgentGoals(goals []AgentGoal, maxDepth int) error {
 		default:
 			return fmt.Errorf("arkea: invalid status for goal %q", goal.ID)
 		}
-		if len(goal.HypothesisIDs) > 128 {\n\t\t\treturn fmt.Errorf("arkea: goal %q exceeds hypothesis reference limit", goal.ID)\n\t\t}\n\t\tseenHypotheses := make(map[string]struct{}, len(goal.HypothesisIDs))\n\t\tfor _, hypothesisID := range goal.HypothesisIDs {\n\t\t\thypothesisID = strings.TrimSpace(hypothesisID)\n\t\t\tif hypothesisID == "" {\n\t\t\t\treturn fmt.Errorf("arkea: goal %q has an empty hypothesis reference", goal.ID)\n\t\t\t}\n\t\t\tif _, exists := seenHypotheses[hypothesisID]; exists {\n\t\t\t\treturn fmt.Errorf("arkea: goal %q repeats hypothesis %q", goal.ID, hypothesisID)\n\t\t\t}\n\t\t\tseenHypotheses[hypothesisID] = struct{}{}\n\t\t}\n\t\tif goal.HypothesisID != "" && (strings.TrimSpace(goal.HypothesisID) != goal.HypothesisID || strings.TrimSpace(goal.Rationale) == "") {\n\t\t\treturn fmt.Errorf("arkea: derived inquiry goal %q requires a normalized hypothesis ID and rationale", goal.ID)\n\t\t}\n\t\tif _, exists := byID[goal.ID]; exists {
+		if len(goal.HypothesisIDs) > 128 {
+			return fmt.Errorf("arkea: goal %q exceeds hypothesis reference limit", goal.ID)
+		}
+		seenHypotheses := make(map[string]struct{}, len(goal.HypothesisIDs))
+		for _, hypothesisID := range goal.HypothesisIDs {
+			hypothesisID = strings.TrimSpace(hypothesisID)
+			if hypothesisID == "" {
+				return fmt.Errorf("arkea: goal %q has an empty hypothesis reference", goal.ID)
+			}
+			if _, exists := seenHypotheses[hypothesisID]; exists {
+				return fmt.Errorf("arkea: goal %q repeats hypothesis %q", goal.ID, hypothesisID)
+			}
+			seenHypotheses[hypothesisID] = struct{}{}
+		}
+		if goal.HypothesisID != "" && (strings.TrimSpace(goal.HypothesisID) != goal.HypothesisID || strings.TrimSpace(goal.Rationale) == "") {
+			return fmt.Errorf("arkea: derived inquiry goal %q requires a normalized hypothesis ID and rationale", goal.ID)
+		}
+		if _, exists := byID[goal.ID]; exists {
 			return fmt.Errorf("arkea: duplicate goal %q", goal.ID)
 		}
 		byID[goal.ID] = goal
