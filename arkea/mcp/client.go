@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -348,69 +347,11 @@ func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 	return ToolDescriptor{}, false
 }
 
-// validateTopLevelArguments enforces the common top-level JSON Schema contract
-// (required, properties/type, and additionalProperties=false). Nested schema
-// constraints remain the remote server's responsibility and never grant access.
+// validateTopLevelArguments remains as a compatibility wrapper for existing callers.
 func validateTopLevelArguments(rawSchema json.RawMessage, arguments map[string]json.RawMessage) error {
-	var schema struct {
-		Properties map[string]struct {
-			Type string `json:"type"`
-		} `json:"properties"`
-		Required             []string `json:"required"`
-		AdditionalProperties *bool    `json:"additionalProperties"`
+	encoded, err := json.Marshal(arguments)
+	if err != nil {
+		return fmt.Errorf("encode tool arguments: %w", err)
 	}
-	if err := json.Unmarshal(rawSchema, &schema); err != nil {
-		return fmt.Errorf("invalid discovered input schema")
-	}
-	for _, name := range schema.Required {
-		if _, ok := arguments[name]; !ok {
-			return fmt.Errorf("required argument %q is missing", name)
-		}
-	}
-	if schema.AdditionalProperties != nil && !*schema.AdditionalProperties {
-		for name := range arguments {
-			if _, ok := schema.Properties[name]; !ok {
-				return fmt.Errorf("argument %q is not declared by the tool schema", name)
-			}
-		}
-	}
-	for name, raw := range arguments {
-		property, declared := schema.Properties[name]
-		if !declared || property.Type == "" {
-			continue
-		}
-		var value any
-		decoder := json.NewDecoder(strings.NewReader(string(raw)))
-		decoder.UseNumber()
-		if err := decoder.Decode(&value); err != nil {
-			return fmt.Errorf("argument %q is invalid JSON", name)
-		}
-		valid := false
-		switch property.Type {
-		case "string":
-			_, valid = value.(string)
-		case "boolean":
-			_, valid = value.(bool)
-		case "object":
-			_, valid = value.(map[string]any)
-		case "array":
-			_, valid = value.([]any)
-		case "number":
-			_, valid = value.(json.Number)
-		case "integer":
-			if number, ok := value.(json.Number); ok {
-				if parsed, err := number.Float64(); err == nil {
-					valid = math.Trunc(parsed) == parsed
-				}
-			}
-		case "null":
-			valid = value == nil
-		default:
-			return fmt.Errorf("argument %q uses unsupported schema type %q", name, property.Type)
-		}
-		if !valid {
-			return fmt.Errorf("argument %q must have type %q", name, property.Type)
-		}
-	}
-	return nil
+	return ValidateJSONSchema(rawSchema, encoded)
 }
