@@ -1,6 +1,7 @@
 package arkea
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -251,7 +252,7 @@ func differenceTerms(left, right []string) []string {
 // generator contract. Assessments are supplied by an independent evaluator;
 // this adapter never manufactures validation or evidence.
 func BuildCandidateRequest(proposal GraphDecompositionProposal, needAssessments, candidateAssessments []DimensionAssessment) (CandidateRequest, error) {
-	if !proposal.RequiresAssessment || len(proposal.Components) < 2 || proposal.Need.ID == "" {
+	if !proposal.RequiresAssessment || len(proposal.Components) != 2 || proposal.Need.ID == "" || proposal.NeedID != proposal.Need.ID || strings.TrimSpace(string(proposal.ParentRootCID)) == "" {
 		return CandidateRequest{}, fmt.Errorf("arkea: incomplete graph decomposition proposal")
 	}
 	abstractions := make(map[string]Abstraction)
@@ -261,11 +262,29 @@ func BuildCandidateRequest(proposal GraphDecompositionProposal, needAssessments,
 		if err := abstraction.Validate(); err != nil {
 			return CandidateRequest{}, fmt.Errorf("arkea: invalid proposed source abstraction: %w", err)
 		}
+		capabilityFound := false
+		for _, declared := range abstraction.Capabilities {
+			if declared == component.Capability {
+				capabilityFound = true
+				break
+			}
+		}
+		if !capabilityFound {
+			return CandidateRequest{}, fmt.Errorf("arkea: graph proposal capability does not match its source abstraction")
+		}
 		if strings.TrimSpace(string(component.AbstractionRef.RootCID)) == "" || strings.TrimSpace(component.AbstractionRef.ObjectID) == "" || component.AbstractionRef.Version == 0 {
 			return CandidateRequest{}, fmt.Errorf("arkea: incomplete graph abstraction reference")
 		}
 		key := sourceAbstractionKey(abstraction.RootCID, abstraction.EntityVersion)
-		abstractions[key] = abstraction
+		if previous, exists := abstractions[key]; exists {
+			previousJSON, previousErr := json.Marshal(previous)
+			currentJSON, currentErr := json.Marshal(abstraction)
+			if previousErr != nil || currentErr != nil || !bytes.Equal(previousJSON, currentJSON) {
+				return CandidateRequest{}, fmt.Errorf("arkea: conflicting descriptors for source abstraction %q", key)
+			}
+		} else {
+			abstractions[key] = abstraction
+		}
 		sources = append(sources, CapabilitySource{
 			RootCID: abstraction.RootCID, EntityVersion: abstraction.EntityVersion,
 			CapabilityID: component.Capability.ID,
