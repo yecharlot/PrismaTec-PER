@@ -91,7 +91,7 @@ The next increment adds a bounded retrieval and expansion path over the existing
 - A proposal includes two child needs, a provisional composition descriptor, and terms that remain uncovered.
 - `BuildCandidateRequest` converts a proposal into the existing generator input. It accepts assessments only from the caller; no truth or failure classification is fabricated.
 - `PlanGraphRecursiveDecompositions` recursively repeats retrieval for child needs, avoids reusing the same source capability along a branch, and enforces depth/node/candidate budgets.
-- `EvaluateGraphRecursiveCandidates` runs the existing three-dimensional candidate validation for proposals for which independent assessments are supplied. Missing assessments and unresolved/deferred leaves remain Indeterminate; contradictions remain False.
+- `EvaluateGraphRecursiveCandidates` runs the existing three-dimensional candidate validation for proposals for which independent assessments are supplied. Missing assessments and unresolved/deferred leaves remain Indeterminate; contradictions remain False.\n- `PersistGraphRecursiveDecomposition` appends candidate proposal objects and typed `composed-from` relations through `PERIntellectualGraph.Commit`; repeated persistence of the same plan is idempotent.
 
 ### Retrieval boundary
 
