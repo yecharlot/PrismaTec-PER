@@ -190,15 +190,17 @@ func (t *StdioTransport) readLoop(stdout io.Reader) {
 			t.failPending(fmt.Errorf("arkea MCP stdio: response is missing an ID"))
 			continue
 		}
+		if len(envelope["method"]) > 0 {
+			// Server-initiated requests use a separate ID space. Do not confuse
+			// them with responses to client requests, even if numeric IDs collide.
+			_ = t.write(map[string]any{
+				"jsonrpc": "2.0", "id": rawID,
+				"error": map[string]any{"code": -32601, "message": "Client method not supported"},
+			})
+			continue
+		}
 		var id uint64
 		if err := json.Unmarshal(rawID, &id); err != nil || id == 0 {
-			if len(envelope["method"]) > 0 {
-				_ = t.write(map[string]any{
-					"jsonrpc": "2.0", "id": rawID,
-					"error": map[string]any{"code": -32601, "message": "Client method not supported"},
-				})
-				continue
-			}
 			t.failPending(fmt.Errorf("arkea MCP stdio: invalid response ID"))
 			continue
 		}
