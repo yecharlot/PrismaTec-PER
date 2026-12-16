@@ -93,7 +93,7 @@ func NewAbstraction(entity *per.Entity, spec AbstractionSpec) (Abstraction, erro
 		RootCID:              identity.RootCID,
 		EntityVersion:        snapshot.Version,
 		Label:                strings.TrimSpace(spec.Label),
-		Relations:            append([]Relation(nil), spec.Relations...,
+		Relations:            append([]Relation(nil), spec.Relations...),
 		Capabilities:         append([]Capability(nil), spec.Capabilities...),
 		CapabilityInterfaces: cloneCapabilityInterfaces(spec.CapabilityInterfaces),
 		Constraints:          append([]Constraint(nil), spec.Constraints...),
