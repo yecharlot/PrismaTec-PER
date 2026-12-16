@@ -24,7 +24,7 @@ func agentInquiryCycleFixture(t *testing.T) (*per.Entity, *per.IPFSStore, Compos
 			"arkea-owner": {"arkea:agent:write", "arkea:graph:append", "arkea:inquiry:append"},
 		}),
 		Authenticator: graphInquiryAuthenticator{},
-		Persister: store, Outbox: store, Initial: map[string]string{},
+		Persister:     store, Outbox: store, Initial: map[string]string{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -117,7 +117,7 @@ func agentInquiryCycleFixture(t *testing.T) (*per.Entity, *per.IPFSStore, Compos
 	}
 	state := PersistentAgentState{
 		SchemaVersion: AgentStateSchemaVersion,
-		RootCID: entity.Identity().RootCID,
+		RootCID:       entity.Identity().RootCID,
 		Goals: []AgentGoal{{
 			ID: "mission", Description: "Assess the network eligibility model",
 			Priority: 10, Status: AgentGoalActive, HypothesisIDs: []string{hypothesis.Candidate.ID},
