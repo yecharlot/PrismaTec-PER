@@ -154,7 +154,7 @@ func TestAbstractionRejectsInvalidTypedCapabilityInterfaces(t *testing.T) {
 	}
 	base.CapabilityInterfaces = []CapabilityInterface{{
 		CapabilityID: "process",
-		Inputs: []CapabilityPort{{ID: "input", DataType: "record"}, {ID: "input", DataType: "record"}},
+		Inputs:       []CapabilityPort{{ID: "input", DataType: "record"}, {ID: "input", DataType: "record"}},
 	}}
 	if _, err := NewAbstraction(entity, base); err == nil {
 		t.Fatal("duplicate typed input ports were accepted")
