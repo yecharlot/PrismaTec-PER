@@ -2,6 +2,7 @@ package main
 
 import (
 	"embed"
+	"context"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -21,7 +22,7 @@ type server struct {
 func (s *server) state(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	writeJSON(w, s.world.report(nilContext(), nil, nil, false))
+	writeJSON(w, s.world.report(context.Background(), nil, nil, false))
 }
 
 func (s *server) run(w http.ResponseWriter, r *http.Request) {
