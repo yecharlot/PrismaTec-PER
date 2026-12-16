@@ -103,7 +103,8 @@ func TestEvaluateGraphRecursiveCandidatesRejectsContradictedComposition(t *testi
 }
 
 
-func graphCompositionContractsForPlan(plan GraphRecursiveDecompositionPlan) map[string]GraphCompositionContract {
+func graphCompositionContractsForPlan(t *testing.T, plan GraphRecursiveDecompositionPlan) map[string]GraphCompositionContract {
+	t.Helper()
 	contracts := make(map[string]GraphCompositionContract)
 	var visit func(*GraphRecursiveDecompositionNode)
 	visit = func(node *GraphRecursiveDecompositionNode) {
@@ -111,12 +112,22 @@ func graphCompositionContractsForPlan(plan GraphRecursiveDecompositionPlan) map[
 			return
 		}
 		if node.Proposal != nil {
-			contract := validGraphCompositionContract()
-			contract.ParentCapabilityID = node.Proposal.ProposedCapability.ID
-			contract.Components[0].CapabilityID = node.Proposal.Components[0].Capability.ID
-			contract.Components[0].SourceRef = node.Proposal.Components[0].AbstractionRef
-			contract.Components[1].CapabilityID = node.Proposal.Components[1].Capability.ID
-			contract.Components[1].SourceRef = node.Proposal.Components[1].AbstractionRef
+			firstID := node.Proposal.Components[0].Capability.ID
+			secondID := node.Proposal.Components[1].Capability.ID
+			contract, err := GraphCompositionContractFromProposal(
+				*node.Proposal,
+				[]GraphCompositionPort{{ID: "input", DataType: "record", Required: true}},
+				[]GraphCompositionPort{{ID: "output", DataType: "record", Required: true}},
+				[]GraphCompositionBinding{
+					{FromPortID: "input", ToCapabilityID: firstID, ToPortID: "input"},
+					{FromCapabilityID: firstID, FromPortID: "output", ToCapabilityID: secondID, ToPortID: "input"},
+					{FromCapabilityID: secondID, FromPortID: "output", ToPortID: "output"},
+				},
+				[]string{"privacy"}, []string{"privacy"},
+			)
+			if err != nil {
+				t.Fatalf("build typed composition contract: %v", err)
+			}
 			contracts[node.Need.ID] = contract
 		}
 		for _, child := range node.Children {
@@ -161,7 +172,7 @@ func TestEvaluateGraphRecursiveCandidatesAppliesTypedCompositionGate(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	contracts := graphCompositionContractsForPlan(plan)
+	contracts := graphCompositionContractsForPlan(t, plan)
 	evaluation, err := EvaluateGraphRecursiveCandidatesWithComposition(
 		plan, recursiveAssessmentMap(plan, per.ZyrionTrue), contracts,
 	)
@@ -199,7 +210,7 @@ func TestEvaluateGraphRecursiveCandidatesRequiresSemanticEvidenceAfterStructural
 		t.Fatal(err)
 	}
 	evaluation, err := EvaluateGraphRecursiveCandidatesWithComposition(
-		plan, nil, graphCompositionContractsForPlan(plan),
+		plan, nil, graphCompositionContractsForPlan(t, plan),
 	)
 	if err != nil {
 		t.Fatal(err)
