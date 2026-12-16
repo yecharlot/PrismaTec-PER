@@ -261,7 +261,7 @@ func BuildCandidateRequest(proposal GraphDecompositionProposal, needAssessments,
 		if err := abstraction.Validate(); err != nil {
 			return CandidateRequest{}, fmt.Errorf("arkea: invalid proposed source abstraction: %w", err)
 		}
-		if component.AbstractionRef.RootCID != proposal.ParentRootCID && component.AbstractionRef.RootCID == "" {
+		if strings.TrimSpace(string(component.AbstractionRef.RootCID)) == "" || strings.TrimSpace(component.AbstractionRef.ObjectID) == "" || component.AbstractionRef.Version == 0 {
 			return CandidateRequest{}, fmt.Errorf("arkea: incomplete graph abstraction reference")
 		}
 		key := sourceAbstractionKey(abstraction.RootCID, abstraction.EntityVersion)
