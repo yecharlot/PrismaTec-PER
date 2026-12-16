@@ -66,8 +66,37 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 					if component.AbstractionRef.RootCID != graph.RootCID || component.AbstractionRef.External {
 						return fmt.Errorf("arkea: proposal %q references an abstraction outside the local graph", proposal.NeedID)
 					}
-					if _, exists := existingObjects[graphObjectKey(component.AbstractionRef.ObjectID, component.AbstractionRef.Version)]; !exists {
-						return fmt.Errorf("arkea: proposal %q references a missing graph abstraction", proposal.NeedID)
+					sourceObject, exists := existingObjects[graphObjectKey(component.AbstractionRef.ObjectID, component.AbstractionRef.Version)]
+					if !exists || sourceObject.Kind != GraphObjectAbstraction {
+						return fmt.Errorf("arkea: proposal %q references a missing or non-abstraction graph object", proposal.NeedID)
+					}
+					var persistedAbstraction Abstraction
+					if err := json.Unmarshal(sourceObject.Payload, &persistedAbstraction); err != nil {
+						return fmt.Errorf("arkea: decode referenced source abstraction: %w", err)
+					}
+					if err := persistedAbstraction.Validate(); err != nil {
+						return fmt.Errorf("arkea: referenced source abstraction is invalid: %w", err)
+					}
+					persistedDescriptor, err := json.Marshal(persistedAbstraction)
+					if err != nil {
+						return err
+					}
+					proposedDescriptor, err := json.Marshal(component.SourceAbstraction)
+					if err != nil {
+						return err
+					}
+					if string(persistedDescriptor) != string(proposedDescriptor) {
+						return fmt.Errorf("arkea: proposal %q source descriptor differs from referenced graph version", proposal.NeedID)
+					}
+					capabilityFound := false
+					for _, declared := range persistedAbstraction.Capabilities {
+						if declared == component.Capability {
+							capabilityFound = true
+							break
+						}
+					}
+					if !capabilityFound {
+						return fmt.Errorf("arkea: proposal %q capability is absent from its referenced graph abstraction", proposal.NeedID)
 					}
 					provenance = append(provenance, component.AbstractionRef)
 					evidence = append(evidence, component.EvidenceCIDs...)
