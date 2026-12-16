@@ -93,6 +93,15 @@ func TestClientRejectsUnGrantedToolAndInvalidArguments(t *testing.T) {
 	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(`{invalid}`)); err == nil {
 		t.Fatal("expected malformed JSON arguments to fail")
 	}
+	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(`{}`)); err == nil {
+		t.Fatal("expected missing required argument to fail")
+	}
+	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(`{"query":7}`)); err == nil {
+		t.Fatal("expected argument type mismatch to fail")
+	}
+	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(`{"query":"ok","unexpected":true}`)); err == nil {
+		t.Fatal("expected undeclared argument to fail")
+	}
 }
 
 func TestClientRejectsMalformedDiscoveryAndUnsupportedProtocol(t *testing.T) {
