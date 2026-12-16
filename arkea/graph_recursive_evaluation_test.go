@@ -185,3 +185,31 @@ func TestEvaluateGraphRecursiveCandidatesAppliesTypedCompositionGate(t *testing.
 		t.Fatalf("unresolved recursive frontier should keep aggregate indeterminate: %+v", evaluation.Aggregate)
 	}
 }
+
+
+func TestEvaluateGraphRecursiveCandidatesRequiresSemanticEvidenceAfterStructuralPass(t *testing.T) {
+	graph, need := graphDecompositionFixture(t)
+	plan, err := PlanGraphRecursiveDecompositions(
+		context.Background(), graph, need, per.RootCID("root:agent"), 9,
+		GraphRecursiveDecompositionOptions{MaxDepth: 1, MaxNodes: 8, MaxCandidatesPerNeed: 16},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluation, err := EvaluateGraphRecursiveCandidatesWithComposition(
+		plan, nil, graphCompositionContractsForPlan(plan),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range evaluation.Entries {
+		if entry.Composition != nil && entry.Composition.Value == per.ZyrionTrue {
+			if entry.Candidate != nil || entry.Value != per.ZyrionIndeterminate || entry.Decision != DecisionGatherEvidence {
+				t.Fatalf("structural pass was mistaken for semantic validation: %+v", entry)
+			}
+		}
+	}
+	if evaluation.Aggregate.Value != per.ZyrionIndeterminate {
+		t.Fatalf("missing semantic evidence did not keep the aggregate indeterminate: %+v", evaluation.Aggregate)
+	}
+}
