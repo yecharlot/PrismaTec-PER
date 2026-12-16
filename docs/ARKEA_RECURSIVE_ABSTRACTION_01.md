@@ -79,3 +79,35 @@ ARKEA proposes and evaluates abstractions. PER alone grants persistent identity,
 ## Interpretation
 
 The practical achievement is a bounded recursive proposal tree whose provenance and uncertainty remain inspectable. It is a first executable slice of Recursive Abstraction, not proof of a universal self-generating intelligence.
+
+
+## Graph-backed recursive discovery 0.2
+
+The next increment adds a bounded retrieval and expansion path over the existing intellectual graph.
+
+- `DiscoverGraphDecompositions` reads versioned `GraphObjectAbstraction` objects whose payload is the versioned `Abstraction` contract and which carry evidence references.
+- It indexes their declared capabilities and retrieves pairs with lexical overlap against the structured need.
+- Every match carries the exact graph object reference, source abstraction version, capability contract, matched terms, and evidence CIDs.
+- A proposal includes two child needs, a provisional composition descriptor, and terms that remain uncovered.
+- `BuildCandidateRequest` converts a proposal into the existing generator input. It accepts assessments only from the caller; no truth or failure classification is fabricated.
+- `PlanGraphRecursiveDecompositions` recursively repeats retrieval for child needs, avoids reusing the same source capability along a branch, and enforces depth/node/candidate budgets.
+- `EvaluateGraphRecursiveCandidates` runs the existing three-dimensional candidate validation for proposals for which independent assessments are supplied. Missing assessments and unresolved/deferred leaves remain Indeterminate; contradictions remain False.
+
+### Retrieval boundary
+
+The current matching operator is deterministic lexical retrieval over capability descriptions/contracts and the need's problem/outcome/context. It is not semantic understanding, rule induction, or a natural-language decomposition model. Its score ranks candidate retrieval only; it does not certify relevance. Uncovered terms are explicitly retained.
+
+### Current graph schema contract
+
+For this discovery path, an abstraction graph object's JSON payload must decode to an `Abstraction` value. Objects without evidence CIDs are excluded. Malformed abstraction payloads fail closed rather than being silently ignored. This is a typed interpretation contract for the new path, not a claim that every historical abstraction object already uses this payload shape.
+
+### Remaining work
+
+1. Add semantic matching based on typed graph relations and explicit rule/derivation evidence, not lexical overlap alone.
+2. Prove parent/child composition contracts: show that the children jointly cover the parent's required outcome and constraints.
+3. Persist recursive plans, candidates, assessments, and revisions as graph objects/deltas through PER.
+4. Add MCP exposure with read-only planning first, then a separate locally approved persistence action.
+5. Connect bounded natural-language parsing to structured needs, with ambiguity and unsupported intent remaining Indeterminate.
+6. Add benchmark corpora and adversarial tests for misleading lexical overlap, missing provenance, stale versions, and graph-scale performance.
+
+This increment demonstrates autonomous bounded graph retrieval and recursive proposal expansion from structured needs. It does not demonstrate general autonomous abstraction discovery from arbitrary natural language.
