@@ -2,6 +2,7 @@ package arkea
 
 import (
 	"testing"
+	"strings"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
@@ -73,7 +74,7 @@ func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Components[0].Inputs[0].DataType = "report"
 	contract.ParentInputs[0].DataType = "report"
-	contract.ParentOutputs[0].DataType = "record"
+	contract.ParentOutputs[0].DataType = "report"
 	contract.Bindings = append(contract.Bindings,
 		GraphCompositionBinding{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
 	)
@@ -81,7 +82,7 @@ func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.Value != per.ZyrionFalse || len(result.Violations) == 0 {
+	if result.Value != per.ZyrionFalse || len(result.Violations) == 0 || !strings.Contains(result.Violations[0], "cycle") {
 		t.Fatalf("cyclic composition was not rejected: %+v", result)
 	}
 }
