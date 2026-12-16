@@ -65,12 +65,12 @@ func TestBuildToolResearchPlanDoesNotSelectWithoutGrant(t *testing.T) {
 func TestBuildToolResearchPlanReportsTiedGrantedCapabilities(t *testing.T) {
 	servers := researchTestServers()
 	servers[0].Tools = append(servers[0].Tools, ToolDescriptor{
-		Name:        "find_device_location",
+		Name:        "search_device_location_alt",
 		Description: "Search inventory records for a device location and warehouse",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"device_id":{"type":"string"}},"required":["device_id"],"additionalProperties":false}`),
 	})
 	plan := BuildToolResearchPlan(researchTestQuestion(), servers, map[string]map[string]struct{}{
-		"inventory": {"search_device_location": {}, "find_device_location": {}},
+		"inventory": {"search_device_location": {}, "search_device_location_alt": {}},
 	})
 	if plan.Decision != "ambiguous" || plan.Selected != nil {
 		t.Fatalf("tied capabilities must remain ambiguous: %#v", plan)
