@@ -46,16 +46,6 @@ type world struct {
 	agents map[string]*agent
 }
 
-type observationEnvelope struct {
-	ObservationID string                 `json:"observation_id"`
-	AgentID       string                 `json:"agent_id"`
-	Role          string                 `json:"role"`
-	ObservedAt    time.Time              `json:"observed_at"`
-	Statement     arkea.Statement        `json:"statement"`
-	Value         per.ZyrionValue        `json:"value"`
-	Description   string                 `json:"description"`
-}
-
 type agentView struct {
 	ID            string `json:"id"`
 	Role          string `json:"role"`
@@ -165,7 +155,9 @@ func (a *agent) publishObservation(ctx context.Context, id string, statement ark
 		ObservationID: id, AgentID: a.id, Role: a.role, ObservedAt: now.UTC(),
 		Statement: statement, Value: value, Description: description,
 	}
-	content, err := json.Marshal(envelope)
+	content, err := json.Marshal(arkea.GraphReasoningEvidence{
+		ObservationID: id, SourceID: a.id, Statement: statement, Value: value, Description: description,
+	})
 	if err != nil {
 		return "", err
 	}
@@ -173,13 +165,13 @@ func (a *agent) publishObservation(ctx context.Context, id string, statement ark
 	if err != nil {
 		return "", err
 	}
-	evidencePayload, _ := json.Marshal(map[string]string{"source_agent": a.id, "observation_id": id, "content_cid": cid})
+	evidencePayload, _ := json.Marshal(arkea.GraphEvidenceReference{ObservationID: id, SourceID: a.id, ContentCID: cid})
 	evidence, err := arkea.NewGraphObject(a.entity.Identity().RootCID, "evidence:"+id, arkea.GraphObjectEvidence, 1, evidencePayload, nil, []string{cid})
 	if err != nil {
 		return "", err
 	}
 	observationPayload, _ := json.Marshal(arkea.GraphReasoningObservation{
-		Statement: statement, Value: value, SourceID: a.id,
+		ObservationID: id, Statement: statement, Value: value, SourceID: a.id,
 	})
 	observation, err := arkea.NewGraphObject(a.entity.Identity().RootCID, "observation:"+id, arkea.GraphObjectObservation, 1, observationPayload, nil, []string{cid})
 	if err != nil {
@@ -206,6 +198,9 @@ func (a *agent) receiveObservation(ctx context.Context, source *agent, observati
 	if err != nil {
 		return err
 	}
+	if _, err := arkea.ReasoningFactsFromGraphWithEvidence(ctx, sourceGraph, a.store); err != nil {
+		return fmt.Errorf("agent simulator: source observation evidence is not valid: %w", err)
+	}
 	sourceID := "observation:" + observationID
 	var sourceObject *arkea.GraphObject
 	for i := range sourceGraph.Objects {
@@ -223,7 +218,14 @@ func (a *agent) receiveObservation(ctx context.Context, source *agent, observati
 		}
 	}
 	root := a.entity.Identity().RootCID
-	evidencePayload, _ := json.Marshal(map[string]string{"source_root_cid": string(source.entity.Identity().RootCID), "source_object": sourceObject.ID})
+	var sourceObservation arkea.GraphReasoningObservation
+	if err := json.Unmarshal(sourceObject.Payload, &sourceObservation); err != nil {
+		return err
+	}
+	evidencePayload, _ := json.Marshal(arkea.GraphEvidenceReference{
+		ObservationID: sourceObservation.ObservationID, SourceID: sourceObservation.SourceID,
+		ContentCID: sourceObject.EvidenceCIDs[0],
+	})
 	evidence, err := arkea.NewGraphObject(root, "received-evidence:"+source.id+":"+observationID, arkea.GraphObjectEvidence, 1, evidencePayload, []arkea.GraphObjectRef{{
 		RootCID: source.entity.Identity().RootCID, ObjectID: sourceObject.ID, Version: sourceObject.Version, External: true,
 	}}, sourceObject.EvidenceCIDs)
@@ -248,7 +250,7 @@ func (a *agent) reason(ctx context.Context, now time.Time) (arkea.ReasoningResul
 	if err != nil {
 		return arkea.ReasoningResult{}, err
 	}
-	facts, err := arkea.ReasoningFactsFromGraph(graph)
+	facts, err := arkea.ReasoningFactsFromGraphWithEvidence(ctx, graph, a.store)
 	if err != nil {
 		return arkea.ReasoningResult{}, err
 	}
