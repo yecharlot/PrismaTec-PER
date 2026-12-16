@@ -262,3 +262,20 @@ Esta fase implementa descubrimiento y llamada MCP bajo permisos locales, incluye
 - No se inventan CIDs de evidencia. El consumidor debe conservar el objeto `ToolInterpretation` junto a los hechos derivados para no perder procedencia.
 
 Esta fase conecta la recepción MCP con la interpretación semántica nativa, pero no compromete observaciones en memoria PER ni autentica el servidor. La persistencia como observación de una consulta activa requiere una transición PER autorizada y será una capa separada.
+
+
+## MCP → Active Inquiry → PER evidence bridge 0.1
+
+The bridge mcp.PersistToolObservation connects an interpreted MCP tool result to an already committed, open ARKEA inquiry:
+
+1. It resolves the named inquiry and rejects missing or terminal inquiries.
+2. It interprets only MCP text blocks through ARKEA's bounded native language interpreter.
+3. It currently accepts exactly one supported positive, unquantified, declarative assertion whose normalized statement exactly matches the inquiry target. Negative, quantified, modal, mismatched, or multiple assertions are not flattened into a lossy fact.
+4. It preserves the complete MCP observation, structured content, interpretation, unresolved clauses, and language in one bounded content-addressed evidence block.
+5. The evidence CID is added to an Indeterminate ReasoningFact; PERActiveInquiryMemory.ReceiveObservationWithEvidence commits the receipt event through RequestTransition.
+6. The event retains the configured server ID as declared source metadata. The CID provides integrity and retrieval, not server authentication or truth.
+7. Observation identity is deterministic from inquiry, configured server ID, invocation ID, and tool name. Repeating the same delivery is idempotent; reusing the invocation identity with changed content conflicts.
+
+The source block is written before the PER transition. If PER rejects the transition, that block can remain unreferenced and is not part of the recoverable inquiry state. The bridge does not assess the observation, authenticate the server, revise a hypothesis, or grant an MCP server PER authority. Assessment and explicit consumption remain separate lifecycle steps.
+
+Current limits: one semantic assertion per persisted MCP result; text-only interpretation; 128 KiB maximum complete evidence envelope; local stdio transport only. A future extension may split multi-assertion results into individually identified observations, but only with explicit mapping and all-or-nothing or resumable batch semantics.
