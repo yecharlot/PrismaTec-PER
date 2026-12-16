@@ -56,12 +56,18 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 	if err := validateIntellectualNeed(need); err != nil {
 		return nil, err
 	}
-	if strings.TrimSpace(string(parentRootCID)) == "" {\n\t\treturn nil, fmt.Errorf("arkea: parent RootCID is required")\n\t}\n\tif options.MaxCandidates < 1 || options.MaxCandidates > maxGraphDecompositionCandidates {
+	if strings.TrimSpace(string(parentRootCID)) == "" {
+		return nil, fmt.Errorf("arkea: parent RootCID is required")
+	}
+	if options.MaxCandidates < 1 || options.MaxCandidates > maxGraphDecompositionCandidates {
 		return nil, fmt.Errorf("arkea: graph decomposition candidate budget must be between 1 and %d", maxGraphDecompositionCandidates)
 	}
 	queryTerms := graphNeedTerms(need)
 	if len(queryTerms) == 0 {
 		return nil, fmt.Errorf("arkea: need contains no searchable terms")
+	}
+	if len(queryTerms) > maxGraphDecompositionTokens {
+		return nil, fmt.Errorf("arkea: need exceeds the %d-term graph search bound", maxGraphDecompositionTokens)
 	}
 
 	matches := make([]GraphCapabilityMatch, 0)
