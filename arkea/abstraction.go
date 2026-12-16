@@ -89,15 +89,15 @@ func NewAbstraction(entity *per.Entity, spec AbstractionSpec) (Abstraction, erro
 	identity := entity.Identity()
 	snapshot := entity.Snapshot()
 	abstraction := Abstraction{
-		SchemaVersion: AbstractionSchemaVersion,
-		RootCID:       identity.RootCID,
-		EntityVersion: snapshot.Version,
-		Label:         strings.TrimSpace(spec.Label),
-		Relations:     append([]Relation(nil), spec.Relations...),
-		Capabilities:  append([]Capability(nil), spec.Capabilities...),
+		SchemaVersion:        AbstractionSchemaVersion,
+		RootCID:              identity.RootCID,
+		EntityVersion:        snapshot.Version,
+		Label:                strings.TrimSpace(spec.Label),
+		Relations:            append([]Relation(nil), spec.Relations...,
+		Capabilities:         append([]Capability(nil), spec.Capabilities...),
 		CapabilityInterfaces: cloneCapabilityInterfaces(spec.CapabilityInterfaces),
-		Constraints:   append([]Constraint(nil), spec.Constraints...),
-		Provenance:    append([]Provenance(nil), spec.Provenance...),
+		Constraints:          append([]Constraint(nil), spec.Constraints...),
+		Provenance:           append([]Provenance(nil), spec.Provenance...),
 	}
 	if err := abstraction.Validate(); err != nil {
 		return Abstraction{}, err
@@ -223,7 +223,6 @@ func uniqueIDs(kind string, ids []string) error {
 	}
 	return nil
 }
-
 
 func validateCapabilityPorts(ports []CapabilityPort, direction string) error {
 	seen := make(map[string]struct{}, len(ports))
