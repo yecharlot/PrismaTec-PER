@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"math"
+	"math/big"
 	"reflect"
 	"strings"
 	"unicode/utf8"
@@ -371,22 +371,22 @@ func validateSchemaValue(schema map[string]any, value any, path string, depth in
 		}
 	case "number", "integer":
 		number := value.(json.Number)
-		parsed, err := number.Float64()
-		if err != nil || math.IsNaN(parsed) || math.IsInf(parsed, 0) {
+		parsed, valid := new(big.Rat).SetString(string(number))
+		if !valid {
 			return fmt.Errorf("%s: number is outside supported range", path)
 		}
-		if typeName == "integer" && math.Trunc(parsed) != parsed {
+		if typeName == "integer" && !parsed.IsInt() {
 			return fmt.Errorf("%s: expected integer", path)
 		}
 		if raw, ok := schema["minimum"].(json.Number); ok {
-			minimum, _ := raw.Float64()
-			if parsed < minimum {
+			minimum, valid := new(big.Rat).SetString(string(raw))
+			if !valid || parsed.Cmp(minimum) < 0 {
 				return fmt.Errorf("%s: number is below minimum", path)
 			}
 		}
 		if raw, ok := schema["maximum"].(json.Number); ok {
-			maximum, _ := raw.Float64()
-			if parsed > maximum {
+			maximum, valid := new(big.Rat).SetString(string(raw))
+			if !valid || parsed.Cmp(maximum) > 0 {
 				return fmt.Errorf("%s: number exceeds maximum", path)
 			}
 		}
@@ -410,8 +410,8 @@ func valueMatchesType(typeName string, value any) bool {
 		if !ok {
 			return false
 		}
-		parsed, err := number.Float64()
-		return err == nil && !math.IsNaN(parsed) && !math.IsInf(parsed, 0) && math.Trunc(parsed) == parsed
+		parsed, valid := new(big.Rat).SetString(string(number))
+		return valid && parsed.IsInt()
 	case "boolean":
 		_, ok := value.(bool)
 		return ok
