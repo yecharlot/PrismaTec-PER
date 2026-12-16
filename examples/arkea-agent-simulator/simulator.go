@@ -239,7 +239,7 @@ func (a *agent) receiveObservation(ctx context.Context, source *agent, observati
 	if err != nil {
 		return err
 	}
-	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: []arkea.GraphObject{evidence, observation}}, a.entity.Snapshot().Version, now)
+	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: append(evidenceObjects, observation)}, a.entity.Snapshot().Version, now)
 	if err != nil {
 		return err
 	}
