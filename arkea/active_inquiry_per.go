@@ -686,6 +686,33 @@ func (m *PERActiveInquiryMemory) ReceiveObservation(
 	})
 }
 
+// ReceiveObservationWithEvidence stores the complete source payload as a
+// content-addressed block before committing its CID in the inquiry event.
+// A failed PER transition may leave an unreferenced block, never committed state.
+func (m *PERActiveInquiryMemory) ReceiveObservationWithEvidence(
+	ctx context.Context,
+	questionID, observationID, sourceID string,
+	observation ReasoningFact,
+	evidence []byte,
+	expectedVersion uint64,
+	now time.Time,
+) (ActiveInquiryEvent, string, error) {
+	if m == nil || m.store == nil || len(evidence) == 0 || len(evidence) > 128<<10 {
+		return ActiveInquiryEvent{}, "", fmt.Errorf("arkea: external observation evidence must contain 1..131072 bytes")
+	}
+	cid, err := m.store.PutBlock(ctx, evidence)
+	if err != nil {
+		return ActiveInquiryEvent{}, "", fmt.Errorf("arkea: persist external observation evidence: %w", err)
+	}
+	observation = cloneFact(observation)
+	observation.EvidenceCIDs = uniqueSorted(append(observation.EvidenceCIDs, cid))
+	event, err := m.ReceiveObservation(ctx, questionID, observationID, sourceID, observation, expectedVersion, now)
+	if err != nil {
+		return ActiveInquiryEvent{}, cid, err
+	}
+	return event, cid, nil
+}
+
 func cloneActiveInquiryEvaluations(values []ActiveInquiryEvaluation) []ActiveInquiryEvaluation {
 	cloned := make([]ActiveInquiryEvaluation, len(values))
 	for i, value := range values {
