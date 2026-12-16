@@ -26,6 +26,7 @@ type GraphCompositionPort struct {
 // GraphCompositionComponent declares the typed interface of one child capability.
 type GraphCompositionComponent struct {
 	CapabilityID string                 `json:"capability_id"`
+	SourceRef    GraphObjectRef         `json:"source_ref"`
 	Inputs       []GraphCompositionPort `json:"inputs,omitempty"`
 	Outputs      []GraphCompositionPort `json:"outputs,omitempty"`
 }
@@ -347,7 +348,7 @@ func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, co
 		contract.ParentCapabilityID != proposal.ProposedCapability.ID {
 		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract does not identify the proposed parent capability")
 	}
-	expected := make(map[string]struct{}, len(proposal.Components))
+	expected := make(map[string]GraphObjectRef, len(proposal.Components))
 	for _, component := range proposal.Components {
 		id := component.Capability.ID
 		if strings.TrimSpace(id) == "" {
@@ -356,14 +357,18 @@ func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, co
 		if _, exists := expected[id]; exists {
 			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: graph proposal repeats child capability %q", id)
 		}
-		expected[id] = struct{}{}
+		expected[id] = component.AbstractionRef
 	}
 	if len(contract.Components) != len(expected) {
 		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract child count does not match graph proposal")
 	}
 	for _, component := range contract.Components {
-		if _, exists := expected[component.CapabilityID]; !exists {
+		expectedRef, exists := expected[component.CapabilityID]
+		if !exists {
 			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract references child capability %q outside the graph proposal", component.CapabilityID)
+		}
+		if component.SourceRef != expectedRef {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract source reference does not match child capability %q", component.CapabilityID)
 		}
 		delete(expected, component.CapabilityID)
 	}
