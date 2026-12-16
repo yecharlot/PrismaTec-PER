@@ -112,7 +112,8 @@ func TestValidateGraphCompositionForProposalRejectsForeignChild(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.ParentCapabilityID = proposal.ProposedCapability.ID
 	contract.Components[0].CapabilityID = proposal.Components[0].Capability.ID
-	contract.Components[1].CapabilityID = "unrelated-capability"
+	contract.Components[1].CapabilityID = proposal.Components[1].Capability.ID
+	contract.Components[1].SourceRef = proposal.Components[0].AbstractionRef
 	if _, err := ValidateGraphCompositionForProposal(proposal, contract); err == nil {
 		t.Fatal("composition contract referencing a foreign child capability was accepted")
 	}
