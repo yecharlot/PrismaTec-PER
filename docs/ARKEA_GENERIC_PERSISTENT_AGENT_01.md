@@ -1,6 +1,6 @@
 # ARKEA generic persistent-agent contracts
 
-This phase adds role-independent agent decision contracts.
+This phase adds role-independent agent decision contracts and a bounded graph-backed inquiry cycle.
 
 ## Separation of concerns
 
@@ -14,14 +14,6 @@ This phase adds role-independent agent decision contracts.
 The planner validates goal hierarchies, rejects malformed proposals, filters inactive goals, unavailable capabilities and over-budget actions, then selects by priority, cost and stable ID. It does not execute actions or invent objectives.
 
 CommitPersistentAgentState stores the descriptor and last decision through Entity.RequestTransition. A separate action executor and richer lifecycle protocol are not implied by this first contract.
-
-## Current limits
-
-- Policy implementations are supplied by the application; there is no universal goal-discovery algorithm.
-- No arbitrary language understanding, automatic rule learning, or LLM authority is introduced.
-- Capability descriptions are not security credentials; PER authority remains decisive.
-- The initial budget is per planning step, not a global compute or wall-clock accounting system.
-- Goal state is committed as one PER snapshot value; event-level goal history and hard process-restart integration tests remain next.
 
 ## Graph-backed inquiry cycle
 
@@ -39,4 +31,19 @@ The goal transition precedes the inquiry-plan transition. If the process stops b
 
 The cycle uses separate agent, graph, and inquiry capability grants. It does not execute observations, invent hypotheses, promote Indeterminate to True, or grant external observers authority. A hypothesis reference absent from the committed graph is an error. Empty verified observation sets return `awaiting-evidence`; they are not interpreted as False.
 
-The two PER transitions are individually atomic and version-fenced, not a single cross-stream transaction. The deterministic retry path handles interruption between them; it does not claim atomic multi-stream commit.
+## Persistence and recovery evidence
+
+The integration tests close the IPFS/Pebble store, reopen it, recover the entity through `RecoverEntity`, and verify RootCID, version, transition history, agent subgoals, intellectual graph objects, and active-inquiry records. They also retry the inquiry cycle after recovery and verify that no duplicate subgoals or inquiry records are committed.
+
+This is a store-close/reopen recovery test within one test process. It is stronger than a simple in-memory reconstruction, but it is not yet a test that kills one OS process and starts a separate process to recover the entity. Multi-host recovery, distributed custody transfer, consensus, and atomic cross-stream transactions are not claimed.
+
+The two PER transitions (subgoal state and inquiry plan) are individually atomic and version-fenced, not one cross-stream transaction. The deterministic retry path handles interruption between them; it does not claim atomic multi-stream commit.
+
+## Current limits
+
+- Policy implementations are supplied by the application; there is no universal goal-discovery algorithm.
+- No arbitrary language understanding, automatic rule learning, or LLM authority is introduced.
+- Capability descriptions are not security credentials; PER authority remains decisive.
+- The initial budget is per planning step, not a global compute or wall-clock accounting system.
+- Goal state is committed as one PER snapshot value; event-level goal history remains future work.
+- No action executor, scheduler, multi-node agent runtime, or open-ended autonomous objective invention is included.
