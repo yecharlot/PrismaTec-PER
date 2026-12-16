@@ -102,8 +102,9 @@ func TestStdioTransportRejectsInvalidConfigurationAndClosedUse(t *testing.T) {
 		t.Fatal("expected too-small message limit to fail")
 	}
 	transport, err := NewStdioTransport(context.Background(), StdioConfig{
-		Command: os.Args[0], Args: []string{"-test.run=TestStdioTransportHelperProcess"},
-		Env: []string{"ARKEA_MCP_HELPER=1"},
+		Command: os.Args[0],
+		Args:    []string{"-test.run=TestStdioTransportHelperProcess"},
+		Env:     []string{"ARKEA_MCP_HELPER=1"},
 	})
 	if err != nil {
 		t.Fatal(err)
