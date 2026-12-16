@@ -20,8 +20,8 @@ func validGraphCompositionContract() GraphCompositionContract {
 			},
 			{
 				CapabilityID: "analyzer",
-				Inputs: []GraphCompositionPort{{ID: "input", DataType: "record", Required: true}},
-				Outputs: []GraphCompositionPort{{ID: "report", DataType: "report"}},
+				Inputs:       []GraphCompositionPort{{ID: "input", DataType: "record", Required: true}},
+				Outputs:      []GraphCompositionPort{{ID: "report", DataType: "report"}},
 			},
 		},
 		Bindings: []GraphCompositionBinding{
