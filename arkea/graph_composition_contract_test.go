@@ -100,3 +100,20 @@ func TestValidateGraphCompositionRejectsMultipleDrivers(t *testing.T) {
 		t.Fatalf("multiple drivers were not rejected: %+v", result)
 	}
 }
+
+
+func TestValidateGraphCompositionForProposalRejectsForeignChild(t *testing.T) {
+	graph, need := graphDecompositionFixture(t)
+	proposals, err := DiscoverGraphDecompositions(graph, need, per.RootCID("root:agent"), 4, GraphDecompositionOptions{MaxCandidates: 8})
+	if err != nil || len(proposals) == 0 {
+		t.Fatalf("discover proposals: count=%d err=%v", len(proposals), err)
+	}
+	proposal := proposals[0]
+	contract := validGraphCompositionContract()
+	contract.ParentCapabilityID = proposal.ProposedCapability.ID
+	contract.Components[0].CapabilityID = proposal.Components[0].Capability.ID
+	contract.Components[1].CapabilityID = "unrelated-capability"
+	if _, err := ValidateGraphCompositionForProposal(proposal, contract); err == nil {
+		t.Fatal("composition contract referencing a foreign child capability was accepted")
+	}
+}
