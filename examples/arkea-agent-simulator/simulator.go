@@ -173,7 +173,7 @@ func (a *agent) publishObservation(ctx context.Context, id string, statement ark
 	if err != nil {
 		return "", err
 	}
-	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: []arkea.GraphObject{evidence, observation}}, a.entity.Snapshot().Version, now
+	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: []arkea.GraphObject{evidence, observation}}, a.entity.Snapshot().Version, now)
 	if err != nil {
 		return "", err
 	}
