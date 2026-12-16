@@ -66,7 +66,7 @@ No free-form LLM output is accepted as an argument source in this phase.
 
 ## Full schema validation
 
-The current client performs top-level argument checks. Invocation readiness requires a bounded validator for the supported JSON Schema subset.
+The client validates the serialized argument object against a bounded JSON Schema subset before any tool call.
 
 Initial supported subset:
 
@@ -83,7 +83,7 @@ The validator must check the final serialized argument object, not merely the pr
 
 ### Validator implementation status
 
-The first code slice implements a fail-closed validator for the subset above in `arkea/mcp/input_schema.go`, and routes the existing `Client.CallTool` argument gate through it. It rejects unsupported keywords, schema-valued `additionalProperties`, malformed/trailing JSON, duplicate object keys, excessive payloads/depth/property counts/array sizes/string sizes, and nested type/required/enum/range/length violations.
+The current branch implements a fail-closed validator for the subset above in `arkea/mcp/schema_validation.go`, and routes the existing `Client.CallTool` argument gate through it. It rejects unsupported keywords, schema-valued `additionalProperties`, malformed/trailing JSON, duplicate object keys, excessive payloads/depth/property counts/array sizes/string sizes, and nested type/required/enum/range/length violations.
 
 Current hard limits: 64 KiB schema, 128 KiB argument payload, nesting depth 16 for schema/value validation (the duplicate-key scanner allows two framing levels), 128 object members, 1,024 array items, and 64 KiB per string or object key. This is a deliberately bounded subset, not a claim of full JSON Schema compliance. The validator does not yet create argument proposals, persist review records, or authorize invocation.
 
