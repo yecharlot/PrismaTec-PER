@@ -99,7 +99,6 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 		components[id], inputs[id], outputs[id] = component, in, out
 	}
 	requiredInputBindings := make(map[string]int)
-	requiredOutputBindings := make(map[string]int)
 	parentInputUse := make(map[string]int)
 	parentOutputUse := make(map[string]int)
 	seenBindings := make(map[string]struct{})
@@ -153,9 +152,7 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 				adjacency[binding.FromCapabilityID] = append(adjacency[binding.FromCapabilityID], binding.ToCapabilityID)
 			}
 		}
-		if source.DataType != target.DataType {
-			return result, fmt.Errorf("arkea: incompatible binding types %q -> %q", source.DataType, target.DataType)
-		}
+		if source.DataType != target.DataType {\n\t\t\tresult.Value = per.ZyrionFalse\n\t\t\tresult.Violations = append(result.Violations, fmt.Sprintf("incompatible binding types %q -> %q", source.DataType, target.DataType))\n\t\t\tresult.Explanation = "The proposed composition connects incompatible data types."\n\t\t\treturn result, nil\n\t\t}
 		if binding.ToCapabilityID != "" && requiredInputBindings[binding.ToCapabilityID+"|"+binding.ToPortID] > 1 {
 			return result, fmt.Errorf("arkea: component input %s.%s has multiple drivers", binding.ToCapabilityID, binding.ToPortID)
 		}
