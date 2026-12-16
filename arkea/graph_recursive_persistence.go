@@ -9,7 +9,6 @@ import (
 	"sort"
 	"time"
 
-	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 type GraphRecursivePersistenceResult struct {
@@ -130,5 +129,3 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 	return result, nil
 }
 
-// fmt is kept local to this persistence adapter to make proposal relation IDs stable.
-var _ = per.ZyrionIndeterminate
