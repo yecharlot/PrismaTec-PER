@@ -101,3 +101,83 @@ func TestEvaluateGraphRecursiveCandidatesRejectsContradictedComposition(t *testi
 		t.Fatalf("contradiction was not preserved over other results: %+v", evaluation.Aggregate)
 	}
 }
+
+
+func graphCompositionContractsForPlan(plan GraphRecursiveDecompositionPlan) map[string]GraphCompositionContract {
+	contracts := make(map[string]GraphCompositionContract)
+	var visit func(*GraphRecursiveDecompositionNode)
+	visit = func(node *GraphRecursiveDecompositionNode) {
+		if node == nil {
+			return
+		}
+		if node.Proposal != nil {
+			contracts[node.Need.ID] = validGraphCompositionContract()
+		}
+		for _, child := range node.Children {
+			visit(child)
+		}
+	}
+	visit(plan.Root)
+	return contracts
+}
+
+func TestEvaluateGraphRecursiveCandidatesRequiresCompositionContract(t *testing.T) {
+	graph, need := graphDecompositionFixture(t)
+	plan, err := PlanGraphRecursiveDecompositions(
+		context.Background(), graph, need, per.RootCID("root:agent"), 9,
+		GraphRecursiveDecompositionOptions{MaxDepth: 2, MaxNodes: 8, MaxCandidatesPerNeed: 16},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	evaluation, err := EvaluateGraphRecursiveCandidatesWithComposition(
+		plan, recursiveAssessmentMap(plan, per.ZyrionTrue), nil,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if evaluation.Aggregate.Value != per.ZyrionIndeterminate {
+		t.Fatalf("missing composition contracts were accepted: %+v", evaluation.Aggregate)
+	}
+	for _, entry := range evaluation.Entries {
+		if entry.Candidate != nil && entry.Composition == nil {
+			t.Fatalf("candidate was generated without a composition contract: %+v", entry)
+		}
+	}
+}
+
+func TestEvaluateGraphRecursiveCandidatesAppliesTypedCompositionGate(t *testing.T) {
+	graph, need := graphDecompositionFixture(t)
+	plan, err := PlanGraphRecursiveDecompositions(
+		context.Background(), graph, need, per.RootCID("root:agent"), 9,
+		GraphRecursiveDecompositionOptions{MaxDepth: 1, MaxNodes: 8, MaxCandidatesPerNeed: 16},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracts := graphCompositionContractsForPlan(plan)
+	evaluation, err := EvaluateGraphRecursiveCandidatesWithComposition(
+		plan, recursiveAssessmentMap(plan, per.ZyrionTrue), contracts,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, entry := range evaluation.Entries {
+		if entry.Composition != nil {
+			found = true
+			if entry.Composition.Value != per.ZyrionTrue || !entry.Composition.Complete {
+				t.Fatalf("valid structural composition did not pass its gate: %+v", entry.Composition)
+			}
+			if entry.Candidate == nil || !entry.Candidate.Eligible {
+				t.Fatalf("independently assessed candidate did not pass after structural gate: %+v", entry)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("plan had no proposal to evaluate")
+	}
+	if evaluation.Aggregate.Value != per.ZyrionIndeterminate {
+		t.Fatalf("unresolved recursive frontier should keep aggregate indeterminate: %+v", evaluation.Aggregate)
+	}
+}
