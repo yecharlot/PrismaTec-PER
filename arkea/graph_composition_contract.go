@@ -70,8 +70,8 @@ type GraphCompositionAssessment struct {
 // Missing links are Indeterminate; contradictory wiring is False.
 func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositionAssessment, error) {
 	result := GraphCompositionAssessment{Value: per.ZyrionIndeterminate}
-	if strings.TrimSpace(contract.ParentCapabilityID) == "" || len(contract.Components) < 2 {
-		return result, fmt.Errorf("arkea: composition requires a parent capability and at least two child components")
+	if strings.TrimSpace(contract.ParentCapabilityID) == "" || len(contract.Components) < 2 || len(contract.Components) > maxGraphCompositionComponents || len(contract.Bindings) > maxGraphCompositionBindings || len(contract.RequiredConstraintIDs) > maxGraphCompositionConstraints || len(contract.PreservedConstraintIDs) > maxGraphCompositionConstraints {
+		return result, fmt.Errorf("arkea: invalid composition identity or resource budget")
 	}
 	parentInputs, err := indexCompositionPorts(contract.ParentInputs, "parent input")
 	if err != nil {
@@ -81,8 +81,24 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 	if err != nil {
 		return result, err
 	}
+	portCount := len(contract.ParentInputs) + len(contract.ParentOutputs)
+	for _, component := range contract.Components {
+		portCount += len(component.Inputs) + len(component.Outputs)
+	}
+	if portCount > maxGraphCompositionPorts {
+		return result, fmt.Errorf("arkea: composition exceeds the %d-port bound", maxGraphCompositionPorts)
+	}
 	if len(parentOutputs) == 0 {
 		return result, fmt.Errorf("arkea: composition requires at least one declared parent output")
+	}
+	requiredParentOutputs := 0
+	for _, port := range parentOutputs {
+		if port.Required {
+			requiredParentOutputs++
+		}
+	}
+	if requiredParentOutputs == 0 {
+		return result, fmt.Errorf("arkea: composition requires at least one required parent output")
 	}
 	components := make(map[string]GraphCompositionComponent, len(contract.Components))
 	inputs := make(map[string]map[string]GraphCompositionPort, len(contract.Components))
@@ -202,8 +218,8 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 			result.MissingBindings = append(result.MissingBindings, "parent-input."+portID)
 		}
 	}
-	for portID := range parentOutputs {
-		if parentOutputUse[portID] == 0 {
+	for portID, port := range parentOutputs {
+		if port.Required && parentOutputUse[portID] == 0 {
 			result.MissingBindings = append(result.MissingBindings, "parent-output."+portID)
 		}
 	}
