@@ -211,6 +211,16 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if err := json.Unmarshal(arguments, &object); err != nil || object == nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool arguments must be a JSON object")
 	}
+	c.mu.RLock()
+	server := c.servers[serverID]
+	_, granted := c.grants[serverID][toolName]
+	c.mu.RUnlock()
+	if server == nil {
+		return ToolObservation{}, fmt.Errorf("arkea MCP client: server %q is not registered", serverID)
+	}
+	if !granted {
+		return ToolObservation{}, fmt.Errorf("arkea MCP client: invocation of %q on %q is not granted", toolName, serverID)
+	}
 	tool, ok := findTool(server.descriptor.Tools, toolName)
 	if !ok {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool %q is no longer in the discovered capability set", toolName)
@@ -218,11 +228,6 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if err := validateTopLevelArguments(tool.InputSchema, object); err != nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: arguments for %q: %w", toolName, err)
 	}
-	c.mu.RLock()
-	server := c.servers[serverID]
-	_, granted := c.grants[serverID][toolName]
-	c.mu.RUnlock()
-	if server == nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: server %q is not registered", serverID)
 	}
 	if !granted {
@@ -304,10 +309,10 @@ func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 func validateTopLevelArguments(rawSchema json.RawMessage, arguments map[string]json.RawMessage) error {
 	var schema struct {
 		Properties map[string]struct {
-			Type string \`json:"type"\`
-		} \`json:"properties"\`
-		Required []string \`json:"required"\`
-		AdditionalProperties *bool \`json:"additionalProperties"\`
+			Type string `json:"type"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+		AdditionalProperties *bool `json:"additionalProperties"`
 	}
 	if err := json.Unmarshal(rawSchema, &schema); err != nil {
 		return fmt.Errorf("invalid discovered input schema")
