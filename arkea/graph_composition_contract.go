@@ -8,7 +8,7 @@ import (
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
-// GraphCompositionPort is a typed boundary of a capability contract.
+const (\n\tmaxGraphCompositionComponents = 64\n\tmaxGraphCompositionBindings = 256\n\tmaxGraphCompositionPorts = 256\n\tmaxGraphCompositionConstraints = 128\n)\n\n// GraphCompositionPort is a typed boundary of a capability contract.
 // DataType is an explicit contract label, not an inferred semantic type.
 type GraphCompositionPort struct {
 	ID       string `json:"id"`
