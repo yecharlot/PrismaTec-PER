@@ -1,0 +1,284 @@
+package arkea
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
+)
+
+// GraphCompositionPort is a typed boundary of a capability contract.
+// DataType is an explicit contract label, not an inferred semantic type.
+type GraphCompositionPort struct {
+	ID       string `json:"id"`
+	DataType string `json:"data_type"`
+	Required bool   `json:"required,omitempty"`
+}
+
+// GraphCompositionComponent declares the typed interface of one child capability.
+type GraphCompositionComponent struct {
+	CapabilityID string                 `json:"capability_id"`
+	Inputs       []GraphCompositionPort `json:"inputs,omitempty"`
+	Outputs      []GraphCompositionPort `json:"outputs,omitempty"`
+}
+
+// GraphCompositionBinding connects an output to an input. An empty
+// FromCapabilityID denotes a parent input; an empty ToCapabilityID denotes
+// a parent output. The corresponding port ID is resolved at that boundary.
+type GraphCompositionBinding struct {
+	FromCapabilityID string `json:"from_capability_id,omitempty"`
+	FromPortID       string `json:"from_port_id"`
+	ToCapabilityID   string `json:"to_capability_id,omitempty"`
+	ToPortID         string `json:"to_port_id"`
+}
+
+// GraphCompositionContract makes the proposed parent/child interface explicit.
+// It does not infer ports from natural-language descriptions.
+type GraphCompositionContract struct {
+	ParentCapabilityID      string                     `json:"parent_capability_id"`
+	ParentInputs            []GraphCompositionPort     `json:"parent_inputs,omitempty"`
+	ParentOutputs           []GraphCompositionPort     `json:"parent_outputs"`
+	Components              []GraphCompositionComponent `json:"components"`
+	Bindings                []GraphCompositionBinding  `json:"bindings"`
+	RequiredConstraintIDs   []string                   `json:"required_constraint_ids,omitempty"`
+	PreservedConstraintIDs  []string                   `json:"preserved_constraint_ids,omitempty"`
+}
+
+// GraphCompositionAssessment is a structural result. True means only that
+// the declared typed interfaces are completely and consistently wired.
+type GraphCompositionAssessment struct {
+	Value                per.ZyrionValue `json:"value"`
+	Complete             bool            `json:"complete"`
+	ConnectedInputs      int             `json:"connected_inputs"`
+	ConnectedOutputs     int             `json:"connected_outputs"`
+	MissingBindings      []string        `json:"missing_bindings,omitempty"`
+	MissingConstraints   []string        `json:"missing_constraints,omitempty"`
+	Violations           []string        `json:"violations,omitempty"`
+	Explanation          string          `json:"explanation"`
+}
+
+// ValidateGraphComposition checks typed wiring, required boundary coverage,
+// type compatibility, cycle freedom, and preservation of declared constraints.
+// Missing links are Indeterminate; contradictory wiring is False.
+func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositionAssessment, error) {
+	result := GraphCompositionAssessment{Value: per.ZyrionIndeterminate}
+	if strings.TrimSpace(contract.ParentCapabilityID) == "" || len(contract.Components) < 2 {
+		return result, fmt.Errorf("arkea: composition requires a parent capability and at least two child components")
+	}
+	parentInputs, err := indexCompositionPorts(contract.ParentInputs, "parent input")
+	if err != nil {
+		return result, err
+	}
+	parentOutputs, err := indexCompositionPorts(contract.ParentOutputs, "parent output")
+	if err != nil {
+		return result, err
+	}
+	if len(parentOutputs) == 0 {
+		return result, fmt.Errorf("arkea: composition requires at least one declared parent output")
+	}
+	components := make(map[string]GraphCompositionComponent, len(contract.Components))
+	inputs := make(map[string]map[string]GraphCompositionPort, len(contract.Components))
+	outputs := make(map[string]map[string]GraphCompositionPort, len(contract.Components))
+	for _, component := range contract.Components {
+		id := strings.TrimSpace(component.CapabilityID)
+		if id == "" {
+			return result, fmt.Errorf("arkea: composition component has empty capability ID")
+		}
+		if _, exists := components[id]; exists {
+			return result, fmt.Errorf("arkea: duplicate composition component %q", id)
+		}
+		in, err := indexCompositionPorts(component.Inputs, "component input")
+		if err != nil {
+			return result, fmt.Errorf("arkea: component %q: %w", id, err)
+		}
+		out, err := indexCompositionPorts(component.Outputs, "component output")
+		if err != nil {
+			return result, fmt.Errorf("arkea: component %q: %w", id, err)
+		}
+		components[id], inputs[id], outputs[id] = component, in, out
+	}
+	requiredInputBindings := make(map[string]int)
+	requiredOutputBindings := make(map[string]int)
+	parentInputUse := make(map[string]int)
+	parentOutputUse := make(map[string]int)
+	seenBindings := make(map[string]struct{})
+	adjacency := make(map[string][]string)
+	for _, binding := range contract.Bindings {
+		key := binding.FromCapabilityID + "|" + binding.FromPortID + "->" + binding.ToCapabilityID + "|" + binding.ToPortID
+		if _, exists := seenBindings[key]; exists {
+			return result, fmt.Errorf("arkea: duplicate composition binding %q", key)
+		}
+		seenBindings[key] = struct{}{}
+		if strings.TrimSpace(binding.FromPortID) == "" || strings.TrimSpace(binding.ToPortID) == "" {
+			return result, fmt.Errorf("arkea: composition binding requires source and target port IDs")
+		}
+		var source GraphCompositionPort
+		if binding.FromCapabilityID == "" {
+			var ok bool
+			source, ok = parentInputs[binding.FromPortID]
+			if !ok {
+				return result, fmt.Errorf("arkea: binding references unknown parent input %q", binding.FromPortID)
+			}
+			parentInputUse[binding.FromPortID]++
+		} else {
+			if _, ok := components[binding.FromCapabilityID]; !ok {
+				return result, fmt.Errorf("arkea: binding references unknown source component %q", binding.FromCapabilityID)
+			}
+			var ok bool
+			source, ok = outputs[binding.FromCapabilityID][binding.FromPortID]
+			if !ok {
+				return result, fmt.Errorf("arkea: binding references unknown output %s.%s", binding.FromCapabilityID, binding.FromPortID)
+			}
+		}
+		var target GraphCompositionPort
+		if binding.ToCapabilityID == "" {
+			var ok bool
+			target, ok = parentOutputs[binding.ToPortID]
+			if !ok {
+				return result, fmt.Errorf("arkea: binding references unknown parent output %q", binding.ToPortID)
+			}
+			parentOutputUse[binding.ToPortID]++
+		} else {
+			if _, ok := components[binding.ToCapabilityID]; !ok {
+				return result, fmt.Errorf("arkea: binding references unknown target component %q", binding.ToCapabilityID)
+			}
+			var ok bool
+			target, ok = inputs[binding.ToCapabilityID][binding.ToPortID]
+			if !ok {
+				return result, fmt.Errorf("arkea: binding references unknown input %s.%s", binding.ToCapabilityID, binding.ToPortID)
+			}
+			requiredInputBindings[binding.ToCapabilityID+"|"+binding.ToPortID]++
+			if binding.FromCapabilityID != "" {
+				adjacency[binding.FromCapabilityID] = append(adjacency[binding.FromCapabilityID], binding.ToCapabilityID)
+			}
+		}
+		if source.DataType != target.DataType {
+			return result, fmt.Errorf("arkea: incompatible binding types %q -> %q", source.DataType, target.DataType)
+		}
+		if binding.ToCapabilityID != "" && requiredInputBindings[binding.ToCapabilityID+"|"+binding.ToPortID] > 1 {
+			return result, fmt.Errorf("arkea: component input %s.%s has multiple drivers", binding.ToCapabilityID, binding.ToPortID)
+		}
+		if binding.ToCapabilityID == "" && parentOutputUse[binding.ToPortID] > 1 {
+			return result, fmt.Errorf("arkea: parent output %q has multiple drivers", binding.ToPortID)
+		}
+		result.ConnectedInputs++
+		if binding.ToCapabilityID == "" {
+			result.ConnectedOutputs++
+		}
+	}
+	for componentID, ports := range inputs {
+		for portID, port := range ports {
+			if port.Required && requiredInputBindings[componentID+"|"+portID] == 0 {
+				result.MissingBindings = append(result.MissingBindings, componentID+"."+portID)
+			}
+		}
+	}
+	for portID, port := range parentInputs {
+		if port.Required && parentInputUse[portID] == 0 {
+			result.MissingBindings = append(result.MissingBindings, "parent-input."+portID)
+		}
+	}
+	for portID := range parentOutputs {
+		if parentOutputUse[portID] == 0 {
+			result.MissingBindings = append(result.MissingBindings, "parent-output."+portID)
+		}
+	}
+	requiredConstraints, err := normalizedIDs(contract.RequiredConstraintIDs, "required constraint")
+	if err != nil {
+		return result, err
+	}
+	preservedConstraints, err := normalizedIDs(contract.PreservedConstraintIDs, "preserved constraint")
+	if err != nil {
+		return result, err
+	}
+	preserved := make(map[string]struct{}, len(preservedConstraints))
+	for _, id := range preservedConstraints {
+		preserved[id] = struct{}{}
+	}
+	for _, id := range requiredConstraints {
+		if _, ok := preserved[id]; !ok {
+			result.MissingConstraints = append(result.MissingConstraints, id)
+		}
+	}
+	if hasCompositionCycle(components, adjacency) {
+		result.Value = per.ZyrionFalse
+		result.Violations = append(result.Violations, "child capability dependency graph contains a cycle")
+		result.Explanation = "The proposed composition contains a cyclic dependency."
+		return result, nil
+	}
+	sort.Strings(result.MissingBindings)
+	sort.Strings(result.MissingConstraints)
+	if len(result.MissingBindings) > 0 || len(result.MissingConstraints) > 0 {
+		result.Explanation = "The declared composition is incomplete; required interfaces or constraints remain unaccounted for."
+		return result, nil
+	}
+	result.Value = per.ZyrionTrue
+	result.Complete = true
+	result.Explanation = "All declared required inputs and outputs are wired with matching types, dependencies are acyclic, and required constraints are preserved. This is structural validation only."
+	return result, nil
+}
+
+func indexCompositionPorts(ports []GraphCompositionPort, label string) (map[string]GraphCompositionPort, error) {
+	index := make(map[string]GraphCompositionPort, len(ports))
+	for _, port := range ports {
+		id := strings.TrimSpace(port.ID)
+		dataType := strings.TrimSpace(port.DataType)
+		if id == "" || dataType == "" || id != port.ID || dataType != port.DataType {
+			return nil, fmt.Errorf("arkea: %s requires normalized ID and data type", label)
+		}
+		if _, exists := index[id]; exists {
+			return nil, fmt.Errorf("arkea: duplicate %s ID %q", label, id)
+		}
+		index[id] = port
+	}
+	return index, nil
+}
+
+func normalizedIDs(values []string, label string) ([]string, error) {
+	seen := make(map[string]struct{}, len(values))
+	out := append([]string(nil), values...)
+	for _, value := range out {
+		if strings.TrimSpace(value) == "" || value != strings.TrimSpace(value) {
+			return nil, fmt.Errorf("arkea: %s ID is empty or not normalized", label)
+		}
+		if _, exists := seen[value]; exists {
+			return nil, fmt.Errorf("arkea: duplicate %s ID %q", label, value)
+		}
+		seen[value] = struct{}{}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func hasCompositionCycle(components map[string]GraphCompositionComponent, adjacency map[string][]string) bool {
+	state := make(map[string]uint8, len(components))
+	var visit func(string) bool
+	visit = func(id string) bool {
+		if state[id] == 1 {
+			return true
+		}
+		if state[id] == 2 {
+			return false
+		}
+		state[id] = 1
+		for _, next := range adjacency[id] {
+			if visit(next) {
+				return true
+			}
+		}
+		state[id] = 2
+		return false
+	}
+	ids := make([]string, 0, len(components))
+	for id := range components {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for _, id := range ids {
+		if visit(id) {
+			return true
+		}
+	}
+	return false
+}
