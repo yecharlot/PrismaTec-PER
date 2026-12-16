@@ -55,8 +55,10 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 			if err != nil {
 				return err
 			}
-			sum := sha256.Sum256(payload)
-			proposalID := "recursive-proposal:" + hex.EncodeToString(sum[:])
+			proposalID, err := recursiveProposalObjectID(proposal)
+			if err != nil {
+				return err
+			}
 			if _, duplicate := seenProposals[proposalID]; !duplicate {
 				seenProposals[proposalID] = struct{}{}
 				provenance := make([]GraphObjectRef, 0, len(proposal.Components))
@@ -106,6 +108,33 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 			}
 		}
 		for _, child := range node.Children {
+			if node.Proposal != nil && child != nil && child.Proposal != nil {
+				parentID, err := recursiveProposalObjectID(*node.Proposal)
+				if err != nil {
+					return err
+				}
+				childID, err := recursiveProposalObjectID(*child.Proposal)
+				if err != nil {
+					return err
+				}
+				relationID := parentID + ":decomposes-into:" + childID
+				relation := GraphRelation{
+					RootCID: graph.RootCID, ID: relationID, Kind: GraphDecomposesInto, Version: 1,
+					Source: GraphObjectRef{RootCID: graph.RootCID, ObjectID: parentID, Version: 1},
+					Target: GraphObjectRef{RootCID: graph.RootCID, ObjectID: childID, Version: 1},
+					NonPropositional: true,
+					EvidenceCIDs: append([]string(nil), child.Need.EvidenceCIDs...),
+				}
+				key := graphObjectKey(relation.ID, relation.Version)
+				if previous, exists := existingRelations[key]; exists {
+					if previous.Source != relation.Source || previous.Target != relation.Target || previous.Kind != relation.Kind {
+						return fmt.Errorf("arkea: persisted recursive hierarchy relation collision")
+					}
+				} else {
+					delta.Relations = append(delta.Relations, relation)
+					existingRelations[key] = relation
+				}
+			}
 			if err := collect(child); err != nil {
 				return err
 			}
@@ -129,3 +158,15 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 	return result, nil
 }
 
+
+
+// recursiveProposalObjectID derives the stable graph object identity from the
+// complete proposal payload. It does not confer PER identity or authority.
+func recursiveProposalObjectID(proposal GraphDecompositionProposal) (string, error) {
+	payload, err := json.Marshal(proposal)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(payload)
+	return "recursive-proposal:" + hex.EncodeToString(sum[:]), nil
+}
