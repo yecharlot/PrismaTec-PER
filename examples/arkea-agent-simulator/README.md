@@ -1,6 +1,6 @@
 # ARKEA Persistent Intellectual Agent Simulator
 
-A deterministic, local experiment that exercises multiple independent PER entities as bounded intellectual agents.
+A deterministic, local experiment that exercises multiple independent PER entities as bounded intellectual agents. Each agent selects its next action from its own committed graph and the explicitly available cross-agent observations; the scheduler only enforces a finite decision budget.
 
 ## Run
 
@@ -27,10 +27,10 @@ The dashboard offers:
 1. Scout persists a synthetic weak-signal observation.
 2. Analyst independently persists a synthetic offline-relay observation.
 3. Synthesizer imports both observations by verified CID, preserving the source agents as external provenance.
-4. ARKEA projects the committed graph observations into typed `ReasoningFact` values and applies a bounded Horn rule to derive a possible network coverage gap.
+4. Synthesizer verifies the referenced evidence bytes, projects committed graph observations into typed `ReasoningFact` values, and applies a bounded Horn rule to derive a possible network coverage gap.
 5. Critic persists explicit counterevidence against that conclusion.
 6. Synthesizer imports the counterevidence and reasons again. The contradiction is retained and the conclusion remains Zyrion Indeterminate.
-7. PER commits each agent's own graph and state transitions under that agent's own capability grants.
+7. PER commits each agent's own graph and state transitions under that agent's own capability grants. The policy loop stops at a bounded fixed point or decision budget.
 
 ## Verification targets
 
