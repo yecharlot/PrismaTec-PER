@@ -29,7 +29,7 @@ func graphInquiryFixture(t *testing.T) (*PERIntellectualGraph, *PERActiveInquiry
 			"arkea-owner": {"arkea:graph:append", "arkea:inquiry:append"},
 		}),
 		Authenticator: graphInquiryAuthenticator{},
-		Persister: store, Outbox: store, Initial: map[string]string{},
+		Persister:     store, Outbox: store, Initial: map[string]string{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +44,7 @@ func graphInquiryFixture(t *testing.T) (*PERIntellectualGraph, *PERActiveInquiry
 	}
 	hypothesis := compositionHypothesisForTest(t)
 	payload, err := json.Marshal(struct {
-		Hypothesis CompositionHypothesis `json:"hypothesis"`
+		Hypothesis  CompositionHypothesis `json:"hypothesis"`
 		SourceEvent string                `json:"source_event_id"`
 	}{Hypothesis: hypothesis, SourceEvent: "revision-event-1"})
 	if err != nil {
