@@ -1,8 +1,8 @@
 package main
 
 import (
-	"embed"
 	"context"
+	"embed"
 	"encoding/json"
 	"log"
 	"net/http"
@@ -15,7 +15,7 @@ import (
 var web embed.FS
 
 type server struct {
-	mu sync.Mutex
+	mu    sync.Mutex
 	world *world
 }
 
@@ -26,20 +26,32 @@ func (s *server) state(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *server) run(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost { http.Error(w, "POST required", http.StatusMethodNotAllowed); return }
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	report, err := s.world.runScenario(r.Context())
-	if err != nil { http.Error(w, err.Error(), http.StatusConflict); return }
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusConflict)
+		return
+	}
 	writeJSON(w, report)
 }
 
 func (s *server) restart(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost { http.Error(w, "POST required", http.StatusMethodNotAllowed); return }
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST required", http.StatusMethodNotAllowed)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	next, err := s.world.restart()
-	if err != nil { http.Error(w, err.Error(), http.StatusInternalServerError); return }
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	s.world = next
 	report := s.world.report(r.Context(), nil, nil, true)
 	report.Recovered = true
@@ -53,9 +65,13 @@ func writeJSON(w http.ResponseWriter, value any) {
 
 func main() {
 	path := os.Getenv("ARKEA_AGENT_SIMULATOR_DATA")
-	if path == "" { path = filepath.Join(".", ".arkea-agent-simulator-data") }
+	if path == "" {
+		path = filepath.Join(".", ".arkea-agent-simulator-data")
+	}
 	w, err := newWorld(path)
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	s := &server{world: w}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", s.state)
