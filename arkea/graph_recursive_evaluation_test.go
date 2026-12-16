@@ -114,7 +114,9 @@ func graphCompositionContractsForPlan(plan GraphRecursiveDecompositionPlan) map[
 			contract := validGraphCompositionContract()
 			contract.ParentCapabilityID = node.Proposal.ProposedCapability.ID
 			contract.Components[0].CapabilityID = node.Proposal.Components[0].Capability.ID
+			contract.Components[0].SourceRef = node.Proposal.Components[0].AbstractionRef
 			contract.Components[1].CapabilityID = node.Proposal.Components[1].Capability.ID
+			contract.Components[1].SourceRef = node.Proposal.Components[1].AbstractionRef
 			contracts[node.Need.ID] = contract
 		}
 		for _, child := range node.Children {
