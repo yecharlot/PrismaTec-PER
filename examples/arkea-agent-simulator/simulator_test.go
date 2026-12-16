@@ -22,7 +22,7 @@ func TestPersistentAgentsDeriveAndPreserveContradiction(t *testing.T) {
 	if len(report.Derived) != 1 || report.Derived[0].Value != per.ZyrionIndeterminate {
 		t.Fatalf("contradictory conclusion was not preserved as Indeterminate: %+v", report.Derived)
 	}
-	if report.Validation.Decision != string("GATHER_EVIDENCE") || report.Validation.Value != per.ZyrionIndeterminate.String() {
+	if report.Validation.Decision != "GATHER_EVIDENCE" || report.Validation.Value != per.ZyrionIndeterminate.String() {
 		t.Fatalf("conflicting synthetic evidence should require further validation: %+v", report.Validation)
 	}
 	roots := make(map[string]bool)
