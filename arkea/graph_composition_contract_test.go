@@ -130,3 +130,4 @@ func TestValidateGraphCompositionKeepsDisconnectedChildIndeterminate(t *testing.
 		t.Fatalf("disconnected child was treated as part of a complete composition: %+v", result)
 	}
 }
+\n\nfunc TestValidateGraphCompositionRejectsExcessiveBudgets(t *testing.T) {\n\tcontract := validGraphCompositionContract()\n\tcontract.Bindings = make([]GraphCompositionBinding, maxGraphCompositionBindings+1)\n\tif _, err := ValidateGraphComposition(contract); err == nil {\n\t\tt.Fatal("oversized composition binding budget was accepted")\n\t}\n}\n
