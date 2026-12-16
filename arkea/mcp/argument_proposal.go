@@ -336,7 +336,7 @@ func (p *PERInquiryResearchPlanner) ProposeArguments(questionID string) (ToolArg
 			return ToolArgumentProposal{}, fmt.Errorf("arkea MCP: committed inquiry lacks its plan or opening event reference")
 		}
 		plan := p.client.PlanResearch(record.Question)
-		return p.client.BuildToolArgumentProposal(record.Question, record.PlanID, record.OpenedEventCID, plan)
+		return p.client.buildToolArgumentProposal(record.Question, record.PlanID, record.OpenedEventCID, plan)
 	}
 	return ToolArgumentProposal{}, fmt.Errorf("arkea MCP: committed inquiry %q not found", questionID)
 }
