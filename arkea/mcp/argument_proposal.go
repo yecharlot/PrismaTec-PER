@@ -26,11 +26,11 @@ const (
 type ArgumentMappingStatus string
 
 const (
-	ArgumentMappingExact           ArgumentMappingStatus = "exact"
-	ArgumentMappingAmbiguous       ArgumentMappingStatus = "ambiguous"
-	ArgumentMappingMissing         ArgumentMappingStatus = "missing"
+	ArgumentMappingExact            ArgumentMappingStatus = "exact"
+	ArgumentMappingAmbiguous        ArgumentMappingStatus = "ambiguous"
+	ArgumentMappingMissing          ArgumentMappingStatus = "missing"
 	ArgumentMappingTypeIncompatible ArgumentMappingStatus = "type-incompatible"
-	ArgumentMappingUnsupported     ArgumentMappingStatus = "unsupported"
+	ArgumentMappingUnsupported      ArgumentMappingStatus = "unsupported"
 )
 
 // ProposedToolArgument records both the value and the exact inquiry field from
@@ -40,11 +40,11 @@ type ProposedToolArgument struct {
 	DeclaredType       string                `json:"declared_type"`
 	Value              json.RawMessage       `json:"value,omitempty"`
 	SourceKind         ArgumentSourceKind    `json:"source_kind,omitempty"`
-	SourcePath          string                `json:"source_path,omitempty"`
-	SourceValue         string                `json:"source_value,omitempty"`
-	MappingRuleID       string                `json:"mapping_rule_id,omitempty"`
-	MappingRuleVersion  int                   `json:"mapping_rule_version,omitempty"`
-	Status              ArgumentMappingStatus `json:"status"`
+	SourcePath         string                `json:"source_path,omitempty"`
+	SourceValue        string                `json:"source_value,omitempty"`
+	MappingRuleID      string                `json:"mapping_rule_id,omitempty"`
+	MappingRuleVersion int                   `json:"mapping_rule_version,omitempty"`
+	Status             ArgumentMappingStatus `json:"status"`
 }
 
 // ToolGrantSnapshot binds the proposal to the exact locally granted server/tool
@@ -55,27 +55,27 @@ type ToolGrantSnapshot struct {
 	Digest   string `json:"digest"`
 }
 
-// ToolArgumentProposal is an immutable in-memory proposal. It is not persisted,
+// ToolArgumentProposal is a digest-bound in-memory proposal. It is not persisted,
 // reviewed, approved, or executable by itself.
 type ToolArgumentProposal struct {
-	ID                string                `json:"id"`
-	QuestionID        string                `json:"question_id"`
-	InquiryPlanID     string                `json:"inquiry_plan_id"`
-	InquiryEventCID   string                `json:"inquiry_event_cid"`
-	ResearchPlanID    string                `json:"research_plan_id"`
-	ServerID          string                `json:"server_id"`
-	ServerName        string                `json:"server_name"`
-	ServerVersion     string                `json:"server_version"`
-	ToolName          string                `json:"tool_name"`
-	InputSchema       json.RawMessage       `json:"input_schema"`
-	SchemaDigest      string                `json:"schema_digest"`
-	Arguments         json.RawMessage       `json:"arguments"`
-	ArgumentsDigest   string                `json:"arguments_digest"`
-	Grant             ToolGrantSnapshot     `json:"grant"`
-	Fields            []ProposedToolArgument `json:"fields"`
-	Decision          string                `json:"decision"`
-	Reason            string                `json:"reason"`
-	RequiresReview    bool                  `json:"requires_review"`
+	ID              string                 `json:"id"`
+	QuestionID      string                 `json:"question_id"`
+	InquiryPlanID   string                 `json:"inquiry_plan_id"`
+	InquiryEventCID string                 `json:"inquiry_event_cid"`
+	ResearchPlanID  string                 `json:"research_plan_id"`
+	ServerID        string                 `json:"server_id"`
+	ServerName      string                 `json:"server_name"`
+	ServerVersion   string                 `json:"server_version"`
+	ToolName        string                 `json:"tool_name"`
+	InputSchema     json.RawMessage        `json:"input_schema"`
+	SchemaDigest    string                 `json:"schema_digest"`
+	Arguments       json.RawMessage        `json:"arguments"`
+	ArgumentsDigest string                 `json:"arguments_digest"`
+	Grant           ToolGrantSnapshot      `json:"grant"`
+	Fields          []ProposedToolArgument `json:"fields"`
+	Decision        string                 `json:"decision"`
+	Reason          string                 `json:"reason"`
+	RequiresReview  bool                   `json:"requires_review"`
 }
 
 type inquiryArgumentSource struct {
@@ -226,12 +226,12 @@ func (c *Client) BuildToolArgumentProposal(
 		QuestionID: question.ID, InquiryPlanID: inquiryPlanID, InquiryEventCID: inquiryEventCID,
 		ResearchPlanID: plan.ID, ServerID: serverID, ServerName: descriptor.Name,
 		ServerVersion: descriptor.Version, ToolName: toolName,
-		InputSchema: append(json.RawMessage(nil), tool.InputSchema...),
-		SchemaDigest: hex.EncodeToString(schemaSum[:]),
-		Arguments: append(json.RawMessage(nil), arguments...),
+		InputSchema:     append(json.RawMessage(nil), tool.InputSchema...),
+		SchemaDigest:    hex.EncodeToString(schemaSum[:]),
+		Arguments:       append(json.RawMessage(nil), arguments...),
 		ArgumentsDigest: hex.EncodeToString(argumentSum[:]),
-		Grant: ToolGrantSnapshot{ServerID: serverID, ToolName: toolName, Digest: hex.EncodeToString(grantSum[:])},
-		Fields: fields, Decision: decision, Reason: reason, RequiresReview: true,
+		Grant:           ToolGrantSnapshot{ServerID: serverID, ToolName: toolName, Digest: hex.EncodeToString(grantSum[:])},
+		Fields:          fields, Decision: decision, Reason: reason, RequiresReview: true,
 	}
 	proposal.ID = toolArgumentProposalDigest(proposal)
 	return proposal, nil
