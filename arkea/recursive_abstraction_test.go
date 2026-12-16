@@ -51,7 +51,10 @@ func TestPlanRecursiveAbstractionsBuildsDeterministicCandidateTree(t *testing.T)
 	if len(plan.Entries) != 3 || plan.Truncated {
 		t.Fatalf("unexpected recursive plan: %+v", plan)
 	}
-	if plan.Aggregate.Value != per.ZyrionTrue || plan.Aggregate.Decision != DecisionAccept || plan.Aggregate.EligibleCandidates != 3 {\n\t\tt.Fatalf("complete recursive plan was not accepted: %+v", plan.Aggregate)\n\t}\n\tif plan.Entries[0].NeedID != "root-need" || plan.Entries[0].ParentCandidateID != "" {
+	if plan.Aggregate.Value != per.ZyrionTrue || plan.Aggregate.Decision != DecisionAccept || plan.Aggregate.EligibleCandidates != 3 {
+		t.Fatalf("complete recursive plan was not accepted: %+v", plan.Aggregate)
+	}
+	if plan.Entries[0].NeedID != "root-need" || plan.Entries[0].ParentCandidateID != "" {
 		t.Fatalf("root lineage is invalid: %+v", plan.Entries[0])
 	}
 	if plan.Entries[1].NeedID != "a-child" || plan.Entries[2].NeedID != "z-child" {
@@ -74,7 +77,10 @@ func TestPlanRecursiveAbstractionsPreservesIndeterminateCandidate(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Aggregate.Value != per.ZyrionIndeterminate || plan.Aggregate.Decision != DecisionGatherEvidence {\n\t\tt.Fatalf("aggregate incorrectly accepted an indeterminate child: %+v", plan.Aggregate)\n\t}\n\tif plan.Entries[0].Candidate.Eligible || plan.Entries[0].Candidate.Validation.Value != per.ZyrionIndeterminate {
+	if plan.Aggregate.Value != per.ZyrionIndeterminate || plan.Aggregate.Decision != DecisionGatherEvidence {
+		t.Fatalf("aggregate incorrectly accepted an indeterminate child: %+v", plan.Aggregate)
+	}
+	if plan.Entries[0].Candidate.Eligible || plan.Entries[0].Candidate.Validation.Value != per.ZyrionIndeterminate {
 		t.Fatalf("recursive planner erased uncertainty: %+v", plan.Entries[0].Candidate)
 	}
 }
@@ -112,6 +118,9 @@ func TestPlanRecursiveAbstractionsDefersWorkAtExplicitBounds(t *testing.T) {
 	}
 	if len(plan.Entries) != 1 || !plan.Truncated || plan.DeferredNodes != 2 {
 		t.Fatalf("resource bounds were not explicit: %+v", plan)
+	}
+	if plan.Aggregate.Value != per.ZyrionIndeterminate || plan.Aggregate.Decision != DecisionGatherEvidence {
+		t.Fatalf("truncated recursive plan was accepted: %+v", plan.Aggregate)
 	}
 }
 
