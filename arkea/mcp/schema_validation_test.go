@@ -122,3 +122,11 @@ func TestValidateToolArgumentsBoundsObjectMembersAndKeys(t *testing.T) {
 		t.Fatal("expected object key length limit to be enforced")
 	}
 }
+
+func TestValidateToolArgumentsDoesNotRoundLargeFractionalIntegers(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"value":{"type":"integer"}},"required":["value"]}`)
+	arguments := json.RawMessage(`{"value":9007199254740993.1}`)
+	if err := validateToolArguments(schema, arguments); err == nil {
+		t.Fatal("fractional value rounded by floating-point conversion was accepted as an integer")
+	}
+}
