@@ -118,22 +118,25 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 	}
 	if initialized.ProtocolVersion != ClientProtocolVersion ||
 		strings.TrimSpace(initialized.ServerInfo.Name) == "" ||
-		strings.TrimSpace(initialized.ServerInfo.Version) == "" {
+		strings.TrimSpace(initialized.ServerInfo.Version) == "" ||
+		initialized.Capabilities == nil {
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q returned unsupported protocol or incomplete identity", serverID)
 	}
 	if err := transport.Notify(ctx, "notifications/initialized", map[string]any{}); err != nil {
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: initialized notification: %w", err)
 	}
 
-	raw, err = transport.Request(ctx, "tools/list", map[string]any{})
-	if err != nil {
-		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: tools/list %q: %w", serverID, err)
-	}
 	var listed struct {
 		Tools []ToolDescriptor `json:"tools"`
 	}
-	if err := json.Unmarshal(raw, &listed); err != nil {
-		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: invalid tools/list response: %w", err)
+	if _, supportsTools := initialized.Capabilities["tools"]; supportsTools {
+		raw, err = transport.Request(ctx, "tools/list", map[string]any{})
+		if err != nil {
+			return ServerDescriptor{}, fmt.Errorf("arkea MCP client: tools/list %q: %w", serverID, err)
+		}
+		if err := json.Unmarshal(raw, &listed); err != nil {
+			return ServerDescriptor{}, fmt.Errorf("arkea MCP client: invalid tools/list response: %w", err)
+		}
 	}
 	seen := make(map[string]struct{}, len(listed.Tools))
 	for i := range listed.Tools {
@@ -204,6 +207,9 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if c == nil || ctx == nil || strings.TrimSpace(serverID) == "" || strings.TrimSpace(toolName) == "" {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: context, server and tool are required")
 	}
+	if err := ctx.Err(); err != nil {
+		return ToolObservation{}, err
+	}
 	if len(arguments) == 0 || !json.Valid(arguments) {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool arguments must be valid JSON")
 	}
@@ -243,6 +249,10 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	}
 	if err := json.Unmarshal(raw, &result); err != nil || len(result.Content) == 0 {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: malformed tool result")
+	}
+	var content []json.RawMessage
+	if err := json.Unmarshal(result.Content, &content); err != nil || content == nil {
+		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool result content must be an array")
 	}
 	return ToolObservation{
 		InvocationID: fmt.Sprintf("arkea-mcp-invocation:%d", c.invocation.Add(1)),
