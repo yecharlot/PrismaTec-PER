@@ -163,7 +163,6 @@ func TestClientSerializesCallsAndClosesTransports(t *testing.T) {
 	}
 }
 
-
 func TestClientHonorsAdvertisedToolCapability(t *testing.T) {
 	transport := &fakeTransport{responses: map[string]json.RawMessage{
 		"initialize": json.RawMessage(`{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"resource-only","version":"1"}}`),
