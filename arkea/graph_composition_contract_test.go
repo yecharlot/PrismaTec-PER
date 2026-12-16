@@ -89,8 +89,9 @@ func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 
 func TestValidateGraphCompositionRejectsMultipleDrivers(t *testing.T) {
 	contract := validGraphCompositionContract()
+	contract.ParentInputs = append(contract.ParentInputs, GraphCompositionPort{ID: "source-2", DataType: "record", Required: true})
 	contract.Bindings = append(contract.Bindings,
-		GraphCompositionBinding{FromPortID: "source", ToCapabilityID: "normalizer", ToPortID: "raw"},
+		GraphCompositionBinding{FromPortID: "source-2", ToCapabilityID: "normalizer", ToPortID: "raw"},
 	)
 	result, err := ValidateGraphComposition(contract)
 	if err != nil {
