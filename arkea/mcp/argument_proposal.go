@@ -87,7 +87,7 @@ type inquiryArgumentSource struct {
 // BuildToolArgumentProposal derives only exact, canonical inquiry-field copies.
 // It does not use tool descriptions, model output, lexical similarity, defaults,
 // or domain-specific transformations as argument sources.
-func (c *Client) BuildToolArgumentProposal(
+func (c *Client) buildToolArgumentProposal(
 	question arkea.InquiryQuestion,
 	inquiryPlanID, inquiryEventCID string,
 	plan ToolResearchPlan,
@@ -255,7 +255,7 @@ func canonicalInquiryArgument(name string, question arkea.InquiryQuestion) (inqu
 	default:
 		return inquiryArgumentSource{}, false
 	}
-	if source.value == "" || !utf8.ValidString(source.value) {
+	if strings.TrimSpace(source.value) == "" || !utf8.ValidString(source.value) {
 		return inquiryArgumentSource{}, false
 	}
 	return source, true
@@ -299,6 +299,13 @@ func ValidateToolArgumentProposal(proposal ToolArgumentProposal) error {
 	if hex.EncodeToString(schemaSum[:]) != proposal.SchemaDigest ||
 		hex.EncodeToString(argumentSum[:]) != proposal.ArgumentsDigest {
 		return fmt.Errorf("arkea MCP: schema or argument digest mismatch")
+	}
+	decodedArguments, err := decodeStrictJSON(proposal.Arguments)
+	if err != nil {
+		return fmt.Errorf("arkea MCP: proposal arguments are malformed: %w", err)
+	}
+	if _, ok := decodedArguments.(map[string]any); !ok {
+		return fmt.Errorf("arkea MCP: proposal arguments must be a JSON object")
 	}
 	if proposal.Decision == "invocation-ready" {
 		if err := validateToolArguments(proposal.InputSchema, proposal.Arguments); err != nil {
