@@ -9,9 +9,9 @@ import (
 )
 
 const (
-	maxGraphCompositionComponents = 64
-	maxGraphCompositionBindings = 256
-	maxGraphCompositionPorts = 256
+	maxGraphCompositionComponents  = 64
+	maxGraphCompositionBindings    = 256
+	maxGraphCompositionPorts       = 256
 	maxGraphCompositionConstraints = 128
 )
 
@@ -334,7 +334,6 @@ func hasCompositionCycle(components map[string]GraphCompositionComponent, adjace
 	return false
 }
 
-
 // ValidateGraphCompositionForProposal binds a supplied typed composition
 // contract to the exact parent and child capability IDs in a graph proposal.
 // The port schemas remain explicit caller input until capabilities carry
@@ -392,7 +391,6 @@ func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, co
 	return ValidateGraphComposition(contract)
 }
 
-
 func reachableCompositionComponents(starts map[string]struct{}, adjacency map[string][]string) map[string]struct{} {
 	reached := make(map[string]struct{}, len(starts))
 	queue := make([]string, 0, len(starts))
@@ -413,7 +411,6 @@ func reachableCompositionComponents(starts map[string]struct{}, adjacency map[st
 	}
 	return reached
 }
-
 
 // canonicalGraphCompositionContract sorts set-like contract collections so
 // semantically identical declarations produce the same persisted fingerprint.
@@ -441,7 +438,6 @@ func canonicalGraphCompositionContract(contract GraphCompositionContract) GraphC
 	})
 	return contract
 }
-
 
 // GraphCompositionContractFromProposal constructs child interfaces from the
 // immutable abstraction descriptors already carried by the graph proposal.
