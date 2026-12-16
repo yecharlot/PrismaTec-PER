@@ -121,7 +121,6 @@ func TestPersistGraphRecursiveDecompositionRejectsSnapshotMismatch(t *testing.T)
 	}
 }
 
-
 func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 	ctx := context.Background()
 	graph, need := graphDecompositionFixture(t)
@@ -204,7 +203,6 @@ func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("persisted composition assessment missing from graph: validation=%v relation=%v", foundValidation, foundRelation)
 	}
 }
-
 
 func TestPersistGraphRecursiveDecompositionRejectsForgedSourceDescriptor(t *testing.T) {
 	ctx := context.Background()
