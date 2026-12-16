@@ -33,12 +33,12 @@ type ToolDescriptor struct {
 // ServerDescriptor records what a remote MCP server declared during discovery.
 // ServerID is a local configured identifier, not a cryptographically verified identity.
 type ServerDescriptor struct {
-	ServerID       string                     `json:"server_id"`
-	Name           string                     `json:"name"`
-	Version        string                     `json:"version"`
-	Protocol       string                     `json:"protocol_version"`
-	Capabilities   map[string]json.RawMessage `json:"capabilities"`
-	Tools          []ToolDescriptor            `json:"tools"`
+	ServerID     string                     `json:"server_id"`
+	Name         string                     `json:"name"`
+	Version      string                     `json:"version"`
+	Protocol     string                     `json:"protocol_version"`
+	Capabilities map[string]json.RawMessage `json:"capabilities"`
+	Tools        []ToolDescriptor           `json:"tools"`
 }
 
 // ToolGrant is an explicit local permission to invoke one discovered tool.
@@ -63,16 +63,16 @@ type ToolObservation struct {
 // Client discovers remote MCP capabilities and invokes only explicitly
 // granted tools. It has no PER reference and cannot commit entity transitions.
 type Client struct {
-	mu        sync.RWMutex
-	servers   map[string]*clientServer
-	grants    map[string]map[string]struct{}
+	mu         sync.RWMutex
+	servers    map[string]*clientServer
+	grants     map[string]map[string]struct{}
 	invocation atomic.Uint64
 }
 
 type clientServer struct {
-	transport Transport
+	transport  Transport
 	descriptor ServerDescriptor
-	mu        sync.Mutex
+	mu         sync.Mutex
 }
 
 // NewClient creates an isolated MCP client registry.
@@ -246,10 +246,10 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	}
 	return ToolObservation{
 		InvocationID: fmt.Sprintf("arkea-mcp-invocation:%d", c.invocation.Add(1)),
-		ServerID: serverID, ServerName: server.descriptor.Name, ToolName: toolName,
-		Content: append(json.RawMessage(nil), result.Content...),
-		Structured: append(json.RawMessage(nil), result.StructuredContent...),
-		IsError: result.IsError,
+		ServerID:     serverID, ServerName: server.descriptor.Name, ToolName: toolName,
+		Content:      append(json.RawMessage(nil), result.Content...),
+		Structured:   append(json.RawMessage(nil), result.StructuredContent...),
+		IsError:      result.IsError,
 	}, nil
 }
 
@@ -288,7 +288,6 @@ func cloneServerDescriptor(value ServerDescriptor) ServerDescriptor {
 	return value
 }
 
-
 func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 	for _, tool := range tools {
 		if tool.Name == name {
@@ -306,8 +305,8 @@ func validateTopLevelArguments(rawSchema json.RawMessage, arguments map[string]j
 		Properties map[string]struct {
 			Type string `json:"type"`
 		} `json:"properties"`
-		Required []string `json:"required"`
-		AdditionalProperties *bool `json:"additionalProperties"`
+		Required             []string `json:"required"`
+		AdditionalProperties *bool    `json:"additionalProperties"`
 	}
 	if err := json.Unmarshal(rawSchema, &schema); err != nil {
 		return fmt.Errorf("invalid discovered input schema")
