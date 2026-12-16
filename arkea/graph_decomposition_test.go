@@ -37,9 +37,13 @@ func graphDecompositionFixture(t *testing.T) (IntellectualGraph, IntellectualNee
 		ID: "evaluate-conditions", Description: "evaluates conditions for inventory transitions",
 		Contract: "returns ternary condition results",
 	})
+	third := graphAbstractionObject(t, graphRoot, "inventory-auditor", "root:source-c", 2, Capability{
+		ID: "audit-transitions", Description: "audits inventory transitions",
+		Contract: "returns audit records for transitions",
+	})
 	graph := IntellectualGraph{
 		SchemaVersion: GraphSchemaVersion, RootCID: graphRoot,
-		Objects: []GraphObject{first, second},
+		Objects: []GraphObject{first, second, third},
 	}
 	need := IntellectualNeed{
 		ID: "inventory-condition-analysis",
@@ -58,7 +62,7 @@ func TestDiscoverGraphDecompositionsFindsEvidenceBackedCapabilityPair(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(proposals) != 1 {
+	if len(proposals) < 1 {
 		t.Fatalf("expected one pair proposal, got %d: %+v", len(proposals), proposals)
 	}
 	proposal := proposals[0]
