@@ -50,14 +50,14 @@ Each proposed argument must carry provenance:
 - Mapping rule identifier and version.
 - Mapping status: `exact`, `ambiguous`, `missing`, `type-incompatible`, or `unsupported`.
 
-The proposal must preserve unresolved fields instead of dropping them. A required field without a safe value blocks readiness. An optional field without a safe value is omitted; it is not guessed.
+The digest-bound proposal object must preserve unresolved fields instead of dropping them. A required field without a safe value blocks readiness. An optional field without a safe value is omitted; it is not guessed.
 
 ### Conservative mapping policy
 
 The first implementation should support only direct, explainable mappings:
 
 - Exact canonical names from the initial mapping registry only: `target_subject`, `target_predicate`, and `target_object` map to those exact fields of the persisted inquiry target; `inquiry_id`, `inquiry_rationale`, and `inquiry_mode` map to their corresponding inquiry fields. Tool descriptions are not used to establish a mapping.
-- Exact typed values from explicitly supplied local context, referenced by stable source ID.
+- Explicitly supplied local context is a future extension; it is not implemented in this slice.
 - Enumerated values only when the source value exactly matches an allowed enum member.
 
 It must not infer a device ID from a device name, a warehouse code from a place name, a date range from a vague temporal phrase, or any other domain-specific transformation without a separately versioned and tested mapping capability.
@@ -124,7 +124,7 @@ Only `invocation-ready` plus `approved` may proceed to invocation. Review must a
 
 ## Immutable ResearchInvocation proposal
 
-The persisted/auditable proposal should include:
+The future persisted/auditable proposal should include:
 
 - Invocation proposal ID and deterministic content digest.
 - Inquiry ID, target, PER RootCID/version or equivalent committed inquiry event reference.
