@@ -60,9 +60,7 @@ func TestValidateGraphCompositionKeepsMissingCoverageIndeterminate(t *testing.T)
 func TestValidateGraphCompositionRejectsIncompatiblePortTypes(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Components[1].Inputs[0].DataType = "image"
-	if _, err := ValidateGraphComposition(contract); err == nil {
-		t.Fatal("incompatible component port types were accepted")
-	}
+	result, err := ValidateGraphComposition(contract)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif result.Value != per.ZyrionFalse || len(result.Violations) == 0 {\n\t\tt.Fatalf("incompatible component port types were not rejected: %+v", result)\n\t}
 }
 
 func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
@@ -76,7 +74,7 @@ func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract.Components[0].Inputs[0].DataType = "report"
 	contract.ParentInputs[0].DataType = "report"
 	contract.Components[1].Outputs[0].DataType = "record"
-	contract.ParentOutputs[0].DataType = "record"
+	contract.ParentOutputs[0].DataType = "report"
 	result, err := ValidateGraphComposition(contract)
 	if err != nil {
 		t.Fatal(err)
