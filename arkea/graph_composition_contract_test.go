@@ -72,12 +72,15 @@ func TestValidateGraphCompositionRejectsIncompatiblePortTypes(t *testing.T) {
 
 func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract := validGraphCompositionContract()
+	contract.ParentInputs[0].DataType = "record"
 	contract.Components[0].Inputs[0].DataType = "report"
-	contract.ParentInputs[0].DataType = "report"
-	contract.ParentOutputs[0].DataType = "report"
-	contract.Bindings = append(contract.Bindings,
-		GraphCompositionBinding{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
-	)
+	contract.Components[1].Inputs = append(contract.Components[1].Inputs, GraphCompositionPort{ID: "seed", DataType: "record", Required: true})
+	contract.Bindings = []GraphCompositionBinding{
+		{FromPortID: "source", ToCapabilityID: "analyzer", ToPortID: "seed"},
+		{FromCapabilityID: "normalizer", FromPortID: "normalized", ToCapabilityID: "analyzer", ToPortID: "input"},
+		{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
+		{FromCapabilityID: "analyzer", FromPortID: "report", ToPortID: "result"},
+	}
 	result, err := ValidateGraphComposition(contract)
 	if err != nil {
 		t.Fatal(err)
