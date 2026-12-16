@@ -267,7 +267,7 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if !ok {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool %q is no longer in the discovered capability set", toolName)
 	}
-	if err := validateTopLevelArguments(tool.InputSchema, object); err != nil {
+	if err := validateToolArguments(tool.InputSchema, arguments); err != nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: arguments for %q: %w", toolName, err)
 	}
 	server.mu.Lock()
