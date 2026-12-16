@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"errors"
+	"encoding/json"
 	"testing"
 
 	"github.com/yecharlot/PrismaTec-PER/arkea"
@@ -23,6 +24,13 @@ func TestPERInquiryResearchPlannerUsesCommittedPendingRecord(t *testing.T) {
 		Question: question, Status: arkea.ActiveInquiryPending,
 	}}}
 	client := NewClient()
+	_, err := client.RegisterServer(context.Background(), "inventory", &fakeTransport{responses: map[string]json.RawMessage{
+		"initialize": json.RawMessage(`{"protocolVersion":"2025-11-25","capabilities":{"tools":{}},"serverInfo":{"name":"inventory","version":"1"}}`),
+		"tools/list": json.RawMessage(`{"tools":[{"name":"lookup_device_warehouse","description":"Find device location in warehouse inventory","inputSchema":{"type":"object","properties":{"query":{"type":"string"}},"required":["query"],"additionalProperties":false}}]}`),
+	}}, []ToolGrant{{ServerID: "inventory", ToolName: "lookup_device_warehouse"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	planner, err := NewPERInquiryResearchPlanner(context.Background(), reader, client)
 	if err != nil {
 		t.Fatal(err)
@@ -31,8 +39,10 @@ func TestPERInquiryResearchPlannerUsesCommittedPendingRecord(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.QuestionID != question.ID || plan.Target != question.Target || plan.Decision != "no-match" {
-		t.Fatalf("planner did not resolve committed inquiry correctly: %#v", plan)
+	if plan.QuestionID != question.ID || plan.Target != question.Target ||
+		plan.Decision != "candidate-selected" || plan.Selected == nil ||
+		plan.Selected.ToolName != "lookup_device_warehouse" || !plan.Selected.Granted {
+		t.Fatalf("planner did not resolve committed inquiry and local MCP grant correctly: %#v", plan)
 	}
 }
 
