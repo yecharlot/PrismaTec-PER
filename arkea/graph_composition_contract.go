@@ -15,13 +15,8 @@ const (
 	maxGraphCompositionConstraints = 128
 )
 
-// GraphCompositionPort is a typed boundary of a capability contract.
-// DataType is an explicit contract label, not an inferred semantic type.
-type GraphCompositionPort struct {
-	ID       string `json:"id"`
-	DataType string `json:"data_type"`
-	Required bool   `json:"required,omitempty"`
-}
+// GraphCompositionPort is the graph-composition view of a capability port.
+type GraphCompositionPort = CapabilityPort
 
 // GraphCompositionComponent declares the typed interface of one child capability.
 type GraphCompositionComponent struct {
@@ -370,6 +365,24 @@ func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, co
 		if component.SourceRef != expectedRef {
 			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract source reference does not match child capability %q", component.CapabilityID)
 		}
+		var sourceInterface *CapabilityInterface
+		for i := range proposal.Components {
+			if proposal.Components[i].Capability.ID == component.CapabilityID {
+				for j := range proposal.Components[i].SourceAbstraction.CapabilityInterfaces {
+					if proposal.Components[i].SourceAbstraction.CapabilityInterfaces[j].CapabilityID == component.CapabilityID {
+						sourceInterface = &proposal.Components[i].SourceAbstraction.CapabilityInterfaces[j]
+						break
+					}
+				}
+				break
+			}
+		}
+		if sourceInterface == nil {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: source abstraction %q has no typed interface for capability %q", component.SourceRef.ObjectID, component.CapabilityID)
+		}
+		if !equalCapabilityPorts(component.Inputs, sourceInterface.Inputs) || !equalCapabilityPorts(component.Outputs, sourceInterface.Outputs) {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract ports differ from immutable source interface for capability %q", component.CapabilityID)
+		}
 		delete(expected, component.CapabilityID)
 	}
 	if len(expected) != 0 {
@@ -426,4 +439,63 @@ func canonicalGraphCompositionContract(contract GraphCompositionContract) GraphC
 		return leftKey < rightKey
 	})
 	return contract
+}
+
+
+// GraphCompositionContractFromProposal constructs child interfaces from the
+// immutable abstraction descriptors already carried by the graph proposal.
+// The caller still supplies the parent boundary and explicit dataflow bindings.
+func GraphCompositionContractFromProposal(proposal GraphDecompositionProposal, parentInputs, parentOutputs []GraphCompositionPort, bindings []GraphCompositionBinding, requiredConstraints, preservedConstraints []string) (GraphCompositionContract, error) {
+	if proposal.NeedID == "" || len(proposal.Components) != 2 {
+		return GraphCompositionContract{}, fmt.Errorf("arkea: graph proposal requires exactly two source capabilities")
+	}
+	contract := GraphCompositionContract{
+		ParentCapabilityID: proposal.ProposedCapability.ID,
+		ParentInputs: append([]GraphCompositionPort(nil), parentInputs...),
+		ParentOutputs: append([]GraphCompositionPort(nil), parentOutputs...),
+		Bindings: append([]GraphCompositionBinding(nil), bindings...),
+		RequiredConstraintIDs: append([]string(nil), requiredConstraints...),
+		PreservedConstraintIDs: append([]string(nil), preservedConstraints...),
+	}
+	seen := make(map[string]struct{}, len(proposal.Components))
+	for _, match := range proposal.Components {
+		capabilityID := match.Capability.ID
+		if _, exists := seen[capabilityID]; exists {
+			return GraphCompositionContract{}, fmt.Errorf("arkea: duplicate child capability ID %q", capabilityID)
+		}
+		seen[capabilityID] = struct{}{}
+		var sourceInterface *CapabilityInterface
+		for i := range match.SourceAbstraction.CapabilityInterfaces {
+			if match.SourceAbstraction.CapabilityInterfaces[i].CapabilityID == capabilityID {
+				sourceInterface = &match.SourceAbstraction.CapabilityInterfaces[i]
+				break
+			}
+		}
+		if sourceInterface == nil {
+			return GraphCompositionContract{}, fmt.Errorf("arkea: source abstraction %q has no typed interface for capability %q", match.AbstractionRef.ObjectID, capabilityID)
+		}
+		contract.Components = append(contract.Components, GraphCompositionComponent{
+			CapabilityID: capabilityID,
+			SourceRef: match.AbstractionRef,
+			Inputs: append([]GraphCompositionPort(nil), sourceInterface.Inputs...),
+			Outputs: append([]GraphCompositionPort(nil), sourceInterface.Outputs...),
+		})
+	}
+	return canonicalGraphCompositionContract(contract), nil
+}
+
+func equalCapabilityPorts(left, right []CapabilityPort) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	leftCopy := append([]CapabilityPort(nil), left...)
+	rightCopy := append([]CapabilityPort(nil), right...)
+	sort.Slice(leftCopy, func(i, j int) bool { return leftCopy[i].ID < leftCopy[j].ID })
+	sort.Slice(rightCopy, func(i, j int) bool { return rightCopy[i].ID < rightCopy[j].ID })
+	for i := range leftCopy {
+		if leftCopy[i] != rightCopy[i] {
+			return false
+		}
+	}
+	return true
 }
