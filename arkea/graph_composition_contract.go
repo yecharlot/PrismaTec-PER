@@ -36,26 +36,26 @@ type GraphCompositionBinding struct {
 // GraphCompositionContract makes the proposed parent/child interface explicit.
 // It does not infer ports from natural-language descriptions.
 type GraphCompositionContract struct {
-	ParentCapabilityID      string                     `json:"parent_capability_id"`
-	ParentInputs            []GraphCompositionPort     `json:"parent_inputs,omitempty"`
-	ParentOutputs           []GraphCompositionPort     `json:"parent_outputs"`
-	Components              []GraphCompositionComponent `json:"components"`
-	Bindings                []GraphCompositionBinding  `json:"bindings"`
-	RequiredConstraintIDs   []string                   `json:"required_constraint_ids,omitempty"`
-	PreservedConstraintIDs  []string                   `json:"preserved_constraint_ids,omitempty"`
+	ParentCapabilityID     string                      `json:"parent_capability_id"`
+	ParentInputs           []GraphCompositionPort      `json:"parent_inputs,omitempty"`
+	ParentOutputs          []GraphCompositionPort      `json:"parent_outputs"`
+	Components             []GraphCompositionComponent `json:"components"`
+	Bindings               []GraphCompositionBinding   `json:"bindings"`
+	RequiredConstraintIDs  []string                    `json:"required_constraint_ids,omitempty"`
+	PreservedConstraintIDs []string                    `json:"preserved_constraint_ids,omitempty"`
 }
 
 // GraphCompositionAssessment is a structural result. True means only that
 // the declared typed interfaces are completely and consistently wired.
 type GraphCompositionAssessment struct {
-	Value                per.ZyrionValue `json:"value"`
-	Complete             bool            `json:"complete"`
-	ConnectedInputs      int             `json:"connected_inputs"`
-	ConnectedOutputs     int             `json:"connected_outputs"`
-	MissingBindings      []string        `json:"missing_bindings,omitempty"`
-	MissingConstraints   []string        `json:"missing_constraints,omitempty"`
-	Violations           []string        `json:"violations,omitempty"`
-	Explanation          string          `json:"explanation"`
+	Value              per.ZyrionValue `json:"value"`
+	Complete           bool            `json:"complete"`
+	ConnectedInputs    int             `json:"connected_inputs"`
+	ConnectedOutputs   int             `json:"connected_outputs"`
+	MissingBindings    []string        `json:"missing_bindings,omitempty"`
+	MissingConstraints []string        `json:"missing_constraints,omitempty"`
+	Violations         []string        `json:"violations,omitempty"`
+	Explanation        string          `json:"explanation"`
 }
 
 // ValidateGraphComposition checks typed wiring, required boundary coverage,
@@ -152,12 +152,23 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 				adjacency[binding.FromCapabilityID] = append(adjacency[binding.FromCapabilityID], binding.ToCapabilityID)
 			}
 		}
-		if source.DataType != target.DataType {\n\t\t\tresult.Value = per.ZyrionFalse\n\t\t\tresult.Violations = append(result.Violations, fmt.Sprintf("incompatible binding types %q -> %q", source.DataType, target.DataType))\n\t\t\tresult.Explanation = "The proposed composition connects incompatible data types."\n\t\t\treturn result, nil\n\t\t}
+		if source.DataType != target.DataType {
+			result.Value = per.ZyrionFalse
+			result.Violations = append(result.Violations, fmt.Sprintf("incompatible binding types %q -> %q", source.DataType, target.DataType))
+			result.Explanation = "The proposed composition connects incompatible data types."
+			return result, nil
+		}
 		if binding.ToCapabilityID != "" && requiredInputBindings[binding.ToCapabilityID+"|"+binding.ToPortID] > 1 {
-			return result, fmt.Errorf("arkea: component input %s.%s has multiple drivers", binding.ToCapabilityID, binding.ToPortID)
+			result.Value = per.ZyrionFalse
+			result.Violations = append(result.Violations, "component input has multiple drivers: "+binding.ToCapabilityID+"."+binding.ToPortID)
+			result.Explanation = "A child input has conflicting sources."
+			return result, nil
 		}
 		if binding.ToCapabilityID == "" && parentOutputUse[binding.ToPortID] > 1 {
-			return result, fmt.Errorf("arkea: parent output %q has multiple drivers", binding.ToPortID)
+			result.Value = per.ZyrionFalse
+			result.Violations = append(result.Violations, "parent output has multiple drivers: "+binding.ToPortID)
+			result.Explanation = "A parent output has conflicting sources."
+			return result, nil
 		}
 		result.ConnectedInputs++
 		if binding.ToCapabilityID == "" {
