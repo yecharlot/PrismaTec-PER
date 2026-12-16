@@ -67,8 +67,8 @@ func TestPersistGraphRecursiveDecompositionCommitsAndIsIdempotent(t *testing.T) 
 			hierarchy++
 		}
 	}
-	if candidates == 0 || composed < candidates*2 {
-		t.Fatalf("proposal provenance graph incomplete: candidates=%d composed-from=%d", candidates, composed)
+	if candidates == 0 || composed < candidates*2 || hierarchy == 0 {
+		t.Fatalf("proposal provenance/hierarchy graph incomplete: candidates=%d composed-from=%d hierarchy=%d", candidates, composed, hierarchy)
 	}
 
 	second, err := PersistGraphRecursiveDecomposition(ctx, graphStore, plan, entity.Snapshot().Version, time.Now().UTC())
