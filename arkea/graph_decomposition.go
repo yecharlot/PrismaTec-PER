@@ -35,6 +35,7 @@ type GraphCapabilityMatch struct {
 // The proposal is deliberately not a generated or validated abstraction.
 type GraphDecompositionProposal struct {
 	NeedID              string                   `json:"need_id"`
+	Need                IntellectualNeed         `json:"need"`
 	ParentRootCID       per.RootCID              `json:"parent_root_cid"`
 	ParentVersion       uint64                   `json:"parent_version"`
 	Components          []GraphCapabilityMatch   `json:"components"`
@@ -127,7 +128,7 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 			}
 			sort.Slice(childNeeds, func(a, b int) bool { return childNeeds[a].ID < childNeeds[b].ID })
 			proposal := GraphDecompositionProposal{
-				NeedID: need.ID, ParentRootCID: parentRootCID, ParentVersion: parentVersion,
+				NeedID: need.ID, Need: cloneNeed(need), ParentRootCID: parentRootCID, ParentVersion: parentVersion,
 				Components: []GraphCapabilityMatch{first, second}, ChildNeeds: childNeeds,
 				ProposedCapability: Capability{
 					ID: need.RequiredCapabilityID,
@@ -157,7 +158,7 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 
 func graphComponentNeed(parent IntellectualNeed, match GraphCapabilityMatch) IntellectualNeed {
 	return IntellectualNeed{
-		ID: parent.ID + "/component/" + match.Capability.ID,
+		ID: parent.ID + "/component/" + string(match.AbstractionRef.RootCID) + "/" + match.AbstractionRef.ObjectID + "/" + fmt.Sprint(match.AbstractionRef.Version) + "/" + match.Capability.ID,
 		Problem: "Determine whether capability " + match.Capability.ID + " is sufficient for its declared subtask.",
 		RequiredOutcome: match.Capability.Contract,
 		RequiredCapabilityID: match.Capability.ID,
@@ -243,4 +244,48 @@ func differenceTerms(left, right []string) []string {
 		}
 	}
 	return out
+}
+
+
+// BuildCandidateRequest converts a graph proposal into the existing candidate
+// generator contract. Assessments are supplied by an independent evaluator;
+// this adapter never manufactures validation or evidence.
+func BuildCandidateRequest(proposal GraphDecompositionProposal, needAssessments, candidateAssessments []DimensionAssessment) (CandidateRequest, error) {
+	if !proposal.RequiresAssessment || len(proposal.Components) < 2 || proposal.Need.ID == "" {
+		return CandidateRequest{}, fmt.Errorf("arkea: incomplete graph decomposition proposal")
+	}
+	abstractions := make(map[string]Abstraction)
+	sources := make([]CapabilitySource, 0, len(proposal.Components))
+	for _, component := range proposal.Components {
+		abstraction := component.SourceAbstraction
+		if err := abstraction.Validate(); err != nil {
+			return CandidateRequest{}, fmt.Errorf("arkea: invalid proposed source abstraction: %w", err)
+		}
+		if component.AbstractionRef.RootCID != proposal.ParentRootCID && component.AbstractionRef.RootCID == "" {
+			return CandidateRequest{}, fmt.Errorf("arkea: incomplete graph abstraction reference")
+		}
+		key := sourceAbstractionKey(abstraction.RootCID, abstraction.EntityVersion)
+		abstractions[key] = abstraction
+		sources = append(sources, CapabilitySource{
+			RootCID: abstraction.RootCID, EntityVersion: abstraction.EntityVersion,
+			CapabilityID: component.Capability.ID,
+		})
+	}
+	sourceAbstractions := make([]Abstraction, 0, len(abstractions))
+	for _, abstraction := range abstractions {
+		sourceAbstractions = append(sourceAbstractions, abstraction)
+	}
+	sort.Slice(sourceAbstractions, func(i, j int) bool {
+		if sourceAbstractions[i].RootCID != sourceAbstractions[j].RootCID {
+			return sourceAbstractions[i].RootCID < sourceAbstractions[j].RootCID
+		}
+		return sourceAbstractions[i].EntityVersion < sourceAbstractions[j].EntityVersion
+	})
+	return CandidateRequest{
+		ParentRootCID: proposal.ParentRootCID, ParentVersion: proposal.ParentVersion,
+		Need: cloneNeed(proposal.Need), SourceAbstractions: sourceAbstractions,
+		Sources: sources, ProposedCapability: proposal.ProposedCapability,
+		NeedAssessments: append([]DimensionAssessment(nil), needAssessments...),
+		CandidateAssessments: append([]DimensionAssessment(nil), candidateAssessments...),
+	}, nil
 }
