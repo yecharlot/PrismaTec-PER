@@ -35,6 +35,21 @@ type Capability struct {
 	Contract    string `json:"contract"`
 }
 
+// CapabilityPort is a machine-readable input or output of a capability.
+// DataType is a declared contract label, not a runtime-enforced Go type.
+type CapabilityPort struct {
+	ID       string `json:"id"`
+	DataType string `json:"data_type"`
+	Required bool   `json:"required,omitempty"`
+}
+
+// CapabilityInterface binds typed ports to one declared capability ID.
+type CapabilityInterface struct {
+	CapabilityID string           `json:"capability_id"`
+	Inputs       []CapabilityPort `json:"inputs,omitempty"`
+	Outputs      []CapabilityPort `json:"outputs,omitempty"`
+}
+
 // Constraint states a declared condition or limit on an abstraction.
 type Constraint struct {
 	ID        string `json:"id"`
@@ -45,7 +60,8 @@ type Constraint struct {
 type AbstractionSpec struct {
 	Label        string       `json:"label"`
 	Relations    []Relation   `json:"relations"`
-	Capabilities []Capability `json:"capabilities"`
+	Capabilities []Capability          `json:"capabilities"`
+	CapabilityInterfaces []CapabilityInterface `json:"capability_interfaces,omitempty"`
 	Constraints  []Constraint `json:"constraints"`
 	Provenance   []Provenance `json:"provenance"`
 }
@@ -58,7 +74,8 @@ type Abstraction struct {
 	EntityVersion uint64       `json:"entity_version"`
 	Label         string       `json:"label"`
 	Relations     []Relation   `json:"relations,omitempty"`
-	Capabilities  []Capability `json:"capabilities,omitempty"`
+	Capabilities  []Capability          `json:"capabilities,omitempty"`
+	CapabilityInterfaces []CapabilityInterface `json:"capability_interfaces,omitempty"`
 	Constraints   []Constraint `json:"constraints,omitempty"`
 	Provenance    []Provenance `json:"provenance,omitempty"`
 }
@@ -78,6 +95,7 @@ func NewAbstraction(entity *per.Entity, spec AbstractionSpec) (Abstraction, erro
 		Label:         strings.TrimSpace(spec.Label),
 		Relations:     append([]Relation(nil), spec.Relations...),
 		Capabilities:  append([]Capability(nil), spec.Capabilities...),
+		CapabilityInterfaces: cloneCapabilityInterfaces(spec.CapabilityInterfaces),
 		Constraints:   append([]Constraint(nil), spec.Constraints...),
 		Provenance:    append([]Provenance(nil), spec.Provenance...),
 	}
@@ -110,6 +128,29 @@ func (a Abstraction) Validate() error {
 		if strings.TrimSpace(capability.Description) == "" || strings.TrimSpace(capability.Contract) == "" {
 			return fmt.Errorf("arkea: capability requires description and contract")
 		}
+	}
+	capabilitySet := make(map[string]struct{}, len(a.Capabilities))
+	for _, capability := range a.Capabilities {
+		capabilitySet[capability.ID] = struct{}{}
+	}
+	interfaceIDs := make([]string, 0, len(a.CapabilityInterfaces))
+	for _, capabilityInterface := range a.CapabilityInterfaces {
+		interfaceIDs = append(interfaceIDs, capabilityInterface.CapabilityID)
+		if _, exists := capabilitySet[capabilityInterface.CapabilityID]; !exists {
+			return fmt.Errorf("arkea: typed interface references unknown capability %q", capabilityInterface.CapabilityID)
+		}
+		if err := validateCapabilityPorts(capabilityInterface.Inputs, "input"); err != nil {
+			return err
+		}
+		if err := validateCapabilityPorts(capabilityInterface.Outputs, "output"); err != nil {
+			return err
+		}
+		if len(capabilityInterface.Inputs)+len(capabilityInterface.Outputs) == 0 {
+			return fmt.Errorf("arkea: typed interface %q must declare at least one input or output", capabilityInterface.CapabilityID)
+		}
+	}
+	if err := uniqueIDs("capability interface", interfaceIDs); err != nil {
+		return err
 	}
 	if err := uniqueIDs("constraint", constraintIDs(a.Constraints)); err != nil {
 		return err
@@ -181,4 +222,30 @@ func uniqueIDs(kind string, ids []string) error {
 		seen[id] = struct{}{}
 	}
 	return nil
+}
+
+
+func validateCapabilityPorts(ports []CapabilityPort, direction string) error {
+	seen := make(map[string]struct{}, len(ports))
+	for _, port := range ports {
+		id := strings.TrimSpace(port.ID)
+		dataType := strings.TrimSpace(port.DataType)
+		if id == "" || dataType == "" || id != port.ID || dataType != port.DataType {
+			return fmt.Errorf("arkea: capability %s port requires normalized ID and data type", direction)
+		}
+		if _, exists := seen[id]; exists {
+			return fmt.Errorf("arkea: duplicate capability %s port %q", direction, id)
+		}
+		seen[id] = struct{}{}
+	}
+	return nil
+}
+
+func cloneCapabilityInterfaces(items []CapabilityInterface) []CapabilityInterface {
+	out := append([]CapabilityInterface(nil), items...)
+	for i := range out {
+		out[i].Inputs = append([]CapabilityPort(nil), items[i].Inputs...)
+		out[i].Outputs = append([]CapabilityPort(nil), items[i].Outputs...)
+	}
+	return out
 }
