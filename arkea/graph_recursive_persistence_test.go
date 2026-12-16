@@ -153,7 +153,7 @@ func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 	if _, err := PersistGraphRecursiveDecomposition(ctx, graphStore, plan, entity.Snapshot().Version, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
-	contracts := graphCompositionContractsForPlan(plan)
+	contracts := graphCompositionContractsForPlan(t, plan)
 	contract := contracts[plan.Root.Need.ID]
 	first, err := PersistGraphCompositionAssessment(
 		ctx, graphStore, *plan.Root.Proposal, contract, entity.Snapshot().Version, time.Now().UTC(),
