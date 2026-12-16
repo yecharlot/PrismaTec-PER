@@ -26,6 +26,10 @@ func TestStdioTransportHelperProcess(t *testing.T) {
 		if len(request["id"]) == 0 {
 			continue
 		}
+		if method == "initialize" {
+			_, _ = fmt.Fprintln(writer, `{"jsonrpc":"2.0","method":"notifications/message","params":{}}`)
+			_ = writer.Flush()
+		}
 		var result any
 		switch method {
 		case "initialize":
