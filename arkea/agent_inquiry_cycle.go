@@ -16,13 +16,13 @@ import (
 type AgentInquiryCycleStatus string
 
 const (
-	AgentInquiryNoActiveGoals       AgentInquiryCycleStatus = "no-active-goals"
-	AgentInquiryNoBoundHypotheses   AgentInquiryCycleStatus = "no-bound-hypotheses"
-	AgentInquiryAwaitingEvidence    AgentInquiryCycleStatus = "awaiting-evidence"
-	AgentInquiryNoQuestions         AgentInquiryCycleStatus = "no-questions"
-	AgentInquiryCommitted           AgentInquiryCycleStatus = "inquiry-committed"
+	AgentInquiryNoActiveGoals        AgentInquiryCycleStatus = "no-active-goals"
+	AgentInquiryNoBoundHypotheses    AgentInquiryCycleStatus = "no-bound-hypotheses"
+	AgentInquiryAwaitingEvidence     AgentInquiryCycleStatus = "awaiting-evidence"
+	AgentInquiryNoQuestions          AgentInquiryCycleStatus = "no-questions"
+	AgentInquiryCommitted            AgentInquiryCycleStatus = "inquiry-committed"
 	AgentInquiryAwaitingObservations AgentInquiryCycleStatus = "awaiting-observations"
-	AgentInquiryAlreadyDisposed     AgentInquiryCycleStatus = "inquiry-already-disposed"
+	AgentInquiryAlreadyDisposed      AgentInquiryCycleStatus = "inquiry-already-disposed"
 )
 
 // AgentInquiryCycleResult reports the durable result of one bounded inquiry
@@ -207,7 +207,7 @@ func RunPersistentAgentInquiryCycle(
 		subgoal := AgentGoal{
 			ID: "inquiry:" + hex.EncodeToString(sum[:12]), ParentID: parent.ID,
 			Description: "Gather evidence to assess hypothesis " + hypothesisID,
-			Priority: parent.Priority, Status: AgentGoalActive, HypothesisID: hypothesisID,
+			Priority:    parent.Priority, Status: AgentGoalActive, HypothesisID: hypothesisID,
 			Rationale: "Derived from an active parent goal and a hypothesis already committed in the intellectual graph; no truth value is assumed.",
 		}
 		state.Goals = append(state.Goals, subgoal)
