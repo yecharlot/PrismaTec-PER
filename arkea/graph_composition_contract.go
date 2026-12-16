@@ -155,12 +155,12 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 			}
 		}
 		if binding.FromCapabilityID == "" && binding.ToCapabilityID != "" {
-\t\t\tentryComponents[binding.ToCapabilityID] = struct{}{}
-\t\t}
-\t\tif binding.FromCapabilityID != "" && binding.ToCapabilityID == "" {
-\t\t\texitComponents[binding.FromCapabilityID] = struct{}{}
-\t\t}
-\t\tif source.DataType != target.DataType {
+			entryComponents[binding.ToCapabilityID] = struct{}{}
+		}
+		if binding.FromCapabilityID != "" && binding.ToCapabilityID == "" {
+			exitComponents[binding.FromCapabilityID] = struct{}{}
+		}
+		if source.DataType != target.DataType {
 			result.Value = per.ZyrionFalse
 			result.Violations = append(result.Violations, fmt.Sprintf("incompatible binding types %q -> %q", source.DataType, target.DataType))
 			result.Explanation = "The proposed composition connects incompatible data types."
