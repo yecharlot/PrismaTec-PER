@@ -4,7 +4,6 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -247,7 +246,7 @@ func main() {
 		var input struct {
 			IncludeEvidence bool `json:"include_evidence"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&input); err != nil && !errors.Is(err, context.Canceled) {
+		if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
 			http.Error(w, "invalid JSON body", 400)
 			return
 		}
