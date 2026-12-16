@@ -10,8 +10,8 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
-	"time"
 	"sync/atomic"
+	"time"
 )
 
 const defaultMaxMessageBytes = 4 * 1024 * 1024
