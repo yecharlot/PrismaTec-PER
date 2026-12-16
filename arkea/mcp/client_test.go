@@ -161,6 +161,13 @@ func TestClientSerializesCallsAndClosesTransports(t *testing.T) {
 	if len(client.Servers()) != 0 {
 		t.Fatal("expected close to clear registry")
 	}
+	rejectedTransport := validFakeTransport()
+	if _, err := client.RegisterServer(context.Background(), "late", rejectedTransport, nil); err == nil {
+		t.Fatal("expected registration after client close to fail")
+	}
+	if rejectedTransport.closed {
+		t.Fatal("failed registration must leave transport ownership with caller")
+	}
 }
 
 func TestClientHonorsAdvertisedToolCapability(t *testing.T) {
