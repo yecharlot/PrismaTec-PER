@@ -255,7 +255,7 @@ func canonicalInquiryArgument(name string, question arkea.InquiryQuestion) (inqu
 	default:
 		return inquiryArgumentSource{}, false
 	}
-	if source.value == "" {
+	if source.value == "" || !utf8.ValidString(source.value) {
 		return inquiryArgumentSource{}, false
 	}
 	return source, true
@@ -276,8 +276,23 @@ func ValidateToolArgumentProposal(proposal ToolArgumentProposal) error {
 	}
 	if proposal.QuestionID == "" || proposal.InquiryPlanID == "" || proposal.InquiryEventCID == "" ||
 		proposal.ResearchPlanID == "" || proposal.ServerID == "" || proposal.ToolName == "" ||
-		proposal.SchemaDigest == "" || proposal.ArgumentsDigest == "" || !proposal.RequiresReview {
-		return fmt.Errorf("arkea MCP: proposal identity or review requirement is incomplete")
+		proposal.SchemaDigest == "" || proposal.ArgumentsDigest == "" || !proposal.RequiresReview ||
+		proposal.Grant.ServerID != proposal.ServerID || proposal.Grant.ToolName != proposal.ToolName {
+		return fmt.Errorf("arkea MCP: proposal identity, grant binding, or review requirement is incomplete")
+	}
+	if proposal.Decision != "invocation-ready" && proposal.Decision != "missing-required-arguments" &&
+		proposal.Decision != "type-incompatible" && proposal.Decision != "schema-unsupported" &&
+		proposal.Decision != "ambiguous-arguments" && proposal.Decision != "permission-required" &&
+		proposal.Decision != "plan-stale" {
+		return fmt.Errorf("arkea MCP: proposal decision is unsupported")
+	}
+	grantBytes, _ := json.Marshal(struct {
+		ServerID string `json:"server_id"`
+		ToolName string `json:"tool_name"`
+	}{proposal.ServerID, proposal.ToolName})
+	grantSum := sha256.Sum256(grantBytes)
+	if hex.EncodeToString(grantSum[:]) != proposal.Grant.Digest {
+		return fmt.Errorf("arkea MCP: grant snapshot digest mismatch")
 	}
 	schemaSum := sha256.Sum256(proposal.InputSchema)
 	argumentSum := sha256.Sum256(proposal.Arguments)
@@ -319,5 +334,3 @@ func (p *PERInquiryResearchPlanner) ProposeArguments(questionID string) (ToolArg
 	return ToolArgumentProposal{}, fmt.Errorf("arkea MCP: committed inquiry %q not found", questionID)
 }
 
-// Keep utf8 imported as an explicit guard for source strings before JSON encoding.
-var _ = utf8.ValidString
