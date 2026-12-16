@@ -114,3 +114,50 @@ func TestAbstractionBindingRejectsStalePERVersion(t *testing.T) {
 		t.Fatal("stale abstraction binding was accepted after PER evolution")
 	}
 }
+
+
+func TestAbstractionPersistsTypedCapabilityInterfaces(t *testing.T) {
+	entity := testEntity(t)
+	spec := AbstractionSpec{
+		Label: "typed processor",
+		Capabilities: []Capability{{ID: "process", Description: "processes records", Contract: "returns processed records"}},
+		CapabilityInterfaces: []CapabilityInterface{{
+			CapabilityID: "process",
+			Inputs: []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
+			Outputs: []CapabilityPort{{ID: "output", DataType: "record"}},
+		}},
+	}
+	abstraction, err := NewAbstraction(entity, spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec.CapabilityInterfaces[0].Inputs[0].DataType = "mutated"
+	if abstraction.CapabilityInterfaces[0].Inputs[0].DataType != "record" {
+		t.Fatal("abstraction retained a mutable alias to caller-owned port data")
+	}
+	if err := abstraction.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAbstractionRejectsInvalidTypedCapabilityInterfaces(t *testing.T) {
+	entity := testEntity(t)
+	base := AbstractionSpec{
+		Label: "typed processor",
+		Capabilities: []Capability{{ID: "process", Description: "processes records", Contract: "returns processed records"}},
+	}
+	base.CapabilityInterfaces = []CapabilityInterface{{
+		CapabilityID: "missing",
+		Inputs: []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
+	}}
+	if _, err := NewAbstraction(entity, base); err == nil {
+		t.Fatal("typed interface for unknown capability was accepted")
+	}
+	base.CapabilityInterfaces = []CapabilityInterface{{
+		CapabilityID: "process",
+		Inputs: []CapabilityPort{{ID: "input", DataType: "record"}, {ID: "input", DataType: "record"}},
+	}}
+	if _, err := NewAbstraction(entity, base); err == nil {
+		t.Fatal("duplicate typed input ports were accepted")
+	}
+}
