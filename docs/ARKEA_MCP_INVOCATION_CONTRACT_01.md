@@ -81,6 +81,12 @@ Unsupported keywords or ambiguous schema constructs must fail closed with `schem
 
 The validator must check the final serialized argument object, not merely the proposed source values.
 
+### Validator implementation status
+
+The first code slice implements a fail-closed validator for the subset above in `arkea/mcp/input_schema.go`, and routes the existing `Client.CallTool` argument gate through it. It rejects unsupported keywords, schema-valued `additionalProperties`, malformed/trailing JSON, duplicate object keys, excessive payloads/depth/property counts/array sizes/string sizes, and nested type/required/enum/range/length violations.
+
+Current hard limits: 64 KiB schema, 256 KiB argument payload, nesting depth 16 for schema/value validation (the duplicate-key scanner allows two framing levels), 128 object members, 1,024 array items, and 64 KiB per string or object key. This is a deliberately bounded subset, not a claim of full JSON Schema compliance. The validator does not yet create argument proposals, persist review records, or authorize invocation.
+
 ## Invocation state machine
 
 Allowed proposal decisions:
