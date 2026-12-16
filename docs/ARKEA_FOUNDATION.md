@@ -248,3 +248,17 @@ Se incorpora `arkea/mcp.Client` como primera capa del motor MCP interno. La impl
 La capa de transporte incluye una interfaz `Transport` y un adaptador de proceso stdio (`NewStdioTransport`) que ejecuta un binario directamente, sin shell, delimita mensajes JSON-RPC por línea, correlaciona respuestas, ignora notificaciones del servidor que aún no tienen consumidor y responde con `-32601` a solicitudes del servidor no soportadas. La cancelación de contexto termina la espera local y descarta la respuesta tardía; todavía no envía `notifications/cancelled` al servidor. El cierre concede hasta dos segundos para salida ordenada antes de terminar el proceso. Todavía no incluye Streamable HTTP, SSE, autenticación remota, almacenamiento persistente del registro de servidores, renovación de capacidades ni política dinámica de grants. La versión de protocolo se acepta por coincidencia exacta con `2025-11-25`. La validación local de JSON Schema es intencionalmente superficial y no sustituye la validación del servidor remoto.
 
 Esta fase implementa descubrimiento y llamada MCP bajo permisos locales, incluyendo transporte stdio probado con un proceso hijo real; no es todavía un motor MCP autónomo completo. El siguiente incremento debe endurecer límites temporales y errores de transporte, y después incorporar transportes remotos y mecanismos de autenticación sin mezclar identidad de transporte con autoridad PER.
+
+
+## Interpretación semántica de resultados MCP 0.1
+
+`InterpretToolObservation` pasa los bloques de texto de una respuesta MCP por el intérprete nativo acotado de ARKEA:
+
+- Conserva servidor, herramienta e identificador de invocación como procedencia declarada.
+- Interpreta únicamente bloques de texto; no convierte imágenes ni payloads estructurados en afirmaciones mediante conjeturas.
+- Las afirmaciones resultantes conservan polaridad, cuantificador, modalidad y Zyrion Indeterminate. Interpretar una frase externa no demuestra su verdad.
+- Las cláusulas fuera de la gramática admitida permanecen en `Unresolved`; no se completan por inferencia libre.
+- La conversión a `ReasoningFact` solo se permite para afirmaciones positivas, sin cuantificador explícito y con modalidad declarativa. Afirmaciones negativas o cuantificadas no se aplanan porque el tipo de hecho actual no conserva esas dimensiones.
+- No se inventan CIDs de evidencia. El consumidor debe conservar el objeto `ToolInterpretation` junto a los hechos derivados para no perder procedencia.
+
+Esta fase conecta la recepción MCP con la interpretación semántica nativa, pero no compromete observaciones en memoria PER ni autentica el servidor. La persistencia como observación de una consulta activa requiere una transición PER autorizada y será una capa separada.
