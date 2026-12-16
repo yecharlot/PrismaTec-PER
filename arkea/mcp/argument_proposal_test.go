@@ -30,7 +30,7 @@ func proposalForTest(t *testing.T, client *Client, question arkea.InquiryQuestio
 	if plan.Decision != "candidate-selected" {
 		t.Fatalf("expected selected research plan, got %#v", plan)
 	}
-	proposal, err := client.BuildToolArgumentProposal(question, "inquiry-plan-cid", "opened-event-cid", plan)
+	proposal, err := client.buildToolArgumentProposal(question, "inquiry-plan-cid", "opened-event-cid", plan)
 	if err != nil {
 		t.Fatal(err)
 	}
