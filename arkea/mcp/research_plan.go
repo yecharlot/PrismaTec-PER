@@ -96,14 +96,14 @@ func BuildToolResearchPlan(
 		for _, tool := range server.Tools {
 			declared, required := schemaArgumentNames(tool.InputSchema)
 			candidateTerms := make(map[string]int)
-			for _, term := range researchTerms(tool.Name) {
+			for term := range researchTerms(tool.Name) {
 				candidateTerms[term] += 3
 			}
-			for _, term := range researchTerms(tool.Description) {
+			for term := range researchTerms(tool.Description) {
 				candidateTerms[term] += 2
 			}
 			for _, term := range declared {
-				for _, token := range researchTerms(term) {
+				for token := range researchTerms(term) {
 					candidateTerms[token]++
 				}
 			}
