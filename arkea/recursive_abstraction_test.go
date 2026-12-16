@@ -38,7 +38,7 @@ func recursiveChildRequest(parent CandidateRequest, id, capabilityID string) Can
 func TestPlanRecursiveAbstractionsBuildsDeterministicCandidateTree(t *testing.T) {
 	rootRequest := recursiveGeneratorRequest(t, "root-need", "root-capability")
 	root := RecursiveAbstractionNode{
-		Request:  rootRequest,
+		Request: rootRequest,
 		Children: []RecursiveAbstractionNode{
 			{Request: recursiveChildRequest(rootRequest, "z-child", "z-capability")},
 			{Request: recursiveChildRequest(rootRequest, "a-child", "a-capability")},
@@ -129,7 +129,7 @@ func TestPlanRecursiveAbstractionsRejectsMixedPERSnapshots(t *testing.T) {
 	childRequest := recursiveChildRequest(rootRequest, "child", "child-capability")
 	childRequest.ParentVersion++
 	root := RecursiveAbstractionNode{
-		Request: rootRequest,
+		Request:  rootRequest,
 		Children: []RecursiveAbstractionNode{{Request: childRequest}},
 	}
 	if _, err := PlanRecursiveAbstractions(context.Background(), root, RecursiveAbstractionOptions{MaxDepth: 4, MaxNodes: 8}); err == nil {
