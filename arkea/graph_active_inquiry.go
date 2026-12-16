@@ -20,6 +20,7 @@ type GraphActiveInquiryPlan struct {
 	EntityVersion  uint64            `json:"entity_version"`
 	GraphDigest    string            `json:"graph_digest"`
 	HypothesisRefs []GraphObjectRef  `json:"hypothesis_refs"`
+	BindingDigest  string            `json:"binding_digest"`
 }
 
 // PlanGraphActiveInquiries derives active inquiries only from composition
@@ -38,9 +39,13 @@ func (m *PERIntellectualGraph) PlanGraphActiveInquiries(
 	if len(hypotheses) == 0 || len(hypotheses) > 128 || len(facts) == 0 || len(facts) > 2048 {
 		return GraphActiveInquiryPlan{}, fmt.Errorf("arkea: graph-backed inquiry requires 1..128 hypotheses and 1..2048 facts")
 	}
+	observedVersion := m.CurrentVersion()
 	graph, err := m.Load(ctx)
 	if err != nil {
 		return GraphActiveInquiryPlan{}, fmt.Errorf("arkea: load graph for inquiry planning: %w", err)
+	}
+	if m.CurrentVersion() != observedVersion {
+		return GraphActiveInquiryPlan{}, fmt.Errorf("arkea: PER entity changed while loading graph snapshot")
 	}
 	if err := graph.Validate(); err != nil {
 		return GraphActiveInquiryPlan{}, fmt.Errorf("arkea: invalid source graph: %w", err)
@@ -148,10 +153,12 @@ func (m *PERIntellectualGraph) PlanGraphActiveInquiries(
 		question.Rationale += fmt.Sprintf(" Source graph snapshot sha256:%s; hypothesis versions: %s.", graphDigest, strings.Join(rationaleRefs, ", "))
 	}
 	plan.ID = activeInquiryPlanDigest(plan)
-	return GraphActiveInquiryPlan{
-		Plan: plan, RootCID: string(graph.RootCID), EntityVersion: m.CurrentVersion(),
+	result := GraphActiveInquiryPlan{
+		Plan: plan, RootCID: string(graph.RootCID), EntityVersion: observedVersion,
 		GraphDigest: graphDigest, HypothesisRefs: refs,
-	}, nil
+	}
+	result.BindingDigest = graphActiveInquiryBindingDigest(result)
+	return result, nil
 }
 
 // CommitGraphActiveInquiryPlan persists a graph-derived agenda through the
@@ -171,7 +178,8 @@ func CommitGraphActiveInquiryPlan(
 	if plan.RootCID != string(graphStore.entity.Identity().RootCID) ||
 		plan.EntityVersion != graphStore.CurrentVersion() ||
 		plan.GraphDigest == "" || plan.Plan.ID != activeInquiryPlanDigest(plan.Plan) ||
-		len(plan.Plan.Questions) == 0 || plan.Plan.Truncated {
+		plan.BindingDigest == "" || plan.BindingDigest != graphActiveInquiryBindingDigest(plan) ||
+		len(plan.HypothesisRefs) == 0 || len(plan.Plan.Questions) == 0 || plan.Plan.Truncated {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: graph inquiry plan is stale, incomplete, or altered")
 	}
 	graph, err := graphStore.Load(ctx)
@@ -186,6 +194,18 @@ func CommitGraphActiveInquiryPlan(
 	if hex.EncodeToString(digest[:]) != plan.GraphDigest {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: graph changed after inquiry planning")
 	}
+	for _, ref := range plan.HypothesisRefs {
+		found := false
+		for _, object := range graph.Objects {
+			if object.RootCID == ref.RootCID && object.ID == ref.ObjectID && object.Version == ref.Version && object.Kind == GraphObjectHypothesis {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan contains an unresolved graph hypothesis reference")
+		}
+	}
 	return memory.CommitPlan(ctx, plan.Plan, plan.EntityVersion, now)
 }
 
@@ -197,4 +217,17 @@ func activeInquiryPlanDigest(plan ActiveInquiryPlan) string {
 		Evaluations int               `json:"evaluations"`
 		Truncated   bool              `json:"truncated"`
 	}{plan.HypothesesConsidered, plan.UnresolvedHypotheses, plan.Questions, plan.Evaluations, plan.Truncated})
+}
+
+func graphActiveInquiryBindingDigest(plan GraphActiveInquiryPlan) string {
+	payload, err := json.Marshal(struct {
+		RootCID string `json:"root_cid"`
+		EntityVersion uint64 `json:"entity_version"`
+		GraphDigest string `json:"graph_digest"`
+		PlanID string `json:"plan_id"`
+		HypothesisRefs []GraphObjectRef `json:"hypothesis_refs"`
+	}{plan.RootCID, plan.EntityVersion, plan.GraphDigest, plan.Plan.ID, plan.HypothesisRefs})
+	if err != nil { return "" }
+	digest := sha256.Sum256(payload)
+	return hex.EncodeToString(digest[:])
 }
