@@ -64,8 +64,8 @@ func TestClientDiscoversAndInvokesThroughRealStdioProcess(t *testing.T) {
 	ctx := context.Background()
 	transport, err := NewStdioTransport(ctx, StdioConfig{
 		Command: os.Args[0],
-		Args: []string{"-test.run=TestStdioTransportHelperProcess"},
-		Env: []string{"ARKEA_MCP_HELPER=1"},
+		Args:    []string{"-test.run=TestStdioTransportHelperProcess"},
+		Env:     []string{"ARKEA_MCP_HELPER=1"},
 	})
 	if err != nil {
 		t.Fatal(err)
