@@ -70,6 +70,7 @@ type Client struct {
 	servers    map[string]*clientServer
 	grants     map[string]map[string]struct{}
 	invocation atomic.Uint64
+	closed     bool
 }
 
 type clientServer struct {
@@ -94,8 +95,12 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: context, server ID and transport are required")
 	}
 	c.mu.RLock()
+	closed := c.closed
 	_, exists := c.servers[serverID]
 	c.mu.RUnlock()
+	if closed {
+		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: client is closed")
+	}
 	if exists {
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q is already registered", serverID)
 	}
@@ -202,6 +207,9 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.closed {
+		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: client closed during server discovery")
+	}
 	if _, exists := c.servers[serverID]; exists {
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q was registered concurrently", serverID)
 	}
@@ -298,6 +306,11 @@ func (c *Client) Close() error {
 		return nil
 	}
 	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return nil
+	}
+	c.closed = true
 	servers := c.servers
 	c.servers = make(map[string]*clientServer)
 	c.grants = make(map[string]map[string]struct{})
