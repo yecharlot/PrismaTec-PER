@@ -11,11 +11,11 @@ import (
 func TestInterpretToolObservationPreservesIndeterminacyAndProvenance(t *testing.T) {
 	observation := ToolObservation{
 		InvocationID: "invocation-17",
-		ServerID: "inventory",
-		ServerName: "inventory-service",
-		ToolName: "lookup",
-		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor.\"}]"),
-		Structured: json.RawMessage("{\"device_id\":\"d-17\"}"),
+		ServerID:     "inventory",
+		ServerName:   "inventory-service",
+		ToolName:     "lookup",
+		Content:      json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor.\"}]"),
+		Structured:   json.RawMessage("{\"device_id\":\"d-17\"}"),
 	}
 	interpreted, err := InterpretToolObservation(observation, "en")
 	if err != nil {
