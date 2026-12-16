@@ -172,8 +172,8 @@ func CommitGraphActiveInquiryPlan(
 	now time.Time,
 ) (ActiveInquiryEvent, error) {
 	if ctx == nil || graphStore == nil || graphStore.entity == nil || memory == nil ||
-		memory.entity == nil || graphStore.entity != memory.entity || now.IsZero() {
-		return ActiveInquiryEvent{}, fmt.Errorf("arkea: graph inquiry commit requires graph and inquiry memory on the same PER entity")
+		memory.entity == nil || graphStore.entity != memory.entity || graphStore.store != memory.store || now.IsZero() {
+		return ActiveInquiryEvent{}, fmt.Errorf("arkea: graph inquiry commit requires the same PER entity and IPFS store")
 	}
 	if plan.RootCID != string(graphStore.entity.Identity().RootCID) ||
 		plan.EntityVersion != graphStore.CurrentVersion() ||
@@ -194,16 +194,34 @@ func CommitGraphActiveInquiryPlan(
 	if hex.EncodeToString(digest[:]) != plan.GraphDigest {
 		return ActiveInquiryEvent{}, fmt.Errorf("arkea: graph changed after inquiry planning")
 	}
+	refsByHypothesis := make(map[string]GraphObjectRef, len(plan.HypothesisRefs))
 	for _, ref := range plan.HypothesisRefs {
-		found := false
+		if ref.RootCID != graph.RootCID || ref.External || !strings.HasPrefix(ref.ObjectID, "memory-hypothesis:") {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan contains an invalid graph hypothesis reference")
+		}
+		id := strings.TrimPrefix(ref.ObjectID, "memory-hypothesis:")
+		if id == "" {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan contains an empty graph hypothesis identity")
+		}
+		if _, exists := refsByHypothesis[id]; exists {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan repeats a graph hypothesis reference")
+		}
+		latestVersion := uint64(0)
 		for _, object := range graph.Objects {
-			if object.RootCID == ref.RootCID && object.ID == ref.ObjectID && object.Version == ref.Version && object.Kind == GraphObjectHypothesis {
-				found = true
-				break
+			if object.RootCID == ref.RootCID && object.ID == ref.ObjectID && object.Kind == GraphObjectHypothesis && object.Version > latestVersion {
+				latestVersion = object.Version
 			}
 		}
-		if !found {
-			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan contains an unresolved graph hypothesis reference")
+		if latestVersion == 0 || latestVersion != ref.Version {
+			return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry plan does not reference the latest graph hypothesis version")
+		}
+		refsByHypothesis[id] = ref
+	}
+	for _, question := range plan.Plan.Questions {
+		for _, path := range question.Paths {
+			if _, ok := refsByHypothesis[path.HypothesisID]; !ok {
+				return ActiveInquiryEvent{}, fmt.Errorf("arkea: inquiry path is not bound to a committed graph hypothesis")
+			}
 		}
 	}
 	return memory.CommitPlan(ctx, plan.Plan, plan.EntityVersion, now)
