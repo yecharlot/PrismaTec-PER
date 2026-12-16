@@ -10,8 +10,9 @@ import (
 
 type fakeTransport struct {
 	mu        sync.Mutex
-	responses map[string]json.RawMessage
-	requests  []string
+	responses  map[string]json.RawMessage
+	sequences  map[string][]json.RawMessage
+	requests   []string
 	closed    bool
 	notifyErr error
 }
@@ -20,6 +21,11 @@ func (f *fakeTransport) Request(_ context.Context, method string, _ any) (json.R
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.requests = append(f.requests, method)
+	if queue := f.sequences[method]; len(queue) > 0 {
+		response := queue[0]
+		f.sequences[method] = queue[1:]
+		return append(json.RawMessage(nil), response...), nil
+	}
 	response, ok := f.responses[method]
 	if !ok {
 		return nil, errors.New("unexpected method: " + method)
@@ -190,5 +196,38 @@ func TestClientRejectsNonArrayToolContent(t *testing.T) {
 	}
 	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(`{"query":"test"}`)); err == nil {
 		t.Fatal("expected non-array MCP content to be rejected")
+	}
+}
+
+
+func TestClientPaginatesToolDiscovery(t *testing.T) {
+	transport := validFakeTransport()
+	transport.sequences = map[string][]json.RawMessage{
+		"tools/list": {
+			json.RawMessage("{\"tools\":[{\"name\":\"lookup\",\"inputSchema\":{\"type\":\"object\"}}],\"nextCursor\":\"page-2\"}"),
+			json.RawMessage("{\"tools\":[{\"name\":\"search\",\"inputSchema\":{\"type\":\"object\"}}]}"),
+		},
+	}
+	client := NewClient()
+	descriptor, err := client.RegisterServer(context.Background(), "catalog", transport, []ToolGrant{
+		{ServerID: "catalog", ToolName: "search"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(descriptor.Tools) != 2 || descriptor.Tools[0].Name != "lookup" || descriptor.Tools[1].Name != "search" {
+		t.Fatalf("expected tools from both pages, got %+v", descriptor.Tools)
+	}
+}
+
+func TestClientRejectsRepeatedToolDiscoveryCursor(t *testing.T) {
+	transport := validFakeTransport()
+	page := json.RawMessage("{\"tools\":[],\"nextCursor\":\"same\"}")
+	transport.sequences = map[string][]json.RawMessage{
+		"tools/list": {page, page},
+	}
+	client := NewClient()
+	if _, err := client.RegisterServer(context.Background(), "catalog", transport, nil); err == nil {
+		t.Fatal("expected repeated pagination cursor to fail closed")
 	}
 }
