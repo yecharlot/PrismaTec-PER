@@ -24,27 +24,27 @@ type GraphDecompositionOptions struct {
 // GraphCapabilityMatch is a graph-backed capability reference that overlaps
 // the structured need lexically. The score is a retrieval signal, not proof.
 type GraphCapabilityMatch struct {
-	AbstractionRef GraphObjectRef `json:"abstraction_ref"`
-	Capability     Capability    `json:"capability"`
-	SourceAbstraction Abstraction `json:"source_abstraction"`
-	MatchedTerms   []string      `json:"matched_terms"`
-	EvidenceCIDs   []string      `json:"evidence_cids"`
-	Score          int           `json:"score"`
+	AbstractionRef    GraphObjectRef `json:"abstraction_ref"`
+	Capability        Capability     `json:"capability"`
+	SourceAbstraction Abstraction    `json:"source_abstraction"`
+	MatchedTerms      []string       `json:"matched_terms"`
+	EvidenceCIDs      []string       `json:"evidence_cids"`
+	Score             int            `json:"score"`
 }
 
 // GraphDecompositionProposal proposes combining two existing capabilities.
 // The proposal is deliberately not a generated or validated abstraction.
 type GraphDecompositionProposal struct {
-	NeedID              string                   `json:"need_id"`
-	Need                IntellectualNeed         `json:"need"`
-	ParentRootCID       per.RootCID              `json:"parent_root_cid"`
-	ParentVersion       uint64                   `json:"parent_version"`
-	Components          []GraphCapabilityMatch   `json:"components"`
-	ChildNeeds          []IntellectualNeed        `json:"child_needs"`
-	ProposedCapability  Capability               `json:"proposed_capability"`
-	UncoveredTerms      []string                 `json:"uncovered_terms,omitempty"`
-	Score               int                      `json:"score"`
-	RequiresAssessment  bool                     `json:"requires_assessment"`
+	NeedID             string                 `json:"need_id"`
+	Need               IntellectualNeed       `json:"need"`
+	ParentRootCID      per.RootCID            `json:"parent_root_cid"`
+	ParentVersion      uint64                 `json:"parent_version"`
+	Components         []GraphCapabilityMatch `json:"components"`
+	ChildNeeds         []IntellectualNeed     `json:"child_needs"`
+	ProposedCapability Capability             `json:"proposed_capability"`
+	UncoveredTerms     []string               `json:"uncovered_terms,omitempty"`
+	Score              int                    `json:"score"`
+	RequiresAssessment bool                   `json:"requires_assessment"`
 }
 
 // DiscoverGraphDecompositions searches versioned abstraction objects in the
