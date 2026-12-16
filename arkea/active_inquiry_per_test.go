@@ -145,3 +145,90 @@ func TestPERActiveInquiryMemoryRejectsTruncatedPlanAndStaleVersion(t *testing.T)
 		t.Fatalf("stale version error=%v", err)
 	}
 }
+
+
+func TestPERActiveInquiryMemoryPersistsExternalEvidenceByCID(t *testing.T) {
+	ctx := context.Background()
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "active-inquiry-external-evidence"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	entity, err := per.NewEntity(intellectualTestConfig(store))
+	if err != nil {
+		t.Fatal(err)
+	}
+	memory, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hypothesis := intellectualTestHypothesis(t)
+	plan, err := PlanActiveInquiries([]CompositionHypothesis{hypothesis}, []ReasoningFact{
+		{Statement: Statement{"u", "owns", "v"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
+		{Statement: Statement{"v", "located-in", "w"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+	}, 8)
+	if err != nil || len(plan.Questions) == 0 {
+		t.Fatalf("plan questions=%d err=%v", len(plan.Questions), err)
+	}
+	now := time.Date(2026, 12, 15, 17, 0, 0, 0, time.UTC)
+	if _, err := memory.CommitPlan(ctx, plan, entity.Snapshot().Version, now); err != nil {
+		t.Fatal(err)
+	}
+	question := plan.Questions[0]
+	payload := []byte("{\"server_id\":\"catalog\",\"invocation_id\":\"call-1\",\"text\":\"complete source payload\"}")
+	fact := ReasoningFact{Statement: question.Target, Value: per.ZyrionIndeterminate}
+	event, cid, err := memory.ReceiveObservationWithEvidence(
+		ctx, question.ID, "mcp-observation-1", "mcp-server:catalog", fact,
+		payload, entity.Snapshot().Version, now.Add(time.Minute),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if event.Kind != "inquiry.observation.received" || cid == "" {
+		t.Fatalf("invalid committed observation: event=%+v cid=%q", event, cid)
+	}
+	stored, err := store.GetBlock(ctx, cid)
+	if err != nil || string(stored) != string(payload) {
+		t.Fatalf("source evidence block mismatch: %q err=%v", stored, err)
+	}
+	records, err := memory.Records(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var observed *ActiveInquiryObservation
+	for _, record := range records {
+		if record.Question.ID == question.ID && len(record.Observations) == 1 {
+			observed = &record.Observations[0]
+			break
+		}
+	}
+	if observed == nil || observed.SourceID != "mcp-server:catalog" ||
+		len(observed.Fact.EvidenceCIDs) != 1 || observed.Fact.EvidenceCIDs[0] != cid {
+		t.Fatalf("source evidence reference was not committed: %+v", observed)
+	}
+	// A retry after a successful commit is idempotent even with the stale version.
+	retry, retryCID, err := memory.ReceiveObservationWithEvidence(
+		ctx, question.ID, "mcp-observation-1", "mcp-server:catalog", fact,
+		payload, entity.Snapshot().Version-1, now.Add(2*time.Minute),
+	)
+	if err != nil || retry.EventID != event.EventID || retryCID != cid {
+		t.Fatalf("external observation retry was not idempotent: event=%+v cid=%q err=%v", retry, retryCID, err)
+	}
+	recovered, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredRecords, err := recovered.Records(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, record := range recoveredRecords {
+		if record.Question.ID == question.ID {
+			if len(record.Observations) != 1 || record.Observations[0].Fact.EvidenceCIDs[0] != cid {
+				t.Fatalf("recovery lost external evidence reference: %+v", record.Observations)
+			}
+			return
+		}
+	}
+	t.Fatal("inquiry disappeared after recovery")
+}
