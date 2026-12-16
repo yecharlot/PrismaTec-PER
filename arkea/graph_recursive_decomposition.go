@@ -15,27 +15,27 @@ const (
 )
 
 type GraphRecursiveDecompositionOptions struct {
-	MaxDepth              int `json:"max_depth"`
-	MaxNodes              int `json:"max_nodes"`
-	MaxCandidatesPerNeed  int `json:"max_candidates_per_need"`
+	MaxDepth             int `json:"max_depth"`
+	MaxNodes             int `json:"max_nodes"`
+	MaxCandidatesPerNeed int `json:"max_candidates_per_need"`
 }
 
 type GraphRecursiveDecompositionNode struct {
-	Need     IntellectualNeed                `json:"need"`
-	Depth    int                              `json:"depth"`
-	Proposal *GraphDecompositionProposal      `json:"proposal,omitempty"`
+	Need     IntellectualNeed                   `json:"need"`
+	Depth    int                                `json:"depth"`
+	Proposal *GraphDecompositionProposal        `json:"proposal,omitempty"`
 	Children []*GraphRecursiveDecompositionNode `json:"children,omitempty"`
-	Reason   string                           `json:"reason,omitempty"`
+	Reason   string                             `json:"reason,omitempty"`
 }
 
 type GraphRecursiveDecompositionPlan struct {
-	ParentRootCID   per.RootCID `json:"parent_root_cid"`
-	ParentVersion   uint64      `json:"parent_version"`
-	Root            *GraphRecursiveDecompositionNode `json:"root"`
-	EvaluatedNodes  int         `json:"evaluated_nodes"`
-	Truncated       bool        `json:"truncated"`
-	DeferredNeedIDs []string    `json:"deferred_need_ids,omitempty"`
-	UnresolvedNeedIDs []string  `json:"unresolved_need_ids,omitempty"`
+	ParentRootCID     per.RootCID                      `json:"parent_root_cid"`
+	ParentVersion     uint64                           `json:"parent_version"`
+	Root              *GraphRecursiveDecompositionNode `json:"root"`
+	EvaluatedNodes    int                              `json:"evaluated_nodes"`
+	Truncated         bool                             `json:"truncated"`
+	DeferredNeedIDs   []string                         `json:"deferred_need_ids,omitempty"`
+	UnresolvedNeedIDs []string                         `json:"unresolved_need_ids,omitempty"`
 }
 
 // PlanGraphRecursiveDecompositions repeatedly searches the same validated
