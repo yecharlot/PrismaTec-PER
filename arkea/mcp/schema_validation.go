@@ -12,11 +12,11 @@ import (
 )
 
 const (
-	maxToolSchemaBytes = 64 * 1024
-	maxToolArgumentsBytes = 128 * 1024
-	maxSchemaDepth = 16
-	maxSchemaProperties = 128
-	maxArgumentArrayItems = 1024
+	maxToolSchemaBytes     = 64 * 1024
+	maxToolArgumentsBytes  = 128 * 1024
+	maxSchemaDepth         = 16
+	maxSchemaProperties    = 128
+	maxArgumentArrayItems  = 1024
 	maxArgumentStringBytes = 64 * 1024
 )
 
