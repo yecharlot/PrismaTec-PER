@@ -103,6 +103,8 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 	parentOutputUse := make(map[string]int)
 	seenBindings := make(map[string]struct{})
 	adjacency := make(map[string][]string)
+	entryComponents := make(map[string]struct{})
+	exitComponents := make(map[string]struct{})
 	for _, binding := range contract.Bindings {
 		key := binding.FromCapabilityID + "|" + binding.FromPortID + "->" + binding.ToCapabilityID + "|" + binding.ToPortID
 		if _, exists := seenBindings[key]; exists {
@@ -152,7 +154,7 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 				adjacency[binding.FromCapabilityID] = append(adjacency[binding.FromCapabilityID], binding.ToCapabilityID)
 			}
 		}
-		if source.DataType != target.DataType {
+		if binding.FromCapabilityID == "" && binding.ToCapabilityID != "" {\n\t\t\tentryComponents[binding.ToCapabilityID] = struct{}{}\n\t\t}\n\t\tif binding.FromCapabilityID != "" && binding.ToCapabilityID == "" {\n\t\t\texitComponents[binding.FromCapabilityID] = struct{}{}\n\t\t}\n\t\tif source.DataType != target.DataType {
 			result.Value = per.ZyrionFalse
 			result.Violations = append(result.Violations, fmt.Sprintf("incompatible binding types %q -> %q", source.DataType, target.DataType))
 			result.Explanation = "The proposed composition connects incompatible data types."
@@ -214,6 +216,21 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 		result.Violations = append(result.Violations, "child capability dependency graph contains a cycle")
 		result.Explanation = "The proposed composition contains a cyclic dependency."
 		return result, nil
+	}
+	reverse := make(map[string][]string)
+	for source, targets := range adjacency {
+		for _, target := range targets {
+			reverse[target] = append(reverse[target], source)
+		}
+	}
+	forwardReachable := reachableCompositionComponents(entryComponents, adjacency)
+	backwardReachable := reachableCompositionComponents(exitComponents, reverse)
+	for componentID := range components {
+		_, fromParent := forwardReachable[componentID]
+		_, toParent := backwardReachable[componentID]
+		if !fromParent || !toParent {
+			result.MissingBindings = append(result.MissingBindings, "component-not-on-parent-flow."+componentID)
+		}
 	}
 	sort.Strings(result.MissingBindings)
 	sort.Strings(result.MissingConstraints)
@@ -325,4 +342,26 @@ func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, co
 		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract omits graph proposal child capabilities")
 	}
 	return ValidateGraphComposition(contract)
+}
+
+
+func reachableCompositionComponents(starts map[string]struct{}, adjacency map[string][]string) map[string]struct{} {
+	reached := make(map[string]struct{}, len(starts))
+	queue := make([]string, 0, len(starts))
+	for id := range starts {
+		reached[id] = struct{}{}
+		queue = append(queue, id)
+	}
+	for len(queue) > 0 {
+		current := queue[0]
+		queue = queue[1:]
+		for _, next := range adjacency[current] {
+			if _, exists := reached[next]; exists {
+				continue
+			}
+			reached[next] = struct{}{}
+			queue = append(queue, next)
+		}
+	}
+	return reached
 }
