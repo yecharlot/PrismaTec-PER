@@ -29,8 +29,8 @@ type AgentGoal struct {
 	ID          string          `json:"id"`
 	ParentID    string          `json:"parent_id,omitempty"`
 	Description string          `json:"description"`
-	Priority       int             `json:"priority"`
-	Status         AgentGoalStatus `json:"status"`
+	Priority    int             `json:"priority"`
+	Status      AgentGoalStatus `json:"status"`
 	HypothesisIDs  []string        `json:"hypothesis_ids,omitempty"`
 	HypothesisID   string          `json:"hypothesis_id,omitempty"`
 	Rationale      string          `json:"rationale,omitempty"`
