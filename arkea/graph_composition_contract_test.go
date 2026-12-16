@@ -10,13 +10,13 @@ import (
 func validGraphCompositionContract() GraphCompositionContract {
 	return GraphCompositionContract{
 		ParentCapabilityID: "parent-composite",
-		ParentInputs: []GraphCompositionPort{{ID: "source", DataType: "record", Required: true}},
-		ParentOutputs: []GraphCompositionPort{{ID: "result", DataType: "report", Required: true}},
+		ParentInputs:       []GraphCompositionPort{{ID: "source", DataType: "record", Required: true}},
+		ParentOutputs:      []GraphCompositionPort{{ID: "result", DataType: "report", Required: true}},
 		Components: []GraphCompositionComponent{
 			{
 				CapabilityID: "normalizer",
-				Inputs: []GraphCompositionPort{{ID: "raw", DataType: "record", Required: true}},
-				Outputs: []GraphCompositionPort{{ID: "normalized", DataType: "record"}},
+				Inputs:       []GraphCompositionPort{{ID: "raw", DataType: "record", Required: true}},
+				Outputs:      []GraphCompositionPort{{ID: "normalized", DataType: "record"}},
 			},
 			{
 				CapabilityID: "analyzer",
@@ -102,7 +102,6 @@ func TestValidateGraphCompositionRejectsMultipleDrivers(t *testing.T) {
 	}
 }
 
-
 func TestValidateGraphCompositionForProposalRejectsForeignChild(t *testing.T) {
 	graph, need := graphDecompositionFixture(t)
 	proposals, err := DiscoverGraphDecompositions(graph, need, per.RootCID("root:agent"), 4, GraphDecompositionOptions{MaxCandidates: 8})
@@ -120,7 +119,6 @@ func TestValidateGraphCompositionForProposalRejectsForeignChild(t *testing.T) {
 	}
 }
 
-
 func TestValidateGraphCompositionKeepsDisconnectedChildIndeterminate(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Components = append(contract.Components, GraphCompositionComponent{CapabilityID: "unused", Outputs: []GraphCompositionPort{{ID: "orphan", DataType: "record"}}})
@@ -133,7 +131,6 @@ func TestValidateGraphCompositionKeepsDisconnectedChildIndeterminate(t *testing.
 	}
 }
 
-
 func TestValidateGraphCompositionRejectsExcessiveBudgets(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Bindings = make([]GraphCompositionBinding, maxGraphCompositionBindings+1)
@@ -141,7 +138,6 @@ func TestValidateGraphCompositionRejectsExcessiveBudgets(t *testing.T) {
 		t.Fatal("oversized composition binding budget was accepted")
 	}
 }
-
 
 func TestGraphCompositionContractBuilderUsesImmutableSourceInterfaces(t *testing.T) {
 	graph, need := graphDecompositionFixture(t)
