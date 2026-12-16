@@ -311,7 +311,6 @@ func (a *agent) reason(ctx context.Context, now time.Time) (arkea.ReasoningResul
 	return result, nil
 }
 
-
 type agentAction struct {
 	kind          string
 	sourceID      string
