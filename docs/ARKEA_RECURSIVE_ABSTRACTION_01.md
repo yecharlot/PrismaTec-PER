@@ -68,7 +68,6 @@ This is not the final recursive-abstraction engine. The following are deliberate
 
 - Build a graph-backed decomposition proposer that can cite exact abstraction, capability, relation, rule, observation, and evidence references.
 - Add an explicit composition operator with typed inputs, output contract, constraints, and provenance.
-- Add a conservative aggregate evaluator: any missing/indeterminate child keeps the parent plan indeterminate; contradiction cannot be outvoted.
 - Persist proposal plans and their revisions through the intellectual graph and PER RequestTransition, without granting candidates identity.
 - Design a separate, explicit promotion operation for candidates that should become persistent PER entities. Promotion must revalidate the source snapshot and require PER authorization.
 - Add tests for recursive cycles in semantic references, stale source versions, contradictory child candidates, retry/recovery, and process restart.
