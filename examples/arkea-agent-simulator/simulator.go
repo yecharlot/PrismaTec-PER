@@ -554,7 +554,9 @@ func summarizeStatement(facts []arkea.ReasoningFact, target arkea.Statement) []a
 	hasTrue, hasFalse, hasIndeterminate := false, false, false
 	var evidence []string
 	for _, fact := range facts {
-		if fact.Statement != target { continue }
+		if fact.Statement != target {
+			continue
+		}
 		evidence = append(evidence, fact.EvidenceCIDs...)
 		switch fact.Value {
 		case per.ZyrionTrue:
@@ -565,7 +567,9 @@ func summarizeStatement(facts []arkea.ReasoningFact, target arkea.Statement) []a
 			hasIndeterminate = true
 		}
 	}
-	if !hasTrue && !hasFalse && !hasIndeterminate { return nil }
+	if !hasTrue && !hasFalse && !hasIndeterminate {
+		return nil
+	}
 	value := per.ZyrionFalse
 	switch {
 	case hasTrue && (hasFalse || hasIndeterminate):
@@ -578,7 +582,9 @@ func summarizeStatement(facts []arkea.ReasoningFact, target arkea.Statement) []a
 	sort.Strings(evidence)
 	unique := evidence[:0]
 	for _, cid := range evidence {
-		if len(unique) == 0 || unique[len(unique)-1] != cid { unique = append(unique, cid) }
+		if len(unique) == 0 || unique[len(unique)-1] != cid {
+			unique = append(unique, cid)
+		}
 	}
 	return []arkea.ReasoningFact{{Statement: target, Value: value, EvidenceCIDs: unique}}
 }
