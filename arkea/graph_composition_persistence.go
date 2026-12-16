@@ -44,7 +44,7 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	if err != nil {
 		return GraphCompositionPersistenceResult{}, err
 	}
-	proposalRef := GraphObjectRef{RootCID: graph.RootCID, ObjectID: proposalID, Version: 1}
+	proposalRef := GraphObjectRef{RootCID:          graph.RootCID, ObjectID: proposalID, Version: 1}
 	var persistedProposal *GraphObject
 	for i := range graph.Objects {
 		object := &graph.Objects[i]
@@ -90,17 +90,17 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	}
 	relation := GraphRelation{
 		RootCID: graph.RootCID,
-		ID: validationID + ":assesses",
-		Kind: GraphAssessedBy,
-		Version: 1,
-		Source: proposalRef,
-		Target: GraphObjectRef{RootCID: graph.RootCID, ObjectID: validationID, Version: 1},
+		ID:               validationID + ":assesses",
+		Kind:             GraphAssessedBy,
+		Version:          1,
+		Source:           proposalRef,
+		Target:           GraphObjectRef{RootCID: graph.RootCID, ObjectID: validationID, Version: 1},
 		NonPropositional: true,
-		EvidenceCIDs: evidence,
+		EvidenceCIDs:     evidence,
 	}
 	result := GraphCompositionPersistenceResult{
 		ValidationID: validationID,
-		Assessment: assessment,
+		Assessment:   assessment,
 	}
 	var delta GraphDelta
 	existingObject := false
