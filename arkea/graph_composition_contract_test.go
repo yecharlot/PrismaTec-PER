@@ -60,21 +60,24 @@ func TestValidateGraphCompositionKeepsMissingCoverageIndeterminate(t *testing.T)
 func TestValidateGraphCompositionRejectsIncompatiblePortTypes(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.Components[1].Inputs[0].DataType = "image"
-	result, err := ValidateGraphComposition(contract)\n\tif err != nil {\n\t\tt.Fatal(err)\n\t}\n\tif result.Value != per.ZyrionFalse || len(result.Violations) == 0 {\n\t\tt.Fatalf("incompatible component port types were not rejected: %+v", result)\n\t}
+	result, err := ValidateGraphComposition(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != per.ZyrionFalse || len(result.Violations) == 0 {
+		t.Fatalf("incompatible component port types were not rejected: %+v", result)
+	}
 }
 
 func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract := validGraphCompositionContract()
-	contract.Bindings = append(contract.Bindings,
-		GraphCompositionBinding{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
-	)
-	if _, err := ValidateGraphComposition(contract); err == nil {
-		t.Fatal("cycle binding should fail type validation before cycle detection")
-	}
 	contract.Components[0].Inputs[0].DataType = "report"
 	contract.ParentInputs[0].DataType = "report"
 	contract.Components[1].Outputs[0].DataType = "record"
-	contract.ParentOutputs[0].DataType = "report"
+	contract.ParentOutputs[0].DataType = "record"
+	contract.Bindings = append(contract.Bindings,
+		GraphCompositionBinding{FromCapabilityID: "analyzer", FromPortID: "report", ToCapabilityID: "normalizer", ToPortID: "raw"},
+	)
 	result, err := ValidateGraphComposition(contract)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +92,11 @@ func TestValidateGraphCompositionRejectsMultipleDrivers(t *testing.T) {
 	contract.Bindings = append(contract.Bindings,
 		GraphCompositionBinding{FromPortID: "source", ToCapabilityID: "normalizer", ToPortID: "raw"},
 	)
-	if _, err := ValidateGraphComposition(contract); err == nil {
-		t.Fatal("multiple drivers for a component input were accepted")
+	result, err := ValidateGraphComposition(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != per.ZyrionFalse || len(result.Violations) == 0 {
+		t.Fatalf("multiple drivers were not rejected: %+v", result)
 	}
 }
