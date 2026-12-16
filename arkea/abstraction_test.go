@@ -142,12 +142,12 @@ func TestAbstractionPersistsTypedCapabilityInterfaces(t *testing.T) {
 func TestAbstractionRejectsInvalidTypedCapabilityInterfaces(t *testing.T) {
 	entity := testEntity(t)
 	base := AbstractionSpec{
-		Label: "typed processor",
+		Label:        "typed processor",
 		Capabilities: []Capability{{ID: "process", Description: "processes records", Contract: "returns processed records"}},
 	}
 	base.CapabilityInterfaces = []CapabilityInterface{{
 		CapabilityID: "missing",
-		Inputs: []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
+		Inputs:       []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
 	}}
 	if _, err := NewAbstraction(entity, base); err == nil {
 		t.Fatal("typed interface for unknown capability was accepted")
