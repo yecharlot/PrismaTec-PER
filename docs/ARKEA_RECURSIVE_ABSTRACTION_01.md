@@ -111,3 +111,32 @@ For this discovery path, an abstraction graph object's JSON payload must decode 
 6. Add benchmark corpora and adversarial tests for misleading lexical overlap, missing provenance, stale versions, and graph-scale performance.
 
 This increment demonstrates autonomous bounded graph retrieval and recursive proposal expansion from structured needs. It does not demonstrate general autonomous abstraction discovery from arbitrary natural language.
+
+
+## Typed composition verification and persistence 0.3
+
+The recursive proposal path now has a separate, explicit composition contract.
+
+- Parent and child capabilities declare typed input/output ports through `GraphCompositionContract`.
+- A binding connects a parent input or child output to a child input or parent output.
+- The verifier checks declared port existence, exact data-type compatibility, required input/output coverage, single-driver constraints, dependency cycles, and preservation of required constraint IDs.
+- Missing coverage or missing preserved constraints remains Zyrion Indeterminate.
+- Incompatible types, multiple drivers, and dependency cycles are Zyrion False.
+- `ValidateGraphCompositionForProposal` binds the contract to the exact proposed parent capability ID and exact two child capability IDs. A contract cannot substitute unrelated children.
+- `EvaluateGraphRecursiveCandidatesWithComposition` makes this structural check a gate before independently assessed candidate generation. A missing contract cannot pass.
+- `PersistGraphCompositionAssessment` recomputes the assessment, verifies that the exact proposal object was already committed, and persists the full contract plus result as a validation graph object and an `assessed-by` relation through PER. Repeated persistence is idempotent.
+
+### Deliberate boundary
+
+The typed port schema is currently supplied explicitly by the caller. Existing capability descriptions/contracts are still free text; ARKEA does not yet infer reliable machine-readable ports from those descriptions. Therefore, a Zyrion True composition result establishes only that the supplied interface contract is structurally complete and well-typed. It does not prove that the child implementations perform their advertised semantics, that the composition solves the original need, or that the contract itself is truthful. Those require independently grounded evidence and validation.
+
+### Next implementation steps
+
+1. Promote input/output ports into the canonical capability schema so source interfaces are retrieved from immutable abstraction versions rather than re-entered by callers.
+2. Add a typed parent output contract to the structured need and derive composition boundaries from it.
+3. Add graph-native derivation records linking the child outputs, composition rule, evidence, and parent candidate.
+4. Persist independent semantic assessments separately from structural contract validation.
+5. Add adversarial tests for disconnected components, irrelevant but type-compatible wiring, contract spoofing, stale source versions, and resource-bound behavior.
+6. Expose read-only composition planning through MCP; keep persistence and any candidate promotion behind explicit local approval and PER authorization.
+
+This increment turns recursive composition from a text-level proposal into a typed, inspectable, persistable structural contract. It remains a bounded mechanism, not general autonomous semantic understanding.
