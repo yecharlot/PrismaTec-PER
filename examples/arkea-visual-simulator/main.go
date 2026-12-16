@@ -48,7 +48,7 @@ func (s *memoryStore) LoadRecords(_ context.Context, root per.RootCID) ([]per.Re
 func (s *memoryStore) Claim(_ context.Context, worker string, limit int, lease time.Duration) ([]per.OutboxMessage, error) {
 	return nil, nil
 }
-func (s *memoryStore) Ack(context.Context, string, string) error { return nil }
+func (s *memoryStore) Ack(context.Context, string, string) error                      { return nil }
 func (s *memoryStore) Retry(context.Context, string, string, time.Time, string) error { return nil }
 
 type setOperation struct{ key, value string }
