@@ -67,7 +67,7 @@ func TestBuildToolResearchPlanReportsTiedGrantedCapabilities(t *testing.T) {
 	servers[0].Tools = append(servers[0].Tools, ToolDescriptor{
 		Name:        "search_device_location_alt",
 		Description: "Search inventory records for a device location and warehouse",
-		InputSchema: json.RawMessage(`{"type":"object","properties":{"device_id":{"type":"string"}},"required":["device_id"],"additionalProperties":false}`),
+		InputSchema: json.RawMessage(`{"type":"object","properties":{"device_id":{"type":"string"},"warehouse":{"type":"string"}},"required":["device_id"],"additionalProperties":false}`),
 	})
 	plan := BuildToolResearchPlan(researchTestQuestion(), servers, map[string]map[string]struct{}{
 		"inventory": {"search_device_location": {}, "search_device_location_alt": {}},
