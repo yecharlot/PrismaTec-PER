@@ -17,7 +17,7 @@ const (
 // A caller or bounded decomposition policy supplies the tree; ARKEA validates
 // and evaluates it rather than claiming unrestricted semantic discovery.
 type RecursiveAbstractionNode struct {
-	Request  CandidateRequest          `json:"request"`
+	Request  CandidateRequest           `json:"request"`
 	Children []RecursiveAbstractionNode `json:"children,omitempty"`
 }
 
@@ -41,11 +41,11 @@ type RecursiveAbstractionEntry struct {
 // RecursiveAbstractionPlan is a bounded, deterministic proposal tree.
 // Truncated means at least one child was deferred by a resource bound.
 type RecursiveAbstractionPlan struct {
-	ParentRootCID  string                    `json:"parent_root_cid"`
-	ParentVersion  uint64                    `json:"parent_version"`
-	Entries        []RecursiveAbstractionEntry `json:"entries"`
-	Truncated      bool                      `json:"truncated"`
-	DeferredNodes  int                       `json:"deferred_nodes"`
+	ParentRootCID string                     `json:"parent_root_cid"`
+	ParentVersion uint64                     `json:"parent_version"`
+	Entries       []RecursiveAbstractionEntry `json:"entries"`
+	Truncated     bool                       `json:"truncated"`
+	DeferredNodes int                        `json:"deferred_nodes"`
 }
 
 // PlanRecursiveAbstractions evaluates a caller-supplied decomposition tree.
@@ -72,7 +72,7 @@ func PlanRecursiveAbstractions(ctx context.Context, root RecursiveAbstractionNod
 		}
 		if depth > options.MaxDepth {
 			plan.Truncated = true
-			plan.DeferredNodes++
+			plan.DeferredNodes += countRecursiveNodes(node)
 			return nil
 		}
 		if len(plan.Entries) >= options.MaxNodes {
@@ -124,10 +124,17 @@ func PlanRecursiveAbstractions(ctx context.Context, root RecursiveAbstractionNod
 	return plan, nil
 }
 
-func countRecursiveNodes(node RecursiveAbstractionNode) int {
-	count := 1
-	for _, child := range node.Children {
-		count += countRecursiveNodes(child)
+// countRecursiveNodes is iterative so even a deeply nested deferred subtree
+// cannot exhaust the call stack while the planner reports its budget outcome.
+func countRecursiveNodes(root RecursiveAbstractionNode) int {
+	count := 0
+	stack := []RecursiveAbstractionNode{root}
+	for len(stack) > 0 {
+		last := len(stack) - 1
+		node := stack[last]
+		stack = stack[:last]
+		count++
+		stack = append(stack, node.Children...)
 	}
 	return count
 }
