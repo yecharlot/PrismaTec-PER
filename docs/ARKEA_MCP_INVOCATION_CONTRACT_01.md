@@ -56,7 +56,7 @@ The proposal must preserve unresolved fields instead of dropping them. A require
 
 The first implementation should support only direct, explainable mappings:
 
-- Exact semantic key matches where the schema property name or description explicitly identifies a target slot (for example, a property declared as the device identifier can receive the inquiry subject only when the subject is explicitly typed/identified as that identifier).
+- Exact canonical names from the initial mapping registry only: `target_subject`, `target_predicate`, and `target_object` map to those exact fields of the persisted inquiry target; `inquiry_id`, `inquiry_rationale`, and `inquiry_mode` map to their corresponding inquiry fields. Tool descriptions are not used to establish a mapping.
 - Exact typed values from explicitly supplied local context, referenced by stable source ID.
 - Enumerated values only when the source value exactly matches an allowed enum member.
 
@@ -85,7 +85,21 @@ The validator must check the final serialized argument object, not merely the pr
 
 The current branch implements a fail-closed validator for the subset above in `arkea/mcp/schema_validation.go`, and routes the existing `Client.CallTool` argument gate through it. It rejects unsupported keywords, schema-valued `additionalProperties`, malformed/trailing JSON, duplicate object keys, excessive payloads/depth/property counts/array sizes/string sizes, and nested type/required/enum/range/length violations.
 
-Current hard limits: 64 KiB schema, 128 KiB argument payload, nesting depth 16 for schema/value validation (the duplicate-key scanner allows two framing levels), 128 object members, 1,024 array items, and 64 KiB per string or object key. This is a deliberately bounded subset, not a claim of full JSON Schema compliance. The validator does not yet create argument proposals, persist review records, or authorize invocation.
+Current hard limits: 64 KiB schema, 128 KiB argument payload, nesting depth 16 for schema/value validation (the duplicate-key scanner allows two framing levels), 128 object members, 1,024 array items, and 64 KiB per string or object key. This is a deliberately bounded subset, not a claim of full JSON Schema compliance. The validator does not persist review records or authorize invocation.
+
+### Argument proposal implementation status
+
+The branch now implements an in-memory proposal builder in `arkea/mcp/argument_proposal.go`:
+
+- `PERInquiryResearchPlanner.ProposeArguments(questionID)` resolves the question from committed pending PER inquiry records. It requires the committed inquiry plan ID and opening event CID; caller-supplied inquiry content is not accepted.
+- `Client.BuildToolArgumentProposal` rechecks the current deterministic research plan, exact local grant, and currently discovered tool schema before building the proposal.
+- The first mapping registry is intentionally narrow and versioned: `inquiry_id`, `target_subject`, `target_predicate`, `target_object`, `inquiry_rationale`, and `inquiry_mode`. Each copies a string from one exact `InquiryQuestion` field. Generic names such as `device_id`, `warehouse_id`, or `query` are never populated by guessing.
+- Tool descriptions and free-form model output are not mapping sources. No local context mapping, identifier resolution, normalization, or domain-specific transformation is implemented.
+- Every declared property receives a provenance/status record. Unmapped optional properties remain omitted and marked missing; unmapped required properties block readiness. Type, enum, and string constraints are checked before readiness.
+- The proposal binds the committed inquiry event reference, inquiry plan ID, research plan ID, exact server/tool, server metadata, exact schema bytes/digest, serialized argument bytes/digest, and local grant snapshot digest. `ValidateToolArgumentProposal` verifies content integrity.
+- The MCP tool `arkea.propose_mcp_arguments` exposes this proposal operation through trusted local wiring. It accepts only `question_id`; it does not accept caller-supplied fields, schemas, grants, or argument values.
+
+This is proposal generation only. Proposals are not yet persisted through PER, review decisions are not implemented, and `Client.CallTool` has not yet been changed to require an approved proposal. A local caller with an existing grant can still call the client API directly; the approval gate is a separate required phase.
 
 ## Invocation state machine
 
