@@ -156,3 +156,39 @@ func TestClientSerializesCallsAndClosesTransports(t *testing.T) {
 		t.Fatal("expected close to clear registry")
 	}
 }
+
+
+func TestClientHonorsAdvertisedToolCapability(t *testing.T) {
+	transport := &fakeTransport{responses: map[string]json.RawMessage{
+		"initialize": json.RawMessage(\`{"protocolVersion":"2025-11-25","capabilities":{},"serverInfo":{"name":"resource-only","version":"1"}}\`),
+	}}
+	client := NewClient()
+	descriptor, err := client.RegisterServer(context.Background(), "resource-only", transport, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(descriptor.Tools) != 0 {
+		t.Fatalf("server without tools capability must expose no tools: %+v", descriptor.Tools)
+	}
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	for _, method := range transport.requests {
+		if method == "tools/list" {
+			t.Fatal("client requested tools/list without advertised tools capability")
+		}
+	}
+}
+
+func TestClientRejectsNonArrayToolContent(t *testing.T) {
+	client := NewClient()
+	transport := validFakeTransport()
+	transport.responses["tools/call"] = json.RawMessage(\`{"content":"not-an-array","isError":false}\`)
+	if _, err := client.RegisterServer(context.Background(), "catalog", transport, []ToolGrant{
+		{ServerID: "catalog", ToolName: "lookup"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.CallTool(context.Background(), "catalog", "lookup", json.RawMessage(\`{"query":"test"}\`)); err == nil {
+		t.Fatal("expected non-array MCP content to be rejected")
+	}
+}
