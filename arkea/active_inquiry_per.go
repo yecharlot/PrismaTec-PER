@@ -697,8 +697,15 @@ func (m *PERActiveInquiryMemory) ReceiveObservationWithEvidence(
 	expectedVersion uint64,
 	now time.Time,
 ) (ActiveInquiryEvent, string, error) {
-	if m == nil || m.store == nil || len(evidence) == 0 || len(evidence) > 128<<10 {
+	if m == nil || m.entity == nil || m.store == nil || ctx == nil ||
+		questionID == "" || observationID == "" || sourceID == "" || now.IsZero() {
+		return ActiveInquiryEvent{}, "", fmt.Errorf("arkea: invalid external observation receipt")
+	}
+	if len(evidence) == 0 || len(evidence) > 128<<10 {
 		return ActiveInquiryEvent{}, "", fmt.Errorf("arkea: external observation evidence must contain 1..131072 bytes")
+	}
+	if err := validateFact(observation); err != nil {
+		return ActiveInquiryEvent{}, "", err
 	}
 	cid, err := m.store.PutBlock(ctx, evidence)
 	if err != nil {
