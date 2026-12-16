@@ -2,6 +2,7 @@ package arkea
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
@@ -111,7 +112,7 @@ func TestPlanNextAgentActionDoesNotMutateCallerContext(t *testing.T) {
 	if _, err := PlanNextAgentAction(context.Background(), fixedAgentPolicy{proposal("a", "read", 1, 1)}, input); err != nil {
 		t.Fatal(err)
 	}
-	if input.Goals[0] != original {
+	if !reflect.DeepEqual(input.Goals[0], original) {
 		t.Fatal("policy evaluation mutated caller goal slice")
 	}
 }
