@@ -173,8 +173,14 @@ func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 	for left, right := 0, len(reordered.Bindings)-1; left < right; left, right = left+1, right-1 {
 		reordered.Bindings[left], reordered.Bindings[right] = reordered.Bindings[right], reordered.Bindings[left]
 	}
-	reordered.RequiredConstraintIDs = []string{"retention", "privacy"}
-	reordered.PreservedConstraintIDs = []string{"retention", "privacy"}
+	reordered.RequiredConstraintIDs = append([]string(nil), contract.RequiredConstraintIDs...)
+	reordered.PreservedConstraintIDs = append([]string(nil), contract.PreservedConstraintIDs...)
+	for left, right := 0, len(reordered.RequiredConstraintIDs)-1; left < right; left, right = left+1, right-1 {
+		reordered.RequiredConstraintIDs[left], reordered.RequiredConstraintIDs[right] = reordered.RequiredConstraintIDs[right], reordered.RequiredConstraintIDs[left]
+	}
+	for left, right := 0, len(reordered.PreservedConstraintIDs)-1; left < right; left, right = left+1, right-1 {
+		reordered.PreservedConstraintIDs[left], reordered.PreservedConstraintIDs[right] = reordered.PreservedConstraintIDs[right], reordered.PreservedConstraintIDs[left]
+	}
 	second, err := PersistGraphCompositionAssessment(
 		ctx, graphStore, *plan.Root.Proposal, reordered, entity.Snapshot().Version, time.Now().UTC(),
 	)
