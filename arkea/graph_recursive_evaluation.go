@@ -12,12 +12,12 @@ type GraphRecursiveCandidateAssessments struct {
 }
 
 type GraphRecursiveCandidateEntry struct {
-	NeedID    string                `json:"need_id"`
-	Depth     int                   `json:"depth"`
-	Candidate *AbstractionCandidate `json:"candidate,omitempty"`
-	Value     per.ZyrionValue       `json:"value"`
-	Decision  ValidationDecision    `json:"decision"`
-	Reason    string                    `json:"reason,omitempty"`
+	NeedID      string                      `json:"need_id"`
+	Depth       int                         `json:"depth"`
+	Candidate   *AbstractionCandidate       `json:"candidate,omitempty"`
+	Value       per.ZyrionValue             `json:"value"`
+	Decision    ValidationDecision          `json:"decision"`
+	Reason      string                      `json:"reason,omitempty"`
 	Composition *GraphCompositionAssessment `json:"composition,omitempty"`
 }
 
@@ -28,9 +28,9 @@ type GraphRecursiveCandidateEvaluation struct {
 	Aggregate     RecursiveAbstractionAssessment `json:"aggregate"`
 }
 
-// EvaluateGraphRecursiveCandidates independently validates every discovered
-// composition proposal. The caller supplies evidence-bearing assessments;
-// missing assessments remain Indeterminate and never become synthetic proof.
+// EvaluateGraphRecursiveCandidates validates discovered proposals using
+// independent evidence-bearing assessments. Missing assessments remain
+// Indeterminate and never become synthetic proof.
 func EvaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, assessments map[string]GraphRecursiveCandidateAssessments) (GraphRecursiveCandidateEvaluation, error) {
 	return evaluateGraphRecursiveCandidates(plan, assessments, nil, false)
 }
@@ -70,38 +70,38 @@ func evaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 				}
 				entry.Composition = &composition
 				entry.Value = composition.Value
-				entry.Decision = DecisionGatherEvidence
 				if composition.Value != per.ZyrionTrue {
 					entry.Reason = composition.Explanation
 				}
 			}
-			supplied, exists := assessments[node.Need.ID]
-			if requireComposition && entry.Composition == nil {\n\t\t\t\tresult.Entries = append(result.Entries, entry)\n\t\t\t} else if entry.Composition != nil && entry.Composition.Value != per.ZyrionTrue {
+
+			if requireComposition && entry.Composition == nil {
 				result.Entries = append(result.Entries, entry)
-			} else if !exists {
-				entry.Reason = "independent need and candidate assessments have not been supplied"
+			} else if entry.Composition != nil && entry.Composition.Value != per.ZyrionTrue {
 				result.Entries = append(result.Entries, entry)
 			} else {
-				request, err := BuildCandidateRequest(*node.Proposal, supplied.Need, supplied.Candidate)
-				if err != nil {
-					return fmt.Errorf("arkea: build candidate for need %q: %w", node.Need.ID, err)
-				}
-				candidate, err := GenerateCandidate(request)
-				if err != nil {
-					return fmt.Errorf("arkea: validate candidate for need %q: %w", node.Need.ID, err)
-				}
-				entry.Candidate = &candidate
-				entry.Value = candidate.Validation.Value
-				entry.Decision = candidate.Validation.Decision
-				if entry.Composition != nil && entry.Composition.Value == per.ZyrionTrue {
+				supplied, exists := assessments[node.Need.ID]
+				if !exists {
+					entry.Reason = "independent need and candidate assessments have not been supplied"
+					result.Entries = append(result.Entries, entry)
+				} else {
+					request, err := BuildCandidateRequest(*node.Proposal, supplied.Need, supplied.Candidate)
+					if err != nil {
+						return fmt.Errorf("arkea: build candidate for need %q: %w", node.Need.ID, err)
+					}
+					candidate, err := GenerateCandidate(request)
+					if err != nil {
+						return fmt.Errorf("arkea: validate candidate for need %q: %w", node.Need.ID, err)
+					}
+					entry.Candidate = &candidate
 					entry.Value = candidate.Validation.Value
 					entry.Decision = candidate.Validation.Decision
-				}
-				if !candidate.Eligible && entry.Reason == "" {
-					entry.Reason = candidate.Validation.Explanation
+					if !candidate.Eligible && entry.Reason == "" {
+						entry.Reason = candidate.Validation.Explanation
+					}
+					result.Entries = append(result.Entries, entry)
 				}
 			}
-			result.Entries = append(result.Entries, entry)
 		} else {
 			result.Entries = append(result.Entries, GraphRecursiveCandidateEntry{
 				NeedID: node.Need.ID, Depth: node.Depth,
