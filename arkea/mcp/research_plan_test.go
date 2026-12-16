@@ -23,12 +23,12 @@ func researchTestServers() []ServerDescriptor {
 			ServerID: "inventory", Name: "Inventory MCP",
 			Tools: []ToolDescriptor{
 				{
-					Name: "search_device_location",
+					Name:        "search_device_location",
 					Description: "Search inventory records for a device location and warehouse",
 					InputSchema: json.RawMessage(`{"type":"object","properties":{"device_id":{"type":"string"},"warehouse":{"type":"string"}},"required":["device_id"],"additionalProperties":false}`),
 				},
 				{
-					Name: "list_suppliers",
+					Name:        "list_suppliers",
 					Description: "List supplier catalog entries",
 					InputSchema: json.RawMessage(`{"type":"object","properties":{"limit":{"type":"integer"}},"required":[],"additionalProperties":false}`),
 				},
@@ -65,7 +65,7 @@ func TestBuildToolResearchPlanDoesNotSelectWithoutGrant(t *testing.T) {
 func TestBuildToolResearchPlanReportsTiedGrantedCapabilities(t *testing.T) {
 	servers := researchTestServers()
 	servers[0].Tools = append(servers[0].Tools, ToolDescriptor{
-		Name: "find_device_location",
+		Name:        "find_device_location",
 		Description: "Search inventory records for a device location and warehouse",
 		InputSchema: json.RawMessage(`{"type":"object","properties":{"device_id":{"type":"string"}},"required":["device_id"],"additionalProperties":false}`),
 	})
