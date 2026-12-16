@@ -14,13 +14,13 @@ const maxToolInterpretationBytes = 64 * 1024
 // ToolInterpretation is a semantic reading of text returned by an MCP tool.
 // Assertions remain Zyrion-Indeterminate: interpretation is not verification.
 type ToolInterpretation struct {
-	InvocationID string                   `json:"invocation_id"`
-	ServerID     string                   `json:"server_id"`
-	ServerName   string                   `json:"server_name"`
-	ToolName     string                   `json:"tool_name"`
+	InvocationID string                    `json:"invocation_id"`
+	ServerID     string                    `json:"server_id"`
+	ServerName   string                    `json:"server_name"`
+	ToolName     string                    `json:"tool_name"`
 	Assertions   []arkea.SemanticAssertion `json:"assertions"`
-	Unresolved   []string                 `json:"unresolved,omitempty"`
-	Complete     bool                     `json:"complete"`
+	Unresolved   []string                  `json:"unresolved,omitempty"`
+	Complete     bool                      `json:"complete"`
 }
 
 // InterpretToolObservation sends only text content blocks through ARKEA's
@@ -45,10 +45,10 @@ func InterpretToolObservation(observation ToolObservation, language string) (Too
 	}
 	result := ToolInterpretation{
 		InvocationID: observation.InvocationID,
-		ServerID: observation.ServerID,
-		ServerName: observation.ServerName,
-		ToolName: observation.ToolName,
-		Complete: true,
+		ServerID:     observation.ServerID,
+		ServerName:   observation.ServerName,
+		ToolName:     observation.ToolName,
+		Complete:     true,
 	}
 	totalBytes := 0
 	textBlocks := 0
