@@ -89,7 +89,7 @@ func EvaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 	assessmentEntries := make([]RecursiveAbstractionEntry, 0, len(result.Entries))
 	for _, entry := range result.Entries {
 		candidate := AbstractionCandidate{
-			Eligible: entry.Candidate != nil && entry.Candidate.Eligible,
+			Eligible:   entry.Candidate != nil && entry.Candidate.Eligible,
 			Validation: ValidationReport{Value: entry.Value, Decision: entry.Decision},
 		}
 		assessmentEntries = append(assessmentEntries, RecursiveAbstractionEntry{Candidate: candidate})
