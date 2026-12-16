@@ -28,6 +28,8 @@ var supportedSchemaKeywords = map[string]struct{}{
 
 // ValidateJSONSchema validates a JSON value against ARKEA's bounded JSON Schema
 // subset. Unknown keywords and duplicate object keys fail closed.
+func validateToolArguments(rawSchema, rawValue []byte) error { return ValidateJSONSchema(rawSchema, rawValue) }
+
 func ValidateJSONSchema(rawSchema, rawValue []byte) error {
 	if len(rawSchema) == 0 || len(rawSchema) > maxSchemaBytes {
 		return fmt.Errorf("schema size is outside the supported limit")
@@ -122,6 +124,7 @@ func walkJSONValue(decoder *json.Decoder, depth int) error {
 			if !ok {
 				return fmt.Errorf("object member name is not a string")
 			}
+			if len(key) > maxStringBytes { return fmt.Errorf("JSON object member name exceeds limit") }
 			if _, duplicate := seen[key]; duplicate {
 				return fmt.Errorf("duplicate object member %q", key)
 			}
@@ -289,9 +292,11 @@ func validateSchemaValue(schema map[string]any, value any, path string, depth in
 		if !ok { return fmt.Errorf("%s: expected object", path) }
 		properties := map[string]any{}
 		if raw, ok := schema["properties"].(map[string]any); ok { properties = raw }
-		for _, rawName := range schema["required"].([]any) {
-			name := rawName.(string)
-			if _, exists := object[name]; !exists { return fmt.Errorf("%s.%s: required property is missing", path, name) }
+		if required, ok := schema["required"].([]any); ok {
+			for _, rawName := range required {
+				name := rawName.(string)
+				if _, exists := object[name]; !exists { return fmt.Errorf("%s.%s: required property is missing", path, name) }
+			}
 		}
 		additional, _ := schema["additionalProperties"].(bool)
 		for name, item := range object {
