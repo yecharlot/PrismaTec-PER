@@ -60,14 +60,14 @@ type agentView struct {
 }
 
 type simulationReport struct {
-	Scenario       string                 `json:"scenario"`
-	Agents         []agentView            `json:"agents"`
-	Derived        []arkea.ReasoningFact  `json:"derived"`
+	Scenario       string                `json:"scenario"`
+	Agents         []agentView           `json:"agents"`
+	Derived        []arkea.ReasoningFact `json:"derived"`
 	Contradictions []arkea.Statement     `json:"contradictions"`
-	Validation     validationView         `json:"validation"`
-	Events         []string                `json:"events"`
-	Recovered      bool                    `json:"recovered"`
-	Complete       bool                    `json:"complete"`
+	Validation     validationView        `json:"validation"`
+	Events         []string              `json:"events"`
+	Recovered      bool                  `json:"recovered"`
+	Complete       bool                  `json:"complete"`
 }
 
 type validationView struct {
