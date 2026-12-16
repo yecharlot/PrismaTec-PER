@@ -64,7 +64,7 @@ func evaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 			if requireComposition && !hasContract {
 				entry.Reason = "explicit typed parent/child composition contract has not been supplied"
 			} else if requireComposition {
-				composition, err := ValidateGraphComposition(contract)
+				composition, err := ValidateGraphCompositionForProposal(*node.Proposal, contract)
 				if err != nil {
 					return fmt.Errorf("arkea: validate composition for need %q: %w", node.Need.ID, err)
 				}
