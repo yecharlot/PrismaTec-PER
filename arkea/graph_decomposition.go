@@ -303,7 +303,7 @@ func BuildCandidateRequest(proposal GraphDecompositionProposal, needAssessments,
 		ParentRootCID: proposal.ParentRootCID, ParentVersion: proposal.ParentVersion,
 		Need: cloneNeed(proposal.Need), SourceAbstractions: sourceAbstractions,
 		Sources: sources, ProposedCapability: proposal.ProposedCapability,
-		NeedAssessments: append([]DimensionAssessment(nil), needAssessments...),
+		NeedAssessments:      append([]DimensionAssessment(nil), needAssessments...),
 		CandidateAssessments: append([]DimensionAssessment(nil), candidateAssessments...),
 	}, nil
 }
