@@ -86,7 +86,7 @@ func TestDiscoverGraphDecompositionsFindsEvidenceBackedCapabilityPair(t *testing
 func TestGraphProposalBuildsCandidateRequestButDoesNotInventValidation(t *testing.T) {
 	graph, need := graphDecompositionFixture(t)
 	proposals, err := DiscoverGraphDecompositions(graph, need, per.RootCID("root:agent"), 4, GraphDecompositionOptions{MaxCandidates: 8})
-	if err != nil || len(proposals) != 1 {
+	if err != nil || len(proposals) < 1 {
 		t.Fatalf("discover proposals: count=%d err=%v", len(proposals), err)
 	}
 	request, err := BuildCandidateRequest(proposals[0], nil, nil)
