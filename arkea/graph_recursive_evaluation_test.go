@@ -102,7 +102,6 @@ func TestEvaluateGraphRecursiveCandidatesRejectsContradictedComposition(t *testi
 	}
 }
 
-
 func graphCompositionContractsForPlan(t *testing.T, plan GraphRecursiveDecompositionPlan) map[string]GraphCompositionContract {
 	t.Helper()
 	contracts := make(map[string]GraphCompositionContract)
@@ -198,7 +197,6 @@ func TestEvaluateGraphRecursiveCandidatesAppliesTypedCompositionGate(t *testing.
 		t.Fatalf("unresolved recursive frontier should keep aggregate indeterminate: %+v", evaluation.Aggregate)
 	}
 }
-
 
 func TestEvaluateGraphRecursiveCandidatesRequiresSemanticEvidenceAfterStructuralPass(t *testing.T) {
 	graph, need := graphDecompositionFixture(t)
