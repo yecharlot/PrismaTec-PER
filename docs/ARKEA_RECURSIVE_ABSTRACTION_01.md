@@ -117,12 +117,12 @@ This increment demonstrates autonomous bounded graph retrieval and recursive pro
 
 The recursive proposal path now has a separate, explicit composition contract.
 
-- Parent and child capabilities declare typed input/output ports through `GraphCompositionContract`.
+- Child capabilities now declare typed input/output ports in the versioned `Abstraction.CapabilityInterfaces` schema. `GraphCompositionContractFromProposal` imports those ports from the exact source abstraction versions; the parent boundary and bindings remain explicit inputs.
 - A binding connects a parent input or child output to a child input or parent output.
 - The verifier checks declared port existence, exact data-type compatibility, required input/output coverage, single-driver constraints, dependency cycles, and preservation of required constraint IDs.
 - Missing coverage or missing preserved constraints remains Zyrion Indeterminate.
 - Incompatible types, multiple drivers, and dependency cycles are Zyrion False.
-- `ValidateGraphCompositionForProposal` binds the contract to the exact proposed parent capability ID and exact two child capability IDs. A contract cannot substitute unrelated children.
+- `ValidateGraphCompositionForProposal` binds the contract to the exact proposed parent capability ID, child capability IDs, source RootCID/object/version references, and immutable port declarations. A contract cannot substitute unrelated children or rewrite a source interface.
 - `EvaluateGraphRecursiveCandidatesWithComposition` makes this structural check a gate before independently assessed candidate generation. A missing contract cannot pass.
 - `PersistGraphCompositionAssessment` recomputes the assessment, verifies that the exact proposal object was already committed, and persists the full contract plus result as a validation graph object and an `assessed-by` relation through PER. Repeated persistence is idempotent.
 
