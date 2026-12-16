@@ -99,7 +99,6 @@ func TestInterpretToolObservationEnforcesTextLimit(t *testing.T) {
 	}
 }
 
-
 func TestToolInterpretationDoesNotFlattenNegativeClaims(t *testing.T) {
 	observation := ToolObservation{
 		InvocationID: "invocation-21", ServerID: "remote", ServerName: "remote", ToolName: "query",
