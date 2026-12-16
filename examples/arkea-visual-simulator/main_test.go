@@ -8,10 +8,14 @@ import (
 
 func TestSimulatorRunsRealARKEAReasoningAndPERTransitions(t *testing.T) {
 	s, err := newSimulator()
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	first, err := s.run(false)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if first.Version != 1 || first.PreviousVersion != 0 || first.TransitionHash == "" {
 		t.Fatalf("first PER transition not committed: %+v", first)
 	}
@@ -26,7 +30,9 @@ func TestSimulatorRunsRealARKEAReasoningAndPERTransitions(t *testing.T) {
 	}
 
 	second, err := s.run(true)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if second.Version != 2 || second.PreviousVersion != 1 || second.RootCID != first.RootCID {
 		t.Fatalf("PER identity or version continuity broken: first=%+v second=%+v", first, second)
 	}
@@ -43,7 +49,9 @@ func TestSimulatorRunsRealARKEAReasoningAndPERTransitions(t *testing.T) {
 
 func hasDerived(result response, subject, object, value string) bool {
 	for _, d := range result.Derivations {
-		if d.Conclusion.Subject == subject && d.Conclusion.Object == object && d.Value == value { return true }
+		if d.Conclusion.Subject == subject && d.Conclusion.Object == object && d.Value == value {
+			return true
+		}
 	}
 	return false
 }
