@@ -247,9 +247,9 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	return ToolObservation{
 		InvocationID: fmt.Sprintf("arkea-mcp-invocation:%d", c.invocation.Add(1)),
 		ServerID:     serverID, ServerName: server.descriptor.Name, ToolName: toolName,
-		Content:      append(json.RawMessage(nil), result.Content...),
-		Structured:   append(json.RawMessage(nil), result.StructuredContent...),
-		IsError:      result.IsError,
+		Content:    append(json.RawMessage(nil), result.Content...),
+		Structured: append(json.RawMessage(nil), result.StructuredContent...),
+		IsError:    result.IsError,
 	}, nil
 }
 
