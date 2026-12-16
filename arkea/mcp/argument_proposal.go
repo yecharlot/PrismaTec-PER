@@ -340,4 +340,3 @@ func (p *PERInquiryResearchPlanner) ProposeArguments(questionID string) (ToolArg
 	}
 	return ToolArgumentProposal{}, fmt.Errorf("arkea MCP: committed inquiry %q not found", questionID)
 }
-
