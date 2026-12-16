@@ -49,7 +49,6 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 	}
 }
 
-
 type fixedResearchPlanner struct {
 	calledWith string
 	plan       ToolResearchPlan
