@@ -8,13 +8,12 @@ import (
 	"fmt"
 	"sort"
 	"time"
-
 )
 
 type GraphRecursivePersistenceResult struct {
 	Event              *IntellectualGraphEvent `json:"event,omitempty"`
-	PersistedProposals int                      `json:"persisted_proposals"`
-	AlreadyPresent     bool                     `json:"already_present"`
+	PersistedProposals int                     `json:"persisted_proposals"`
+	AlreadyPresent     bool                    `json:"already_present"`
 }
 
 // PersistGraphRecursiveDecomposition appends proposal objects and typed
@@ -120,10 +119,10 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 				relationID := parentID + ":decomposes-into:" + childID
 				relation := GraphRelation{
 					RootCID: graph.RootCID, ID: relationID, Kind: GraphDecomposesInto, Version: 1,
-					Source: GraphObjectRef{RootCID: graph.RootCID, ObjectID: parentID, Version: 1},
-					Target: GraphObjectRef{RootCID: graph.RootCID, ObjectID: childID, Version: 1},
+					Source:           GraphObjectRef{RootCID: graph.RootCID, ObjectID: parentID, Version: 1},
+					Target:           GraphObjectRef{RootCID: graph.RootCID, ObjectID: childID, Version: 1},
 					NonPropositional: true,
-					EvidenceCIDs: append([]string(nil), child.Need.EvidenceCIDs...),
+					EvidenceCIDs:     append([]string(nil), child.Need.EvidenceCIDs...),
 				}
 				key := graphObjectKey(relation.ID, relation.Version)
 				if previous, exists := existingRelations[key]; exists {
@@ -157,7 +156,6 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 	result.Event = &event
 	return result, nil
 }
-
 
 
 // recursiveProposalObjectID derives the stable graph object identity from the
