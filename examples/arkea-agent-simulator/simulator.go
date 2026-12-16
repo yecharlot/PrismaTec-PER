@@ -488,12 +488,8 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 	if err != nil {
 		return simulationReport{}, err
 	}
-	derived := make([]arkea.ReasoningFact, 0)
-	for _, fact := range final.Facts {
-		if fact.Statement.Subject == "network" && fact.Statement.Predicate == "coverage" {
-			derived = append(derived, fact)
-		}
-	}
+	target := arkea.Statement{Subject: "network", Predicate: "coverage", Object: "gap"}
+	derived := summarizeStatement(final.Facts, target)
 	report := w.report(ctx, derived, final.Contradictions, false)
 	report.Scenario = "persistent-agent-network-investigation"
 	report.Events = events
@@ -552,4 +548,37 @@ func decisionName(decision arkea.ValidationDecision) string {
 	default:
 		return "UNKNOWN"
 	}
+}
+
+func summarizeStatement(facts []arkea.ReasoningFact, target arkea.Statement) []arkea.ReasoningFact {
+	hasTrue, hasFalse, hasIndeterminate := false, false, false
+	var evidence []string
+	for _, fact := range facts {
+		if fact.Statement != target { continue }
+		evidence = append(evidence, fact.EvidenceCIDs...)
+		switch fact.Value {
+		case per.ZyrionTrue:
+			hasTrue = true
+		case per.ZyrionFalse:
+			hasFalse = true
+		case per.ZyrionIndeterminate:
+			hasIndeterminate = true
+		}
+	}
+	if !hasTrue && !hasFalse && !hasIndeterminate { return nil }
+	value := per.ZyrionFalse
+	switch {
+	case hasTrue && (hasFalse || hasIndeterminate):
+		value = per.ZyrionIndeterminate
+	case hasTrue:
+		value = per.ZyrionTrue
+	case hasIndeterminate:
+		value = per.ZyrionIndeterminate
+	}
+	sort.Strings(evidence)
+	unique := evidence[:0]
+	for _, cid := range evidence {
+		if len(unique) == 0 || unique[len(unique)-1] != cid { unique = append(unique, cid) }
+	}
+	return []arkea.ReasoningFact{{Statement: target, Value: value, EvidenceCIDs: unique}}
 }
