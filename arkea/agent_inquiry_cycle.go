@@ -48,12 +48,12 @@ func RunPersistentAgentInquiryCycle(
 	ctx context.Context,
 	entity *per.Entity,
 	store *per.IPFSStore,
-	actorID, capability string,
+	actorID, agentCapability, graphCapability, inquiryCapability string,
 	maxQuestions int,
 	now time.Time,
 ) (AgentInquiryCycleResult, error) {
 	if ctx == nil || entity == nil || store == nil || strings.TrimSpace(actorID) == "" ||
-		strings.TrimSpace(capability) == "" || maxQuestions < 1 || maxQuestions > 256 || now.IsZero() {
+		strings.TrimSpace(agentCapability) == "" || strings.TrimSpace(graphCapability) == "" || strings.TrimSpace(inquiryCapability) == "" || maxQuestions < 1 || maxQuestions > 256 || now.IsZero() {
 		return AgentInquiryCycleResult{}, fmt.Errorf("arkea: invalid persistent agent inquiry-cycle request")
 	}
 	state, err := LoadPersistentAgentState(entity)
@@ -76,11 +76,11 @@ func RunPersistentAgentInquiryCycle(
 	}
 	sort.Slice(activeRoots, func(i, j int) bool { return activeRoots[i].ID < activeRoots[j].ID })
 
-	graphStore, err := NewPERIntellectualGraph(entity, store, actorID, capability)
+	graphStore, err := NewPERIntellectualGraph(entity, store, actorID, graphCapability)
 	if err != nil {
 		return AgentInquiryCycleResult{}, err
 	}
-	memory, err := NewPERActiveInquiryMemory(entity, store, actorID, capability)
+	memory, err := NewPERActiveInquiryMemory(entity, store, actorID, inquiryCapability)
 	if err != nil {
 		return AgentInquiryCycleResult{}, err
 	}
@@ -218,7 +218,7 @@ func RunPersistentAgentInquiryCycle(
 		// that decision; the current descriptor must not relabel it as current.
 		state.LastDecision = nil
 		expected := entity.Snapshot().Version
-		if err := CommitPersistentAgentState(ctx, entity, actorID, capability, expected, state); err != nil {
+		if err := CommitPersistentAgentState(ctx, entity, actorID, agentCapability, expected, state); err != nil {
 			return AgentInquiryCycleResult{}, fmt.Errorf("arkea: persist derived inquiry subgoals: %w", err)
 		}
 	}
