@@ -16,8 +16,8 @@ func graphAbstractionObject(t *testing.T, graphRoot per.RootCID, id string, sour
 		Capabilities: []Capability{capability},
 		CapabilityInterfaces: []CapabilityInterface{{
 			CapabilityID: capability.ID,
-			Inputs: []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
-			Outputs: []CapabilityPort{{ID: "output", DataType: "record"}},
+			Inputs:       []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
+			Outputs:      []CapabilityPort{{ID: "output", DataType: "record"}},
 		}},
 	}
 	payload, err := json.Marshal(abstraction)
