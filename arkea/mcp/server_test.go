@@ -51,12 +51,12 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 
 
 type fixedResearchPlanner struct {
-	questionID string
+	calledWith string
 	plan       ToolResearchPlan
 }
 
-func (p fixedResearchPlanner) PlanResearch(questionID string) (ToolResearchPlan, error) {
-	p.questionID = questionID
+func (p *fixedResearchPlanner) PlanResearch(questionID string) (ToolResearchPlan, error) {
+	p.calledWith = questionID
 	return p.plan, nil
 }
 
@@ -86,7 +86,7 @@ func TestMCPResearchPlanningUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
 		Reason: "one locally granted capability matched", RequiresReview: true,
 		Selected: &ResearchCandidate{ServerID: "inventory", ToolName: "lookup", Granted: true, Score: 5},
 	}
-	planner := fixedResearchPlanner{plan: plan}
+	planner := &fixedResearchPlanner{plan: plan}
 	server := NewServerWithResearchPlanner(planner)
 	input := `{"jsonrpc":"2.0","id":72,"method":"tools/call","params":{"name":"arkea.plan_mcp_research","arguments":{"question_id":"inquiry-1"}}}`
 	var output bytes.Buffer
@@ -105,6 +105,9 @@ func TestMCPResearchPlanningUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
 	if structured["decision"] != "candidate-selected" || structured["requires_review"] != true {
 		t.Fatalf("unexpected plan returned over MCP: %+v", structured)
 	}
+	if planner.calledWith != "inquiry-1" {
+		t.Fatalf("planner received unexpected inquiry identifier: %q", planner.calledWith)
+	}
 	if structured["selected"].(map[string]any)["granted"] != true {
 		t.Fatalf("local grant metadata was not preserved: %+v", structured)
 	}
@@ -113,7 +116,7 @@ func TestMCPResearchPlanningUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
 func TestMCPResearchPlanningRejectsMissingQuestionID(t *testing.T) {
 	input := `{"jsonrpc":"2.0","id":73,"method":"tools/call","params":{"name":"arkea.plan_mcp_research","arguments":{"question_id":" "}}}`
 	var output bytes.Buffer
-	server := NewServerWithResearchPlanner(fixedResearchPlanner{})
+	server := NewServerWithResearchPlanner(&fixedResearchPlanner{})
 	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
 		t.Fatal(err)
 	}
