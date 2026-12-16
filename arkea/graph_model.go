@@ -75,7 +75,7 @@ const (
 	GraphCommittedBy          GraphRelationKind = "committed-by"
 	GraphReferencesEvidence   GraphRelationKind = "references-evidence"
 	GraphBelongsToAbstraction GraphRelationKind = "belongs-to-abstraction"
-	GraphDecomposesInto    GraphRelationKind = "decomposes-into"
+	GraphDecomposesInto       GraphRelationKind = "decomposes-into"
 )
 
 // GraphRelation is a versioned assertion. NonPropositional distinguishes
