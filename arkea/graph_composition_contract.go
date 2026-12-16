@@ -371,3 +371,31 @@ func reachableCompositionComponents(starts map[string]struct{}, adjacency map[st
 	}
 	return reached
 }
+
+
+// canonicalGraphCompositionContract sorts set-like contract collections so
+// semantically identical declarations produce the same persisted fingerprint.
+func canonicalGraphCompositionContract(contract GraphCompositionContract) GraphCompositionContract {
+	contract.ParentInputs = append([]GraphCompositionPort(nil), contract.ParentInputs...)
+	contract.ParentOutputs = append([]GraphCompositionPort(nil), contract.ParentOutputs...)
+	contract.Components = append([]GraphCompositionComponent(nil), contract.Components...)
+	contract.Bindings = append([]GraphCompositionBinding(nil), contract.Bindings...)
+	contract.RequiredConstraintIDs = canonicalStrings(contract.RequiredConstraintIDs)
+	contract.PreservedConstraintIDs = canonicalStrings(contract.PreservedConstraintIDs)
+	sort.Slice(contract.ParentInputs, func(i, j int) bool { return contract.ParentInputs[i].ID < contract.ParentInputs[j].ID })
+	sort.Slice(contract.ParentOutputs, func(i, j int) bool { return contract.ParentOutputs[i].ID < contract.ParentOutputs[j].ID })
+	for i := range contract.Components {
+		contract.Components[i].Inputs = append([]GraphCompositionPort(nil), contract.Components[i].Inputs...)
+		contract.Components[i].Outputs = append([]GraphCompositionPort(nil), contract.Components[i].Outputs...)
+		sort.Slice(contract.Components[i].Inputs, func(a, b int) bool { return contract.Components[i].Inputs[a].ID < contract.Components[i].Inputs[b].ID })
+		sort.Slice(contract.Components[i].Outputs, func(a, b int) bool { return contract.Components[i].Outputs[a].ID < contract.Components[i].Outputs[b].ID })
+	}
+	sort.Slice(contract.Components, func(i, j int) bool { return contract.Components[i].CapabilityID < contract.Components[j].CapabilityID })
+	sort.Slice(contract.Bindings, func(i, j int) bool {
+		left, right := contract.Bindings[i], contract.Bindings[j]
+		leftKey := left.FromCapabilityID + "|" + left.FromPortID + "|" + left.ToCapabilityID + "|" + left.ToPortID
+		rightKey := right.FromCapabilityID + "|" + right.FromPortID + "|" + right.ToCapabilityID + "|" + right.ToPortID
+		return leftKey < rightKey
+	})
+	return contract
+}
