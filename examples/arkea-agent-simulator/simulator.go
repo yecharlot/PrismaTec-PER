@@ -379,7 +379,7 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 	report := w.report(ctx, derived, final.Contradictions, false)
 	report.Scenario = "persistent-agent-network-investigation"
 	report.Events = events
-	report.Validation = validationView{Value: validation.Value.String(), Decision: string(validation.Decision), Explanation: validation.Explanation}
+	report.Validation = validationView{Value: validation.Value.String(), Decision: decisionName(validation.Decision), Explanation: validation.Explanation}
 	report.Complete = true
 	return report, nil
 }
@@ -409,4 +409,21 @@ func (w *world) restart() (*world, error) {
 	next, err := newWorld(w.path)
 	if err != nil { return nil, err }
 	return next, nil
+}
+
+func decisionName(decision arkea.ValidationDecision) string {
+	switch decision {
+	case arkea.DecisionAccept:
+		return "ACCEPT"
+	case arkea.DecisionGatherEvidence:
+		return "GATHER_EVIDENCE"
+	case arkea.DecisionCorrect:
+		return "CORRECT"
+	case arkea.DecisionReorganize:
+		return "REORGANIZE"
+	case arkea.DecisionGenerateAbstraction:
+		return "GENERATE_ABSTRACTION"
+	default:
+		return "UNKNOWN"
+	}
 }
