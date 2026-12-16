@@ -17,12 +17,31 @@ func recursiveGeneratorRequest(t *testing.T, id, capabilityID string) CandidateR
 	return request
 }
 
+func recursiveChildRequest(parent CandidateRequest, id, capabilityID string) CandidateRequest {
+	child := parent
+	child.Need = cloneNeed(parent.Need)
+	child.Need.ID = id
+	child.Need.RequiredCapabilityID = capabilityID
+	child.ProposedCapability = parent.ProposedCapability
+	child.ProposedCapability.ID = capabilityID
+	child.NeedAssessments = append([]DimensionAssessment(nil), parent.NeedAssessments...)
+	child.CandidateAssessments = append([]DimensionAssessment(nil), parent.CandidateAssessments...)
+	for i := range child.NeedAssessments {
+		child.NeedAssessments[i].EvidenceCIDs = append([]string(nil), parent.NeedAssessments[i].EvidenceCIDs...)
+	}
+	for i := range child.CandidateAssessments {
+		child.CandidateAssessments[i].EvidenceCIDs = append([]string(nil), parent.CandidateAssessments[i].EvidenceCIDs...)
+	}
+	return child
+}
+
 func TestPlanRecursiveAbstractionsBuildsDeterministicCandidateTree(t *testing.T) {
+	rootRequest := recursiveGeneratorRequest(t, "root-need", "root-capability")
 	root := RecursiveAbstractionNode{
-		Request: recursiveGeneratorRequest(t, "root-need", "root-capability"),
+		Request: rootRequest,
 		Children: []RecursiveAbstractionNode{
-			{Request: recursiveGeneratorRequest(t, "z-child", "z-capability")},
-			{Request: recursiveGeneratorRequest(t, "a-child", "a-capability")},
+			{Request: recursiveChildRequest(rootRequest, "z-child", "z-capability")},
+			{Request: recursiveChildRequest(rootRequest, "a-child", "a-capability")},
 		},
 	}
 	plan, err := PlanRecursiveAbstractions(context.Background(), root, RecursiveAbstractionOptions{MaxDepth: 4, MaxNodes: 8})
@@ -61,11 +80,11 @@ func TestPlanRecursiveAbstractionsPreservesIndeterminateCandidate(t *testing.T) 
 }
 
 func TestPlanRecursiveAbstractionsRejectsDuplicateNeedIDs(t *testing.T) {
-	request := recursiveGeneratorRequest(t, "duplicate", "capability-one")
+	rootRequest := recursiveGeneratorRequest(t, "duplicate", "capability-one")
 	root := RecursiveAbstractionNode{
-		Request: request,
+		Request: rootRequest,
 		Children: []RecursiveAbstractionNode{
-			{Request: recursiveGeneratorRequest(t, "duplicate", "capability-two")},
+			{Request: recursiveChildRequest(rootRequest, "duplicate", "capability-two")},
 		},
 	}
 	if _, err := PlanRecursiveAbstractions(context.Background(), root, RecursiveAbstractionOptions{MaxDepth: 4, MaxNodes: 8}); err == nil {
@@ -74,13 +93,15 @@ func TestPlanRecursiveAbstractionsRejectsDuplicateNeedIDs(t *testing.T) {
 }
 
 func TestPlanRecursiveAbstractionsDefersWorkAtExplicitBounds(t *testing.T) {
+	rootRequest := recursiveGeneratorRequest(t, "root", "root-capability")
+	childRequest := recursiveChildRequest(rootRequest, "child", "child-capability")
 	root := RecursiveAbstractionNode{
-		Request: recursiveGeneratorRequest(t, "root", "root-capability"),
+		Request: rootRequest,
 		Children: []RecursiveAbstractionNode{
 			{
-				Request: recursiveGeneratorRequest(t, "child", "child-capability"),
+				Request: childRequest,
 				Children: []RecursiveAbstractionNode{
-					{Request: recursiveGeneratorRequest(t, "grandchild", "grandchild-capability")},
+					{Request: recursiveChildRequest(rootRequest, "grandchild", "grandchild-capability")},
 				},
 			},
 		},
@@ -95,14 +116,23 @@ func TestPlanRecursiveAbstractionsDefersWorkAtExplicitBounds(t *testing.T) {
 }
 
 func TestPlanRecursiveAbstractionsRejectsMixedPERSnapshots(t *testing.T) {
+	rootRequest := recursiveGeneratorRequest(t, "root", "root-capability")
+	childRequest := recursiveChildRequest(rootRequest, "child", "child-capability")
+	childRequest.ParentVersion++
 	root := RecursiveAbstractionNode{
-		Request: recursiveGeneratorRequest(t, "root", "root-capability"),
-		Children: []RecursiveAbstractionNode{
-			{Request: recursiveGeneratorRequest(t, "child", "child-capability")},
-		},
+		Request: rootRequest,
+		Children: []RecursiveAbstractionNode{{Request: childRequest}},
 	}
-	root.Children[0].Request.ParentVersion++
 	if _, err := PlanRecursiveAbstractions(context.Background(), root, RecursiveAbstractionOptions{MaxDepth: 4, MaxNodes: 8}); err == nil {
 		t.Fatal("recursive planner accepted candidates from different PER snapshots")
+	}
+}
+
+func TestPlanRecursiveAbstractionsHonorsCancellation(t *testing.T) {
+	request := recursiveGeneratorRequest(t, "cancelled", "cancelled-capability")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := PlanRecursiveAbstractions(ctx, RecursiveAbstractionNode{Request: request}, RecursiveAbstractionOptions{MaxDepth: 2, MaxNodes: 2}); err == nil {
+		t.Fatal("recursive planner ignored context cancellation")
 	}
 }
