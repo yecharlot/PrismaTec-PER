@@ -204,3 +204,41 @@ func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 		t.Fatalf("persisted composition assessment missing from graph: validation=%v relation=%v", foundValidation, foundRelation)
 	}
 }
+
+
+func TestPersistGraphRecursiveDecompositionRejectsForgedSourceDescriptor(t *testing.T) {
+	ctx := context.Background()
+	graph, need := graphDecompositionFixture(t)
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "recursive-graph-source-mismatch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	config := graphPersistenceConfig(store)
+	config.Identity.RootCID = graph.RootCID
+	entity, err := per.NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphStore, err := NewPERIntellectualGraph(entity, store, "graph-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := graphStore.Commit(ctx, GraphDelta{Objects: graph.Objects}, 0, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanGraphRecursiveDecompositions(
+		ctx, graph, need, per.RootCID("root:target-organism"), 5,
+		GraphRecursiveDecompositionOptions{MaxDepth: 1, MaxNodes: 8, MaxCandidatesPerNeed: 8},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.Root.Proposal.Components[0].SourceAbstraction.Label = "forged-source-descriptor"
+	if _, err := PersistGraphRecursiveDecomposition(ctx, graphStore, plan, entity.Snapshot().Version, time.Now().UTC()); err == nil {
+		t.Fatal("proposal with a forged source abstraction descriptor was persisted")
+	}
+	if entity.Snapshot().Version != 1 {
+		t.Fatal("rejected forged proposal changed PER state")
+	}
+}
