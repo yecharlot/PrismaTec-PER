@@ -279,3 +279,18 @@ The bridge mcp.PersistToolObservation connects an interpreted MCP tool result to
 The source block is written before the PER transition. If PER rejects the transition, that block can remain unreferenced and is not part of the recoverable inquiry state. The bridge does not assess the observation, authenticate the server, revise a hypothesis, or grant an MCP server PER authority. Assessment and explicit consumption remain separate lifecycle steps.
 
 Current limits: one semantic assertion per persisted MCP result; text-only interpretation; 128 KiB maximum complete evidence envelope; local stdio transport only. A future extension may split multi-assertion results into individually identified observations, but only with explicit mapping and all-or-nothing or resumable batch semantics.
+
+
+## Planificación de investigación MCP 0.1
+
+`BuildToolResearchPlan` y `Client.PlanResearch` comparan una consulta activa con las capacidades MCP descubiertas localmente:
+
+- La consulta combina sujeto, predicado, objeto y rationale; las capacidades comparadas son nombre, descripción y nombres de argumentos declarados.
+- La puntuación léxica es determinista y explicable mediante los términos coincidentes. No es comprensión semántica general ni demuestra que una herramienta pueda responder correctamente.
+- Solo una concesión local explícita para el par servidor/herramienta permite que una capacidad sea seleccionable. Los metadatos publicados por el servidor no crean permisos.
+- Un empate entre capacidades autorizadas conserva el estado ambiguo; si no hay grant, el resultado es `permission-required`; si no hay coincidencias, `no-match`.
+- El plan incluye el contrato de argumentos declarado, pero no inventa valores ni invoca herramientas. Toda selección requiere revisión explícita.
+
+La herramienta MCP `arkea.plan_mcp_research` expone esta función a través de un `ResearchPlanner` inyectado por el proceso local de confianza. El cliente MCP solo aporta un `question_id`; el llamador no puede suministrar descriptores de herramientas, grants ni reemplazar el resolver de consultas. Sin un planificador local configurado, la herramienta falla cerrada.
+
+Esta integración expone el plan por MCP, pero aún no conecta por sí sola el resolver de preguntas persistidas con una instancia concreta de `PERActiveInquiryMemory`, ni ejecuta la herramienta seleccionada. El ensamblador local debe resolver el identificador contra el estado comprometido y construir el plan con el registro y grants locales del cliente MCP. La invocación autorizada, la validación completa de argumentos, la recepción de evidencia y la evaluación siguen siendo pasos separados.
