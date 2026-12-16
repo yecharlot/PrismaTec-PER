@@ -12,7 +12,7 @@ func graphAbstractionObject(t *testing.T, graphRoot per.RootCID, id string, sour
 	t.Helper()
 	abstraction := Abstraction{
 		SchemaVersion: AbstractionSchemaVersion,
-		RootCID: sourceRoot, EntityVersion: version, Label: id,
+		RootCID:       sourceRoot, EntityVersion: version, Label: id,
 		Capabilities: []Capability{capability},
 	}
 	payload, err := json.Marshal(abstraction)
@@ -46,12 +46,12 @@ func graphDecompositionFixture(t *testing.T) (IntellectualGraph, IntellectualNee
 		Objects: []GraphObject{first, second, third},
 	}
 	need := IntellectualNeed{
-		ID: "inventory-condition-analysis",
-		Problem: "system cannot evaluate relation links and conditions for inventory transitions",
-		RequiredOutcome: "produce a conditional relation assessment for inventory transitions",
+		ID:                   "inventory-condition-analysis",
+		Problem:              "system cannot evaluate relation links and conditions for inventory transitions",
+		RequiredOutcome:      "produce a conditional relation assessment for inventory transitions",
 		RequiredCapabilityID: "conditional-relation-assessment",
-		Context: "inventory audit",
-		EvidenceCIDs: []string{"evidence:observed-gap"},
+		Context:              "inventory audit",
+		EvidenceCIDs:         []string{"evidence:observed-gap"},
 	}
 	return graph, need
 }
