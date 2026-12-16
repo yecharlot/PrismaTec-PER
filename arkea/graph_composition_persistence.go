@@ -31,7 +31,7 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	if ctx == nil || graphStore == nil || now.IsZero() {
 		return GraphCompositionPersistenceResult{}, fmt.Errorf("arkea: invalid graph composition persistence request")
 	}
-	assessment, err := ValidateGraphCompositionForProposal(proposal, contract)
+	contract = canonicalGraphCompositionContract(contract)\n\tassessment, err := ValidateGraphCompositionForProposal(proposal, contract)
 	if err != nil {
 		return GraphCompositionPersistenceResult{}, err
 	}
