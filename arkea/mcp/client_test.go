@@ -10,9 +10,9 @@ import (
 
 type fakeTransport struct {
 	mu        sync.Mutex
-	responses  map[string]json.RawMessage
-	sequences  map[string][]json.RawMessage
-	requests   []string
+	responses map[string]json.RawMessage
+	sequences map[string][]json.RawMessage
+	requests  []string
 	closed    bool
 	notifyErr error
 }
@@ -197,7 +197,6 @@ func TestClientRejectsNonArrayToolContent(t *testing.T) {
 		t.Fatal("expected non-array MCP content to be rejected")
 	}
 }
-
 
 func TestClientPaginatesToolDiscovery(t *testing.T) {
 	transport := validFakeTransport()
