@@ -17,7 +17,8 @@ type GraphRecursiveCandidateEntry struct {
 	Candidate *AbstractionCandidate `json:"candidate,omitempty"`
 	Value     per.ZyrionValue       `json:"value"`
 	Decision  ValidationDecision    `json:"decision"`
-	Reason    string                `json:"reason,omitempty"`
+	Reason    string                    `json:"reason,omitempty"`
+	Composition *GraphCompositionAssessment `json:"composition,omitempty"`
 }
 
 type GraphRecursiveCandidateEvaluation struct {
@@ -31,6 +32,17 @@ type GraphRecursiveCandidateEvaluation struct {
 // composition proposal. The caller supplies evidence-bearing assessments;
 // missing assessments remain Indeterminate and never become synthetic proof.
 func EvaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, assessments map[string]GraphRecursiveCandidateAssessments) (GraphRecursiveCandidateEvaluation, error) {
+	return evaluateGraphRecursiveCandidates(plan, assessments, nil, false)
+}
+
+// EvaluateGraphRecursiveCandidatesWithComposition additionally requires an
+// explicit typed parent/child contract for every proposal before candidate
+// validation can contribute to an accepted recursive result.
+func EvaluateGraphRecursiveCandidatesWithComposition(plan GraphRecursiveDecompositionPlan, assessments map[string]GraphRecursiveCandidateAssessments, contracts map[string]GraphCompositionContract) (GraphRecursiveCandidateEvaluation, error) {
+	return evaluateGraphRecursiveCandidates(plan, assessments, contracts, true)
+}
+
+func evaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, assessments map[string]GraphRecursiveCandidateAssessments, contracts map[string]GraphCompositionContract, requireComposition bool) (GraphRecursiveCandidateEvaluation, error) {
 	if plan.Root == nil || plan.ParentRootCID == "" {
 		return GraphRecursiveCandidateEvaluation{}, fmt.Errorf("arkea: recursive graph plan has no root or parent identity")
 	}
@@ -48,9 +60,27 @@ func EvaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 				NeedID: node.Need.ID, Depth: node.Depth,
 				Value: per.ZyrionIndeterminate, Decision: DecisionGatherEvidence,
 			}
+			contract, hasContract := contracts[node.Need.ID]
+			if requireComposition && !hasContract {
+				entry.Reason = "explicit typed parent/child composition contract has not been supplied"
+			} else if requireComposition {
+				composition, err := ValidateGraphComposition(contract)
+				if err != nil {
+					return fmt.Errorf("arkea: validate composition for need %q: %w", node.Need.ID, err)
+				}
+				entry.Composition = &composition
+				entry.Value = composition.Value
+				entry.Decision = DecisionGatherEvidence
+				if composition.Value != per.ZyrionTrue {
+					entry.Reason = composition.Explanation
+				}
+			}
 			supplied, exists := assessments[node.Need.ID]
-			if !exists {
+			if entry.Composition != nil && entry.Composition.Value != per.ZyrionTrue {
+				result.Entries = append(result.Entries, entry)
+			} else if !exists {
 				entry.Reason = "independent need and candidate assessments have not been supplied"
+				result.Entries = append(result.Entries, entry)
 			} else {
 				request, err := BuildCandidateRequest(*node.Proposal, supplied.Need, supplied.Candidate)
 				if err != nil {
@@ -63,6 +93,10 @@ func EvaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 				entry.Candidate = &candidate
 				entry.Value = candidate.Validation.Value
 				entry.Decision = candidate.Validation.Decision
+				if entry.Composition != nil && entry.Composition.Value == per.ZyrionTrue {
+					entry.Value = candidate.Validation.Value
+					entry.Decision = candidate.Validation.Decision
+				}
 				if !candidate.Eligible && entry.Reason == "" {
 					entry.Reason = candidate.Validation.Explanation
 				}
