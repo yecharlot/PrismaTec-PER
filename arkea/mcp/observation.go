@@ -86,9 +86,12 @@ func InterpretToolObservation(observation ToolObservation, language string) (Too
 
 // Facts returns detached, indeterminate reasoning facts. Provenance remains
 // attached to ToolInterpretation and must be retained by the caller separately.
-func (i ToolInterpretation) Facts() []arkea.ReasoningFact {
+func (i ToolInterpretation) Facts() ([]arkea.ReasoningFact, error) {
 	facts := make([]arkea.ReasoningFact, 0, len(i.Assertions))
 	for _, assertion := range i.Assertions {
+		if assertion.Polarity != "positive" || assertion.Quantifier != "unspecified" || assertion.Modality != "asserted" {
+			return nil, fmt.Errorf("arkea MCP: assertion polarity, quantifier, or modality cannot be safely flattened into a reasoning fact")
+		}
 		facts = append(facts, arkea.ReasoningFact{
 			Statement: arkea.Statement{
 				Subject: assertion.Subject, Predicate: assertion.Predicate, Object: assertion.Object,
@@ -96,5 +99,5 @@ func (i ToolInterpretation) Facts() []arkea.ReasoningFact {
 			Value: per.ZyrionIndeterminate,
 		})
 	}
-	return facts
+	return facts, nil
 }
