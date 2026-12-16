@@ -346,4 +346,3 @@ func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 	}
 	return ToolDescriptor{}, false
 }
-
