@@ -43,10 +43,10 @@ func newObservationTestInquiry(t *testing.T) (*arkea.PERActiveInquiryMemory, *pe
 
 	facts := []arkea.ReasoningFact{
 		{Statement: arkea.Statement{Subject: "The device", Predicate: "owns", Object: "sensor unit"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e1"}},
-		{Statement: arkea.Statement{Subject: "sensor unit", Predicate: "located-in", Object: "module A"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
+		{Statement: arkea.Statement{Subject: "sensor unit", Predicate: "located-in", Object: "sensor"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e2"}},
 		{Statement: arkea.Statement{Subject: "The device", Predicate: "is-a", Object: "sensor"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e3"}},
 		{Statement: arkea.Statement{Subject: "The controller", Predicate: "owns", Object: "control unit"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e4"}},
-		{Statement: arkea.Statement{Subject: "control unit", Predicate: "located-in", Object: "module B"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
+		{Statement: arkea.Statement{Subject: "control unit", Predicate: "located-in", Object: "controller"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e5"}},
 		{Statement: arkea.Statement{Subject: "The controller", Predicate: "is-a", Object: "controller"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"e6"}},
 	}
 	hypotheses, err := arkea.DiscoverCompositions(facts, arkea.RuleDiscoveryOptions{MinSupport: 2, MaxCandidates: 16})
