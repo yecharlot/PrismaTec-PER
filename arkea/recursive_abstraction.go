@@ -44,11 +44,11 @@ type RecursiveAbstractionEntry struct {
 // It never uses majority voting: one contradiction rejects the aggregate,
 // and any indeterminate or deferred node keeps the aggregate indeterminate.
 type RecursiveAbstractionAssessment struct {
-	Value                per.ZyrionValue    `json:"value"`
-	Decision             ValidationDecision `json:"decision"`
-	EvaluatedCandidates  int                `json:"evaluated_candidates"`
-	EligibleCandidates   int                `json:"eligible_candidates"`
-	Explanation          string             `json:"explanation"`
+	Value               per.ZyrionValue    `json:"value"`
+	Decision            ValidationDecision `json:"decision"`
+	EvaluatedCandidates int                `json:"evaluated_candidates"`
+	EligibleCandidates int                `json:"eligible_candidates"`
+	Explanation         string             `json:"explanation"`
 }
 
 // RecursiveAbstractionPlan is a bounded, deterministic proposal tree.
