@@ -13,6 +13,9 @@ import (
 
 const ClientProtocolVersion = "2025-11-25"
 
+const maxToolListPages = 128
+const maxDiscoveredTools = 4096
+
 // Transport is the boundary between ARKEA's MCP client and a concrete
 // transport. Implementations must honor context cancellation and must not
 // reinterpret a remote response as trusted authority.
@@ -126,21 +129,46 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 		return ServerDescriptor{}, fmt.Errorf("arkea MCP client: initialized notification: %w", err)
 	}
 
-	var listed struct {
-		Tools []ToolDescriptor `json:"tools"`
-	}
+	var discoveredTools []ToolDescriptor
 	if _, supportsTools := initialized.Capabilities["tools"]; supportsTools {
-		raw, err = transport.Request(ctx, "tools/list", map[string]any{})
-		if err != nil {
-			return ServerDescriptor{}, fmt.Errorf("arkea MCP client: tools/list %q: %w", serverID, err)
-		}
-		if err := json.Unmarshal(raw, &listed); err != nil {
-			return ServerDescriptor{}, fmt.Errorf("arkea MCP client: invalid tools/list response: %w", err)
+		cursor := ""
+		seenCursors := make(map[string]struct{})
+		for page := 0; page < maxToolListPages; page++ {
+			params := map[string]any{}
+			if cursor != "" {
+				params["cursor"] = cursor
+			}
+			raw, err = transport.Request(ctx, "tools/list", params)
+			if err != nil {
+				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: tools/list %q: %w", serverID, err)
+			}
+			var listed struct {
+				Tools      []ToolDescriptor `json:"tools"`
+				NextCursor string          `json:"nextCursor"`
+			}
+			if err := json.Unmarshal(raw, &listed); err != nil {
+				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: invalid tools/list response: %w", err)
+			}
+			discoveredTools = append(discoveredTools, listed.Tools...)
+			if len(discoveredTools) > maxDiscoveredTools {
+				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q exceeded the tool discovery limit", serverID)
+			}
+			if listed.NextCursor == "" {
+				break
+			}
+			if _, duplicate := seenCursors[listed.NextCursor]; duplicate {
+				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q repeated a tools/list cursor", serverID)
+			}
+			seenCursors[listed.NextCursor] = struct{}{}
+			cursor = listed.NextCursor
+			if page == maxToolListPages-1 {
+				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: server %q exceeded the tools/list page limit", serverID)
+			}
 		}
 	}
-	seen := make(map[string]struct{}, len(listed.Tools))
-	for i := range listed.Tools {
-		tool := &listed.Tools[i]
+	seen := make(map[string]struct{}, len(discoveredTools))
+	for i := range discoveredTools {
+		tool := &discoveredTools[i]
 		if strings.TrimSpace(tool.Name) == "" || !json.Valid(tool.InputSchema) {
 			return ServerDescriptor{}, fmt.Errorf("arkea MCP client: malformed tool descriptor at index %d", i)
 		}
@@ -170,7 +198,7 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 	descriptor := ServerDescriptor{
 		ServerID: serverID, Name: initialized.ServerInfo.Name,
 		Version: initialized.ServerInfo.Version, Protocol: initialized.ProtocolVersion,
-		Capabilities: initialized.Capabilities, Tools: listed.Tools,
+		Capabilities: initialized.Capabilities, Tools: discoveredTools,
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
