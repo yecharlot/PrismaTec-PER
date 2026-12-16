@@ -117,3 +117,16 @@ func TestValidateGraphCompositionForProposalRejectsForeignChild(t *testing.T) {
 		t.Fatal("composition contract referencing a foreign child capability was accepted")
 	}
 }
+
+
+func TestValidateGraphCompositionKeepsDisconnectedChildIndeterminate(t *testing.T) {
+	contract := validGraphCompositionContract()
+	contract.Components = append(contract.Components, GraphCompositionComponent{CapabilityID: "unused", Outputs: []GraphCompositionPort{{ID: "orphan", DataType: "record"}}})
+	result, err := ValidateGraphComposition(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.Value != per.ZyrionIndeterminate || result.Complete || len(result.MissingBindings) == 0 {
+		t.Fatalf("disconnected child was treated as part of a complete composition: %+v", result)
+	}
+}
