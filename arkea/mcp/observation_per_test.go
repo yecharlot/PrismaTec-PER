@@ -87,8 +87,8 @@ func TestPersistToolObservationCommitsSourceEvidenceThroughPER(t *testing.T) {
 		ServerID: "inventory",
 		ServerName: "inventory-service",
 		ToolName: "lookup",
-		Content: json.RawMessage("[{\\"type\\":\\"text\\",\\"text\\":\\"The device is a sensor.\\"}]"),
-		Structured: json.RawMessage("{\\"record_id\\":\\"sensor-42\\"}"),
+		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor.\"}]"),
+		Structured: json.RawMessage("{\"record_id\":\"sensor-42\"}"),
 	}
 	persisted, err := PersistToolObservation(ctx, memory, question.ID, observation, "en", entity.Snapshot().Version, now)
 	if err != nil {
@@ -138,7 +138,7 @@ func TestPersistToolObservationCommitsSourceEvidenceThroughPER(t *testing.T) {
 			t.Fatalf("MCP observation retry was not idempotent: %+v err=%v", retry, err)
 		}
 		changed := observation
-		changed.Structured = json.RawMessage("{\\"record_id\\":\\"tampered\\"}")
+		changed.Structured = json.RawMessage("{\"record_id\":\"tampered\"}")
 		if _, err := PersistToolObservation(ctx, memory, question.ID, changed, "en", entity.Snapshot().Version, now.Add(2*time.Minute)); err == nil {
 			t.Fatal("same invocation identity with changed content must fail")
 		}
@@ -157,18 +157,18 @@ func TestPersistToolObservationRejectsMismatchAndLossyInterpretation(t *testing.
 		ServerID: "inventory",
 		ServerName: "inventory-service",
 		ToolName: "lookup",
-		Content: json.RawMessage("[{\\"type\\":\\"text\\",\\"text\\":\\"The controller is a controller.\\"}]"),
+		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The controller is a controller.\"}]"),
 	}
 	if _, err := PersistToolObservation(ctx, memory, question.ID, base, "en", entity.Snapshot().Version, now); err == nil {
 		t.Fatal("assertion unrelated to inquiry target must not be persisted")
 	}
 	base.InvocationID = "invocation-negative"
-	base.Content = json.RawMessage("[{\\"type\\":\\"text\\",\\"text\\":\\"The device is not a sensor.\\"}]")
+	base.Content = json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is not a sensor.\"}]")
 	if _, err := PersistToolObservation(ctx, memory, question.ID, base, "en", entity.Snapshot().Version, now); err == nil {
 		t.Fatal("negative assertion must not be flattened into an ordinary reasoning fact")
 	}
 	base.InvocationID = "invocation-multiple"
-	base.Content = json.RawMessage("[{\\"type\\":\\"text\\",\\"text\\":\\"The device is a sensor. The controller is a controller.\\"}]")
+	base.Content = json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is a sensor. The controller is a controller.\"}]")
 	if _, err := PersistToolObservation(ctx, memory, question.ID, base, "en", entity.Snapshot().Version, now); err == nil {
 		t.Fatal("multiple assertions must not be silently reduced to one inquiry observation")
 	}
