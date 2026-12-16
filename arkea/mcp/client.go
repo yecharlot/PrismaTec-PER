@@ -144,7 +144,7 @@ func (c *Client) RegisterServer(ctx context.Context, serverID string, transport 
 			}
 			var listed struct {
 				Tools      []ToolDescriptor `json:"tools"`
-				NextCursor string          `json:"nextCursor"`
+				NextCursor string           `json:"nextCursor"`
 			}
 			if err := json.Unmarshal(raw, &listed); err != nil {
 				return ServerDescriptor{}, fmt.Errorf("arkea MCP client: invalid tools/list response: %w", err)
