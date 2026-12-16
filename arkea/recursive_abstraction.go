@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 const (
@@ -17,7 +19,7 @@ const (
 // A caller or bounded decomposition policy supplies the tree; ARKEA validates
 // and evaluates it rather than claiming unrestricted semantic discovery.
 type RecursiveAbstractionNode struct {
-	Request  CandidateRequest           `json:"request"`
+	Request  CandidateRequest          `json:"request"`
 	Children []RecursiveAbstractionNode `json:"children,omitempty"`
 }
 
@@ -38,14 +40,26 @@ type RecursiveAbstractionEntry struct {
 	Candidate         AbstractionCandidate `json:"candidate"`
 }
 
+// RecursiveAbstractionAssessment summarizes all evaluated candidates.
+// It never uses majority voting: one contradiction rejects the aggregate,
+// and any indeterminate or deferred node keeps the aggregate indeterminate.
+type RecursiveAbstractionAssessment struct {
+	Value                per.ZyrionValue    `json:"value"`
+	Decision             ValidationDecision `json:"decision"`
+	EvaluatedCandidates  int                `json:"evaluated_candidates"`
+	EligibleCandidates   int                `json:"eligible_candidates"`
+	Explanation          string             `json:"explanation"`
+}
+
 // RecursiveAbstractionPlan is a bounded, deterministic proposal tree.
 // Truncated means at least one child was deferred by a resource bound.
 type RecursiveAbstractionPlan struct {
-	ParentRootCID string                     `json:"parent_root_cid"`
-	ParentVersion uint64                     `json:"parent_version"`
-	Entries       []RecursiveAbstractionEntry `json:"entries"`
-	Truncated     bool                       `json:"truncated"`
-	DeferredNodes int                        `json:"deferred_nodes"`
+	ParentRootCID string                       `json:"parent_root_cid"`
+	ParentVersion uint64                       `json:"parent_version"`
+	Entries       []RecursiveAbstractionEntry  `json:"entries"`
+	Aggregate     RecursiveAbstractionAssessment `json:"aggregate"`
+	Truncated     bool                         `json:"truncated"`
+	DeferredNodes int                          `json:"deferred_nodes"`
 }
 
 // PlanRecursiveAbstractions evaluates a caller-supplied decomposition tree.
@@ -121,7 +135,38 @@ func PlanRecursiveAbstractions(ctx context.Context, root RecursiveAbstractionNod
 	if err := visit(root, 1, "", ""); err != nil {
 		return RecursiveAbstractionPlan{}, err
 	}
+	plan.Aggregate = aggregateRecursiveAbstraction(plan.Entries, plan.Truncated)
 	return plan, nil
+}
+
+func aggregateRecursiveAbstraction(entries []RecursiveAbstractionEntry, truncated bool) RecursiveAbstractionAssessment {
+	report := RecursiveAbstractionAssessment{
+		Value: per.ZyrionTrue, Decision: DecisionAccept,
+		EvaluatedCandidates: len(entries),
+		Explanation: "Every evaluated candidate passed all three validation dimensions.",
+	}
+	for _, entry := range entries {
+		if entry.Candidate.Eligible {
+			report.EligibleCandidates++
+		}
+		if entry.Candidate.Validation.Value == per.ZyrionFalse {
+			report.Value = per.ZyrionFalse
+			report.Decision = DecisionCorrect
+			report.Explanation = "At least one candidate was contradicted; the recursive plan cannot be accepted."
+			return report
+		}
+		if entry.Candidate.Validation.Value == per.ZyrionIndeterminate || !entry.Candidate.Eligible {
+			report.Value = per.ZyrionIndeterminate
+			report.Decision = DecisionGatherEvidence
+			report.Explanation = "At least one candidate remains indeterminate or ineligible; gather evidence before accepting the recursive plan."
+		}
+	}
+	if truncated {
+		report.Value = per.ZyrionIndeterminate
+		report.Decision = DecisionGatherEvidence
+		report.Explanation = "The plan was truncated by a resource bound; deferred nodes prevent aggregate acceptance."
+	}
+	return report
 }
 
 // countRecursiveNodes is iterative so even a deeply nested deferred subtree
