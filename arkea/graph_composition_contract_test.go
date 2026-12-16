@@ -1,8 +1,8 @@
 package arkea
 
 import (
-	"testing"
 	"strings"
+	"testing"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
@@ -131,4 +131,12 @@ func TestValidateGraphCompositionKeepsDisconnectedChildIndeterminate(t *testing.
 		t.Fatalf("disconnected child was treated as part of a complete composition: %+v", result)
 	}
 }
-\n\nfunc TestValidateGraphCompositionRejectsExcessiveBudgets(t *testing.T) {\n\tcontract := validGraphCompositionContract()\n\tcontract.Bindings = make([]GraphCompositionBinding, maxGraphCompositionBindings+1)\n\tif _, err := ValidateGraphComposition(contract); err == nil {\n\t\tt.Fatal("oversized composition binding budget was accepted")\n\t}\n}\n
+
+
+func TestValidateGraphCompositionRejectsExcessiveBudgets(t *testing.T) {
+	contract := validGraphCompositionContract()
+	contract.Bindings = make([]GraphCompositionBinding, maxGraphCompositionBindings+1)
+	if _, err := ValidateGraphComposition(contract); err == nil {
+		t.Fatal("oversized composition binding budget was accepted")
+	}
+}
