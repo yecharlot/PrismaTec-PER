@@ -306,75 +306,154 @@ func (a *agent) reason(ctx context.Context, now time.Time) (arkea.ReasoningResul
 	return result, nil
 }
 
+
+type agentAction struct {
+	kind string
+	sourceID string
+	observationID string
+}
+
+func latestObject(graph arkea.IntellectualGraph, id string, kind arkea.GraphObjectKind) (arkea.GraphObject, bool) {
+	var latest arkea.GraphObject
+	found := false
+	for _, object := range graph.Objects {
+		if object.ID == id && object.Kind == kind && (!found || object.Version > latest.Version) {
+			latest, found = object, true
+		}
+	}
+	return latest, found
+}
+
+// chooseAction is a bounded local policy: each agent selects its next action
+// from its committed graph and the explicitly shared observations available
+// from other agents. The scheduler does not prescribe the action sequence.
+func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error) {
+	graph, err := a.graph.Load(ctx)
+	if err != nil { return agentAction{}, err }
+	switch a.id {
+	case "scout":
+		if _, ok := latestObject(graph, "observation:signal-weak", arkea.GraphObjectObservation); !ok {
+			return agentAction{kind: "observe-signal"}, nil
+		}
+	case "analyst":
+		if _, ok := latestObject(graph, "observation:relay-offline", arkea.GraphObjectObservation); !ok {
+			return agentAction{kind: "observe-relay"}, nil
+		}
+	case "critic":
+		synthesizer := w.agents["synthesizer"]
+		synthGraph, err := synthesizer.graph.Load(ctx)
+		if err != nil { return agentAction{}, err }
+		if _, hasDerivation := latestObject(synthGraph, "derivation:coverage-gap", arkea.GraphObjectDerivation); hasDerivation {
+			if _, hasCounter := latestObject(graph, "observation:coverage-counterexample", arkea.GraphObjectObservation); !hasCounter {
+				return agentAction{kind: "challenge"}, nil
+			}
+		}
+	case "synthesizer":
+		scout := w.agents["scout"]
+		scoutGraph, err := scout.graph.Load(ctx)
+		if err != nil { return agentAction{}, err }
+		if _, available := latestObject(scoutGraph, "observation:signal-weak", arkea.GraphObjectObservation); available {
+			if _, imported := latestObject(graph, "received-observation:scout:signal-weak", arkea.GraphObjectObservation); !imported {
+				return agentAction{kind: "receive", sourceID: "scout", observationID: "signal-weak"}, nil
+			}
+		}
+		analyst := w.agents["analyst"]
+		analystGraph, err := analyst.graph.Load(ctx)
+		if err != nil { return agentAction{}, err }
+		if _, available := latestObject(analystGraph, "observation:relay-offline", arkea.GraphObjectObservation); available {
+			if _, imported := latestObject(graph, "received-observation:analyst:relay-offline", arkea.GraphObjectObservation); !imported {
+				return agentAction{kind: "receive", sourceID: "analyst", observationID: "relay-offline"}, nil
+			}
+		}
+		critic := w.agents["critic"]
+		criticGraph, err := critic.graph.Load(ctx)
+		if err != nil { return agentAction{}, err }
+		if _, available := latestObject(criticGraph, "observation:coverage-counterexample", arkea.GraphObjectObservation); available {
+			if _, imported := latestObject(graph, "received-observation:critic:coverage-counterexample", arkea.GraphObjectObservation); !imported {
+				return agentAction{kind: "receive", sourceID: "critic", observationID: "coverage-counterexample"}, nil
+			}
+			derivation, exists := latestObject(graph, "derivation:coverage-gap", arkea.GraphObjectDerivation)
+			if exists && derivation.Version < 2 {
+				return agentAction{kind: "reason"}, nil
+			}
+		}
+		if _, exists := latestObject(graph, "derivation:coverage-gap", arkea.GraphObjectDerivation); !exists {
+			_, hasScout := latestObject(graph, "received-observation:scout:signal-weak", arkea.GraphObjectObservation)
+			_, hasAnalyst := latestObject(graph, "received-observation:analyst:relay-offline", arkea.GraphObjectObservation)
+			if hasScout && hasAnalyst { return agentAction{kind: "reason"}, nil }
+		}
+	}
+	return agentAction{kind: "wait"}, nil
+}
+
 func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 	planner := w.agents["synthesizer"]
-	if planner == nil {
-		return simulationReport{}, fmt.Errorf("agent simulator: synthesizer unavailable")
-	}
+	if planner == nil { return simulationReport{}, fmt.Errorf("agent simulator: synthesizer unavailable") }
 	if planner.entity.Snapshot().Data()[scenarioKey] == "true" {
 		return w.report(ctx, nil, nil, false), nil
 	}
 	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	order := []string{"scout", "analyst", "synthesizer", "critic"}
 	var events []string
-	scout := w.agents["scout"]
-	analyst := w.agents["analyst"]
-	critic := w.agents["critic"]
-	if _, err := scout.publishObservation(ctx, "signal-weak", arkea.Statement{Subject: "network", Predicate: "signal", Object: "weak"}, per.ZyrionTrue, "Synthetic field sensor reports weak signal.", now); err != nil {
-		return simulationReport{}, err
+	var final arkea.ReasoningResult
+	for tick := 0; tick < 16; tick++ {
+		didWork := false
+		for _, id := range order {
+			current := w.agents[id]
+			action, err := current.chooseAction(ctx, w)
+			if err != nil { return simulationReport{}, err }
+			if action.kind == "wait" { continue }
+			didWork = true
+			at := now.Add(time.Duration(tick*4+len(events)) * time.Second)
+			switch action.kind {
+			case "observe-signal":
+				_, err = current.publishObservation(ctx, "signal-weak", arkea.Statement{Subject: "network", Predicate: "signal", Object: "weak"}, per.ZyrionTrue, "Synthetic field sensor reports weak signal.", at)
+				events = append(events, "Scout selected and persisted a weak-signal observation.")
+			case "observe-relay":
+				_, err = current.publishObservation(ctx, "relay-offline", arkea.Statement{Subject: "relay", Predicate: "status", Object: "offline"}, per.ZyrionTrue, "Synthetic relay monitor reports offline state.", at)
+				events = append(events, "Analyst selected and persisted an offline-relay observation.")
+			case "receive":
+				err = current.receiveObservation(ctx, w.agents[action.sourceID], action.observationID, at)
+				events = append(events, current.id+" selected an available external observation from "+action.sourceID+".")
+			case "challenge":
+				_, err = current.publishObservation(ctx, "coverage-counterexample", arkea.Statement{Subject: "network", Predicate: "coverage", Object: "gap"}, per.ZyrionFalse, "Synthetic independent probe disputes the inferred coverage gap.", at)
+				events = append(events, "Critic selected a counterexample after inspecting the committed derivation.")
+			case "reason":
+				final, err = current.reason(ctx, at)
+				events = append(events, "Synthesizer selected bounded reasoning from its current graph snapshot.")
+			default:
+				err = fmt.Errorf("agent simulator: unknown policy action %q", action.kind)
+			}
+			if err != nil { return simulationReport{}, err }
+		}
+		graph, err := planner.graph.Load(ctx)
+		if err != nil { return simulationReport{}, err }
+		derivation, hasSecondDerivation := latestObject(graph, "derivation:coverage-gap", arkea.GraphObjectDerivation)
+		_, hasCounter := latestObject(graph, "received-observation:critic:coverage-counterexample", arkea.GraphObjectObservation)
+		if hasSecondDerivation && derivation.Version >= 2 && hasCounter { break }
+		if !didWork { return simulationReport{}, fmt.Errorf("agent simulator: bounded policy reached a fixed point before completing the investigation") }
+		if tick == 15 { return simulationReport{}, fmt.Errorf("agent simulator: decision budget exhausted") }
 	}
-	events = append(events, "Scout persisted a CID-addressed weak-signal observation.")
-	if _, err := analyst.publishObservation(ctx, "relay-offline", arkea.Statement{Subject: "relay", Predicate: "status", Object: "offline"}, per.ZyrionTrue, "Synthetic relay monitor reports offline state.", now.Add(time.Second)); err != nil {
-		return simulationReport{}, err
-	}
-	events = append(events, "Analyst independently persisted the relay state.")
-	if err := planner.receiveObservation(ctx, scout, "signal-weak", now.Add(2*time.Second)); err != nil {
-		return simulationReport{}, err
-	}
-	if err := planner.receiveObservation(ctx, analyst, "relay-offline", now.Add(3*time.Second)); err != nil {
-		return simulationReport{}, err
-	}
-	initial, err := planner.reason(ctx, now.Add(4*time.Second))
-	if err != nil {
-		return simulationReport{}, err
-	}
-	events = append(events, "Synthesizer projected its committed graph into facts and derived a coverage-gap hypothesis.")
-	if _, err := critic.publishObservation(ctx, "coverage-counterexample", arkea.Statement{Subject: "network", Predicate: "coverage", Object: "gap"}, per.ZyrionFalse, "Synthetic independent probe disputes the inferred coverage gap.", now.Add(5*time.Second)); err != nil {
-		return simulationReport{}, err
-	}
-	events = append(events, "Critic persisted an explicit counter-observation.")
-	if err := planner.receiveObservation(ctx, critic, "coverage-counterexample", now.Add(6*time.Second)); err != nil {
-		return simulationReport{}, err
-	}
-	final, err := planner.reason(ctx, now.Add(7*time.Second))
-	if err != nil {
-		return simulationReport{}, err
+	if len(final.Contradictions) == 0 {
+		return simulationReport{}, fmt.Errorf("agent simulator: critic counterevidence was not incorporated into final reasoning")
 	}
 	assessments := []arkea.DimensionAssessment{
 		{Dimension: arkea.DimensionInternal, Value: per.ZyrionTrue, Context: "agent graph and evidence contract", Rationale: "all projected observations carry verified content references", EvidenceCIDs: []string{"sim:internal-contract"}},
 		{Dimension: arkea.DimensionRelational, Value: per.ZyrionTrue, Context: "bounded symbolic inference", Rationale: "the two committed premises satisfy the declared rule", EvidenceCIDs: []string{"sim:relational-rule"}},
 		{Dimension: arkea.DimensionExternal, Value: per.ZyrionIndeterminate, Context: "independent field validation", Rationale: "the scenario is synthetic and contradictory observations require further investigation", EvidenceCIDs: []string{"sim:external-pending"}},
 	}
-	if len(initial.Derivations) == 0 || len(final.Contradictions) == 0 {
-		return simulationReport{}, fmt.Errorf("agent simulator: expected initial derivation and subsequent contradiction were not produced")
-	}
 	validation, err := arkea.UnifyValidation(assessments)
-	if err != nil {
-		return simulationReport{}, err
-	}
+	if err != nil { return simulationReport{}, err }
 	snapshot := planner.entity.Snapshot()
 	_, err = planner.entity.RequestTransition(ctx, per.TransitionRequest{
 		ID: fmt.Sprintf("agent:synthesizer:scenario-complete:%d", snapshot.Version+1),
 		ActorID: "agent:synthesizer", Capability: agentCapability, ExpectedVersion: snapshot.Version,
 		Operation: stateOperation{values: map[string]string{scenarioKey: "true", "agent.status": "awaiting-independent-evidence"}},
 	})
-	if err != nil {
-		return simulationReport{}, err
-	}
+	if err != nil { return simulationReport{}, err }
 	derived := make([]arkea.ReasoningFact, 0)
 	for _, fact := range final.Facts {
-		if fact.Statement.Subject == "network" && fact.Statement.Predicate == "coverage" {
-			derived = append(derived, fact)
-		}
+		if fact.Statement.Subject == "network" && fact.Statement.Predicate == "coverage" { derived = append(derived, fact) }
 	}
 	report := w.report(ctx, derived, final.Contradictions, false)
 	report.Scenario = "persistent-agent-network-investigation"
