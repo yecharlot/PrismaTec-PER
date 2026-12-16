@@ -56,7 +56,6 @@ func main() {
 	if path == "" { path = filepath.Join(".", ".arkea-agent-simulator-data") }
 	w, err := newWorld(path)
 	if err != nil { log.Fatal(err) }
-	defer w.close()
 	s := &server{world: w}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/api/state", s.state)
@@ -64,5 +63,9 @@ func main() {
 	mux.HandleFunc("/api/restart", s.restart)
 	mux.Handle("/", http.FileServer(http.FS(web)))
 	log.Printf("ARKEA persistent-agent simulator: http://127.0.0.1:8790")
-	log.Fatal(http.ListenAndServe("127.0.0.1:8790", mux))
+	err = http.ListenAndServe("127.0.0.1:8790", mux)
+	_ = s.world.close()
+	if err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
 }
