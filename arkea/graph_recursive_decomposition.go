@@ -95,7 +95,9 @@ func PlanGraphRecursiveDecompositions(ctx context.Context, graph IntellectualGra
 		if depth >= options.MaxDepth {
 			node.Reason = "maximum recursive decomposition depth reached"
 			plan.Truncated = true
-			plan.UnresolvedNeedIDs = append(plan.UnresolvedNeedIDs, need.ID)
+			for _, component := range selected.Components {
+				plan.DeferredNeedIDs = append(plan.DeferredNeedIDs, graphComponentNeed(need, component).ID)
+			}
 			return node, nil
 		}
 
