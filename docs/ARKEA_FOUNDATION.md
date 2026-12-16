@@ -228,3 +228,23 @@ MCP exposes this operation as `arkea.reassess_hypothesis`. This closes the compu
 - El flujo no está expuesto como herramienta MCP de escritura. Los clientes MCP pueden proponer observaciones, pero no tienen una vía para confirmar revisiones intelectuales ni para concederse autoridad.
 
 Esta versión conserva hipótesis de composición y sus reevaluaciones. No representa todavía toda la memoria intelectual de ARKEA: no persiste descriptores RIE, motores especializados, objetivos de investigación, preguntas activas ni abstracciones candidatas como un grafo intelectual unificado. Tampoco autentica evidencia externa, sincroniza globalmente memorias entre nodos ni resuelve bifurcaciones concurrentes. La garantía es la continuidad local de la cadena comprometida por PER, bajo la autoridad y el almacén configurados para esa abstracción.
+
+
+## Cliente MCP interno de ARKEA 0.1
+
+Se incorpora `arkea/mcp.Client` como primera capa del motor MCP interno. La implementación actual cubre descubrimiento de capacidades e invocación gobernada mediante un contrato de transporte inyectable:
+
+- Ejecuta el handshake `initialize`, verifica la versión de protocolo declarada y obtiene `tools/list`.
+- Registra identidad declarada del servidor, versión, capacidades y descriptores de herramientas.
+- Rechaza identidades incompletas, versiones no soportadas, esquemas de entrada que no sean objetos, herramientas duplicadas y grants dirigidos a herramientas no descubiertas.
+- La invocación exige un grant local explícito para el par exacto servidor/herramienta. Las descripciones y esquemas publicados por el servidor no conceden permisos.
+- Antes de invocar, verifica que los argumentos sean un objeto JSON y aplica validación superficial de campos requeridos, tipos de primer nivel y `additionalProperties=false` cuando se declara. Restricciones anidadas siguen siendo responsabilidad del servidor y no son tratadas como política de autorización.
+- Normaliza la respuesta en una observación que conserva servidor, herramienta, ID local de invocación, contenido estructurado y marca de error.
+- La observación es información externa no confiable. La identidad declarada del servidor no equivale a autenticación; los CIDs o referencias que devuelva no demuestran verdad semántica.
+- El cliente no recibe referencias a entidades PER ni dispone de una operación para comprometer transiciones. Los resultados pueden alimentar posteriormente el flujo de evidencia, evaluación y memoria, pero no se convierten automáticamente en conocimiento.
+
+### Límites de 0.1
+
+La capa de transporte es una interfaz (`Transport`) que debe respetar cancelación de contexto. Todavía no incluye un adaptador de proceso stdio, Streamable HTTP, SSE, autenticación remota, almacenamiento persistente del registro de servidores, renovación de capacidades ni política dinámica de grants. La versión de protocolo se acepta por coincidencia exacta con `2025-11-25`. La validación local de JSON Schema es intencionalmente superficial y no sustituye la validación del servidor remoto.
+
+Esta fase implementa descubrimiento y llamada MCP bajo permisos locales; no es todavía un motor MCP autónomo completo. El siguiente incremento debe aportar transporte stdio con ciclo de vida controlado, cancelación/timeouts y pruebas de proceso real. Después podrán incorporarse transportes remotos y mecanismos de autenticación sin mezclar identidad de transporte con autoridad PER.
