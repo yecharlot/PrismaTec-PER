@@ -14,15 +14,15 @@ import (
 // ResearchCandidate is a deterministic match between an active inquiry and a
 // discovered MCP tool. Tool metadata is untrusted and a match is not evidence.
 type ResearchCandidate struct {
-	ServerID        string   `json:"server_id"`
-	ServerName      string   `json:"server_name"`
-	ToolName        string   `json:"tool_name"`
-	Description     string   `json:"description,omitempty"`
-	Granted         bool     `json:"granted"`
-	Score           int      `json:"score"`
-	MatchedTerms    []string `json:"matched_terms,omitempty"`
-	RequiredArgs    []string `json:"required_arguments,omitempty"`
-	DeclaredArgs    []string `json:"declared_arguments,omitempty"`
+	ServerID     string   `json:"server_id"`
+	ServerName   string   `json:"server_name"`
+	ToolName     string   `json:"tool_name"`
+	Description  string   `json:"description,omitempty"`
+	Granted      bool     `json:"granted"`
+	Score        int      `json:"score"`
+	MatchedTerms []string `json:"matched_terms,omitempty"`
+	RequiredArgs []string `json:"required_arguments,omitempty"`
+	DeclaredArgs []string `json:"declared_arguments,omitempty"`
 }
 
 // ToolResearchPlan proposes which discovered MCP capability could gather an
@@ -32,7 +32,7 @@ type ToolResearchPlan struct {
 	QuestionID     string              `json:"question_id"`
 	Target         arkea.Statement     `json:"target"`
 	Decision       string              `json:"decision"`
-	Selected       *ResearchCandidate `json:"selected,omitempty"`
+	Selected       *ResearchCandidate  `json:"selected,omitempty"`
 	Candidates     []ResearchCandidate `json:"candidates,omitempty"`
 	Reason         string              `json:"reason"`
 	RequiresReview bool                `json:"requires_review"`
