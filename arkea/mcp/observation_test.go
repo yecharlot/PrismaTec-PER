@@ -33,7 +33,10 @@ func TestInterpretToolObservationPreservesIndeterminacyAndProvenance(t *testing.
 		interpreted.ServerName != observation.ServerName || interpreted.ToolName != observation.ToolName {
 		t.Fatalf("source provenance was not preserved: %+v", interpreted)
 	}
-	facts := interpreted.Facts()
+	facts, err := interpreted.Facts()
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(facts) != 1 || facts[0].Value != per.ZyrionIndeterminate ||
 		len(facts[0].EvidenceCIDs) != 0 {
 		t.Fatalf("external text must become indeterminate facts without invented evidence CIDs: %+v", facts)
@@ -93,5 +96,23 @@ func TestInterpretToolObservationEnforcesTextLimit(t *testing.T) {
 	}
 	if _, err := InterpretToolObservation(observation, "en"); err == nil {
 		t.Fatal("expected oversized text to fail")
+	}
+}
+
+
+func TestToolInterpretationDoesNotFlattenNegativeClaims(t *testing.T) {
+	observation := ToolObservation{
+		InvocationID: "invocation-21", ServerID: "remote", ServerName: "remote", ToolName: "query",
+		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The device is not a sensor.\"}]"),
+	}
+	interpreted, err := InterpretToolObservation(observation, "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(interpreted.Assertions) != 1 || interpreted.Assertions[0].Polarity != "negative" {
+		t.Fatalf("expected negative semantic polarity to be preserved: %+v", interpreted.Assertions)
+	}
+	if _, err := interpreted.Facts(); err == nil {
+		t.Fatal("negative claim must not be flattened into an ordinary reasoning fact")
 	}
 }
