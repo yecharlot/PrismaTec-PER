@@ -14,7 +14,7 @@ import (
 func TestARKEACapabilityExperiment(t *testing.T) {
 	t.Run("recursive relational inference", func(t *testing.T) {
 		result, err := Reason(context.Background(), ReasoningRequest{
-			RootCID: "experiment:logistics-network",
+			RootCID:         "experiment:logistics-network",
 			ObservedVersion: 7,
 			Facts: []ReasoningFact{
 				{Statement: Statement{"warehouse-a", "supplies", "hub-b"}, Value: per.ZyrionTrue, EvidenceCIDs: []string{"evidence:route-ab"}},
