@@ -76,7 +76,7 @@ func evaluateGraphRecursiveCandidates(plan GraphRecursiveDecompositionPlan, asse
 				}
 			}
 			supplied, exists := assessments[node.Need.ID]
-			if entry.Composition != nil && entry.Composition.Value != per.ZyrionTrue {
+			if requireComposition && entry.Composition == nil {\n\t\t\t\tresult.Entries = append(result.Entries, entry)\n\t\t\t} else if entry.Composition != nil && entry.Composition.Value != per.ZyrionTrue {
 				result.Entries = append(result.Entries, entry)
 			} else if !exists {
 				entry.Reason = "independent need and candidate assessments have not been supplied"
