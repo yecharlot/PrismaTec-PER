@@ -275,10 +275,10 @@ func validateSchemaDefinition(schema map[string]any, depth int) error {
 	}
 	if min, ok := schema["minimum"].(json.Number); ok {
 		if max, exists := schema["maximum"].(json.Number); exists {
-			minimum, _ := min.Float64()
-			maximum, _ := max.Float64()
-			if minimum > maximum {
-				return fmt.Errorf("minimum exceeds maximum")
+			minimum, minOK := new(big.Rat).SetString(string(min))
+			maximum, maxOK := new(big.Rat).SetString(string(max))
+			if !minOK || !maxOK || minimum.Cmp(maximum) > 0 {
+				return fmt.Errorf("minimum exceeds maximum or is outside the supported numeric range")
 			}
 		}
 	}
@@ -305,7 +305,7 @@ func validateSchemaValue(schema map[string]any, value any, path string, depth in
 	if enum, exists := schema["enum"].([]any); exists {
 		found := false
 		for _, candidate := range enum {
-			if reflect.DeepEqual(candidate, value) {
+			if jsonSchemaValuesEqual(candidate, value) {
 				found = true
 				break
 			}
@@ -423,4 +423,15 @@ func valueMatchesType(typeName string, value any) bool {
 	default:
 		return false
 	}
+}
+
+func jsonSchemaValuesEqual(left, right any) bool {
+	leftNumber, leftOK := left.(json.Number)
+	rightNumber, rightOK := right.(json.Number)
+	if leftOK && rightOK {
+		a, aOK := new(big.Rat).SetString(string(leftNumber))
+		b, bOK := new(big.Rat).SetString(string(rightNumber))
+		return aOK && bOK && a.Cmp(b) == 0
+	}
+	return reflect.DeepEqual(left, right)
 }
