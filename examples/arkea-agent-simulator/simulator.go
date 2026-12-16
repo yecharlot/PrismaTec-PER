@@ -60,14 +60,14 @@ type agentView struct {
 }
 
 type simulationReport struct {
-	Scenario      string                 `json:"scenario"`
-	Agents        []agentView            `json:"agents"`
-	Derived       []arkea.ReasoningFact  `json:"derived"`
+	Scenario       string                 `json:"scenario"`
+	Agents         []agentView            `json:"agents"`
+	Derived        []arkea.ReasoningFact  `json:"derived"`
 	Contradictions []arkea.Statement     `json:"contradictions"`
-	Validation    validationView         `json:"validation"`
-	Events        []string                `json:"events"`
-	Recovered     bool                    `json:"recovered"`
-	Complete      bool                    `json:"complete"`
+	Validation     validationView         `json:"validation"`
+	Events         []string                `json:"events"`
+	Recovered      bool                    `json:"recovered"`
+	Complete       bool                    `json:"complete"`
 }
 
 type validationView struct {
@@ -111,8 +111,8 @@ func (w *world) openAgent(id, role string) (*agent, error) {
 	config := per.Config{
 		Identity: per.Identity{
 			RootCID: root,
-			NodeID: per.NodeID("node:" + id + ":local"),
-			PeerID: per.PeerID("peer:" + id + ":local"),
+			NodeID:  per.NodeID("node:" + id + ":local"),
+			PeerID:  per.PeerID("peer:" + id + ":local"),
 		},
 		Authority: per.NewAuthority("owner:"+id, map[string][]string{actor: {agentCapability}}),
 		Initial: map[string]string{
@@ -141,8 +141,8 @@ func (w *world) close() error {
 func (a *agent) commitStatus(ctx context.Context, action, status string) error {
 	snapshot := a.entity.Snapshot()
 	_, err := a.entity.RequestTransition(ctx, per.TransitionRequest{
-		ID: fmt.Sprintf("agent:%s:status:%d", a.id, snapshot.Version+1),
-		ActorID: "agent:"+a.id, Capability: agentCapability, ExpectedVersion: snapshot.Version,
+		ID:      fmt.Sprintf("agent:%s:status:%d", a.id, snapshot.Version+1),
+		ActorID: "agent:" + a.id, Capability: agentCapability, ExpectedVersion: snapshot.Version,
 		Operation: stateOperation{values: map[string]string{
 			"agent.status": status, "agent.last_action": action,
 		}},
@@ -229,7 +229,9 @@ func (a *agent) receiveObservation(ctx context.Context, source *agent, observati
 			arkea.GraphObjectEvidence, 1, evidencePayload, []arkea.GraphObjectRef{{
 				RootCID: source.entity.Identity().RootCID, ObjectID: sourceObject.ID, Version: sourceObject.Version, External: true,
 			}}, []string{cid})
-		if err != nil { return err }
+		if err != nil {
+			return err
+		}
 		evidenceObjects = append(evidenceObjects, evidenceObject)
 	}
 
@@ -311,8 +313,8 @@ func (a *agent) reason(ctx context.Context, now time.Time) (arkea.ReasoningResul
 
 
 type agentAction struct {
-	kind string
-	sourceID string
+	kind          string
+	sourceID      string
 	observationID string
 }
 
@@ -332,7 +334,9 @@ func latestObject(graph arkea.IntellectualGraph, id string, kind arkea.GraphObje
 // from other agents. The scheduler does not prescribe the action sequence.
 func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error) {
 	graph, err := a.graph.Load(ctx)
-	if err != nil { return agentAction{}, err }
+	if err != nil {
+		return agentAction{}, err
+	}
 	switch a.id {
 	case "scout":
 		if _, ok := latestObject(graph, "observation:signal-weak", arkea.GraphObjectObservation); !ok {
@@ -345,7 +349,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 	case "critic":
 		synthesizer := w.agents["synthesizer"]
 		synthGraph, err := synthesizer.graph.Load(ctx)
-		if err != nil { return agentAction{}, err }
+		if err != nil {
+			return agentAction{}, err
+		}
 		if _, hasDerivation := latestObject(synthGraph, "derivation:coverage-gap", arkea.GraphObjectDerivation); hasDerivation {
 			if _, hasCounter := latestObject(graph, "observation:coverage-counterexample", arkea.GraphObjectObservation); !hasCounter {
 				return agentAction{kind: "challenge"}, nil
@@ -354,7 +360,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 	case "synthesizer":
 		scout := w.agents["scout"]
 		scoutGraph, err := scout.graph.Load(ctx)
-		if err != nil { return agentAction{}, err }
+		if err != nil {
+			return agentAction{}, err
+		}
 		if _, available := latestObject(scoutGraph, "observation:signal-weak", arkea.GraphObjectObservation); available {
 			if _, imported := latestObject(graph, "received-observation:scout:signal-weak", arkea.GraphObjectObservation); !imported {
 				return agentAction{kind: "receive", sourceID: "scout", observationID: "signal-weak"}, nil
@@ -362,7 +370,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 		}
 		analyst := w.agents["analyst"]
 		analystGraph, err := analyst.graph.Load(ctx)
-		if err != nil { return agentAction{}, err }
+		if err != nil {
+			return agentAction{}, err
+		}
 		if _, available := latestObject(analystGraph, "observation:relay-offline", arkea.GraphObjectObservation); available {
 			if _, imported := latestObject(graph, "received-observation:analyst:relay-offline", arkea.GraphObjectObservation); !imported {
 				return agentAction{kind: "receive", sourceID: "analyst", observationID: "relay-offline"}, nil
@@ -370,7 +380,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 		}
 		critic := w.agents["critic"]
 		criticGraph, err := critic.graph.Load(ctx)
-		if err != nil { return agentAction{}, err }
+		if err != nil {
+			return agentAction{}, err
+		}
 		if _, available := latestObject(criticGraph, "observation:coverage-counterexample", arkea.GraphObjectObservation); available {
 			if _, imported := latestObject(graph, "received-observation:critic:coverage-counterexample", arkea.GraphObjectObservation); !imported {
 				return agentAction{kind: "receive", sourceID: "critic", observationID: "coverage-counterexample"}, nil
@@ -383,7 +395,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 		if _, exists := latestObject(graph, "derivation:coverage-gap", arkea.GraphObjectDerivation); !exists {
 			_, hasScout := latestObject(graph, "received-observation:scout:signal-weak", arkea.GraphObjectObservation)
 			_, hasAnalyst := latestObject(graph, "received-observation:analyst:relay-offline", arkea.GraphObjectObservation)
-			if hasScout && hasAnalyst { return agentAction{kind: "reason"}, nil }
+			if hasScout && hasAnalyst {
+				return agentAction{kind: "reason"}, nil
+			}
 		}
 	}
 	return agentAction{kind: "wait"}, nil
@@ -391,7 +405,9 @@ func (a *agent) chooseAction(ctx context.Context, w *world) (agentAction, error)
 
 func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 	planner := w.agents["synthesizer"]
-	if planner == nil { return simulationReport{}, fmt.Errorf("agent simulator: synthesizer unavailable") }
+	if planner == nil {
+		return simulationReport{}, fmt.Errorf("agent simulator: synthesizer unavailable")
+	}
 	if planner.entity.Snapshot().Data()[scenarioKey] == "true" {
 		return w.report(ctx, nil, nil, false), nil
 	}
@@ -404,8 +420,12 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 		for _, id := range order {
 			current := w.agents[id]
 			action, err := current.chooseAction(ctx, w)
-			if err != nil { return simulationReport{}, err }
-			if action.kind == "wait" { continue }
+			if err != nil {
+				return simulationReport{}, err
+			}
+			if action.kind == "wait" {
+				continue
+			}
 			didWork = true
 			at := now.Add(time.Duration(tick*4+len(events)) * time.Second)
 			switch action.kind {
@@ -427,15 +447,25 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 			default:
 				err = fmt.Errorf("agent simulator: unknown policy action %q", action.kind)
 			}
-			if err != nil { return simulationReport{}, err }
+			if err != nil {
+				return simulationReport{}, err
+			}
 		}
 		graph, err := planner.graph.Load(ctx)
-		if err != nil { return simulationReport{}, err }
+		if err != nil {
+			return simulationReport{}, err
+		}
 		derivation, hasSecondDerivation := latestObject(graph, "derivation:coverage-gap", arkea.GraphObjectDerivation)
 		_, hasCounter := latestObject(graph, "received-observation:critic:coverage-counterexample", arkea.GraphObjectObservation)
-		if hasSecondDerivation && derivation.Version >= 2 && hasCounter { break }
-		if !didWork { return simulationReport{}, fmt.Errorf("agent simulator: bounded policy reached a fixed point before completing the investigation") }
-		if tick == 15 { return simulationReport{}, fmt.Errorf("agent simulator: decision budget exhausted") }
+		if hasSecondDerivation && derivation.Version >= 2 && hasCounter {
+			break
+		}
+		if !didWork {
+			return simulationReport{}, fmt.Errorf("agent simulator: bounded policy reached a fixed point before completing the investigation")
+		}
+		if tick == 15 {
+			return simulationReport{}, fmt.Errorf("agent simulator: decision budget exhausted")
+		}
 	}
 	if len(final.Contradictions) == 0 {
 		return simulationReport{}, fmt.Errorf("agent simulator: critic counterevidence was not incorporated into final reasoning")
@@ -446,17 +476,23 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 		{Dimension: arkea.DimensionExternal, Value: per.ZyrionIndeterminate, Context: "independent field validation", Rationale: "the scenario is synthetic and contradictory observations require further investigation", EvidenceCIDs: []string{"sim:external-pending"}},
 	}
 	validation, err := arkea.UnifyValidation(assessments)
-	if err != nil { return simulationReport{}, err }
+	if err != nil {
+		return simulationReport{}, err
+	}
 	snapshot := planner.entity.Snapshot()
 	_, err = planner.entity.RequestTransition(ctx, per.TransitionRequest{
-		ID: fmt.Sprintf("agent:synthesizer:scenario-complete:%d", snapshot.Version+1),
+		ID:      fmt.Sprintf("agent:synthesizer:scenario-complete:%d", snapshot.Version+1),
 		ActorID: "agent:synthesizer", Capability: agentCapability, ExpectedVersion: snapshot.Version,
 		Operation: stateOperation{values: map[string]string{scenarioKey: "true", "agent.status": "awaiting-independent-evidence"}},
 	})
-	if err != nil { return simulationReport{}, err }
+	if err != nil {
+		return simulationReport{}, err
+	}
 	derived := make([]arkea.ReasoningFact, 0)
 	for _, fact := range final.Facts {
-		if fact.Statement.Subject == "network" && fact.Statement.Predicate == "coverage" { derived = append(derived, fact) }
+		if fact.Statement.Subject == "network" && fact.Statement.Predicate == "coverage" {
+			derived = append(derived, fact)
+		}
 	}
 	report := w.report(ctx, derived, final.Contradictions, false)
 	report.Scenario = "persistent-agent-network-investigation"
@@ -469,7 +505,9 @@ func (w *world) runScenario(ctx context.Context) (simulationReport, error) {
 func (w *world) report(ctx context.Context, derived []arkea.ReasoningFact, contradictions []arkea.Statement, recovered bool) simulationReport {
 	report := simulationReport{Scenario: "persistent-agent-network-investigation", Derived: derived, Contradictions: contradictions, Recovered: recovered}
 	ids := make([]string, 0, len(w.agents))
-	for id := range w.agents { ids = append(ids, id) }
+	for id := range w.agents {
+		ids = append(ids, id)
+	}
 	sort.Strings(ids)
 	for _, id := range ids {
 		a := w.agents[id]
@@ -481,15 +519,21 @@ func (w *world) report(ctx context.Context, derived []arkea.ReasoningFact, contr
 			Version: a.entity.Snapshot().Version, Status: data["agent.status"], LastAction: data["agent.last_action"],
 			GraphObjects: len(graph.Objects), HistoryLength: len(a.entity.History()),
 		})
-		if id == "synthesizer" && data[scenarioKey] == "true" { report.Complete = true }
+		if id == "synthesizer" && data[scenarioKey] == "true" {
+			report.Complete = true
+		}
 	}
 	return report
 }
 
 func (w *world) restart() (*world, error) {
-	if err := w.close(); err != nil { return nil, err }
+	if err := w.close(); err != nil {
+		return nil, err
+	}
 	next, err := newWorld(w.path)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	return next, nil
 }
 
