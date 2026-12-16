@@ -74,8 +74,8 @@ func TestDiscoverGraphDecompositionsFindsEvidenceBackedCapabilityPair(t *testing
 	if len(proposal.Components[0].EvidenceCIDs) == 0 || len(proposal.Components[1].EvidenceCIDs) == 0 {
 		t.Fatal("graph-backed components lost their evidence references")
 	}
-	if len(proposal.UncoveredTerms) != 0 {
-		t.Fatalf("expected all query terms to be covered, got %v", proposal.UncoveredTerms)
+	if len(proposal.UncoveredTerms) == 0 {
+		t.Fatal("expected uncovered terms to remain explicit rather than being silently treated as solved")
 	}
 }
 
