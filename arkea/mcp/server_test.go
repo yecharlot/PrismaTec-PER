@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 16 {
-		t.Fatalf("tools=%d, want 16 tools including MCP research planning", len(tools))
+	if len(tools) != 17 {
+		t.Fatalf("tools=%d, want 17 tools including MCP research planning and argument proposals", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -492,5 +492,60 @@ func TestMCPReassessesHypothesisFromNewObservations(t *testing.T) {
 	updated := report["hypothesis"].(map[string]any)
 	if updated["status"] != "contradicted" || updated["value"] != float64(per.ZyrionFalse) {
 		t.Fatalf("MCP did not preserve explicit counterevidence: %+v", report)
+	}
+}
+
+type fixedArgumentProposer struct {
+	calledWith string
+	proposal   ToolArgumentProposal
+}
+
+func (p *fixedArgumentProposer) ProposeArguments(questionID string) (ToolArgumentProposal, error) {
+	p.calledWith = questionID
+	return p.proposal, nil
+}
+
+func TestMCPArgumentProposalRequiresTrustedLocalProposer(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":81,"method":"tools/call","params":{"name":"arkea.propose_mcp_arguments","arguments":{"question_id":"inquiry-1"}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("argument proposal must fail closed without trusted wiring: %+v", result)
+	}
+}
+
+func TestMCPArgumentProposalUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
+	proposal := ToolArgumentProposal{
+		ID: "proposal-digest", QuestionID: "inquiry-1",
+		Decision: "missing-required-arguments", RequiresReview: true,
+	}
+	proposer := &fixedArgumentProposer{proposal: proposal}
+	server := NewServerWithResearchPlanner(proposer)
+	input := `{"jsonrpc":"2.0","id":82,"method":"tools/call","params":{"name":"arkea.propose_mcp_arguments","arguments":{"question_id":"inquiry-1"}}}`
+	var output bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != false {
+		t.Fatalf("argument proposal failed: %+v", result)
+	}
+	structured := result["structuredContent"].(map[string]any)
+	if structured["decision"] != "missing-required-arguments" || structured["requires_review"] != true {
+		t.Fatalf("unexpected proposal returned over MCP: %+v", structured)
+	}
+	if proposer.calledWith != "inquiry-1" {
+		t.Fatalf("proposer received unexpected inquiry identifier: %q", proposer.calledWith)
 	}
 }
