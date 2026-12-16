@@ -90,18 +90,18 @@ func ReasoningFactsFromGraph(graph IntellectualGraph) ([]ReasoningFact, error) {
 
 // GraphReasoningEvidence is the immutable content block that backs an observation.
 type GraphReasoningEvidence struct {
-	ObservationID string          \`json:"observation_id"\`
-	Statement     Statement       \`json:"statement"\`
-	Value         per.ZyrionValue \`json:"value"\`
-	SourceID      string          \`json:"source_id"\`
-	Description   string          \`json:"description,omitempty"\`
+	ObservationID string          `json:"observation_id"`
+	Statement     Statement       `json:"statement"`
+	Value         per.ZyrionValue `json:"value"`
+	SourceID      string          `json:"source_id"`
+	Description   string          `json:"description,omitempty"`
 }
 
 // GraphEvidenceReference binds a graph evidence object to the exact content CID.
 type GraphEvidenceReference struct {
-	ObservationID string \`json:"observation_id"\`
-	SourceID      string \`json:"source_id"\`
-	ContentCID    string \`json:"content_cid"\`
+	ObservationID string `json:"observation_id"`
+	SourceID      string `json:"source_id"`
+	ContentCID    string `json:"content_cid"`
 }
 
 // ReasoningFactsFromGraphWithEvidence verifies both the graph projection and the
