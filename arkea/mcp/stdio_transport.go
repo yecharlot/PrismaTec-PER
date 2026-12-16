@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"time"
 	"sync/atomic"
 )
 
@@ -44,7 +45,6 @@ type StdioTransport struct {
 	nextID    atomic.Uint64
 	maxBytes  int
 	waitDone  chan struct{}
-	waitErr   error
 	closeOnce sync.Once
 	closed    bool
 }
@@ -92,9 +92,11 @@ func NewStdioTransport(ctx context.Context, config StdioConfig) (*StdioTransport
 	}
 	go transport.readLoop(stdout)
 	go func() {
-		transport.waitErr = cmd.Wait()
+		err := cmd.Wait()
+		if err != nil {
+			transport.failPending(fmt.Errorf("arkea MCP stdio: server process exited: %v", err))
+		}
 		close(transport.waitDone)
-		transport.failPending(fmt.Errorf("arkea MCP stdio: server process exited: %v", transport.waitErr))
 	}()
 	return transport, nil
 }
@@ -242,10 +244,14 @@ func (t *StdioTransport) Close() error {
 		t.closed = true
 		t.mu.Unlock()
 		_ = t.stdin.Close()
-		if t.cmd.Process != nil {
-			_ = t.cmd.Process.Kill()
+		select {
+		case <-t.waitDone:
+		case <-time.After(2 * time.Second):
+			if t.cmd.Process != nil {
+				_ = t.cmd.Process.Kill()
+			}
+			<-t.waitDone
 		}
-		<-t.waitDone
 	})
 	return nil
 }
