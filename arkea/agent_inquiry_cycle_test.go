@@ -200,7 +200,6 @@ func TestPersistentAgentInquiryCycleRetryIsIdempotent(t *testing.T) {
 	}
 }
 
-
 func TestPersistentAgentInquiryCycleSurvivesStoreReopenAndRecovery(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "agent-inquiry-cycle-recovery")
@@ -246,9 +245,9 @@ func TestPersistentAgentInquiryCycleSurvivesStoreReopenAndRecovery(t *testing.T)
 			"arkea-owner": {"arkea:agent:write", "arkea:graph:append", "arkea:inquiry:append"},
 		}),
 		Authenticator: graphInquiryAuthenticator{},
-		Persister: reopened,
-		Outbox: reopened,
-		Initial: map[string]string{},
+		Persister:     reopened,
+		Outbox:        reopened,
+		Initial:       map[string]string{},
 	}
 	recovered, err := per.RecoverEntity(ctx, config)
 	if err != nil {
