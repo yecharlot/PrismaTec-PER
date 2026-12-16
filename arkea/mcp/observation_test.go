@@ -43,7 +43,7 @@ func TestInterpretToolObservationPreservesIndeterminacyAndProvenance(t *testing.
 func TestInterpretToolObservationRetainsUnresolvedText(t *testing.T) {
 	observation := ToolObservation{
 		InvocationID: "invocation-18", ServerID: "docs", ServerName: "documentation", ToolName: "search",
-		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The component is a controller.\"},{\"type\":\"text\",\"text\":\"Maybe it is safe under load.\"},{\"type\":\"image\",\"data\":\"ignored\"}]"),
+		Content: json.RawMessage("[{\"type\":\"text\",\"text\":\"The component is a controller.\"},{\"type\":\"text\",\"text\":\"Safety depends on load.\"},{\"type\":\"image\",\"data\":\"ignored\"}]"),
 	}
 	interpreted, err := InterpretToolObservation(observation, "en")
 	if err != nil {
@@ -52,7 +52,7 @@ func TestInterpretToolObservationRetainsUnresolvedText(t *testing.T) {
 	if interpreted.Complete || len(interpreted.Assertions) != 1 || len(interpreted.Unresolved) != 1 {
 		t.Fatalf("unsupported language must remain unresolved: %+v", interpreted)
 	}
-	if !strings.Contains(interpreted.Unresolved[0], "Maybe") {
+	if !strings.Contains(interpreted.Unresolved[0], "depends") {
 		t.Fatalf("expected unresolved clause to be retained: %+v", interpreted.Unresolved)
 	}
 }
