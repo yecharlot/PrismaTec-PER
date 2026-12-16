@@ -92,7 +92,7 @@ Current hard limits: 64 KiB schema, 128 KiB argument payload, nesting depth 16 f
 The branch now implements an in-memory proposal builder in `arkea/mcp/argument_proposal.go`:
 
 - `PERInquiryResearchPlanner.ProposeArguments(questionID)` resolves the question from committed pending PER inquiry records. It requires the committed inquiry plan ID and opening event CID; caller-supplied inquiry content is not accepted.
-- `Client.BuildToolArgumentProposal` rechecks the current deterministic research plan, exact local grant, and currently discovered tool schema before building the proposal.
+- the internal `Client.buildToolArgumentProposal` helper rechecks the current deterministic research plan, exact local grant, and currently discovered tool schema before building the proposal.
 - The first mapping registry is intentionally narrow and versioned: `inquiry_id`, `target_subject`, `target_predicate`, `target_object`, `inquiry_rationale`, and `inquiry_mode`. Each copies a string from one exact `InquiryQuestion` field. Generic names such as `device_id`, `warehouse_id`, or `query` are never populated by guessing.
 - Tool descriptions and free-form model output are not mapping sources. No local context mapping, identifier resolution, normalization, or domain-specific transformation is implemented.
 - Every declared property receives a provenance/status record. Unmapped optional properties remain omitted and marked missing; unmapped required properties block readiness. Type, enum, and string constraints are checked before readiness.
