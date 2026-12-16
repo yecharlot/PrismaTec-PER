@@ -20,7 +20,7 @@ ARKEA_AGENT_SIMULATOR_DATA=/path/to/agent-data go run ./examples/arkea-agent-sim
 
 The dashboard offers:
 - **Run scenario** — executes four persistent agents: Scout, Analyst, Synthesizer, and Critic.
-- **Restart processes and recover** — closes the local Pebble/IPFS store, reopens it, and reconstructs every agent with `per.RecoverEntity`.
+- **Close store and recover** — closes the local Pebble/IPFS store, reopens it, and reconstructs every agent with `per.RecoverEntity` in the same simulator process. This tests store reopen and entity reconstruction, not an operating-system process kill.
 
 ## What the experiment does
 
@@ -42,9 +42,9 @@ The test suite checks:
 - explicit contradictory evidence and Indeterminate preservation;
 - no conversion of missing observations into False;
 - rejection of cross-agent mutation attempts;
-- process/store restart and recovery of RootCID, version, history, state, and graph;
+- store close/reopen and entity reconstruction, preserving RootCID, version, history, state, and graph;
 - idempotent replay after recovery.
 
 ## Deliberate limits
 
-This is a deterministic research simulator, not a general-purpose autonomous AI and not a production multi-node network. It does not use an LLM, perform universal natural-language understanding, learn arbitrary rules, establish real-world truth, elect leaders, or implement distributed consensus. Its observations and counter-observations are synthetic. Each agent has its own PER RootCID and authority boundary; the current experiment uses one local IPFS/Pebble datastore shared by those independent roots. It proves local persistence and recovery, not recovery across machines or custody transfer between untrusted operators.
+This is a deterministic research simulator, not a general-purpose autonomous AI and not a production multi-node network. It does not use an LLM, perform universal natural-language understanding, learn arbitrary rules, establish real-world truth, elect leaders, or implement distributed consensus. Its observations and counter-observations are synthetic. Each agent has its own PER RootCID and authority boundary; the current experiment uses one local IPFS/Pebble datastore shared by those independent roots. It proves local persistence and reconstruction after reopening the datastore, not a hard OS-process crash test, recovery across machines, or custody transfer between untrusted operators.
