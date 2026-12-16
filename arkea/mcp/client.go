@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"sync"
@@ -267,7 +266,7 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if !ok {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: tool %q is no longer in the discovered capability set", toolName)
 	}
-	if err := validateTopLevelArguments(tool.InputSchema, object); err != nil {
+	if err := validateToolArguments(tool.InputSchema, arguments); err != nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: arguments for %q: %w", toolName, err)
 	}
 	server.mu.Lock()
@@ -346,71 +345,4 @@ func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 		}
 	}
 	return ToolDescriptor{}, false
-}
-
-// validateTopLevelArguments enforces the common top-level JSON Schema contract
-// (required, properties/type, and additionalProperties=false). Nested schema
-// constraints remain the remote server's responsibility and never grant access.
-func validateTopLevelArguments(rawSchema json.RawMessage, arguments map[string]json.RawMessage) error {
-	var schema struct {
-		Properties map[string]struct {
-			Type string `json:"type"`
-		} `json:"properties"`
-		Required             []string `json:"required"`
-		AdditionalProperties *bool    `json:"additionalProperties"`
-	}
-	if err := json.Unmarshal(rawSchema, &schema); err != nil {
-		return fmt.Errorf("invalid discovered input schema")
-	}
-	for _, name := range schema.Required {
-		if _, ok := arguments[name]; !ok {
-			return fmt.Errorf("required argument %q is missing", name)
-		}
-	}
-	if schema.AdditionalProperties != nil && !*schema.AdditionalProperties {
-		for name := range arguments {
-			if _, ok := schema.Properties[name]; !ok {
-				return fmt.Errorf("argument %q is not declared by the tool schema", name)
-			}
-		}
-	}
-	for name, raw := range arguments {
-		property, declared := schema.Properties[name]
-		if !declared || property.Type == "" {
-			continue
-		}
-		var value any
-		decoder := json.NewDecoder(strings.NewReader(string(raw)))
-		decoder.UseNumber()
-		if err := decoder.Decode(&value); err != nil {
-			return fmt.Errorf("argument %q is invalid JSON", name)
-		}
-		valid := false
-		switch property.Type {
-		case "string":
-			_, valid = value.(string)
-		case "boolean":
-			_, valid = value.(bool)
-		case "object":
-			_, valid = value.(map[string]any)
-		case "array":
-			_, valid = value.([]any)
-		case "number":
-			_, valid = value.(json.Number)
-		case "integer":
-			if number, ok := value.(json.Number); ok {
-				if parsed, err := number.Float64(); err == nil {
-					valid = math.Trunc(parsed) == parsed
-				}
-			}
-		case "null":
-			valid = value == nil
-		default:
-			return fmt.Errorf("argument %q uses unsupported schema type %q", name, property.Type)
-		}
-		if !valid {
-			return fmt.Errorf("argument %q must have type %q", name, property.Type)
-		}
-	}
-	return nil
 }
