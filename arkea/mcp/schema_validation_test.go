@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -97,5 +98,27 @@ func TestValidateToolArgumentsRejectsMalformedSchemaDefinitions(t *testing.T) {
 		if err := validateToolArguments(json.RawMessage(raw), json.RawMessage(`{}`)); err == nil {
 			t.Fatalf("expected malformed/unsupported schema rejection: %s", raw)
 		}
+	}
+}
+
+func TestValidateToolArgumentsBoundsObjectMembersAndKeys(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object"}`)
+	var arguments strings.Builder
+	arguments.WriteString("{")
+	for i := 0; i <= maxSchemaProperties; i++ {
+		if i > 0 {
+			arguments.WriteString(",")
+		}
+		arguments.WriteString(fmt.Sprintf(`"k%d":null`, i))
+	}
+	arguments.WriteString("}")
+	if err := validateToolArguments(schema, json.RawMessage(arguments.String())); err == nil {
+		t.Fatal("expected object member limit to be enforced")
+	}
+
+	longKey := strings.Repeat("k", maxArgumentStringBytes+1)
+	largeKeyArguments := json.RawMessage(fmt.Sprintf(`{%q:null}`, longKey))
+	if err := validateToolArguments(schema, largeKeyArguments); err == nil {
+		t.Fatal("expected object key length limit to be enforced")
 	}
 }
