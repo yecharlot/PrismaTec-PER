@@ -176,8 +176,8 @@ func graphProposalKey(proposal GraphDecompositionProposal) string {
 	return strings.Join(parts, "|")
 }
 
-// AbstrationKey returns a stable identity for the matched capability source.
-func (m GraphCapabilityMatch) AbstrationKey() string {
+// abstractionKey returns a stable identity for the matched capability source.
+func (m GraphCapabilityMatch) abstractionKey() string {
 	return fmt.Sprintf("%s|%s|%d|%s", m.AbstractionRef.RootCID, m.AbstractionRef.ObjectID, m.AbstractionRef.Version, m.Capability.ID)
 }
 
