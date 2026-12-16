@@ -307,17 +307,18 @@ func validateSchemaValue(schema map[string]any, value any, path string, depth in
 	case "object":
 		object := value.(map[string]any)
 		properties, _ := schema["properties"].(map[string]any)
-		for _, item := range schema["required"].([]any) {
+		required, _ := schema["required"].([]any)
+		for _, item := range required {
 			name := item.(string)
 			if _, exists := object[name]; !exists {
 				return fmt.Errorf("%s.%s: required property is missing", path, name)
 			}
 		}
-		additional, _ := schema["additionalProperties"].(bool)
+		additional, hasAdditional := schema["additionalProperties"].(bool)
 		for name, childValue := range object {
 			childRaw, declared := properties[name]
 			if !declared {
-				if schema["additionalProperties"] == false || !additional {
+				if hasAdditional && !additional {
 					return fmt.Errorf("%s.%s: additional property is not allowed", path, name)
 				}
 				continue
