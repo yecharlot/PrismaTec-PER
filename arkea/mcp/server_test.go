@@ -38,14 +38,92 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 15 {
-		t.Fatalf("tools=%d, want 15 tools including hypothesis reassessment", len(tools))
+	if len(tools) != 16 {
+		t.Fatalf("tools=%d, want 16 tools including MCP research planning", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
 		if strings.Contains(name, "commit") || strings.Contains(name, "custody") {
 			t.Fatalf("unsafe authority tool exposed: %s", name)
 		}
+	}
+}
+
+
+type fixedResearchPlanner struct {
+	questionID string
+	plan       ToolResearchPlan
+}
+
+func (p fixedResearchPlanner) PlanResearch(questionID string) (ToolResearchPlan, error) {
+	p.questionID = questionID
+	return p.plan, nil
+}
+
+func TestMCPResearchPlanningRequiresTrustedLocalPlanner(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":71,"method":"tools/call","params":{"name":"arkea.plan_mcp_research","arguments":{"question_id":"inquiry-1"}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("planner should fail closed when not configured: %+v", result)
+	}
+	message := result["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(message, "trusted local MCP research planner is not configured") {
+		t.Fatalf("unexpected error: %s", message)
+	}
+}
+
+func TestMCPResearchPlanningUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
+	plan := ToolResearchPlan{
+		ID: "plan-digest", QuestionID: "inquiry-1", Decision: "candidate-selected",
+		Reason: "one locally granted capability matched", RequiresReview: true,
+		Selected: &ResearchCandidate{ServerID: "inventory", ToolName: "lookup", Granted: true, Score: 5},
+	}
+	planner := fixedResearchPlanner{plan: plan}
+	server := NewServerWithResearchPlanner(planner)
+	input := `{"jsonrpc":"2.0","id":72,"method":"tools/call","params":{"name":"arkea.plan_mcp_research","arguments":{"question_id":"inquiry-1"}}}`
+	var output bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != false {
+		t.Fatalf("planning failed: %+v", result)
+	}
+	structured := result["structuredContent"].(map[string]any)
+	if structured["decision"] != "candidate-selected" || structured["requires_review"] != true {
+		t.Fatalf("unexpected plan returned over MCP: %+v", structured)
+	}
+	if structured["selected"].(map[string]any)["granted"] != true {
+		t.Fatalf("local grant metadata was not preserved: %+v", structured)
+	}
+}
+
+func TestMCPResearchPlanningRejectsMissingQuestionID(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":73,"method":"tools/call","params":{"name":"arkea.plan_mcp_research","arguments":{"question_id":" "}}}`
+	var output bytes.Buffer
+	server := NewServerWithResearchPlanner(fixedResearchPlanner{})
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("empty question identifier was accepted: %+v", result)
 	}
 }
 
