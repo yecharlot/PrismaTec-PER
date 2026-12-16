@@ -89,7 +89,7 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 		return GraphCompositionPersistenceResult{}, err
 	}
 	relation := GraphRelation{
-		RootCID: graph.RootCID,
+		RootCID:          graph.RootCID,
 		ID:               validationID + ":assesses",
 		Kind:             GraphAssessedBy,
 		Version:          1,
