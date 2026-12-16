@@ -347,11 +347,3 @@ func findTool(tools []ToolDescriptor, name string) (ToolDescriptor, bool) {
 	return ToolDescriptor{}, false
 }
 
-// validateTopLevelArguments remains as a compatibility wrapper for existing callers.
-func validateTopLevelArguments(rawSchema json.RawMessage, arguments map[string]json.RawMessage) error {
-	encoded, err := json.Marshal(arguments)
-	if err != nil {
-		return fmt.Errorf("encode tool arguments: %w", err)
-	}
-	return ValidateJSONSchema(rawSchema, encoded)
-}
