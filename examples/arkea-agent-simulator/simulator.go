@@ -151,10 +151,6 @@ func (a *agent) commitStatus(ctx context.Context, action, status string) error {
 }
 
 func (a *agent) publishObservation(ctx context.Context, id string, statement arkea.Statement, value per.ZyrionValue, description string, now time.Time) (string, error) {
-	envelope := observationEnvelope{
-		ObservationID: id, AgentID: a.id, Role: a.role, ObservedAt: now.UTC(),
-		Statement: statement, Value: value, Description: description,
-	}
 	content, err := json.Marshal(arkea.GraphReasoningEvidence{
 		ObservationID: id, SourceID: a.id, Statement: statement, Value: value, Description: description,
 	})
@@ -177,7 +173,7 @@ func (a *agent) publishObservation(ctx context.Context, id string, statement ark
 	if err != nil {
 		return "", err
 	}
-	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: []arkea.GraphObject{evidence, observation}}, a.entity.Snapshot().Version, now)
+	_, err = a.graph.Commit(ctx, arkea.GraphDelta{Objects: append(evidenceObjects, observation)}, a.entity.Snapshot().Version, now)
 	if err != nil {
 		return "", err
 	}
@@ -222,16 +218,21 @@ func (a *agent) receiveObservation(ctx context.Context, source *agent, observati
 	if err := json.Unmarshal(sourceObject.Payload, &sourceObservation); err != nil {
 		return err
 	}
-	evidencePayload, _ := json.Marshal(arkea.GraphEvidenceReference{
-		ObservationID: sourceObservation.ObservationID, SourceID: sourceObservation.SourceID,
-		ContentCID: sourceObject.EvidenceCIDs[0],
-	})
-	evidence, err := arkea.NewGraphObject(root, "received-evidence:"+source.id+":"+observationID, arkea.GraphObjectEvidence, 1, evidencePayload, []arkea.GraphObjectRef{{
-		RootCID: source.entity.Identity().RootCID, ObjectID: sourceObject.ID, Version: sourceObject.Version, External: true,
-	}}, sourceObject.EvidenceCIDs)
-	if err != nil {
-		return err
+	var evidenceObjects []arkea.GraphObject
+	for index, cid := range sourceObject.EvidenceCIDs {
+		evidencePayload, _ := json.Marshal(arkea.GraphEvidenceReference{
+			ObservationID: sourceObservation.ObservationID, SourceID: sourceObservation.SourceID,
+			ContentCID: cid,
+		})
+		evidenceObject, err := arkea.NewGraphObject(root,
+			fmt.Sprintf("received-evidence:%s:%s:%d", source.id, observationID, index),
+			arkea.GraphObjectEvidence, 1, evidencePayload, []arkea.GraphObjectRef{{
+				RootCID: source.entity.Identity().RootCID, ObjectID: sourceObject.ID, Version: sourceObject.Version, External: true,
+			}}, []string{cid})
+		if err != nil { return err }
+		evidenceObjects = append(evidenceObjects, evidenceObject)
 	}
+
 	observation, err := arkea.NewGraphObject(root, "received-observation:"+source.id+":"+observationID, arkea.GraphObjectObservation, 1, sourceObject.Payload, []arkea.GraphObjectRef{{
 		RootCID: source.entity.Identity().RootCID, ObjectID: sourceObject.ID, Version: sourceObject.Version, External: true,
 	}}, sourceObject.EvidenceCIDs)
