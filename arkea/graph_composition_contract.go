@@ -66,7 +66,7 @@ type GraphCompositionAssessment struct {
 // Missing links are Indeterminate; contradictory wiring is False.
 func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositionAssessment, error) {
 	result := GraphCompositionAssessment{Value: per.ZyrionIndeterminate}
-	if strings.TrimSpace(contract.ParentCapabilityID) == "" || len(contract.Components) < 2 || len(contract.Components) > maxGraphCompositionComponents || len(contract.Bindings) > maxGraphCompositionBindings || len(contract.RequiredConstraintIDs) > maxGraphCompositionConstraints || len(contract.PreservedConstraintIDs) > maxGraphCompositionConstraints {
+	if strings.TrimSpace(contract.ParentCapabilityID) == "" || contract.ParentCapabilityID != strings.TrimSpace(contract.ParentCapabilityID) || len(contract.Components) < 2 || len(contract.Components) > maxGraphCompositionComponents || len(contract.Bindings) > maxGraphCompositionBindings || len(contract.RequiredConstraintIDs) > maxGraphCompositionConstraints || len(contract.PreservedConstraintIDs) > maxGraphCompositionConstraints {
 		return result, fmt.Errorf("arkea: invalid composition identity or resource budget")
 	}
 	parentInputs, err := indexCompositionPorts(contract.ParentInputs, "parent input")
@@ -101,7 +101,7 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 	outputs := make(map[string]map[string]GraphCompositionPort, len(contract.Components))
 	for _, component := range contract.Components {
 		id := strings.TrimSpace(component.CapabilityID)
-		if id == "" {
+		if id == "" || id != component.CapabilityID {
 			return result, fmt.Errorf("arkea: composition component has empty capability ID")
 		}
 		if _, exists := components[id]; exists {
@@ -197,8 +197,9 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 			result.Explanation = "A parent output has conflicting sources."
 			return result, nil
 		}
-		result.ConnectedInputs++
-		if binding.ToCapabilityID == "" {
+		if binding.ToCapabilityID != "" {
+			result.ConnectedInputs++
+		} else {
 			result.ConnectedOutputs++
 		}
 	}
