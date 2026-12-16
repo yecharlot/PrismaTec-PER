@@ -19,7 +19,7 @@ const (
 // A caller or bounded decomposition policy supplies the tree; ARKEA validates
 // and evaluates it rather than claiming unrestricted semantic discovery.
 type RecursiveAbstractionNode struct {
-	Request  CandidateRequest          `json:"request"`
+	Request  CandidateRequest           `json:"request"`
 	Children []RecursiveAbstractionNode `json:"children,omitempty"`
 }
 
@@ -47,19 +47,19 @@ type RecursiveAbstractionAssessment struct {
 	Value               per.ZyrionValue    `json:"value"`
 	Decision            ValidationDecision `json:"decision"`
 	EvaluatedCandidates int                `json:"evaluated_candidates"`
-	EligibleCandidates int                `json:"eligible_candidates"`
+	EligibleCandidates  int                `json:"eligible_candidates"`
 	Explanation         string             `json:"explanation"`
 }
 
 // RecursiveAbstractionPlan is a bounded, deterministic proposal tree.
 // Truncated means at least one child was deferred by a resource bound.
 type RecursiveAbstractionPlan struct {
-	ParentRootCID string                       `json:"parent_root_cid"`
-	ParentVersion uint64                       `json:"parent_version"`
-	Entries       []RecursiveAbstractionEntry  `json:"entries"`
+	ParentRootCID string                         `json:"parent_root_cid"`
+	ParentVersion uint64                         `json:"parent_version"`
+	Entries       []RecursiveAbstractionEntry    `json:"entries"`
 	Aggregate     RecursiveAbstractionAssessment `json:"aggregate"`
-	Truncated     bool                         `json:"truncated"`
-	DeferredNodes int                          `json:"deferred_nodes"`
+	Truncated     bool                           `json:"truncated"`
+	DeferredNodes int                            `json:"deferred_nodes"`
 }
 
 // PlanRecursiveAbstractions evaluates a caller-supplied decomposition tree.
@@ -143,7 +143,7 @@ func aggregateRecursiveAbstraction(entries []RecursiveAbstractionEntry, truncate
 	report := RecursiveAbstractionAssessment{
 		Value: per.ZyrionTrue, Decision: DecisionAccept,
 		EvaluatedCandidates: len(entries),
-		Explanation: "Every evaluated candidate passed all three validation dimensions.",
+		Explanation:         "Every evaluated candidate passed all three validation dimensions.",
 	}
 	for _, entry := range entries {
 		if entry.Candidate.Eligible {
