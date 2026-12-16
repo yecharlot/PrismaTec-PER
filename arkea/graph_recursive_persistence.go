@@ -186,7 +186,6 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 	return result, nil
 }
 
-
 // recursiveProposalObjectID derives the stable graph object identity from the
 // complete proposal payload. It does not confer PER identity or authority.
 func recursiveProposalObjectID(proposal GraphDecompositionProposal) (string, error) {
