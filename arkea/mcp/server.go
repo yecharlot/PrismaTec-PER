@@ -59,10 +59,15 @@ type ResearchPlanner interface {
 	PlanResearch(questionID string) (ToolResearchPlan, error)
 }
 
+type ArgumentProposer interface {
+	ProposeArguments(questionID string) (ToolArgumentProposal, error)
+}
+
 type Server struct {
-	cooperation    CooperationStore
-	assessor       ContributionAssessor
+	cooperation     CooperationStore
+	assessor        ContributionAssessor
 	researchPlanner ResearchPlanner
+	argumentProposer ArgumentProposer
 }
 
 func NewServer() *Server {
@@ -88,7 +93,11 @@ func NewServerWithResearchPlanner(planner ResearchPlanner) *Server {
 }
 
 func NewServerWithCooperationAndResearchPlanner(protocol CooperationStore, assessor ContributionAssessor, planner ResearchPlanner) *Server {
-	return &Server{cooperation: protocol, assessor: assessor, researchPlanner: planner}
+	server := &Server{cooperation: protocol, assessor: assessor, researchPlanner: planner}
+	if proposer, ok := planner.(ArgumentProposer); ok {
+		server.argumentProposer = proposer
+	}
+	return server
 }
 
 // Serve implements MCP's newline-delimited stdio JSON-RPC transport.
@@ -169,6 +178,7 @@ func toolDefinitions() []map[string]any {
 		{"name": "arkea.reassess_hypothesis", "description": "Reassess one cross-predicate composition hypothesis with new provenance-bearing observations. Only explicit True observations add support; explicit False conclusions can add counterexamples; Indeterminate remains non-supporting. Pure evaluation; no PER mutation.", "inputSchema": objectSchema(map[string]any{"hypothesis": map[string]any{"type": "object"}, "observations": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}})},
 		{"name": "arkea.plan_active_inquiries", "description": "Plan bounded observations to test missing predictions and actively seek counterexamples to already observed predictions. Questions preserve provenance; no experiment is executed and no PER state is changed.", "inputSchema": objectSchema(map[string]any{"hypotheses": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "max_questions": map[string]any{"type": "integer"}})},
 		{"name": "arkea.plan_mcp_research", "description": "Match one committed inquiry to locally discovered MCP capabilities and explicit local grants. Returns a reviewable plan only; never invokes external tools.", "inputSchema": objectSchema(map[string]any{"question_id": map[string]any{"type": "string"}})},
+		{"name": "arkea.propose_mcp_arguments", "description": "Create a conservative argument proposal from exact canonical fields of one committed PER inquiry. Missing values remain unresolved; this tool never invokes the remote MCP capability.", "inputSchema": objectSchema(map[string]any{"question_id": map[string]any{"type": "string"}})},
 		{"name": "arkea.specialize_and_reason", "description": "Compile an uncontradicted discovered transitivity hypothesis into a bounded executable engine and run it against a supplied PER-scoped fact set. The hypothesis remains indeterminate and no PER state is mutated.", "inputSchema": objectSchema(map[string]any{"discovered_rule": map[string]any{"type": "object"}, "source_capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "specialization_options": map[string]any{"type": "object"}, "root_cid": map[string]any{"type": "string"}, "version": map[string]any{"type": "integer"}, "facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "reasoning_options": map[string]any{"type": "object"}})},
 		{"name": "arkea.specialize_composition_and_reason", "description": "Compile an uncontradicted cross-predicate binary composition hypothesis into a bounded executable engine and run it against new PER-scoped facts. The hypothesis remains indeterminate and no PER state is mutated.", "inputSchema": objectSchema(map[string]any{"hypothesis": map[string]any{"type": "object"}, "source_capabilities": map[string]any{"type": "array", "items": map[string]any{"type": "string"}}, "specialization_options": map[string]any{"type": "object"}, "root_cid": map[string]any{"type": "string"}, "version": map[string]any{"type": "integer"}, "facts": map[string]any{"type": "array", "items": map[string]any{"type": "object"}}, "reasoning_options": map[string]any{"type": "object"}})},
 		{"name": "arkea.generate_candidate", "description": "Propose a validated provisional abstraction candidate. Does not create a PER entity or grant authority.", "inputSchema": objectSchema(map[string]any{"request": map[string]any{"type": "object"}})},
@@ -260,6 +270,24 @@ func (s *Server) callTool(ctx context.Context, call toolCall) (any, *rpcError) {
 			return toolError(fmt.Errorf("question_id is required")), nil
 		}
 		result, err := s.researchPlanner.PlanResearch(args.QuestionID)
+		if err != nil {
+			return toolError(err), nil
+		}
+		value = result
+	case "arkea.propose_mcp_arguments":
+		if s.argumentProposer == nil {
+			return toolError(fmt.Errorf("trusted local PER-backed MCP argument proposer is not configured")), nil
+		}
+		var args struct {
+			QuestionID string `json:"question_id"`
+		}
+		if err := decodeArguments(call.Arguments, &args); err != nil {
+			return toolError(err), nil
+		}
+		if strings.TrimSpace(args.QuestionID) == "" {
+			return toolError(fmt.Errorf("question_id is required")), nil
+		}
+		result, err := s.argumentProposer.ProposeArguments(args.QuestionID)
 		if err != nil {
 			return toolError(err), nil
 		}
