@@ -115,16 +115,15 @@ func TestAbstractionBindingRejectsStalePERVersion(t *testing.T) {
 	}
 }
 
-
 func TestAbstractionPersistsTypedCapabilityInterfaces(t *testing.T) {
 	entity := testEntity(t)
 	spec := AbstractionSpec{
-		Label: "typed processor",
+		Label:        "typed processor",
 		Capabilities: []Capability{{ID: "process", Description: "processes records", Contract: "returns processed records"}},
 		CapabilityInterfaces: []CapabilityInterface{{
 			CapabilityID: "process",
-			Inputs: []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
-			Outputs: []CapabilityPort{{ID: "output", DataType: "record"}},
+			Inputs:       []CapabilityPort{{ID: "input", DataType: "record", Required: true}},
+			Outputs:      []CapabilityPort{{ID: "output", DataType: "record"}},
 		}},
 	}
 	abstraction, err := NewAbstraction(entity, spec)
