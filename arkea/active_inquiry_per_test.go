@@ -146,7 +146,6 @@ func TestPERActiveInquiryMemoryRejectsTruncatedPlanAndStaleVersion(t *testing.T)
 	}
 }
 
-
 func TestPERActiveInquiryMemoryPersistsExternalEvidenceByCID(t *testing.T) {
 	ctx := context.Background()
 	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "active-inquiry-external-evidence"))
