@@ -53,7 +53,7 @@ func TestPersistGraphRecursiveDecompositionCommitsAndIsIdempotent(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	candidates, composed := 0, 0
+	candidates, composed, hierarchy := 0, 0, 0
 	for _, object := range persisted.Objects {
 		if object.Kind == GraphObjectCandidate {
 			candidates++
@@ -62,6 +62,9 @@ func TestPersistGraphRecursiveDecompositionCommitsAndIsIdempotent(t *testing.T) 
 	for _, relation := range persisted.Relations {
 		if relation.Kind == GraphComposedFrom && relation.NonPropositional {
 			composed++
+		}
+		if relation.Kind == GraphDecomposesInto && relation.NonPropositional {
+			hierarchy++
 		}
 	}
 	if candidates == 0 || composed < candidates*2 {
