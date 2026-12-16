@@ -29,6 +29,9 @@ var supportedSchemaKeywords = map[string]struct{}{
 // validateToolArguments validates the serialized argument object against the
 // supported, bounded JSON Schema subset. Unsupported keywords fail closed.
 func validateToolArguments(rawSchema, rawArguments json.RawMessage) error {
+	if !utf8.Valid(rawSchema) || !utf8.Valid(rawArguments) {
+		return fmt.Errorf("schema and arguments must be valid UTF-8")
+	}
 	if len(rawSchema) == 0 || len(rawSchema) > maxToolSchemaBytes {
 		return fmt.Errorf("input schema is empty or exceeds %d bytes", maxToolSchemaBytes)
 	}
@@ -94,6 +97,9 @@ func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
 	case '{':
 		object := make(map[string]any)
 		for decoder.More() {
+			if len(object) >= maxSchemaProperties {
+				return nil, fmt.Errorf("object exceeds %d members", maxSchemaProperties)
+			}
 			keyToken, err := decoder.Token()
 			if err != nil {
 				return nil, err
@@ -101,6 +107,9 @@ func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
 			key, ok := keyToken.(string)
 			if !ok {
 				return nil, fmt.Errorf("object key is not a string")
+			}
+			if len(key) > maxArgumentStringBytes {
+				return nil, fmt.Errorf("object key exceeds %d bytes", maxArgumentStringBytes)
 			}
 			if _, duplicate := object[key]; duplicate {
 				return nil, fmt.Errorf("duplicate object key %q", key)
@@ -111,8 +120,9 @@ func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
 			}
 			object[key] = value
 		}
-		if _, err := decoder.Token(); err != nil {
-			return nil, err
+		end, err := decoder.Token()
+		if err != nil || end != json.Delim('}') {
+			return nil, fmt.Errorf("malformed JSON object")
 		}
 		return object, nil
 	case '[':
@@ -127,8 +137,9 @@ func decodeJSONValue(decoder *json.Decoder, depth int) (any, error) {
 				return nil, fmt.Errorf("array exceeds %d items", maxArgumentArrayItems)
 			}
 		}
-		if _, err := decoder.Token(); err != nil {
-			return nil, err
+		end, err := decoder.Token()
+		if err != nil || end != json.Delim(']') {
+			return nil, fmt.Errorf("malformed JSON array")
 		}
 		return array, nil
 	default:
@@ -187,8 +198,8 @@ func validateSchemaDefinition(schema map[string]any, depth int) error {
 			return fmt.Errorf("required is only valid for object schemas")
 		}
 		required, valid := requiredValue.([]any)
-		if !valid {
-			return fmt.Errorf("required must be an array of strings")
+		if !valid || len(required) > maxSchemaProperties {
+			return fmt.Errorf("required must be a bounded array of strings")
 		}
 		seen := make(map[string]struct{}, len(required))
 		properties, _ := schema["properties"].(map[string]any)
