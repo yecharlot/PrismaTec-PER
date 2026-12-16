@@ -167,8 +167,17 @@ func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
 	if entity.Snapshot().Version != 3 {
 		t.Fatalf("PER version after composition assessment = %d, want 3", entity.Snapshot().Version)
 	}
+	reordered := contract
+	reordered.Components = append([]GraphCompositionComponent(nil), contract.Components...)
+	reordered.Components[0], reordered.Components[1] = reordered.Components[1], reordered.Components[0]
+	reordered.Bindings = append([]GraphCompositionBinding(nil), contract.Bindings...)
+	for left, right := 0, len(reordered.Bindings)-1; left < right; left, right = left+1, right-1 {
+		reordered.Bindings[left], reordered.Bindings[right] = reordered.Bindings[right], reordered.Bindings[left]
+	}
+	reordered.RequiredConstraintIDs = []string{"retention", "privacy"}
+	reordered.PreservedConstraintIDs = []string{"retention", "privacy"}
 	second, err := PersistGraphCompositionAssessment(
-		ctx, graphStore, *plan.Root.Proposal, contract, entity.Snapshot().Version, time.Now().UTC(),
+		ctx, graphStore, *plan.Root.Proposal, reordered, entity.Snapshot().Version, time.Now().UTC(),
 	)
 	if err != nil {
 		t.Fatal(err)
