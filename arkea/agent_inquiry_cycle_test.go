@@ -13,8 +13,13 @@ import (
 
 func agentInquiryCycleFixture(t *testing.T) (*per.Entity, *per.IPFSStore, CompositionHypothesis) {
 	t.Helper()
+	return agentInquiryCycleFixtureAt(t, filepath.Join(t.TempDir(), "agent-inquiry-cycle"))
+}
+
+func agentInquiryCycleFixtureAt(t *testing.T, path string) (*per.Entity, *per.IPFSStore, CompositionHypothesis) {
+	t.Helper()
 	ctx := context.Background()
-	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "agent-inquiry-cycle"))
+	store, err := per.OpenIPFSStore(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,6 +197,109 @@ func TestPersistentAgentInquiryCycleRetryIsIdempotent(t *testing.T) {
 		len(second.Subgoals) != 0 || len(second.ExistingRecords) != len(first.Plan.Plan.Questions) {
 		t.Fatalf("retry duplicated committed work: first=%+v second=%+v version=%d/%d",
 			first, second, version, entity.Snapshot().Version)
+	}
+}
+
+
+func TestPersistentAgentInquiryCycleSurvivesStoreReopenAndRecovery(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "agent-inquiry-cycle-recovery")
+	entity, store, hypothesis := agentInquiryCycleFixtureAt(t, path)
+	now := time.Date(2026, 12, 16, 16, 0, 0, 0, time.UTC)
+	first, err := RunPersistentAgentInquiryCycle(ctx, entity, store, "arkea-owner",
+		"arkea:agent:write", "arkea:graph:append", "arkea:inquiry:append", 16, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Status != AgentInquiryCommitted || len(first.Subgoals) != 1 || first.Event == nil {
+		t.Fatalf("initial inquiry cycle did not commit: %+v", first)
+	}
+	beforeVersion := entity.Snapshot().Version
+	beforeHistory := len(entity.History())
+	memory, err := NewPERActiveInquiryMemory(entity, store, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeRecords, err := memory.Records(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beforeRecords) == 0 {
+		t.Fatal("expected committed inquiry records before restart")
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := per.OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	config := per.Config{
+		Identity: per.Identity{
+			RootCID: "root:agent-inquiry-cycle",
+			NodeID:  "node:agent-inquiry-cycle",
+			PeerID:  "peer:agent-inquiry-cycle",
+		},
+		Authority: per.NewAuthority("arkea-owner", map[string][]string{
+			"arkea-owner": {"arkea:agent:write", "arkea:graph:append", "arkea:inquiry:append"},
+		}),
+		Authenticator: graphInquiryAuthenticator{},
+		Persister: reopened,
+		Outbox: reopened,
+		Initial: map[string]string{},
+	}
+	recovered, err := per.RecoverEntity(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered.Identity().RootCID != entity.Identity().RootCID ||
+		recovered.Snapshot().Version != beforeVersion ||
+		len(recovered.History()) != beforeHistory {
+		t.Fatalf("recovered entity identity/version/history mismatch: root=%s version=%d history=%d",
+			recovered.Identity().RootCID, recovered.Snapshot().Version, len(recovered.History()))
+	}
+	state, err := LoadPersistentAgentState(recovered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.Goals) != 2 || state.Goals[1].HypothesisID != hypothesis.Candidate.ID {
+		t.Fatalf("derived inquiry subgoal was not recovered: %+v", state.Goals)
+	}
+	recoveredMemory, err := NewPERActiveInquiryMemory(recovered, reopened, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	recoveredRecords, err := recoveredMemory.Records(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recoveredRecords) != len(beforeRecords) {
+		t.Fatalf("recovered inquiry records=%d before restart=%d", len(recoveredRecords), len(beforeRecords))
+	}
+	recoveredGraph, err := NewPERIntellectualGraph(recovered, reopened, "arkea-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := recoveredGraph.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(graph.Objects) == 0 {
+		t.Fatal("committed intellectual graph did not survive recovery")
+	}
+
+	version := recovered.Snapshot().Version
+	retry, err := RunPersistentAgentInquiryCycle(ctx, recovered, reopened, "arkea-owner",
+		"arkea:agent:write", "arkea:graph:append", "arkea:inquiry:append", 16, now.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if retry.Status != AgentInquiryAwaitingObservations || len(retry.Subgoals) != 0 ||
+		recovered.Snapshot().Version != version || len(retry.ExistingRecords) != len(recoveredRecords) {
+		t.Fatalf("post-recovery retry was not idempotent: result=%+v version=%d/%d",
+			retry, version, recovered.Snapshot().Version)
 	}
 }
 
