@@ -10,18 +10,18 @@ import (
 )
 
 type graphCompositionValidationPayload struct {
-	ProposalObjectID string                   `json:"proposal_object_id"`
-	ParentRootCID    string                   `json:"parent_root_cid"`
-	ParentVersion    uint64                   `json:"parent_version"`
-	Contract         GraphCompositionContract `json:"contract"`
+	ProposalObjectID string                     `json:"proposal_object_id"`
+	ParentRootCID    string                     `json:"parent_root_cid"`
+	ParentVersion    uint64                     `json:"parent_version"`
+	Contract         GraphCompositionContract   `json:"contract"`
 	Assessment       GraphCompositionAssessment `json:"assessment"`
 }
 
 type GraphCompositionPersistenceResult struct {
-	Event          *IntellectualGraphEvent `json:"event,omitempty"`
-	ValidationID   string                  `json:"validation_id"`
+	Event          *IntellectualGraphEvent    `json:"event,omitempty"`
+	ValidationID   string                     `json:"validation_id"`
 	Assessment     GraphCompositionAssessment `json:"assessment"`
-	AlreadyPresent bool                    `json:"already_present"`
+	AlreadyPresent bool                       `json:"already_present"`
 }
 
 // PersistGraphCompositionAssessment recomputes the structural assessment,
@@ -65,10 +65,10 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	}
 	payload := graphCompositionValidationPayload{
 		ProposalObjectID: proposalID,
-		ParentRootCID: string(proposal.ParentRootCID),
-		ParentVersion: proposal.ParentVersion,
-		Contract: contract,
-		Assessment: assessment,
+		ParentRootCID:    string(proposal.ParentRootCID),
+		ParentVersion:    proposal.ParentVersion,
+		Contract:         contract,
+		Assessment:       assessment,
 	}
 	encoded, err := json.Marshal(payload)
 	if err != nil {
