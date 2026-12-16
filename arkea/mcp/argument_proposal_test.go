@@ -102,6 +102,7 @@ func TestBuildToolArgumentProposalRejectsTypeAndEnumMismatch(t *testing.T) {
 	}{
 		{name: "type", schema: `{"type":"object","properties":{"target_subject":{"type":"integer"}},"required":["target_subject"]}`},
 		{name: "enum", schema: `{"type":"object","properties":{"target_subject":{"type":"string","enum":["sensor-a","sensor-b"]}},"required":["target_subject"]}`},
+		{name: "string-length", schema: `{"type":"object","properties":{"target_subject":{"type":"string","maxLength":2}},"required":["target_subject"]}`},
 	}
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
