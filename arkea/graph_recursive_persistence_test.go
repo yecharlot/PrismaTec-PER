@@ -120,3 +120,78 @@ func TestPersistGraphRecursiveDecompositionRejectsSnapshotMismatch(t *testing.T)
 		t.Fatal("rejected recursive plan changed PER state")
 	}
 }
+
+
+func TestPersistGraphCompositionAssessmentCommitsAndIsIdempotent(t *testing.T) {
+	ctx := context.Background()
+	graph, need := graphDecompositionFixture(t)
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "composition-assessment-store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	config := graphPersistenceConfig(store)
+	config.Identity.RootCID = graph.RootCID
+	entity, err := per.NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphStore, err := NewPERIntellectualGraph(entity, store, "graph-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := graphStore.Commit(ctx, GraphDelta{Objects: graph.Objects}, 0, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanGraphRecursiveDecompositions(
+		ctx, graph, need, per.RootCID("root:target-organism"), 5,
+		GraphRecursiveDecompositionOptions{MaxDepth: 1, MaxNodes: 8, MaxCandidatesPerNeed: 8},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PersistGraphRecursiveDecomposition(ctx, graphStore, plan, entity.Snapshot().Version, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	contracts := graphCompositionContractsForPlan(plan)
+	contract := contracts[plan.Root.Need.ID]
+	first, err := PersistGraphCompositionAssessment(
+		ctx, graphStore, *plan.Root.Proposal, contract, entity.Snapshot().Version, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Event == nil || first.AlreadyPresent || first.Assessment.Value != per.ZyrionTrue {
+		t.Fatalf("composition assessment was not committed: %+v", first)
+	}
+	if entity.Snapshot().Version != 3 {
+		t.Fatalf("PER version after composition assessment = %d, want 3", entity.Snapshot().Version)
+	}
+	second, err := PersistGraphCompositionAssessment(
+		ctx, graphStore, *plan.Root.Proposal, contract, entity.Snapshot().Version, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !second.AlreadyPresent || second.Event != nil || second.ValidationID != first.ValidationID {
+		t.Fatalf("composition assessment retry was not idempotent: first=%+v second=%+v", first, second)
+	}
+	persisted, err := graphStore.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foundValidation, foundRelation := false, false
+	for _, object := range persisted.Objects {
+		if object.ID == first.ValidationID && object.Kind == GraphObjectValidation {
+			foundValidation = true
+		}
+	}
+	for _, relation := range persisted.Relations {
+		if relation.ID == first.ValidationID+":assesses" && relation.Kind == GraphAssessedBy {
+			foundRelation = true
+		}
+	}
+	if !foundValidation || !foundRelation {
+		t.Fatalf("persisted composition assessment missing from graph: validation=%v relation=%v", foundValidation, foundRelation)
+	}
+}
