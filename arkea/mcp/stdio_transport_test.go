@@ -31,8 +31,8 @@ func TestStdioTransportHelperProcess(t *testing.T) {
 		case "initialize":
 			result = map[string]any{
 				"protocolVersion": ClientProtocolVersion,
-				"capabilities": map[string]any{"tools": map[string]any{}},
-				"serverInfo": map[string]string{"name": "stdio-helper", "version": "0.1"},
+				"capabilities":    map[string]any{"tools": map[string]any{}},
+				"serverInfo":      map[string]string{"name": "stdio-helper", "version": "0.1"},
 			}
 		case "tools/list":
 			result = map[string]any{"tools": []any{
