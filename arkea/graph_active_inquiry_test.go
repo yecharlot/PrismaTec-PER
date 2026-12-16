@@ -156,3 +156,37 @@ func graphInquiryContainsString(values []string, target string) bool {
 	}
 	return false
 }
+
+func TestGraphActiveInquiryCommitRejectsTamperedHypothesisReference(t *testing.T) {
+	ctx := context.Background()
+	graphStore, memory, _, hypothesis, facts := graphInquiryFixture(t)
+	plan, err := graphStore.PlanGraphActiveInquiries(ctx, []CompositionHypothesis{hypothesis}, facts, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan.HypothesisRefs[0].Version++
+	if _, err := CommitGraphActiveInquiryPlan(ctx, graphStore, memory, plan, time.Date(2026, 12, 16, 13, 0, 0, 0, time.UTC)); err == nil {
+		t.Fatal("tampered graph hypothesis reference was committed")
+	}
+}
+
+func TestGraphActiveInquiryCommitRequiresSharedIPFSStore(t *testing.T) {
+	ctx := context.Background()
+	graphStore, _, entity, hypothesis, facts := graphInquiryFixture(t)
+	plan, err := graphStore.PlanGraphActiveInquiries(ctx, []CompositionHypothesis{hypothesis}, facts, 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherStore, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "different-store"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer otherStore.Close()
+	otherMemory, err := NewPERActiveInquiryMemory(entity, otherStore, "arkea-owner", "arkea:inquiry:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := CommitGraphActiveInquiryPlan(ctx, graphStore, otherMemory, plan, time.Date(2026, 12, 16, 14, 0, 0, 0, time.UTC)); err == nil {
+		t.Fatal("inquiry commit with a different IPFS store was accepted")
+	}
+}
