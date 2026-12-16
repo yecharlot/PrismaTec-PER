@@ -228,11 +228,6 @@ func (c *Client) CallTool(ctx context.Context, serverID, toolName string, argume
 	if err := validateTopLevelArguments(tool.InputSchema, object); err != nil {
 		return ToolObservation{}, fmt.Errorf("arkea MCP client: arguments for %q: %w", toolName, err)
 	}
-		return ToolObservation{}, fmt.Errorf("arkea MCP client: server %q is not registered", serverID)
-	}
-	if !granted {
-		return ToolObservation{}, fmt.Errorf("arkea MCP client: invocation of %q on %q is not granted", toolName, serverID)
-	}
 	server.mu.Lock()
 	defer server.mu.Unlock()
 	var result struct {
