@@ -159,7 +159,7 @@ func DiscoverGraphDecompositions(graph IntellectualGraph, need IntellectualNeed,
 func graphComponentNeed(parent IntellectualNeed, match GraphCapabilityMatch) IntellectualNeed {
 	return IntellectualNeed{
 		ID: parent.ID + "/component/" + string(match.AbstractionRef.RootCID) + "/" + match.AbstractionRef.ObjectID + "/" + fmt.Sprint(match.AbstractionRef.Version) + "/" + match.Capability.ID,
-		Problem: "Determine whether capability " + match.Capability.ID + " is sufficient for its declared subtask.",
+		Problem: "Determine whether capability " + match.Capability.ID + " contributes to the parent problem: " + parent.Problem + " and outcome: " + parent.RequiredOutcome + ".",
 		RequiredOutcome: match.Capability.Contract,
 		RequiredCapabilityID: match.Capability.ID,
 		Context: parent.Context + " / recursive component of " + parent.ID,
