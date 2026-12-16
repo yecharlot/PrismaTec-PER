@@ -180,8 +180,25 @@ func (t *StdioTransport) readLoop(stdout io.Reader) {
 			t.failPending(fmt.Errorf("arkea MCP stdio: invalid JSON-RPC version"))
 			continue
 		}
+		rawID := envelope["id"]
+		if len(rawID) == 0 {
+			if len(envelope["method"]) > 0 {
+				// Server notifications are valid JSON-RPC messages. This client
+				// currently records no notification stream, so it safely ignores them.
+				continue
+			}
+			t.failPending(fmt.Errorf("arkea MCP stdio: response is missing an ID"))
+			continue
+		}
 		var id uint64
-		if err := json.Unmarshal(envelope["id"], &id); err != nil || id == 0 {
+		if err := json.Unmarshal(rawID, &id); err != nil || id == 0 {
+			if len(envelope["method"]) > 0 {
+				_ = t.write(map[string]any{
+					"jsonrpc": "2.0", "id": rawID,
+					"error": map[string]any{"code": -32601, "message": "Client method not supported"},
+				})
+				continue
+			}
 			t.failPending(fmt.Errorf("arkea MCP stdio: invalid response ID"))
 			continue
 		}
@@ -192,6 +209,12 @@ func (t *StdioTransport) readLoop(stdout io.Reader) {
 		}
 		t.mu.Unlock()
 		if !ok {
+			if len(envelope["method"]) > 0 {
+				_ = t.write(map[string]any{
+					"jsonrpc": "2.0", "id": rawID,
+					"error": map[string]any{"code": -32601, "message": "Client method not supported"},
+				})
+			}
 			continue
 		}
 		if rawError := envelope["error"]; len(rawError) > 0 && string(rawError) != "null" {
