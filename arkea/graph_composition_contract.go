@@ -290,3 +290,39 @@ func hasCompositionCycle(components map[string]GraphCompositionComponent, adjace
 	}
 	return false
 }
+
+
+// ValidateGraphCompositionForProposal binds a supplied typed composition
+// contract to the exact parent and child capability IDs in a graph proposal.
+// The port schemas remain explicit caller input until capabilities carry
+// machine-readable port contracts themselves.
+func ValidateGraphCompositionForProposal(proposal GraphDecompositionProposal, contract GraphCompositionContract) (GraphCompositionAssessment, error) {
+	if proposal.NeedID == "" || len(proposal.Components) != 2 ||
+		contract.ParentCapabilityID != proposal.ProposedCapability.ID {
+		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract does not identify the proposed parent capability")
+	}
+	expected := make(map[string]struct{}, len(proposal.Components))
+	for _, component := range proposal.Components {
+		id := component.Capability.ID
+		if strings.TrimSpace(id) == "" {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: graph proposal contains an empty child capability ID")
+		}
+		if _, exists := expected[id]; exists {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: graph proposal repeats child capability %q", id)
+		}
+		expected[id] = struct{}{}
+	}
+	if len(contract.Components) != len(expected) {
+		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract child count does not match graph proposal")
+	}
+	for _, component := range contract.Components {
+		if _, exists := expected[component.CapabilityID]; !exists {
+			return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract references child capability %q outside the graph proposal", component.CapabilityID)
+		}
+		delete(expected, component.CapabilityID)
+	}
+	if len(expected) != 0 {
+		return GraphCompositionAssessment{Value: per.ZyrionIndeterminate}, fmt.Errorf("arkea: composition contract omits graph proposal child capabilities")
+	}
+	return ValidateGraphComposition(contract)
+}
