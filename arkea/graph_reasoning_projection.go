@@ -1,8 +1,8 @@
 package arkea
 
 import (
-	"encoding/json"
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
@@ -113,16 +113,24 @@ func ReasoningFactsFromGraphWithEvidence(ctx context.Context, graph Intellectual
 		return nil, fmt.Errorf("arkea: evidence-verified projection requires context and content block store")
 	}
 	facts, err := ReasoningFactsFromGraph(graph)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
 	latest := make(map[string]GraphObject)
 	for _, object := range graph.Objects {
-		if object.Kind != GraphObjectObservation { continue }
+		if object.Kind != GraphObjectObservation {
+			continue
+		}
 		prior, ok := latest[object.ID]
-		if !ok || object.Version > prior.Version { latest[object.ID] = object }
+		if !ok || object.Version > prior.Version {
+			latest[object.ID] = object
+		}
 	}
 	evidenceRefs := make(map[string]GraphEvidenceReference)
 	for _, object := range graph.Objects {
-		if object.Kind != GraphObjectEvidence { continue }
+		if object.Kind != GraphObjectEvidence {
+			continue
+		}
 		var reference GraphEvidenceReference
 		if err := json.Unmarshal(object.Payload, &reference); err != nil {
 			return nil, fmt.Errorf("arkea: evidence object %q has an invalid reference payload", object.ID)
@@ -139,7 +147,9 @@ func ReasoningFactsFromGraphWithEvidence(ctx context.Context, graph Intellectual
 	}
 	for id, object := range latest {
 		var observation GraphReasoningObservation
-		if err := json.Unmarshal(object.Payload, &observation); err != nil { return nil, err }
+		if err := json.Unmarshal(object.Payload, &observation); err != nil {
+			return nil, err
+		}
 		if observation.ObservationID == "" {
 			return nil, fmt.Errorf("arkea: observation %q has no stable observation ID", id)
 		}
@@ -149,7 +159,9 @@ func ReasoningFactsFromGraphWithEvidence(ctx context.Context, graph Intellectual
 				return nil, fmt.Errorf("arkea: observation %q is not bound to matching evidence metadata", id)
 			}
 			content, err := store.GetBlock(ctx, cid)
-			if err != nil { return nil, fmt.Errorf("arkea: read observation evidence %q: %w", cid, err) }
+			if err != nil {
+				return nil, fmt.Errorf("arkea: read observation evidence %q: %w", cid, err)
+			}
 			var evidence GraphReasoningEvidence
 			if err := json.Unmarshal(content, &evidence); err != nil {
 				return nil, fmt.Errorf("arkea: evidence block %q is not a reasoning observation", cid)
