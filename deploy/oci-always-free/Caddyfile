@@ -1,0 +1,10 @@
+{$PER_PROVIDER_PUBLIC_HOST} {
+  @control path /health /status
+  handle @control {
+    reverse_proxy per-provider:8080
+  }
+
+  handle {
+    reverse_proxy per-provider:10000
+  }
+}
