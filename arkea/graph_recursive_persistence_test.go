@@ -282,3 +282,97 @@ func TestEqualGraphRelationsComparesAllImmutableFields(t *testing.T) {
 	}
 }
 
+
+func TestRecursiveCompositionGraphSurvivesPERProcessRestart(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "recursive-composition-restart")
+	graph, need := graphDecompositionFixture(t)
+	store, err := per.OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := graphPersistenceConfig(store)
+	config.Identity.RootCID = graph.RootCID
+	entity, err := per.NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graphStore, err := NewPERIntellectualGraph(entity, store, "graph-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := graphStore.Commit(ctx, GraphDelta{Objects: graph.Objects}, 0, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanGraphRecursiveDecompositions(
+		ctx, graph, need, per.RootCID("root:target-organism"), 5,
+		GraphRecursiveDecompositionOptions{MaxDepth: 1, MaxNodes: 8, MaxCandidatesPerNeed: 8},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PersistGraphRecursiveDecomposition(ctx, graphStore, plan, entity.Snapshot().Version, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	contracts := graphCompositionContractsForPlan(t, plan)
+	contract := contracts[plan.Root.Need.ID]
+	assessment, err := PersistGraphCompositionAssessment(
+		ctx, graphStore, *plan.Root.Proposal, contract, entity.Snapshot().Version, time.Now().UTC(),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if assessment.Assessment.Value != per.ZyrionTrue || entity.Snapshot().Version != 3 {
+		t.Fatalf("pre-restart state was not fully committed: assessment=%+v version=%d", assessment, entity.Snapshot().Version)
+	}
+	before, err := graphStore.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	beforeJSON, err := before.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := per.OpenIPFSStore(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	recoveryConfig := graphPersistenceConfig(reopened)
+	recoveryConfig.Identity.RootCID = graph.RootCID
+	recovered, err := per.RecoverEntity(ctx, recoveryConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := NewPERIntellectualGraph(recovered, reopened, "graph-owner", "arkea:graph:append")
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := restarted.Load(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterJSON, err := after.CanonicalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(beforeJSON) != string(afterJSON) {
+		t.Fatalf("recursive composition graph changed across restart")
+	}
+	if recovered.Snapshot().Version != 3 || len(recovered.History()) != 3 {
+		t.Fatalf("recovered PER version/history=%d/%d, want 3/3", recovered.Snapshot().Version, len(recovered.History()))
+	}
+	foundValidation := false
+	for _, object := range after.Objects {
+		if object.ID == assessment.ValidationID && object.Kind == GraphObjectValidation {
+			foundValidation = true
+		}
+	}
+	if !foundValidation {
+		t.Fatal("recovered graph lost the committed recursive composition assessment")
+	}
+}
