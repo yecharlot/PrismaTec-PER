@@ -383,7 +383,7 @@ func TestCloudflarePrivateScopeIsImmutableAndOutboxLeaseIsExclusive(t *testing.T
 		t.Fatalf("public read of private block error=%v", err)
 	}
 }
- 
+
 func TestCloudflareDatastoreQueryPaginatesAllEntries(t *testing.T) {
 	server := newCloudflareTestServer()
 	defer server.Close()
