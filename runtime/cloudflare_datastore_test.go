@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path"
+	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -53,11 +56,25 @@ func newCloudflareTestServer() *httptest.Server {
 			_ = json.NewEncoder(w).Encode(cloudflareKVResponse{Value: v})
 		case r.Method == http.MethodGet && route == "query":
 			prefix := r.URL.Query().Get("prefix")
-			out := cloudflareKVResponse{}
-			for k, v := range state.values {
-				if len(k) > len(prefix) && k[:len(prefix)] == prefix {
-					out.Entries = append(out.Entries, cloudflareKVEntry{Key: k, Value: v})
+			cursor := r.URL.Query().Get("cursor")
+			limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+			if err != nil || limit < 1 {
+				limit = 128
+			}
+			keys := make([]string, 0, len(state.values))
+			for key := range state.values {
+				if len(key) > len(prefix) && key[:len(prefix)] == prefix && key > cursor {
+					keys = append(keys, key)
 				}
+			}
+			sort.Strings(keys)
+			out := cloudflareKVResponse{}
+			if len(keys) > limit {
+				out.NextCursor = keys[limit-1]
+				keys = keys[:limit]
+			}
+			for _, key := range keys {
+				out.Entries = append(out.Entries, cloudflareKVEntry{Key: key, Value: state.values[key]})
 			}
 			_ = json.NewEncoder(w).Encode(out)
 		case r.Method == http.MethodPost && route == "batch":
@@ -364,5 +381,39 @@ func TestCloudflarePrivateScopeIsImmutableAndOutboxLeaseIsExclusive(t *testing.T
 	}
 	if _, err = first.GetPublicBlock(ctx, cid); !errors.Is(err, ErrPrivateBlockRequired) {
 		t.Fatalf("public read of private block error=%v", err)
+	}
+}
+
+func TestCloudflareDatastoreQueryPaginatesAllEntries(t *testing.T) {
+	server := newCloudflareTestServer()
+	defer server.Close()
+	ds, err := NewCloudflareDatastore(server.URL, "test-token", "pages")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	batch, err := ds.Batch(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 300; i++ {
+		key := datastore.NewKey(fmt.Sprintf("/page/%03d", i))
+		if err := batch.Put(ctx, key, []byte("value")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := batch.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	results, err := ds.Query(ctx, dsq.Query{Prefix: "/page"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := results.Rest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 300 {
+		t.Fatalf("query returned %d entries, want 300", len(entries))
 	}
 }
