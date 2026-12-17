@@ -360,7 +360,7 @@ export default {
           !/^[a-zA-Z0-9._:-]{1,128}$/.test(parts[1])) {
         return Promise.resolve(new Response("invalid persistence route", { status: 400 }));
       }
-      return env.PER_STORE.getByName(parts[1]).fetch(request);
+      return env.PER_STORE.get(env.PER_STORE.idFromName(parts[1])).fetch(request);
     }
     return env.PER_PROVIDER.getByName("public-provider").fetch(request);
   },
