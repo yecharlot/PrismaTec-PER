@@ -225,7 +225,7 @@ func (b *cloudflareDatastoreBatch) commit(ctx context.Context, checks []cloudfla
 	return b.store.decode(r, nil)
 }
 func (d *CloudflareDatastore) Query(ctx context.Context, q dsq.Query) (dsq.Results, error) {
-	const pageSize = 128
+	const pageSize = 4
 	entries := make([]dsq.Entry, 0)
 	cursor := ""
 	for {
