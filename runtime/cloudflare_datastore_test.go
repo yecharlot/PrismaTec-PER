@@ -367,7 +367,6 @@ func TestCloudflarePrivateScopeIsImmutableAndOutboxLeaseIsExclusive(t *testing.T
 	}
 }
 
-
 func TestCloudflareDatastorePersistsBlockAndDHTNamespacesAcrossReopen(t *testing.T) {
 	server := newCloudflareTestServer()
 	defer server.Close()
