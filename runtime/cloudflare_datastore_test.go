@@ -374,32 +374,56 @@ func TestCloudflareDatastorePersistsBlockAndDHTNamespacesAcrossReopen(t *testing
 	ctx := context.Background()
 
 	blocks, err := NewCloudflareDatastore(server.URL, "test-token", "blocks")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	store, err := OpenIPFSStoreWithDatastore(ctx, blocks)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	content := []byte("durable PER block across container replacement")
 	cid, err := store.PutBlock(ctx, content)
-	if err != nil { t.Fatal(err) }
-	if err := store.Close(); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
 
 	reopenedBlocks, err := NewCloudflareDatastore(server.URL, "test-token", "blocks")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	reopened, err := OpenIPFSStoreWithDatastore(ctx, reopenedBlocks)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer reopened.Close()
 	got, err := reopened.GetBlock(ctx, cid)
-	if err != nil || string(got) != string(content) { t.Fatalf("recovered block=%q err=%v", got, err) }
+	if err != nil || string(got) != string(content) {
+		t.Fatalf("recovered block=%q err=%v", got, err)
+	}
 
 	dht, err := NewCloudflareDatastore(server.URL, "test-token", "dht")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	key := datastore.NewKey("/providers/record/example")
-	if err := dht.Put(ctx, key, []byte("provider-record")); err != nil { t.Fatal(err) }
-	if err := dht.Close(); err != nil { t.Fatal(err) }
+	if err := dht.Put(ctx, key, []byte("provider-record")); err != nil {
+		t.Fatal(err)
+	}
+	if err := dht.Close(); err != nil {
+		t.Fatal(err)
+	}
 	reopenedDHT, err := NewCloudflareDatastore(server.URL, "test-token", "dht")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer reopenedDHT.Close()
 	value, err := reopenedDHT.Get(ctx, key)
-	if err != nil || string(value) != "provider-record" { t.Fatalf("recovered DHT record=%q err=%v", value, err) }
+	if err != nil || string(value) != "provider-record" {
+		t.Fatalf("recovered DHT record=%q err=%v", value, err)
+	}
 	if _, err := reopenedDHT.Get(ctx, datastore.NewKey("/providers/record/missing")); !errors.Is(err, datastore.ErrNotFound) {
 		t.Fatalf("missing DHT record error=%v", err)
 	}
