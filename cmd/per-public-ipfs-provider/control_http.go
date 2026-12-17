@@ -37,7 +37,7 @@ func newProviderControlHandler(peerID, contentCID string) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(providerControlStatus{
-			Status: "ready", PeerID: peerID, ContentCID: contentCID,
+			Status: "started", PeerID: peerID, ContentCID: contentCID,
 		})
 	})
 	return mux
