@@ -125,7 +125,7 @@ func PersistGraphRecursiveDecomposition(ctx context.Context, graphStore *PERInte
 					}
 					key := graphObjectKey(relation.ID, relation.Version)
 					if previous, exists := existingRelations[key]; exists {
-						if previous.Source != relation.Source || previous.Target != relation.Target || previous.Kind != relation.Kind {
+						if !equalGraphRelations(previous, relation) {
 							return fmt.Errorf("arkea: persisted recursive proposal relation collision")
 						}
 						continue
