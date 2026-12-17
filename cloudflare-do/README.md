@@ -30,7 +30,7 @@ Never commit the token or paste it into chat.
 - The public `/health` endpoint does not activate a Durable Object.
 - Requests are authenticated before creating or activating a Durable Object.
 - Writes are grouped into atomic SQL transactions through `/batch`.
-- Prefix scans use an indexed primary-key range and keyset pagination (128 entries per page).
+- Prefix scans use an indexed primary-key range and keyset pagination (4 entries per page, bounding memory even when a value approaches the 4 MiB limit).
 - Values are capped at 4 MiB and batches at 512 operations / 8 MiB request body.
 - Blocks and DHT records use separate namespaces, allowing independent retention and traffic budgets.
 - No automatic retry loop is used for quota-exceeded responses. The caller must surface backpressure and retry after the quota window resets.
