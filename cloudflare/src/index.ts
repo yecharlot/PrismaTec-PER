@@ -4,6 +4,7 @@ interface ProviderState {
   publicHost: string;
   peerId?: string;
   contentCID?: string;
+  identityFingerprint: string;
   lastReadyAt?: number;
 }
 
@@ -96,6 +97,11 @@ export class PERProvider extends DurableObject<Env> {
     const configuredHost = this.env.PER_PROVIDER_PUBLIC_HOST?.trim();
     const current = await this.ctx.storage.get<ProviderState>(PROVIDER_STATE_KEY);
     const publicHost = configuredHost || current?.publicHost || requestHost;
+    const identityFingerprint = await this.fingerprint(this.env.PER_PROVIDER_IDENTITY_SEED);
+
+    if (current?.identityFingerprint && current.identityFingerprint !== identityFingerprint) {
+      throw new Error("PER provider identity secret changed; refusing silent PeerID rotation");
+    }
 
     if (!publicHost || publicHost.includes("/") || publicHost.includes(":")) {
       throw new Error("Invalid PER_PROVIDER_PUBLIC_HOST");
@@ -105,6 +111,7 @@ export class PERProvider extends DurableObject<Env> {
       await this.ctx.storage.put<ProviderState>(PROVIDER_STATE_KEY, {
         ...current,
         publicHost,
+        identityFingerprint,
       });
     }
 
@@ -148,6 +155,7 @@ export class PERProvider extends DurableObject<Env> {
           }>();
           await this.ctx.storage.put<ProviderState>(PROVIDER_STATE_KEY, {
             publicHost,
+            identityFingerprint,
             peerId: status.peer_id,
             contentCID: status.content_cid,
             lastReadyAt: Date.now(),
@@ -163,6 +171,11 @@ export class PERProvider extends DurableObject<Env> {
     }
 
     throw new Error("PER provider Container did not become healthy", { cause: lastError });
+  }
+
+  private async fingerprint(value: string): Promise<string> {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
   }
 }
 
