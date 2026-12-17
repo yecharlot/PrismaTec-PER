@@ -122,7 +122,7 @@ func run() error {
 	if err != nil || controlPortNumber < 1 || controlPortNumber > 65535 {
 		return fmt.Errorf("invalid PER_PROVIDER_CONTROL_PORT %q", controlPort)
 	}
-	if err := startProviderControlServer(ctx, net.JoinHostPort("0.0.0.0", controlPort), h.ID().String(), contentCID); err != nil {
+	if err := startProviderControlServer(ctx, net.JoinHostPort("0.0.0.0", strconv.Itoa(controlPortNumber)), h.ID().String(), contentCID); err != nil {
 		return fmt.Errorf("start provider control server: %w", err)
 	}
 
@@ -152,9 +152,9 @@ func run() error {
 	providerAddress := publicAddress.Encapsulate(ma.StringCast("/p2p/" + h.ID().String()))
 	log.Printf("PER_PUBLIC_IPFS_PROVIDER_START peer=%s listen=%s advertised=%s cid=%s", h.ID(), listenAddress, providerAddress, contentCID)
 
-	// Render Free services may sleep after inactivity and have ephemeral local
-	// storage. The identity is stable from the generated secret; the synthetic
-	// block is recreated on each start and re-announced after each wake/restart.
+	// Container filesystems may be ephemeral. The identity is derived from a stable
+	// externally managed secret; this synthetic public probe block is recreated on
+	// each start and re-announced after each restart.
 	announce := func() (bool, error) {
 		announceCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
