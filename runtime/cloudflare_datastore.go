@@ -9,8 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"strings"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -41,9 +41,9 @@ type cloudflareKVRequest struct {
 	Checks     []cloudflareKVCondition `json:"checks,omitempty"`
 }
 type cloudflareKVResponse struct {
-	Value   []byte              `json:"value,omitempty"`
-	Entries []cloudflareKVEntry `json:"entries,omitempty"`
-	NextCursor string `json:"nextCursor,omitempty"`
+	Value      []byte              `json:"value,omitempty"`
+	Entries    []cloudflareKVEntry `json:"entries,omitempty"`
+	NextCursor string              `json:"nextCursor,omitempty"`
 }
 
 func NewCloudflareDatastore(endpoint, token, namespace string) (*CloudflareDatastore, error) {
