@@ -1,0 +1,28 @@
+name: Cloudflare Durable Object validation
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare-do/**"
+      - "runtime/cloudflare_datastore.go"
+      - "runtime/cloudflare_datastore_test.go"
+      - ".github/workflows/cloudflare-do-check.yml"
+      - ".github/workflows/deploy-cloudflare-provider.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Wrangler
+        run: npm install --no-save wrangler@4.136.0
+      - name: Type generation and Worker bundle validation
+        run: |
+          npx wrangler types --config cloudflare-do/wrangler.jsonc
+          npx wrangler deploy --dry-run --config cloudflare-do/wrangler.jsonc
