@@ -253,7 +253,8 @@ func TestEqualGraphRelationsComparesAllImmutableFields(t *testing.T) {
 		RootCID: "root:test", ID: "relation:test", Kind: GraphComposedFrom, Version: 1,
 		Source: GraphObjectRef{RootCID: "root:test", ObjectID: "source", Version: 1},
 		Target: GraphObjectRef{RootCID: "root:test", ObjectID: "target", Version: 1},
-		Value: &value, Scope: []string{"scope-a", "scope-b"},
+		Value:      &value,
+		Scope:      []string{"scope-a", "scope-b"},
 		Provenance: []GraphObjectRef{{RootCID: "root:test", ObjectID: "origin", Version: 1}},
 		EvidenceCIDs: []string{"cid-a", "cid-b"},
 	}
