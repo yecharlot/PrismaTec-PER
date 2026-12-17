@@ -1,6 +1,6 @@
 # PER public provider on OCI Always Free
 
-This deployment replaces the paid Cloudflare Container runtime with a self-managed Go provider on an Oracle Cloud Infrastructure (OCI) Always Free VM. It uses the existing PER native libp2p host, Amino DHT router, Bitswap engine, and Pebble-backed local block/DHT stores.
+This deployment replaces the paid Cloudflare Container runtime with a self-managed Go provider on an Oracle Cloud Infrastructure (OCI) Always Free VM. It runs the existing PER native Go libp2p host, Amino DHT router, and Bitswap engine. Persistence can use local Pebble volumes or the Cloudflare SQLite Durable Object service (separate `blocks` and `dht` namespaces).
 
 ## Cost and limits
 
@@ -43,6 +43,7 @@ cp deploy/oci-always-free/.env.example deploy/oci-always-free/.env
 Edit `deploy/oci-always-free/.env`:
 - Set `PER_PROVIDER_PUBLIC_HOST` to the DNS name whose A record points to the VM.
 - Generate `PER_PROVIDER_IDENTITY_SEED` once with `openssl rand -hex 32`. Keep it private and back it up securely. Changing it changes the libp2p PeerID.
+- To persist blocks and DHT records in Cloudflare Durable Objects, set `PER_PROVIDER_STORAGE_ENDPOINT` to the deployed Worker URL and `PER_PROVIDER_STORAGE_TOKEN` to the same secret configured in the GitHub `cloudflare-production` environment. Leave both empty to use local Pebble volumes. Never set only one of the two values.
 
 Then start the provider:
 
@@ -50,7 +51,7 @@ Then start the provider:
 docker compose --env-file deploy/oci-always-free/.env -f deploy/oci-always-free/docker-compose.yml up -d --build
 ```
 
-The provider stores its Pebble block and DHT data in a named Docker volume. Caddy obtains and renews TLS certificates and proxies WSS traffic to the libp2p listener. Health and status requests are routed to the separate control listener.
+With the Cloudflare endpoint and token configured, the provider stores IPFS blocks and DHT records in separate SQLite-backed Durable Objects; otherwise it stores both in a named Pebble Docker volume. Caddy obtains and renews TLS certificates and proxies WSS traffic to the libp2p listener. Health and status requests are routed to the separate control listener.
 
 ## 3. Verify
 
@@ -72,6 +73,6 @@ A healthy HTTP response alone does not prove public DHT publication. Acceptance 
 - Keep SSH restricted to your administration IP.
 - Never commit `.env`; it contains the provider identity seed.
 - Keep OCI security rules limited to 22, 80, and 443. The internal control and libp2p ports are not published directly.
-- Back up the named `per-data` volume and the identity seed independently.
+- When using local Pebble, back up the named `per-data` volume and identity seed independently. When using Cloudflare, protect the Worker token and configure account-level storage monitoring/retention; the Durable Objects store is the persistent backend.
 - Monitor disk usage. This is a single-node provider, not a replicated archive or HA cluster.
 - OCI Always Free is a zero-monthly-compute-cost option within quotas, not a contractual uptime guarantee.
