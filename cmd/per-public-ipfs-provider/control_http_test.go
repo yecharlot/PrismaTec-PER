@@ -27,7 +27,7 @@ func TestProviderControlStatus(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode status: %v", err)
 	}
-	if got.Status != "ready" || got.PeerID != "peer-test" || got.ContentCID != "bafy-test" {
+	if got.Status != "started" || got.PeerID != "peer-test" || got.ContentCID != "bafy-test" {
 		t.Fatalf("unexpected provider status: %+v", got)
 	}
 }
