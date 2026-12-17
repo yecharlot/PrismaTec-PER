@@ -5,7 +5,8 @@ interface ProviderState {
   peerId?: string;
   contentCID?: string;
   identityFingerprint: string;
-  lastReadyAt?: number;
+  processStartedAt?: number;
+  processStatus?: string;
 }
 
 interface Env {
@@ -149,16 +150,18 @@ export class PERProvider extends DurableObject<Env> {
           signal: AbortSignal.timeout(2_000),
         });
         if (statusResponse.ok) {
-          const status = await statusResponse.json<{
+          const status = await statusResponse.json() as {
+            status?: string;
             peer_id?: string;
             content_cid?: string;
-          }>();
+          };
           await this.ctx.storage.put<ProviderState>(PROVIDER_STATE_KEY, {
             publicHost,
             identityFingerprint,
             peerId: status.peer_id,
             contentCID: status.content_cid,
-            lastReadyAt: Date.now(),
+            processStatus: status.status,
+            processStartedAt: Date.now(),
           });
         }
 
