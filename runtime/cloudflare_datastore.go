@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"strconv"
 	"sync"
 	"time"
 
@@ -42,6 +43,7 @@ type cloudflareKVRequest struct {
 type cloudflareKVResponse struct {
 	Value   []byte              `json:"value,omitempty"`
 	Entries []cloudflareKVEntry `json:"entries,omitempty"`
+	NextCursor string `json:"nextCursor,omitempty"`
 }
 
 func NewCloudflareDatastore(endpoint, token, namespace string) (*CloudflareDatastore, error) {
@@ -223,17 +225,37 @@ func (b *cloudflareDatastoreBatch) commit(ctx context.Context, checks []cloudfla
 	return b.store.decode(r, nil)
 }
 func (d *CloudflareDatastore) Query(ctx context.Context, q dsq.Query) (dsq.Results, error) {
-	r, e := d.request(ctx, http.MethodGet, "/query?prefix="+url.QueryEscape(q.Prefix), nil)
-	if e != nil {
-		return nil, e
-	}
-	var out cloudflareKVResponse
-	if e = d.decode(r, &out); e != nil {
-		return nil, e
-	}
-	entries := make([]dsq.Entry, 0, len(out.Entries))
-	for _, v := range out.Entries {
-		entries = append(entries, dsq.Entry{Key: v.Key, Value: v.Value, Size: len(v.Value)})
+	const pageSize = 128
+	entries := make([]dsq.Entry, 0)
+	cursor := ""
+	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		params := url.Values{}
+		params.Set("prefix", q.Prefix)
+		params.Set("limit", strconv.Itoa(pageSize))
+		if cursor != "" {
+			params.Set("cursor", cursor)
+		}
+		r, err := d.request(ctx, http.MethodGet, "/query?"+params.Encode(), nil)
+		if err != nil {
+			return nil, err
+		}
+		var out cloudflareKVResponse
+		if err = d.decode(r, &out); err != nil {
+			return nil, err
+		}
+		for _, v := range out.Entries {
+			entries = append(entries, dsq.Entry{Key: v.Key, Value: v.Value, Size: len(v.Value)})
+		}
+		if out.NextCursor == "" {
+			break
+		}
+		if out.NextCursor <= cursor || len(out.Entries) == 0 {
+			return nil, fmt.Errorf("per: Cloudflare Durable Object returned a non-advancing query cursor")
+		}
+		cursor = out.NextCursor
 	}
 	return dsq.NaiveQueryApply(q, dsq.ResultsWithEntries(q, entries)), nil
 }
