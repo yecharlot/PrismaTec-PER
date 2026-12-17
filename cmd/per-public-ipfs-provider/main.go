@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -52,9 +53,12 @@ func run() error {
 		return fmt.Errorf("derive stable provider identity: %w", err)
 	}
 
-	hostname := strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_HOSTNAME"))
-	if hostname == "" || strings.Contains(hostname, "/") {
-		return errors.New("RENDER_EXTERNAL_HOSTNAME is missing or invalid")
+	hostname := strings.TrimSpace(os.Getenv("PER_PROVIDER_PUBLIC_HOST"))
+	if hostname == "" {
+		hostname = strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_HOSTNAME"))
+	}
+	if hostname == "" || strings.Contains(hostname, "/") || strings.Contains(hostname, ":") {
+		return errors.New("PER_PROVIDER_PUBLIC_HOST (or RENDER_EXTERNAL_HOSTNAME) is missing or invalid")
 	}
 	publicAddress, err := ma.NewMultiaddr(fmt.Sprintf("/dns4/%s/tcp/443/wss", hostname))
 	if err != nil {
@@ -108,6 +112,18 @@ func run() error {
 	contentCID, err := store.PutBlock(ctx, []byte(payload))
 	if err != nil {
 		return fmt.Errorf("store synthetic public test block: %w", err)
+	}
+
+	controlPort := strings.TrimSpace(os.Getenv("PER_PROVIDER_CONTROL_PORT"))
+	if controlPort == "" {
+		controlPort = "8080"
+	}
+	controlPortNumber, err := strconv.Atoi(controlPort)
+	if err != nil || controlPortNumber < 1 || controlPortNumber > 65535 {
+		return fmt.Errorf("invalid PER_PROVIDER_CONTROL_PORT %q", controlPort)
+	}
+	if err := startProviderControlServer(ctx, net.JoinHostPort("0.0.0.0", controlPort), h.ID().String(), contentCID); err != nil {
+		return fmt.Errorf("start provider control server: %w", err)
 	}
 
 	dhtStore, err := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
