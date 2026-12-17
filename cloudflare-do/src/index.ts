@@ -24,7 +24,7 @@ const MAX_KEY_LENGTH = 1024;
 const MAX_VALUE_BYTES = 4 * 1024 * 1024;
 const MAX_BATCH_BYTES = 8 * 1024 * 1024;
 const MAX_BATCH_OPERATIONS = 512;
-const MAX_QUERY_PAGE_SIZE = 128;
+const MAX_QUERY_PAGE_SIZE = 4;
 
 function response(data: unknown, status = 200): Response {
   return Response.json(data, {
