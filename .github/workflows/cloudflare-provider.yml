@@ -7,6 +7,9 @@ on:
       - "wrangler.jsonc"
       - "Dockerfile"
       - "cmd/per-public-ipfs-provider/**"
+      - "runtime/cloudflare_datastore.go"
+      - "runtime/cloudflare_datastore_test.go"
+      - "runtime/ipfs_store.go"
       - ".github/workflows/cloudflare-provider.yml"
   push:
     branches:
@@ -52,4 +55,4 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
-      - run: go test ./cmd/per-public-ipfs-provider -count=1
+      - run: go test ./runtime ./cmd/per-public-ipfs-provider -count=1

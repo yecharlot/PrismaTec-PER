@@ -23,11 +23,19 @@
       {
         "name": "PER_PROVIDER",
         "class_name": "PERProvider"
+      },
+      {
+        "name": "PER_STORE",
+        "class_name": "PERStore"
       }
     ]
   },
   "exports": {
     "PERProvider": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "PERStore": {
       "type": "durable-object",
       "storage": "sqlite"
     }

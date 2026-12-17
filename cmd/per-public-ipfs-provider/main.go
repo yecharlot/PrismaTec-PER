@@ -17,6 +17,7 @@ import (
 	"time"
 
 	cid "github.com/ipfs/go-cid"
+	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
@@ -92,15 +93,44 @@ func run() error {
 	if dataDir == "" {
 		dataDir = filepath.Join(os.TempDir(), "per-public-ipfs-provider")
 	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return fmt.Errorf("create provider data directory: %w", err)
+	storageEndpoint := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_ENDPOINT"))
+	storageToken := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_TOKEN"))
+	if (storageEndpoint == "") != (storageToken == "") {
+		return errors.New("PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN must be configured together")
 	}
 
-	store, err := per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
-	if err != nil {
-		return fmt.Errorf("open PER public block store: %w", err)
+	var store *per.IPFSStore
+	var dhtStore datastore.Batching
+	if storageEndpoint != "" {
+		blockDatastore, err := per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err != nil {
+			return fmt.Errorf("configure Cloudflare Durable Object block store: %w", err)
+		}
+		store, err = per.OpenIPFSStoreWithDatastore(ctx, blockDatastore)
+		if err != nil {
+			return fmt.Errorf("open PER block store on Cloudflare Durable Object: %w", err)
+		}
+		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("configure Cloudflare Durable Object DHT store: %w", err)
+		}
+	} else {
+		if err := os.MkdirAll(dataDir, 0o700); err != nil {
+			return fmt.Errorf("create provider data directory: %w", err)
+		}
+		store, err = per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
+		if err != nil {
+			return fmt.Errorf("open PER public block store: %w", err)
+		}
+		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("open public Amino DHT datastore: %w", err)
+		}
 	}
 	defer store.Close()
+	defer dhtStore.Close()
 
 	payload := os.Getenv("PER_PROVIDER_PAYLOAD")
 	if payload == "" {
@@ -125,12 +155,6 @@ func run() error {
 	if err := startProviderControlServer(ctx, net.JoinHostPort("0.0.0.0", strconv.Itoa(controlPortNumber)), h.ID().String(), contentCID); err != nil {
 		return fmt.Errorf("start provider control server: %w", err)
 	}
-
-	dhtStore, err := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
-	if err != nil {
-		return fmt.Errorf("open public Amino DHT datastore: %w", err)
-	}
-	defer dhtStore.Close()
 
 	router, err := per.NewPublicIPFSKademliaRouter(ctx, per.PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, UseDefaultBootstrapPeers: true, Mode: dht.ModeServer,
