@@ -1,0 +1,58 @@
+name: Cloudflare provider verification
+
+on:
+  pull_request:
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "Dockerfile"
+      - "cmd/per-public-ipfs-provider/**"
+      - "runtime/cloudflare_datastore.go"
+      - "runtime/cloudflare_datastore_test.go"
+      - "runtime/ipfs_store.go"
+      - ".github/workflows/cloudflare-provider.yml"
+  push:
+    branches:
+      - "feature/**"
+    paths:
+      - "cloudflare/**"
+      - "wrangler.jsonc"
+      - "Dockerfile"
+      - "cmd/per-public-ipfs-provider/**"
+      - ".github/workflows/cloudflare-provider.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  worker-types:
+    name: Validate Durable Object Worker types
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install validation tools
+        run: npm install --no-save wrangler@4 typescript@5 @cloudflare/workers-types
+
+      - name: Generate Cloudflare binding types
+        run: npx wrangler types --config wrangler.jsonc
+
+      - name: Type-check Worker and Durable Object
+        run: npx tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution Bundler --lib ES2022,WebWorker --types @cloudflare/workers-types --skipLibCheck cloudflare/src/index.ts
+
+  go-provider:
+    name: Test Go provider command
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+      - run: go test ./runtime ./cmd/per-public-ipfs-provider -count=1

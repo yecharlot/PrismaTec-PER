@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -16,6 +17,7 @@ import (
 	"time"
 
 	cid "github.com/ipfs/go-cid"
+	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
@@ -45,16 +47,19 @@ func run() error {
 
 	identitySeed := strings.TrimSpace(os.Getenv("PER_PROVIDER_IDENTITY_SEED"))
 	if identitySeed == "" {
-		return errors.New("PER_PROVIDER_IDENTITY_SEED is required; configure it as a Render-generated secret")
+		return errors.New("PER_PROVIDER_IDENTITY_SEED is required; configure it as a deployment secret")
 	}
 	identity, err := identityFromSeed(identitySeed)
 	if err != nil {
 		return fmt.Errorf("derive stable provider identity: %w", err)
 	}
 
-	hostname := strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_HOSTNAME"))
-	if hostname == "" || strings.Contains(hostname, "/") {
-		return errors.New("RENDER_EXTERNAL_HOSTNAME is missing or invalid")
+	hostname := strings.TrimSpace(os.Getenv("PER_PROVIDER_PUBLIC_HOST"))
+	if hostname == "" {
+		hostname = strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_HOSTNAME"))
+	}
+	if hostname == "" || strings.Contains(hostname, "/") || strings.Contains(hostname, ":") {
+		return errors.New("PER_PROVIDER_PUBLIC_HOST (or RENDER_EXTERNAL_HOSTNAME) is missing or invalid")
 	}
 	publicAddress, err := ma.NewMultiaddr(fmt.Sprintf("/dns4/%s/tcp/443/wss", hostname))
 	if err != nil {
@@ -88,15 +93,44 @@ func run() error {
 	if dataDir == "" {
 		dataDir = filepath.Join(os.TempDir(), "per-public-ipfs-provider")
 	}
-	if err := os.MkdirAll(dataDir, 0o700); err != nil {
-		return fmt.Errorf("create provider data directory: %w", err)
+	storageEndpoint := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_ENDPOINT"))
+	storageToken := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_TOKEN"))
+	if (storageEndpoint == "") != (storageToken == "") {
+		return errors.New("PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN must be configured together")
 	}
 
-	store, err := per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
-	if err != nil {
-		return fmt.Errorf("open PER public block store: %w", err)
+	var store *per.IPFSStore
+	var dhtStore datastore.Batching
+	if storageEndpoint != "" {
+		blockDatastore, err := per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err != nil {
+			return fmt.Errorf("configure Cloudflare Durable Object block store: %w", err)
+		}
+		store, err = per.OpenIPFSStoreWithDatastore(ctx, blockDatastore)
+		if err != nil {
+			return fmt.Errorf("open PER block store on Cloudflare Durable Object: %w", err)
+		}
+		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("configure Cloudflare Durable Object DHT store: %w", err)
+		}
+	} else {
+		if err := os.MkdirAll(dataDir, 0o700); err != nil {
+			return fmt.Errorf("create provider data directory: %w", err)
+		}
+		store, err = per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
+		if err != nil {
+			return fmt.Errorf("open PER public block store: %w", err)
+		}
+		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("open public Amino DHT datastore: %w", err)
+		}
 	}
 	defer store.Close()
+	defer dhtStore.Close()
 
 	payload := os.Getenv("PER_PROVIDER_PAYLOAD")
 	if payload == "" {
@@ -110,11 +144,17 @@ func run() error {
 		return fmt.Errorf("store synthetic public test block: %w", err)
 	}
 
-	dhtStore, err := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
-	if err != nil {
-		return fmt.Errorf("open public Amino DHT datastore: %w", err)
+	controlPort := strings.TrimSpace(os.Getenv("PER_PROVIDER_CONTROL_PORT"))
+	if controlPort == "" {
+		controlPort = "8080"
 	}
-	defer dhtStore.Close()
+	controlPortNumber, err := strconv.Atoi(controlPort)
+	if err != nil || controlPortNumber < 1 || controlPortNumber > 65535 {
+		return fmt.Errorf("invalid PER_PROVIDER_CONTROL_PORT %q", controlPort)
+	}
+	if err := startProviderControlServer(ctx, net.JoinHostPort("0.0.0.0", strconv.Itoa(controlPortNumber)), h.ID().String(), contentCID); err != nil {
+		return fmt.Errorf("start provider control server: %w", err)
+	}
 
 	router, err := per.NewPublicIPFSKademliaRouter(ctx, per.PublicIPFSKademliaConfig{
 		Host: h, Datastore: dhtStore, UseDefaultBootstrapPeers: true, Mode: dht.ModeServer,
@@ -136,9 +176,9 @@ func run() error {
 	providerAddress := publicAddress.Encapsulate(ma.StringCast("/p2p/" + h.ID().String()))
 	log.Printf("PER_PUBLIC_IPFS_PROVIDER_START peer=%s listen=%s advertised=%s cid=%s", h.ID(), listenAddress, providerAddress, contentCID)
 
-	// Render Free services may sleep after inactivity and have ephemeral local
-	// storage. The identity is stable from the generated secret; the synthetic
-	// block is recreated on each start and re-announced after each wake/restart.
+	// Container filesystems may be ephemeral. The identity is derived from a stable
+	// externally managed secret; this synthetic public probe block is recreated on
+	// each start and re-announced after each restart.
 	announce := func() (bool, error) {
 		announceCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()

@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "per-public-ipfs-provider",
+  "main": "cloudflare/src/index.ts",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true
+  },
+  "containers": [
+    {
+      "class_name": "PERProvider",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": {
+          "dockerfile": "./Dockerfile"
+        }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PER_PROVIDER",
+        "class_name": "PERProvider"
+      },
+      {
+        "name": "PER_STORE",
+        "class_name": "PERStore"
+      }
+    ]
+  },
+  "exports": {
+    "PERProvider": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    },
+    "PERStore": {
+      "type": "durable-object",
+      "storage": "sqlite"
+    }
+  },
+  "vars": {
+    "PER_PROVIDER_DATA_DIR": "/tmp/per-public-ipfs-provider"
+  }
+}

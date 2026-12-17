@@ -64,6 +64,13 @@ func OpenIPFSStore(path string) (*IPFSStore, error) {
 	return openIPFSStoreWithDatastore(context.Background(), db)
 }
 
+// OpenIPFSStoreWithDatastore attaches PER's complete persistence engine to a
+// caller-supplied transactional datastore, including CID indexes and entity
+// history. The caller retains ownership of the datastore lifecycle.
+func OpenIPFSStoreWithDatastore(ctx context.Context, db datastore.Batching) (*IPFSStore, error) {
+	return openIPFSStoreWithDatastore(ctx, db)
+}
+
 // openIPFSStoreWithDatastore attaches PER's complete persistence engine to a
 // transactional datastore. All semantic validation remains in this package.
 func openIPFSStoreWithDatastore(ctx context.Context, db datastore.Batching) (*IPFSStore, error) {

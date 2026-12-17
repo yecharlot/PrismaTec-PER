@@ -14,5 +14,5 @@ RUN apt-get update \
 
 COPY --from=build /out/per-public-ipfs-provider /usr/local/bin/per-public-ipfs-provider
 ENV PER_PROVIDER_DATA_DIR=/tmp/per-public-ipfs-provider
-EXPOSE 10000
+EXPOSE 8080 10000
 ENTRYPOINT ["/usr/local/bin/per-public-ipfs-provider"]
