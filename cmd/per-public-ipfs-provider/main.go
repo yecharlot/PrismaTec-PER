@@ -46,7 +46,7 @@ func run() error {
 
 	identitySeed := strings.TrimSpace(os.Getenv("PER_PROVIDER_IDENTITY_SEED"))
 	if identitySeed == "" {
-		return errors.New("PER_PROVIDER_IDENTITY_SEED is required; configure it as a Render-generated secret")
+		return errors.New("PER_PROVIDER_IDENTITY_SEED is required; configure it as a deployment secret")
 	}
 	identity, err := identityFromSeed(identitySeed)
 	if err != nil {
