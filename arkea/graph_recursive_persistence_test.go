@@ -246,3 +246,38 @@ func TestPersistGraphRecursiveDecompositionRejectsForgedSourceDescriptor(t *test
 		t.Fatal("rejected forged proposal changed PER state")
 	}
 }
+
+func TestEqualGraphRelationsComparesAllImmutableFields(t *testing.T) {
+	value := per.ZyrionTrue
+	base := GraphRelation{
+		RootCID: "root:test", ID: "relation:test", Kind: GraphComposedFrom, Version: 1,
+		Source: GraphObjectRef{RootCID: "root:test", ObjectID: "source", Version: 1},
+		Target: GraphObjectRef{RootCID: "root:test", ObjectID: "target", Version: 1},
+		Value: &value, Scope: []string{"scope-a", "scope-b"},
+		Provenance: []GraphObjectRef{{RootCID: "root:test", ObjectID: "origin", Version: 1}},
+		EvidenceCIDs: []string{"cid-a", "cid-b"},
+	}
+	reordered := base
+	reordered.Scope = []string{"scope-b", "scope-a"}
+	reordered.EvidenceCIDs = []string{"cid-b", "cid-a"}
+	if !equalGraphRelations(base, reordered) {
+		t.Fatal("set-like ordering should not change relation equality")
+	}
+	mutations := []func(*GraphRelation){
+		func(r *GraphRelation) { r.NonPropositional = true; r.Value = nil },
+		func(r *GraphRelation) { r.EvidenceCIDs = []string{"cid-a"} },
+		func(r *GraphRelation) { r.Scope = []string{"scope-a"} },
+		func(r *GraphRelation) { r.Provenance = nil },
+		func(r *GraphRelation) { r.Target.ObjectID = "different-target" },
+		func(r *GraphRelation) { r.RootCID = "root:other" },
+	}
+	for i, mutate := range mutations {
+		changed := base
+		changed.Value = &value
+		mutate(&changed)
+		if equalGraphRelations(base, changed) {
+			t.Fatalf("mutation %d was ignored by complete relation comparison", i)
+		}
+	}
+}
+
