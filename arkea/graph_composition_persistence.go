@@ -115,7 +115,7 @@ func PersistGraphCompositionAssessment(ctx context.Context, graphStore *PERIntel
 	existingRelation := false
 	for _, current := range graph.Relations {
 		if current.ID == relation.ID && current.Version == 1 {
-			if current.Source != relation.Source || current.Target != relation.Target || current.Kind != relation.Kind {
+			if !equalGraphRelations(current, relation) {
 				return GraphCompositionPersistenceResult{}, fmt.Errorf("arkea: composition assessment relation collision")
 			}
 			existingRelation = true
