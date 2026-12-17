@@ -250,7 +250,7 @@ func (s *CloudflarePersistenceStore) GetPublicBlock(ctx context.Context, cid str
 	return s.remote.getPublicBlock(ctx, cid)
 }
 func (s *CloudflarePersistenceStore) Capabilities() PersistenceCapabilities {
-	return PersistenceCapabilities{AtomicCommitScope: AtomicCommitStore, DurableWrites: true, ContentAddressedBlocks: true, CIDVerification: true, EntityHistoryRecovery: true, OutboxLeasing: true, PrivateBlockIsolation: true, VerifiedBackupRestore: true, AOSDefinitionBlocks: true, EvidenceBlockChecks: true, CapabilityRevocations: true, EntityDAGSync: true, CrossRootAtomicity: true}
+	return PersistenceCapabilities{AtomicCommitScope: AtomicCommitStore, DurableWrites: true, ContentAddressedBlocks: true, CIDVerification: true, EntityHistoryRecovery: true, OutboxLeasing: true, PrivateBlockIsolation: true, VerifiedBackupRestore: true, AOSDefinitionBlocks: true, EvidenceBlockChecks: true, CapabilityRevocations: true, EntityDAGSync: true, CrossRootAtomicity: true, MaxBlockBytes: 4 * 1024 * 1024}
 }
 
 var _ PersistenceStore = (*CloudflarePersistenceStore)(nil)
