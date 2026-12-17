@@ -473,6 +473,20 @@ func canonicalRefs(values []GraphObjectRef) []GraphObjectRef {
 	return out
 }
 
+// equalGraphRelations compares the complete immutable relation payload.
+// Set-like fields are canonicalized so ordering alone does not break retries.
+func equalGraphRelations(left, right GraphRelation) bool {
+	canonicalize := func(relation GraphRelation) GraphRelation {
+		relation.Scope = canonicalStrings(relation.Scope)
+		relation.Provenance = canonicalRefs(relation.Provenance)
+		relation.EvidenceCIDs = canonicalStrings(relation.EvidenceCIDs)
+		return relation
+	}
+	leftJSON, leftErr := json.Marshal(canonicalize(left))
+	rightJSON, rightErr := json.Marshal(canonicalize(right))
+	return leftErr == nil && rightErr == nil && string(leftJSON) == string(rightJSON)
+}
+
 func graphObjectKey(id string, version uint64) string {
 	return fmt.Sprintf("%s\x00%d", id, version)
 }
