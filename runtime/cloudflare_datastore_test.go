@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -56,7 +57,8 @@ func newCloudflareTestServer() *httptest.Server {
 		case r.Method == http.MethodGet && route == "query":
 			prefix := r.URL.Query().Get("prefix")
 			cursor := r.URL.Query().Get("cursor")
-			limit := 128
+			limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+			if err != nil || limit < 1 { limit = 128 }
 			keys := make([]string, 0, len(state.values))
 			for key := range state.values {
 				if len(key) > len(prefix) && key[:len(prefix)] == prefix && key > cursor {
