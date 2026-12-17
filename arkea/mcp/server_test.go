@@ -38,8 +38,8 @@ func TestServeInitializesAndListsTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	tools := listed["result"].(map[string]any)["tools"].([]any)
-	if len(tools) != 17 {
-		t.Fatalf("tools=%d, want 17 tools including MCP research planning and argument proposals", len(tools))
+	if len(tools) != 18 {
+		t.Fatalf("tools=%d, want 18 tools including recursive abstraction planning", len(tools))
 	}
 	for _, raw := range tools {
 		name := raw.(map[string]any)["name"].(string)
@@ -550,5 +550,91 @@ func TestMCPArgumentProposalUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
 	}
 	if proposer.calledWith != "inquiry-1" {
 		t.Fatalf("proposer received unexpected inquiry identifier: %q", proposer.calledWith)
+	}
+}
+
+
+type fixedRecursivePlanner struct {
+	called   bool
+	need     arkea.IntellectualNeed
+	options  arkea.GraphRecursiveDecompositionOptions
+	plan     arkea.GraphRecursiveDecompositionPlan
+}
+
+func (p *fixedRecursivePlanner) PlanRecursiveDecomposition(_ context.Context, need arkea.IntellectualNeed, options arkea.GraphRecursiveDecompositionOptions) (arkea.GraphRecursiveDecompositionPlan, error) {
+	p.called = true
+	p.need = need
+	p.options = options
+	return p.plan, nil
+}
+
+func TestRecursiveAbstractionPlanningRequiresTrustedLocalPlanner(t *testing.T) {
+	input := `{"jsonrpc":"2.0","id":81,"method":"tools/call","params":{"name":"arkea.plan_recursive_abstraction","arguments":{"need":{"id":"need-1","problem":"compose persistent capabilities","required_outcome":"verified composition"},"options":{"max_depth":2,"max_nodes":8,"max_candidates_per_need":4}}}}`
+	var output bytes.Buffer
+	if err := NewServer().Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true {
+		t.Fatalf("recursive planning should fail closed without trusted local planner: %+v", result)
+	}
+	message := result["content"].([]any)[0].(map[string]any)["text"].(string)
+	if !strings.Contains(message, "trusted local PER recursive decomposition planner is not configured") {
+		t.Fatalf("unexpected error: %s", message)
+	}
+}
+
+func TestRecursiveAbstractionPlanningUsesLocalPERScopeAndReturnsProposalOnly(t *testing.T) {
+	need := arkea.IntellectualNeed{ID: "need-2", Problem: "compose persistent capabilities", RequiredOutcome: "verified composition"}
+	plan := arkea.GraphRecursiveDecompositionPlan{
+		ParentRootCID: "root:local", ParentVersion: 12, EvaluatedNodes: 1,
+		Truncated: true, UnresolvedNeedIDs: []string{"need-2/child"},
+	}
+	planner := &fixedRecursivePlanner{plan: plan}
+	server := NewServerWithRecursiveDecompositionPlanner(planner)
+	input := `{"jsonrpc":"2.0","id":82,"method":"tools/call","params":{"name":"arkea.plan_recursive_abstraction","arguments":{"need":{"id":"need-2","problem":"compose persistent capabilities","required_outcome":"verified composition"},"options":{"max_depth":2,"max_nodes":8,"max_candidates_per_need":4}}}}`
+	var output bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != false || !planner.called {
+		t.Fatalf("recursive planner was not called successfully: %+v", result)
+	}
+	if planner.need.ID != need.ID || planner.options.MaxDepth != 2 || planner.options.MaxNodes != 8 || planner.options.MaxCandidatesPerNeed != 4 {
+		t.Fatalf("planner received altered request: need=%+v options=%+v", planner.need, planner.options)
+	}
+	structured := result["structuredContent"].(map[string]any)
+	if structured["parent_root_cid"] != "root:local" || structured["parent_version"] != float64(12) || structured["truncated"] != true {
+		t.Fatalf("planner result lost its PER scope or unresolved frontier: %+v", structured)
+	}
+	if structured["unresolved_need_ids"].([]any)[0] != "need-2/child" {
+		t.Fatalf("unresolved need was hidden: %+v", structured)
+	}
+}
+
+func TestRecursiveAbstractionPlanningRejectsIncompleteNeed(t *testing.T) {
+	planner := &fixedRecursivePlanner{}
+	server := NewServerWithRecursiveDecompositionPlanner(planner)
+	input := `{"jsonrpc":"2.0","id":83,"method":"tools/call","params":{"name":"arkea.plan_recursive_abstraction","arguments":{"need":{"id":"need-3","problem":"   ","required_outcome":"outcome"},"options":{"max_depth":1,"max_nodes":1,"max_candidates_per_need":1}}}}`
+	var output bytes.Buffer
+	if err := server.Serve(context.Background(), strings.NewReader(input), &output); err != nil {
+		t.Fatal(err)
+	}
+	var response map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(output.Bytes()), &response); err != nil {
+		t.Fatal(err)
+	}
+	result := response["result"].(map[string]any)
+	if result["isError"] != true || planner.called {
+		t.Fatalf("incomplete need reached planner: %+v", result)
 	}
 }
