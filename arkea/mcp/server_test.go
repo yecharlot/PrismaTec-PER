@@ -553,12 +553,11 @@ func TestMCPArgumentProposalUsesOnlyCommittedInquiryIdentifier(t *testing.T) {
 	}
 }
 
-
 type fixedRecursivePlanner struct {
-	called   bool
-	need     arkea.IntellectualNeed
-	options  arkea.GraphRecursiveDecompositionOptions
-	plan     arkea.GraphRecursiveDecompositionPlan
+	called  bool
+	need    arkea.IntellectualNeed
+	options arkea.GraphRecursiveDecompositionOptions
+	plan    arkea.GraphRecursiveDecompositionPlan
 }
 
 func (p *fixedRecursivePlanner) PlanRecursiveDecomposition(_ context.Context, need arkea.IntellectualNeed, options arkea.GraphRecursiveDecompositionOptions) (arkea.GraphRecursiveDecompositionPlan, error) {
