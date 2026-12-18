@@ -137,7 +137,7 @@ func run() error {
 
 	dhtMode := strings.ToLower(strings.TrimSpace(os.Getenv("PER_PROVIDER_DHT_STORAGE_MODE")))
 	if dhtMode == "" {
-		dhtMode = storageMode
+		dhtMode = "pebble"
 	}
 	if dhtMode != "pebble" && dhtMode != "cloudflare" && dhtMode != "mirror" {
 		_ = store.Close()
