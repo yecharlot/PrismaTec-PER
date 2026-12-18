@@ -16,9 +16,9 @@ func TestParseRelayPeers(t *testing.T) {
 
 func TestNodeListenAddresses(t *testing.T) {
 	tests := []struct {
-		name string
-		port string
-		want []string
+		name    string
+		port    string
+		want    []string
 		wantErr bool
 	}{
 		{name: "default ephemeral", port: "", want: []string{"/ip4/0.0.0.0/tcp/0", "/ip4/0.0.0.0/udp/0/quic-v1"}},
