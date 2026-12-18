@@ -154,7 +154,7 @@ func run() error {
 		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, dhtNamespace)
 	case "mirror":
 		var authority datastore.Batching
-		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, dhtNamespace)
 		if err == nil && strings.EqualFold(strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_SEED_FROM_PEBBLE")), "true") {
 			var source datastore.Batching
 			source, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
