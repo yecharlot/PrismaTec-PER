@@ -36,10 +36,10 @@ func directoryFileBytes(root string) (int64, error) {
 	return total, err
 }
 
-// BenchmarkPersistenceRecoveryArms measures one complete 33-update workload
-// per operation. Both arms perform durable local writes and use the same
-// logical state sequence. Run with -benchtime=10x or -benchtime=30x to bound
-// runtime and obtain repeated independent trials.
+// BenchmarkPersistenceRecoveryArms measures one complete 33-transition
+// workload per operation. Both arms perform durable local writes and use the
+// same logical state sequence. Use -benchtime=10x or -benchtime=30x for a
+// bounded run with repeated independent trials.
 func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 	b.Run("conventional_atomic_snapshot", func(b *testing.B) {
 		rootDir := b.TempDir()
@@ -62,13 +62,14 @@ func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 			for i := 1; i <= persistenceBenchmarkTransitions; i++ {
 				checkpoint.Version = uint64(i)
 				checkpoint.State = persistenceBenchmarkState(i, "running")
-				if i == persistenceBenchmarkTransitions {
-					checkpoint.Version++
-					checkpoint.State = persistenceBenchmarkState(i, "completed")
-				}
 				if err := writeConventionalCheckpoint(checkpointPath, checkpoint); err != nil {
 					b.Fatal(err)
 				}
+			}
+			checkpoint.Version++
+			checkpoint.State = persistenceBenchmarkState(persistenceBenchmarkTransitions, "completed")
+			if err := writeConventionalCheckpoint(checkpointPath, checkpoint); err != nil {
+				b.Fatal(err)
 			}
 			size, err := directoryFileBytes(trialDir)
 			if err != nil {
@@ -112,23 +113,28 @@ func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 				b.Fatal(err)
 			}
 			for i := 1; i <= persistenceBenchmarkTransitions; i++ {
-				phase := "running"
-				key, value := "counter", fmt.Sprint(i)
-				if i == persistenceBenchmarkTransitions {
-					phase, key, value = "completed", "phase", "completed"
-				}
 				_, err := entity.RequestTransition(context.Background(), TransitionRequest{
 					ID:              fmt.Sprintf("benchmark-%03d", i),
 					ActorID:         "owner",
 					Capability:      "write",
 					ExpectedVersion: uint64(i - 1),
-					Operation:       persistenceExperimentOperation{key: key, value: value},
+					Operation:       persistenceExperimentOperation{key: "counter", value: fmt.Sprint(i)},
 				})
 				if err != nil {
 					_ = store.Close()
-					b.Fatalf("PER transition %d: %v", i, err)
+					b.Fatalf("PER counter transition %d: %v", i, err)
 				}
-				_ = phase
+			}
+			_, err = entity.RequestTransition(context.Background(), TransitionRequest{
+				ID:              "benchmark-final-phase",
+				ActorID:         "owner",
+				Capability:      "write",
+				ExpectedVersion: persistenceBenchmarkTransitions,
+				Operation:       persistenceExperimentOperation{key: "phase", value: "completed"},
+			})
+			if err != nil {
+				_ = store.Close()
+				b.Fatalf("PER final phase transition: %v", err)
 			}
 			if err := store.Close(); err != nil {
 				b.Fatal(err)
