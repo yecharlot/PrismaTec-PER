@@ -42,7 +42,467 @@ The benchmark `BenchmarkPersistenceRecoveryArms` executes the same 33 durable up
 A bounded 30-trial run:
 
 ```bash
-go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=1
+go test ./runtime -run '^
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The single benchmark implementation lives in `runtime/persistence_recovery_benchmark_test.go` (there must be only one `BenchmarkPersistenceRecoveryArms` declaration). It applies 33 durable updates to both arms, including the final phase change. The timed interval includes creation of the trial directory, PER store open, entity initialization, all transitions, and store close; the control times its directory/checkpoint creation and all atomic snapshot writes. Both arms call `b.ReportAllocs()`, and the documented commands use `-benchmem` to expose `B/op` and `allocs/op`.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -bench '^BenchmarkPersistenceRecoveryArms
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -benchtime=30x -benchmem -count=1
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -bench '^BenchmarkPersistenceRecoveryArms
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -bench '^BenchmarkPersistenceRecoveryArms
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -benchtime=30x -benchmem -count=1
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -benchtime=30x -benchmem -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -bench '^BenchmarkPersistenceRecoveryArms
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
+
+- recovery latency (median, p95);
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
+- number of verified causal records recovered;
+- behavior under injected termination at several commit boundaries.
+
+The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
+
+Expected neutral result: both arms should recover the same final application state and stable logical identity. PER should additionally reconstruct its committed causal history. This does not by itself prove a reliability advantage; it shows that the runtime's recovery contract works under the tested local restart scenario.
+
+## Scope and limitations
+
+- Local Pebble storage only; no Cloudflare or network path in this test.
+- No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
+- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
+- Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
+ -benchtime=30x -benchmem -count=1
 ```
 
 For repeated independent samples:
