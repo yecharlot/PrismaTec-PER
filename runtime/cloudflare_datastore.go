@@ -112,6 +112,12 @@ func (d *CloudflareDatastore) Get(ctx context.Context, k datastore.Key) ([]byte,
 	}
 	return out.Value, nil
 }
+
+// GetPublicBlock enforces the Durable Object's atomic privacy check for remote-backed stores.
+func (d *CloudflareDatastore) GetPublicBlock(ctx context.Context, cid string) ([]byte, error) {
+	return d.getPublicBlock(ctx, cid)
+}
+
 func (d *CloudflareDatastore) getPublicBlock(ctx context.Context, cid string) ([]byte, error) {
 	r, e := d.request(ctx, http.MethodGet, "/get-public?cid="+url.QueryEscape(cid), nil)
 	if e != nil {

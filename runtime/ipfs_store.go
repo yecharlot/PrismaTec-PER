@@ -303,6 +303,11 @@ func (s *IPFSStore) GetPublicBlock(ctx context.Context, contentCID string) ([]by
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	if guarded, ok := s.db.(interface {
+		GetPublicBlock(context.Context, string) ([]byte, error)
+	}); ok {
+		return guarded.GetPublicBlock(ctx, contentCID)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	private, err := s.IsPrivateBlock(ctx, contentCID)
