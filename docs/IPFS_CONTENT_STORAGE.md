@@ -1,81 +1,69 @@
-# IPFS Content Persistence
+# IPFS Content-Addressed Persistence
 
-## Architectural alignment
+## Scope
 
-This implementation carries forward two existing repository patterns:
+IPFSStore is PER's durable local content-addressed persistence engine. Its native backend is a Pebble datastore opened with synchronous write options (pebble.Sync). The name describes the CID/block model; a standalone Pebble directory is not itself a globally distributed IPFS network.
 
-- **PrismaTec-Core:** immutable local blocks addressed by IPFS CIDv1/raw/SHA-256, with every read re-hashing the bytes to verify the identifier.
-- **AlsetOS:** IPFS datastore abstractions and a durable Pebble-backed datastore for persistent node state and Kademlia DHT state.
-
-PER combines them without introducing a relational persistence model.
-
-## Identifier separation
+## Identifiers
 
 | Identifier | Meaning | Changes on evolution? |
 |---|---|---|
-| `RootCID` | Stable conceptual identity of the entity | No |
-| `NodeID` | Current custody identity | May change |
-| `PeerID` | Transport endpoint identity | May change |
-| `Version` | Causal evolution sequence | Yes |
-| `ContentCID` | CID of the immutable record block | Yes |
-| `OutboxCID` | CID of the immutable delivery envelope | Yes |
-| `CommitCID` | CID of the commit manifest | Yes |
+| RootCID | Stable conceptual entity identity | No |
+| NodeID | Current custodian | May change |
+| PeerID | libp2p transport identity | May change |
+| Version | Causal evolution sequence | Yes |
+| ContentCID | CIDv1/raw/SHA-256 of a Record block | Yes |
+| OutboxCID | CID of the serialized delivery envelope | Yes |
+| CommitCID | CID of the commit manifest | Yes |
 
-A RootCID is never overwritten by a version CID. The entity head is only a mutable lookup pointer to the newest CommitCID.
+RootCID is not a version CID. The mutable entity-head key points to the latest CommitCID.
 
-## Block and commit layout
+## What is persisted per transition
 
-The datastore stores:
-- `/ipfs/blocks/<CID>`: immutable bytes.
-- `/ipfs/pins/<CID>`: retention marker.
-- `/per/entities/<root-key>/head`: current CommitCID.
-- `/per/outbox/state/<message-key>`: CID of the latest immutable outbox-state block.
-- `/per/outbox/id/<message-key>`: immutable message-ID index.
-- `/per/entities/roots`: index of RootCIDs known to this local node.
+The current PersistWithOutbox path:
 
-Each commit manifest contains RootCID, Version, PreviousCommitCID, ContentCID, OutboxCID and creation time. Following PreviousCommitCID reconstructs the causal chain.
+1. Validates the Record and the Outbox envelope's identity, sequence, transition ID and evidence hash.
+2. Serializes the Record as JSON and writes it as a CID block.
+3. Assigns the Record to message.Record, serializes the complete Outbox envelope, and writes a second CID block. This embeds a second serialized copy of the Record in the envelope.
+4. Writes a commit-manifest CID linking RootCID, version, previous CommitCID, ContentCID, OutboxCID and optional cognitive/AOS references.
+5. Writes pin markers, message-ID index and the mutable entity-head pointer in the same datastore batch.
+6. Persists optional cognitive belief/inference blocks and AOS definition blocks when present.
 
-## Atomic durability boundary
+The commit batch is the atomic visibility boundary. Native Pebble uses synchronous WAL writes. Cloudflare datastore executes each key/value batch inside one SQLite Durable Object transaction. Mirror commits to Cloudflare first and Pebble second; those operations are not one distributed transaction.
 
-`PersistWithOutbox` stages the record block, outbox block, commit manifest, pin markers, message-ID index and new entity head in one Pebble batch. The datastore is opened with `pebble.Sync`, so a successful commit requests WAL synchronization before returning.
+## Key layout
 
-A crash before the batch commit leaves the previous head visible. A successful batch makes the new head and all blocks it references visible together. Immutable blocks make retries idempotent by CID; duplicate transition IDs are rejected by the message-ID index.
+- /ipfs/blocks/<CID>: immutable content bytes.
+- /ipfs/pins/<CID>: retention marker.
+- /per/entities/<root-key>/head: current CommitCID.
+- /per/entities/roots: local known-RootCID index.
+- /per/outbox/id/<message-key>: message ID to envelope CID.
+- /per/outbox/state/<message-key>: pointer to latest immutable Outbox state block.
+- /ipfs/private/<CID>: private-block metadata.
 
-Outbox claim, acknowledgement and retry each create a new immutable state block and move that message's state pointer in a durable batch. The message payload itself never changes.
+Outbox lease, retry and acknowledgement changes serialize a new immutable state block and update the state pointer. Old state blocks remain pinned.
 
-## Usage
+## Deduplication, retention and actual cost
 
-```go
-store, err := per.OpenIPFSStore("./data/per-ipfs")
-if err != nil {
-    return err
-}
-defer store.Close()
+CID addressing deduplicates only byte-identical content at the same key. It does not deduplicate semantically equivalent JSON with different bytes, and it does not remove the duplicate Record embedded in a larger Outbox envelope. Each block also gets a pin key. Current code has no block-unpin/garbage-collection lifecycle.
 
-config := per.Config{
-    Identity: identity,
-    Authority: authority,
-    Initial: initialMemory,
-    Authenticator: authenticator,
-    Persister: store,
-    Outbox: store,
-}
+Consequences:
+- Record and envelope duplicate the Record payload.
+- Commit manifests, pin keys, indexes and Outbox state pointers add metadata.
+- Every lease/ack/retry state version can leave an old immutable block retained.
+- Full causal history intentionally grows with the number of transitions.
+- Pebble directory size includes engine files and is not equal to logical payload bytes or physical device allocation.
 
-entity, err := per.RecoverEntity(ctx, config)
-if err != nil {
-    return err
-}
-// For a new entity with no commit history, use per.NewEntity(config).
-```
+Do not report disk-B/op as write amplification or as useful payload size alone. See docs/STORAGE_AUDIT.md.
 
-## Explicit network boundary
+## Network boundary
 
-This store is the durable local CID block layer. It does not claim that a local Pebble datastore is itself a distributed IPFS network. Kademlia provider announcements, peer discovery and block exchange must be supplied by the libp2p peer layer inherited from AlsetOS/PrismaTec-Core. PER's current `Replicator` port remains the transport boundary until that adapter is integrated and tested.
+Block storage and peer networking are separate. PER's Go/libp2p process provides DHT discovery and block exchange using configured networking components. Cloudflare DO is a remote key/value persistence service; it is not a libp2p node, Bitswap provider, DHT, relay or consensus service.
 
 ## Operational constraints
 
-- One process owns a given Pebble datastore path. A second process must not open the same path concurrently.
-- Independent nodes use independent stores; synchronization occurs over peer protocols, not by sharing the local datastore directory.
-- Blocks are pinned by retention markers; garbage collection is intentionally not implemented.
-- Commit history is append-only. Checkpointing/compaction can be added later without changing RootCID or the CID identity of existing blocks.
-- Delivery remains at-least-once. Receivers deduplicate by stable outbox ID or evidence hash.
+- One process owns a Pebble path at a time.
+- Independent peers use independent local datastores.
+- Blocks are retained by pins; garbage collection is not implemented.
+- Backup is a logical full-store export; see docs/BACKUP-RESTORE.md.
+- Outbox delivery is at least once; consumers deduplicate by stable message ID or evidence hash.
