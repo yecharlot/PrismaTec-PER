@@ -80,9 +80,11 @@ func (m *MirroredDatastore) Get(ctx context.Context, key datastore.Key) ([]byte,
 	if err := m.checkOpen(); err != nil { return nil, err }
 	value, err := m.authority.Get(ctx, key)
 	if err == nil || errors.Is(err, datastore.ErrNotFound) { return value, err }
+	var transportErr *url.Error
+	if !errors.As(err, &transportErr) { return nil, err }
 	local, localErr := m.replica.Get(ctx, key)
 	if localErr == nil { return local, nil }
-	return nil, fmt.Errorf("per: authority read failed (%v); local replica read failed (%w)", err, localErr)
+	return nil, fmt.Errorf("per: authority transport failed (%v); local replica read failed (%w)", err, localErr)
 }
 
 func (m *MirroredDatastore) Has(ctx context.Context, key datastore.Key) (bool, error) {
@@ -205,8 +207,10 @@ func (m *MirroredDatastore) Query(ctx context.Context, query dsq.Query) (dsq.Res
 	if err := m.checkOpen(); err != nil { return nil, err }
 	authoritative, authorityErr := m.authority.Query(ctx, query)
 	if authorityErr != nil {
+		var transportErr *url.Error
+		if !errors.As(authorityErr, &transportErr) { return nil, authorityErr }
 		local, localErr := m.replica.Query(ctx, query)
-		if localErr != nil { return nil, fmt.Errorf("per: authority query failed (%v); local replica query failed (%w)", authorityErr, localErr) }
+		if localErr != nil { return nil, fmt.Errorf("per: authority transport failed (%v); local replica query failed (%w)", authorityErr, localErr) }
 		return local, nil
 	}
 	defer authoritative.Close()
