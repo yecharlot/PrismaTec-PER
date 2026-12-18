@@ -214,22 +214,7 @@ func (m *MirroredDatastore) Query(ctx context.Context, query dsq.Query) (dsq.Res
 		if localErr != nil { return nil, fmt.Errorf("per: authority transport failed (%v); local replica query failed (%w)", authorityErr, localErr) }
 		return local, nil
 	}
-	defer authoritative.Close()
-	remoteEntries, err := authoritative.Rest()
-	if err != nil { return nil, err }
-
-	localResults, localErr := m.replica.Query(ctx, query)
-	if localErr != nil { return nil, localErr }
-	defer localResults.Close()
-	localEntries, err := localResults.Rest()
-	if err != nil { return nil, err }
-
-	merged := make(map[string]dsq.Entry, len(remoteEntries)+len(localEntries))
-	for _, entry := range localEntries { merged[entry.Key] = entry }
-	for _, entry := range remoteEntries { merged[entry.Key] = entry }
-	entries := make([]dsq.Entry, 0, len(merged))
-	for _, entry := range merged { entries = append(entries, entry) }
-	return dsq.NaiveQueryApply(query, dsq.ResultsWithEntries(query, entries)), nil
+	return authoritative, nil
 }
 
 var _ datastore.Batching = (*MirroredDatastore)(nil)
