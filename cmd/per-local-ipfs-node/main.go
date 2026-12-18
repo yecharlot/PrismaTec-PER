@@ -16,10 +16,10 @@ import (
 
 	cidlib "github.com/ipfs/go-cid"
 	datastore "github.com/ipfs/go-datastore"
-	per "github.com/yecharlot/PrismaTec-PER/runtime"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 const probePayload = "PrismaTec PER local laptop node connectivity probe."
