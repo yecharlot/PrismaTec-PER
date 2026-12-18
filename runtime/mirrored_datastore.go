@@ -13,6 +13,77 @@ import (
 	pebbleds "github.com/ipfs/go-ds-pebble"
 )
 
+
+// DatastoreMigrationReport describes an idempotent, non-overwriting local-to-remote seed.
+type DatastoreMigrationReport struct {
+	Copied  int
+	Present int
+}
+
+// OpenPebbleDatastore opens a synced local Pebble datastore for explicit migration
+// or for use as a separate local DHT store.
+func OpenPebbleDatastore(path string) (datastore.Batching, error) {
+	if path == "" { return nil, ErrInvalidConfig }
+	db, err := pebbleds.NewDatastore(path, pebbleds.WithPebbleWriteOptions(pebble.Sync))
+	if err != nil { return nil, fmt.Errorf("per: open Pebble datastore: %w", err) }
+	return db, nil
+}
+
+// MigrateMissingDatastoreKeys copies keys that exist locally but are absent from
+// the authoritative datastore. Existing remote values are never overwritten.
+// Cloudflare's conditional batch commit protects against a concurrent writer.
+func MigrateMissingDatastoreKeys(ctx context.Context, source, target datastore.Batching) (DatastoreMigrationReport, error) {
+	var report DatastoreMigrationReport
+	if source == nil || target == nil { return report, ErrInvalidConfig }
+	sourceResults, err := source.Query(ctx, dsq.Query{})
+	if err != nil { return report, err }
+	sourceEntries, err := sourceResults.Rest()
+	_ = sourceResults.Close()
+	if err != nil { return report, err }
+	targetResults, err := target.Query(ctx, dsq.Query{})
+	if err != nil { return report, err }
+	targetEntries, err := targetResults.Rest()
+	_ = targetResults.Close()
+	if err != nil { return report, err }
+
+	present := make(map[string]struct{}, len(targetEntries))
+	for _, entry := range targetEntries { present[entry.Key] = struct{}{} }
+	missing := make([]dsq.Entry, 0, len(sourceEntries))
+	for _, entry := range sourceEntries {
+		if _, ok := present[entry.Key]; ok { report.Present++; continue }
+		if len(entry.Value) > 4<<20 { return report, fmt.Errorf("per: migration value for %s exceeds Cloudflare's 4 MiB limit", entry.Key) }
+		missing = append(missing, entry)
+	}
+
+	for len(missing) > 0 {
+		batchEntries := make([]dsq.Entry, 0, 128)
+		checks := make([]cloudflareKVCondition, 0, 128)
+		size := 0
+		for len(missing) > 0 && len(batchEntries) < 128 {
+			entry := missing[0]
+			entrySize := len(entry.Key) + len(entry.Value)
+			if len(batchEntries) > 0 && size+entrySize > 4<<20 { break }
+			batchEntries = append(batchEntries, entry)
+			checks = append(checks, cloudflareKVCondition{Key: entry.Key, Exists: false})
+			size += entrySize
+			missing = missing[1:]
+		}
+		batch, err := target.Batch(ctx)
+		if err != nil { return report, err }
+		for _, entry := range batchEntries {
+			if err := batch.Put(ctx, datastore.NewKey(entry.Key), entry.Value); err != nil { return report, err }
+		}
+		guarded, ok := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error })
+		if !ok { return report, errors.New("per: migration target must support conditional commits") }
+		if err := guarded.CommitIf(ctx, checks); err != nil {
+			if errors.Is(err, ErrStaleVersion) { return report, fmt.Errorf("per: migration encountered a concurrent remote write; rerun safely: %w", err) }
+			return report, err
+		}
+		report.Copied += len(batchEntries)
+	}
+	return report, nil
+}
+
 // MirrorCommitError means the authoritative datastore committed a batch but
 // the local replica did not. The caller must not blindly retry the transition:
 // the authoritative state may already have advanced.
