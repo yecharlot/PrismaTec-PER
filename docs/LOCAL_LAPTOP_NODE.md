@@ -28,20 +28,49 @@ hardware. Keep the terminal open while the node runs; Ctrl+C performs a
 graceful shutdown. The process can be restarted with the same identity and
 data directory.
 
-## Optional remote storage
+## Storage backends: Pebble, Cloudflare, or mirror
 
-The default is local Pebble storage. To use the already deployed Cloudflare
-Durable Object backend, export both variables in the shell before launching:
+Pebble and Cloudflare are selectable without changing PER entity code. Set
+`PER_PROVIDER_STORAGE_MODE` to:
+
+- `pebble` (default): local Pebble is the authoritative block/entity store.
+- `cloudflare`: the Cloudflare Durable Object SQLite namespace `blocks` is
+  authoritative; the node needs network access to the Worker.
+- `mirror`: Cloudflare is authoritative and local Pebble is a durable replica.
+  Each batch commits to Cloudflare first, then Pebble. Reads prefer Cloudflare;
+  Pebble is used only when the remote transport is unavailable. A remote
+  not-found or authorization error is not hidden by stale local data.
+
+To configure Cloudflare, supply the existing endpoint and token locally:
 
 ```sh
 export PER_PROVIDER_STORAGE_ENDPOINT="https://per-do-sqlite-store.lhmolam-877.workers.dev"
 export PER_PROVIDER_STORAGE_TOKEN="(provide the existing token locally; do not commit it)"
+export PER_PROVIDER_STORAGE_MODE="mirror"
 ./scripts/run-local-per-node.sh
 ```
 
-Both variables are required together by the provider. The token must never be
-placed in this repository, a Gist, or a public issue. Cloudflare usage remains
-subject to the account's plan limits.
+The DHT datastore has an independent selector, `PER_PROVIDER_DHT_STORAGE_MODE`,
+with the same values. It defaults to `PER_PROVIDER_STORAGE_MODE`, so mirror
+mode also keeps a Pebble replica of the DHT state. This lets operators, for
+example, run entity blocks in mirror mode while keeping DHT state local with
+`PER_PROVIDER_DHT_STORAGE_MODE=pebble`.
+
+### Mirror consistency and failure handling
+
+Cloudflare is the commit authority in mirror mode. The two stores do not share
+a distributed transaction. If Cloudflare commits but the Pebble replica write
+fails, the runtime returns a `MirrorCommitError`: the transition may already
+be committed remotely. Do not blindly retry it; inspect/recover the entity from
+the authoritative Cloudflare store first. The next successful writes do not
+automatically repair every old replica key, so a full replica reconciliation
+tool remains future work. If Cloudflare is unavailable, reads may fall back to
+Pebble, but writes fail rather than creating a second, conflicting authority.
+
+Both Cloudflare variables are required for `cloudflare` and `mirror` modes.
+The token must never be placed in this repository, a Gist, or a public issue.
+Cloudflare usage remains subject to the account's plan limits. No paid upgrade
+or billing change is performed by this node.
 
 ## NAT and relay behavior
 
