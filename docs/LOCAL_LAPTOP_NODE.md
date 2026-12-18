@@ -51,10 +51,11 @@ export PER_PROVIDER_STORAGE_MODE="mirror"
 ```
 
 The DHT datastore has an independent selector, `PER_PROVIDER_DHT_STORAGE_MODE`,
-with the same values. It defaults to `PER_PROVIDER_STORAGE_MODE`, so mirror
-mode also keeps a Pebble replica of the DHT state. This lets operators, for
-example, run entity blocks in mirror mode while keeping DHT state local with
-`PER_PROVIDER_DHT_STORAGE_MODE=pebble`.
+with the same values. It defaults to `pebble` to keep frequently changing
+routing/provider records local and conserve Cloudflare request and write quotas.
+Set it explicitly to `cloudflare` or `mirror` when remote DHT persistence is
+needed. For example, entity blocks can run in mirror mode while DHT state stays
+local by leaving this variable unset.
 
 Cloudflare DHT state is isolated per peer by default: its namespace is
 `dht-<PeerID>`. Set `PER_PROVIDER_DHT_NAMESPACE` only when intentionally
