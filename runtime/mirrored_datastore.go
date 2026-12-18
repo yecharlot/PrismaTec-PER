@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"reflect"
 	"sync"
 
 	"github.com/cockroachdb/pebble/v2"
@@ -146,6 +147,11 @@ type MirroredDatastore struct {
 
 func NewMirroredDatastore(authority, replica datastore.Batching) (*MirroredDatastore, error) {
 	if authority == nil || replica == nil {
+		return nil, ErrInvalidConfig
+	}
+	authorityValue := reflect.ValueOf(authority)
+	replicaValue := reflect.ValueOf(replica)
+	if authorityValue.Type() == replicaValue.Type() && authorityValue.Comparable() && authority == replica {
 		return nil, ErrInvalidConfig
 	}
 	return &MirroredDatastore{authority: authority, replica: replica}, nil
