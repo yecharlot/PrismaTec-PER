@@ -3,6 +3,7 @@ package per
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	datastore "github.com/ipfs/go-datastore"
@@ -159,5 +160,58 @@ func TestMigrateMissingDatastoreKeysNeverOverwritesCloudflare(t *testing.T) {
 	got, err = remote.Get(ctx, existingKey)
 	if err != nil || string(got) != "authoritative" {
 		t.Fatalf("overwritten remote value=%q err=%v", got, err)
+	}
+}
+
+func TestMirroredIPFSStoreRecoversEntityOnFreshPebbleReplica(t *testing.T) {
+	server := newCloudflareTestServer()
+	defer server.Close()
+	ctx := context.Background()
+	namespace := "entity-recovery"
+	firstRemote, err := NewCloudflareDatastore(server.URL, "test-token", namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstStore, err := OpenMirroredIPFSStore(ctx, filepath.Join(t.TempDir(), "node-a"), firstRemote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entity, err := NewEntity(ipfsConfig(firstStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = entity.RequestTransition(ctx, TransitionRequest{
+		ID: "mirror-recovery-transition", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0,
+		Operation: testOperation(func(state *MutableState) error {
+			state.Set("counter", "1")
+			return nil
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := firstStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	secondRemote, err := NewCloudflareDatastore(server.URL, "test-token", namespace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondStore, err := OpenMirroredIPFSStore(ctx, filepath.Join(t.TempDir(), "node-b"), secondRemote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer secondStore.Close()
+	recovered, err := RecoverEntity(ctx, ipfsConfig(secondStore))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered.Snapshot().Version != 1 {
+		t.Fatalf("recovered version=%d, want 1", recovered.Snapshot().Version)
+	}
+	if value, _ := recovered.Snapshot().Value("counter"); value != "1" {
+		t.Fatalf("recovered counter=%q, want 1", value)
 	}
 }
