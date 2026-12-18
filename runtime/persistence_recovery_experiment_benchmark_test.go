@@ -37,7 +37,7 @@ func directoryFileBytes(root string) (int64, error) {
 }
 
 // BenchmarkPersistenceRecoveryArms measures one complete 33-transition
-// workload per operation. Both arms perform durable local writes and use the
+// workload per operation. Both arms perform 33 durable updates and use the
 // same logical state sequence. Use -benchtime=10x or -benchtime=30x for a
 // bounded run with repeated independent trials.
 func BenchmarkPersistenceRecoveryArms(b *testing.B) {
@@ -55,9 +55,6 @@ func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 			checkpoint := conventionalCheckpoint{
 				RootCID: "root:persistence-benchmark",
 				State:   persistenceBenchmarkState(0, "initialized"),
-			}
-			if err := writeConventionalCheckpoint(checkpointPath, checkpoint); err != nil {
-				b.Fatal(err)
 			}
 			for i := 1; i <= persistenceBenchmarkTransitions; i++ {
 				checkpoint.Version = uint64(i)
