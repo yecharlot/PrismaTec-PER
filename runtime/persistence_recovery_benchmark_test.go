@@ -47,13 +47,14 @@ func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 				checkpoint.Version = uint64(i)
 				checkpoint.State["counter"] = fmt.Sprint(i)
 				checkpoint.State["phase"] = "running"
-				if i == transitions {
-					checkpoint.Version++
-					checkpoint.State["phase"] = "completed"
-				}
 				if err := writeConventionalCheckpoint(path, checkpoint); err != nil {
 					b.Fatal(err)
 				}
+			}
+			checkpoint.Version++
+			checkpoint.State["phase"] = "completed"
+			if err := writeConventionalCheckpoint(path, checkpoint); err != nil {
+				b.Fatal(err)
 			}
 			b.StopTimer()
 		}
