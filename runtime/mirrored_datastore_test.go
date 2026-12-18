@@ -215,3 +215,38 @@ func TestMirroredIPFSStoreRecoversEntityOnFreshPebbleReplica(t *testing.T) {
 		t.Fatalf("recovered counter=%q, want 1", value)
 	}
 }
+
+func TestMirroredPublicBlockNeverFallsBackAcrossPrivacyAuthorityFailure(t *testing.T) {
+	server := newCloudflareTestServer()
+	ctx := context.Background()
+	remote, err := NewCloudflareDatastore(server.URL, "test-token", "privacy-mirror")
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload := []byte("private-ciphertext")
+	contentCID, err := ContentCID(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := remote.PutPrivateBlock(ctx, "root:private", "secret", payload); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a stale Pebble replica that has the block but missed its privacy marker.
+	replica := dssync.MutexWrap(datastore.NewMapDatastore())
+	if err := replica.Put(ctx, blockKey(contentCID), payload); err != nil {
+		t.Fatal(err)
+	}
+	mirror, err := NewMirroredDatastore(remote, replica)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := &IPFSStore{db: mirror}
+	if _, err := store.GetPublicBlock(ctx, contentCID); !errors.Is(err, ErrPrivateBlockRequired) {
+		t.Fatalf("remote privacy check error=%v, want private block rejection", err)
+	}
+	server.Close()
+	if got, err := store.GetPublicBlock(ctx, contentCID); err == nil {
+		t.Fatalf("returned private content %q while privacy authority was unavailable", got)
+	}
+	_ = mirror.Close()
+}
