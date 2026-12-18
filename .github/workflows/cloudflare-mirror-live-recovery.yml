@@ -1,0 +1,30 @@
+name: Cloudflare mirror live recovery
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-mirror-live-recovery
+  cancel-in-progress: false
+
+jobs:
+  live-recovery:
+    runs-on: ubuntu-latest
+    environment: cloudflare-production
+    timeout-minutes: 10
+    env:
+      PER_CF_INTEGRATION_ENDPOINT: https://per-do-sqlite-store.lhmolam-877.workers.dev
+      PER_CF_INTEGRATION_TOKEN: ${{ secrets.PER_PROVIDER_STORAGE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Require Cloudflare integration credential
+        run: test -n "$PER_CF_INTEGRATION_TOKEN"
+      - name: Verify live Cloudflare persistence and mirrored recovery
+        run: go test ./runtime -run 'TestCloudflare(Datastore|MirroredDatastore)LiveRecovery' -count=1 -v
