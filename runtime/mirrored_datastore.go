@@ -37,6 +37,7 @@ type MirroredDatastore struct {
 	authority datastore.Batching
 	replica   datastore.Batching
 	mu        sync.RWMutex
+	commitMu  sync.Mutex
 	closed    bool
 }
 
@@ -126,6 +127,8 @@ func (m *MirroredDatastore) Close() error {
 	if m.closed { m.mu.Unlock(); return nil }
 	m.closed = true
 	m.mu.Unlock()
+	m.commitMu.Lock()
+	defer m.commitMu.Unlock()
 	return errors.Join(m.authority.Close(), m.replica.Close())
 }
 
@@ -182,6 +185,8 @@ func (b *mirroredDatastoreBatch) commit(ctx context.Context, checks []cloudflare
 	defer b.mu.Unlock()
 	if b.committed { return errors.New("per: mirrored batch already committed") }
 	b.committed = true
+	b.store.commitMu.Lock()
+	defer b.store.commitMu.Unlock()
 
 	apply := func(target datastore.Batching, conditional bool) error {
 		batch, err := target.Batch(ctx)
