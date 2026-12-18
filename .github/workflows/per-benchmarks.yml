@@ -7,6 +7,13 @@ on:
       - "runtime/**"
       - ".github/workflows/per-benchmarks.yml"
       - "go.mod"
+  workflow_dispatch:
+    inputs:
+      samples:
+        description: "Independent benchmark samples"
+        required: true
+        default: "30"
+        type: number
 
 permissions:
   contents: read
@@ -23,5 +30,14 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Run bounded benchmark sample
+      - name: Run existing bounded runtime benchmarks
+        if: github.event_name == 'pull_request'
         run: go test ./runtime -run '^$' -bench 'Benchmark(LispAI|Zyrion|Transition|BitswapOutboundScheduler)' -benchmem -count=3 -benchtime=1000x
+      - name: Smoke-test persistence benchmark
+        if: github.event_name == 'pull_request'
+        run: go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchmem -count=1 -benchtime=1x
+      - name: Run persistence benchmark campaign
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          SAMPLES: ${{ inputs.samples }}
+        run: go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchmem -count="${SAMPLES}" -benchtime=30x
