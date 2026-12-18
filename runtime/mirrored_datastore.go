@@ -3,7 +3,8 @@ package per
 import (
 	"context"
 	"errors"
-	"fmt"\n\t"net/url"
+	"fmt"
+	"net/url"
 	"sync"
 
 	"github.com/cockroachdb/pebble/v2"
