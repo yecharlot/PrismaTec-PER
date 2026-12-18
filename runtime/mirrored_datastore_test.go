@@ -11,6 +11,30 @@ import (
 	dssync "github.com/ipfs/go-datastore/sync"
 )
 
+type nonComparableBatching struct {
+	datastore.Batching
+	marker map[string]struct{}
+}
+
+func TestNewMirroredDatastoreAcceptsNonComparableImplementations(t *testing.T) {
+	authority := nonComparableBatching{
+		Batching: datastore.NewMapDatastore(),
+		marker:   map[string]struct{}{"authority": {}},
+	}
+	replica := nonComparableBatching{
+		Batching: datastore.NewMapDatastore(),
+		marker:   map[string]struct{}{"replica": {}},
+	}
+
+	mirror, err := NewMirroredDatastore(authority, replica)
+	if err != nil {
+		t.Fatalf("constructor rejected valid datastore implementations: %v", err)
+	}
+	if err := mirror.Close(); err != nil {
+		t.Fatalf("close mirrored datastore: %v", err)
+	}
+}
+
 func TestMirroredDatastoreWritesBothAndPrefersAuthority(t *testing.T) {
 	server := newCloudflareTestServer()
 	defer server.Close()
