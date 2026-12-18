@@ -45,7 +45,9 @@ To configure Cloudflare, supply the existing endpoint and token locally:
 
 ```sh
 export PER_PROVIDER_STORAGE_ENDPOINT="https://per-do-sqlite-store.lhmolam-877.workers.dev"
-export PER_PROVIDER_STORAGE_TOKEN="(provide the existing token locally; do not commit it)"
+read -rsp "Cloudflare storage token: " PER_PROVIDER_STORAGE_TOKEN
+echo
+export PER_PROVIDER_STORAGE_TOKEN
 export PER_PROVIDER_STORAGE_MODE="mirror"
 ./scripts/run-local-per-node.sh
 ```
@@ -85,7 +87,7 @@ tool remains future work. If Cloudflare is unavailable, reads may fall back to
 Pebble, but writes fail rather than creating a second, conflicting authority.
 
 Both Cloudflare variables are required for `cloudflare` and `mirror` modes.
-The token must never be placed in this repository, a Gist, or a public issue.
+Enter the token interactively with `read -s` as shown above; do not put it in shell command history, this repository, a Gist, or a public issue.
 Cloudflare usage remains subject to the account's plan limits. No paid upgrade
 or billing change is performed by this node.
 
