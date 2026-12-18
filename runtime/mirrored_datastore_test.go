@@ -228,7 +228,11 @@ func TestMirroredPublicBlockNeverFallsBackAcrossPrivacyAuthorityFailure(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := remote.PutPrivateBlock(ctx, "root:private", "secret", payload); err != nil {
+	privateStore, err := OpenIPFSStoreWithDatastore(ctx, remote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateStore.PutPrivateBlock(ctx, "root:private", "secret", payload); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate a stale Pebble replica that has the block but missed its privacy marker.
