@@ -145,7 +145,7 @@ type MirroredDatastore struct {
 }
 
 func NewMirroredDatastore(authority, replica datastore.Batching) (*MirroredDatastore, error) {
-	if authority == nil || replica == nil || authority == replica {
+	if authority == nil || replica == nil {
 		return nil, ErrInvalidConfig
 	}
 	return &MirroredDatastore{authority: authority, replica: replica}, nil
