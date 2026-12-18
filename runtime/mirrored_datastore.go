@@ -187,6 +187,7 @@ func (b *mirroredDatastoreBatch) commit(ctx context.Context, checks []cloudflare
 	b.committed = true
 	b.store.commitMu.Lock()
 	defer b.store.commitMu.Unlock()
+	if err := b.store.checkOpen(); err != nil { return err }
 
 	apply := func(target datastore.Batching, conditional bool) error {
 		batch, err := target.Batch(ctx)
