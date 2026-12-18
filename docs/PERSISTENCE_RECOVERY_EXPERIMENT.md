@@ -1,74 +1,75 @@
-# Persistence and recovery experiment (Experiment 1)
+# Persistence and recovery experiment
 
 ## Research question
 
-Under the same deterministic workload, does a PER-backed persistent entity recover its committed state and identity as faithfully as a conventional application that atomically replaces a serialized state snapshot? What additional continuity evidence does PER recover?
+Under the same deterministic workload, does a PER-backed entity recover its committed state and identity as faithfully as an application that atomically replaces a serialized snapshot? What additional causal history does PER recover?
 
-This experiment is falsifiable. It does **not** assume PER is faster, more reliable, or superior. The conventional control is durable: each checkpoint is written to a temporary file, fsynced, atomically renamed, and the containing directory is synced.
+The experiment is falsifiable. It does not assume PER is faster, smaller or superior.
 
-## Experimental arms
+## Workload and arms
 
-- **Control — conventional snapshot:** one JSON checkpoint containing RootCID, version, and complete application state. Each update atomically replaces the previous checkpoint.
-- **Treatment — PER:** the same initial state and logical updates are committed through `Entity.RequestTransition` to `IPFSStore` (CID-addressed blocks, entity commit history, and outbox). Recovery uses a newly opened store and `RecoverEntity`.
+Both arms apply 33 logical updates: 32 counter increments and one final phase change.
 
-Both arms use the same initial state and 33 logical transitions: 32 counter increments followed by a phase change. They run on the same host and local filesystem.
+- Control: a JSON checkpoint containing RootCID, version and complete application state. Every update atomically replaces the prior checkpoint using temp file, fsync, rename and directory sync.
+- PER: RequestTransition commits the same logical updates through IPFSStore; recovery opens a new store and calls RecoverEntity.
 
-## Functional recovery tests
+These arms do not persist equivalent information. The control retains only its latest snapshot, while PER retains causal transition history, Record blocks, Outbox envelopes, commit manifests, indexes and retention markers. The size comparison measures different guarantees, not a like-for-like encoding contest.
 
-The functional experiment applies the 33 updates, closes the PER store, reopens it as a new store instance, and reconstructs the entity. It compares exact application state, committed version, stable RootCID, and PER causal-history length.
+## Functional recovery evidence
 
-Run:
+Tests verify exact application state, version, stable RootCID and recovered PER history after close/reopen. Failure-boundary tests inject an operation error before commit, verify that it does not advance state, then test successful commits and repeated close/reopen recovery.
 
-```bash
+These are controlled API/store restart tests. They are not arbitrary process termination, power-loss, torn-write, physical-media corruption, host-loss or multi-node failover tests.
+
+## Benchmark implementation and interpretation
+
+The single benchmark is runtime/persistence_recovery_benchmark_test.go, BenchmarkPersistenceRecoveryArms.
+
+- Each arm performs 33 logical updates.
+- The timed interval includes setup, writes and close.
+- disk-B/op sums regular-file lengths remaining in the trial directory after close, divided by benchmark operations.
+- It is not filesystem allocated blocks, physical device writes, WAL write amplification, network transfer size or useful payload size.
+- Go B/op and allocs/op are heap allocation metrics, not persistent bytes.
+
+Commands:
+
+```sh
 go test ./runtime -run '^TestPersistenceRecoveryExperiment$' -count=1 -v
 go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
-```
-
-The failure-boundary tests cover:
-- An operation mutates its candidate state and then returns an injected error. After close/reopen, the failed transition must not appear in recovered state, version, or history.
-- A successful commit survives close/reopen.
-- Eight repeated commit/restart/recovery cycles preserve the committed version.
-
-These are deterministic tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during fsync, or corrupting storage media.
-
-## Benchmark protocol
-
-The single benchmark implementation is `runtime/persistence_recovery_benchmark_test.go`, with one declaration of `BenchmarkPersistenceRecoveryArms`.
-
-Each benchmark operation performs the same 33 durable logical updates in both arms. The timed interval includes trial-directory creation, PER store open, entity initialization, all transitions, and store close. The control includes directory/checkpoint creation and all atomic snapshot writes. Both arms report Go allocation metrics. The additional `disk-B/op` metric is retained file length after close; it is **not** physical device allocation or total write amplification.
-
-Quick CI smoke run:
-
-```bash
 go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=1x -benchmem -count=1
-```
-
-Thirty independent samples, each with 30 benchmark operations:
-
-```bash
 go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -benchmem -count=30
 ```
 
-Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples. Do not infer performance from one run.
+The GitHub Actions workflow per-benchmarks.yml runs a one-iteration smoke test on PRs and exposes a manual 30-sample campaign. A configured workflow does not mean the 30-sample campaign has run.
 
-## What this experiment does and does not establish
+## Preliminary smoke result
 
-The functional tests establish local process/store recovery for the tested paths and that PER recovers causal history in addition to the final application state. They do not establish a performance advantage.
+One recorded single-iteration smoke run on Linux amd64, Intel Xeon 6975P-C, Go 1.26.0 reported:
 
-The benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, power-loss durability, or multi-node failover.
+| Metric | Conventional snapshot | PER content-addressed commits |
+|---|---:|---:|
+| Time/op | 8.81 ms | 9.51 ms |
+| Retained file length/op | 99 B | 138,076 B |
+| Go B/op | 74,816 | 1,209,200 |
+| Go allocs/op | 792 | 9,670 |
 
-For a stronger publication-grade comparison, separately measure:
-- recovery latency (median and p95);
-- per-transition latency distribution (median and p95);
-- physical bytes written, if the platform exposes a reliable measurement;
-- exact state recovery rate and identity continuity rate;
-- number of verified causal records recovered;
-- behavior under abrupt process termination at multiple commit boundaries.
+This is one iteration and is not statistically reliable. It indicates overhead worth investigating, not a final performance ratio. The control stores only the final checkpoint; PER stores the complete history and Outbox. No performance superiority is established.
 
-## Scope and limitations
+## Source-inspection findings
 
-- Local Pebble storage only; no Cloudflare or network path in this experiment.
-- No LLM or world-model prediction is involved; the experiment isolates persistence from inference.
-- The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
-- No arbitrary process kill, power loss, torn write, corrupted media, host loss, multi-node failover, or IPFS network recovery is simulated.
-- Performance superiority remains an open hypothesis until repeated measurements are collected and analyzed.
+The current code serializes the Record as its own block and embeds the same Record in the serialized Outbox envelope. Outbox claim/retry/ack operations create new immutable state blocks and update a mutable pointer. Pins retain these blocks. No block garbage-collection lifecycle is implemented. These facts explain structural overhead but do not quantify a user's actual data directory.
+
+See docs/STORAGE_AUDIT.md for the inventory and evidence boundaries.
+
+## Open measurements
+
+A robust evaluation still needs:
+- 30 independent samples and complete raw output;
+- recovery latency and p50/p95 transition latency;
+- logical payload bytes versus retained file bytes versus physical allocated bytes;
+- bytes per Record, envelope, commit, pin, index and Outbox state;
+- storage growth under retry/lease churn;
+- abrupt process termination and controlled corruption experiments;
+- separate local Pebble, Cloudflare and mirror measurements.
+
+No production throughput or performance superiority claim should be made until those measurements exist.

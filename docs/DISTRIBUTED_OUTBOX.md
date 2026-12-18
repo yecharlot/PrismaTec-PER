@@ -1,58 +1,47 @@
-# Durable Outbox over IPFS Content-Addressed Storage
+# Durable Outbox
 
 ## Purpose
 
-PER commits each transition as immutable content-addressed blocks. The record block, outbox envelope block, commit manifest and new entity head are written in one Pebble atomic write batch. Remote replication runs asynchronously through `OutboxDispatcher`.
+PER commits a causal entity transition and its delivery envelope atomically, then publishes asynchronously. The Outbox guarantees durable retry state and at-least-once delivery; it does not guarantee exactly-once effects.
 
 ## Commit protocol
 
-1. `RequestTransition()` authenticates the actor, checks authority and expected version, executes against an isolated draft, evaluates invariants, and creates causal evidence.
-2. It builds an `OutboxMessage` with a stable ID derived from `RootCID` and `TransitionRequest.ID`.
-3. `IPFSStore.PersistWithOutbox()` serializes the record and envelope, computes CIDv1/raw/SHA-256 identifiers, and stages both blocks plus a new commit manifest.
-4. The manifest references the previous commit CID, the record `ContentCID`, and the outbox message CID. The batch also moves the entity head pointer and updates the message-ID index.
-5. The Pebble batch commits with synchronous durability. The head pointer is the visibility/commit point: no new entity version is visible unless the record, envelope, manifest, and indexes are committed together.
-6. Only after the store returns successfully does the entity update its in-memory state.
-7. On restart, `RecoverEntity(ctx, config)` follows the commit-CID chain, verifies every block CID, then checks version continuity, predecessor hashes, state hashes, evidence hashes, and configured invariants.
-8. The outbox dispatcher resumes unacknowledged messages. Lease and retry state are also represented by immutable CID blocks, with a mutable pointer to the latest state block.
+1. RequestTransition authenticates the actor, checks authority, capability, expected version and invariants, executes an isolated draft, and creates causal evidence.
+2. It creates an OutboxMessage with a deterministic ID derived from RootCID and TransitionID.
+3. IPFSStore.PersistWithOutbox validates the Record and envelope.
+4. The Record is serialized to a CID block.
+5. The implementation assigns the Record to message.Record, serializes the complete envelope, and stores a second CID block. The Record payload is therefore duplicated inside the envelope in the current implementation.
+6. A commit manifest links the previous commit, Record CID, Outbox CID, RootCID and version.
+7. Pins, message-ID index, optional cognitive/AOS blocks and the new entity head are committed in one datastore batch.
+8. Only after persistence succeeds does the entity update active memory.
+9. OutboxDispatcher claims pending messages with leases and calls the configured Replicator.
+10. Ack or Retry stores a new immutable Outbox-state block and moves the state pointer.
 
-## Identity and content identifiers
+## Storage implications
 
-- `RootCID` is the stable conceptual identity of the entity. It is not replaced when the entity evolves.
-- `Version` is the causal sequence number.
-- `ContentCID` identifies the immutable record block for one version.
-- `OutboxCID` identifies the immutable delivery envelope.
-- `CommitCID` identifies the immutable manifest joining the record, outbox and previous commit.
+- Record and envelope are distinct CID blocks; content addressing does not eliminate the nested Record copy because the envelope bytes differ.
+- The immutable commit chain is retained to support causal recovery.
+- Each Outbox state transition (claim, retry, ack) writes a new state block. The pointer identifies the latest state, but prior state blocks are not garbage-collected.
+- Pin markers preserve blocks. There is no implemented unpin/GC policy.
+- Storage therefore grows with transition history, envelope copies and delivery-state changes. High retry/lease churn can add retained state blocks even when the entity version does not change.
 
-The mutable head pointer is only an index to the latest commit; it is not the entity's identity and does not replace content addressing.
+Actual size depends on Record fields, JSON payload, cognitive/AOS attachments, key lengths, Pebble overhead and delivery activity.
 
-## Delivery guarantees
+## Delivery semantics
 
-- Delivery is **at least once**, not exactly once. A process can crash after remote publication and before acknowledgement.
-- Consumers must deduplicate by `OutboxMessage.ID` or `Evidence.Hash`.
-- When `EntityEventReplicator` decorates the publisher, a successful downstream replication followed by a failed GossipSub publish causes the dispatcher to retry the outbox message. The downstream `Replicator` must therefore be idempotent; immutable CID publication is naturally repeatable. Head hints may be duplicated and are not durable delivery records.
-- `Claim` persists a lease before returning the message. An earlier unacknowledged sequence blocks later messages for the same RootCID.
-- Expired leases can be reclaimed after restart. `Ack` and `Retry` reject expired or foreign leases.
-- Retry changes only the outbox-state block and its pointer; it never creates a new entity transition.
+- At-least-once delivery: a crash after publish but before Ack can redeliver.
+- Consumers deduplicate by OutboxMessage.ID or Evidence.Hash.
+- FIFO is preserved per RootCID while an earlier message is leased or pending.
+- Expired leases can be reclaimed after restart.
+- Ack and Retry validate lease ownership and expiry.
+- Retry changes Outbox state only; it does not create an entity transition.
 
-## Storage substrate and limits
+## Storage and transport boundaries
 
-`IPFSStore` uses:
-- `go-cid` and `go-multihash` for CIDv1/raw/SHA-256 identifiers, matching PrismaTec-Core.
-- `go-datastore` and `go-ds-pebble` for durable local storage, matching the IPFS datastore substrate used by AlsetOS.
-- Pebble synchronous batches for the durable local commit boundary.
+Pebble is the native local durable store. Cloudflare DO SQLite can serve as a remote datastore through the Go adapter. Mirror commits to Cloudflare first and Pebble second; a replica failure after remote success is a partial mirror outcome, not a rollback of the remote commit.
 
-The Pebble backend is opened by one process at a time. Multiple dispatch workers within that process are serialized by the store; independent nodes use independent local stores. Do not share one Pebble path as a network-filesystem database.
+The dispatcher uses a Replicator port. libp2p block exchange, DHT discovery, GossipSub event hints and complete EntitySync are separate network capabilities. GossipSub is not a durable queue.
 
-## Network boundary
+## Explicit limits
 
-PER does not embed or operate a Kademlia DHT. The application supplies a libp2p host and a `routing.ContentRouting` implementation. `PeerBlockExchange` uses that routing boundary for provider discovery and transfers blocks over PER's own libp2p stream protocol; it is not Bitswap.
-
-`EntitySync` publishes a RootCID locator and a manifest, then transfers the commit, record and outbox DAG. The receiving node verifies content CIDs and causal continuity before installing the entity head atomically. The current entity-sync integration test uses deterministic test routing between independent libp2p hosts and Pebble stores. A live multi-host Kademlia bootstrap/provider-discovery integration test remains outstanding.
-
-`EntitySync` signs its entity manifest with the serving libp2p host identity and verifies that the signer PeerID matches the connected provider. This authenticates the transport identity that issued the manifest; it does not authorize that peer to custody a RootCID. Applications handling untrusted peers must construct `EntitySync` with `NewEntitySyncWithCustodyAuthorizer` and an explicit `CustodyAuthorizer`. The compatibility constructor `NewEntitySync` does not enforce that policy.
-
-Private content uses encrypted blocks and `ContentCapability` checks scoped to the requester PeerID, RootCID, namespace, exact CID, operation, validity interval, and issuer signature. The private block exchange enforces authorization before serving ciphertext. Key envelopes are implemented, but their authenticated transport and delivery remain application responsibilities. Do not send plaintext secrets or key material through the public block exchange.
-
-`EntityEventBus` can publish signed head hints and signed capability revocations over PER-specific GossipSub topics. Revocations are stored durably and periodically replayed from the local store; GossipSub itself is not a durable queue and does not guarantee delivery to offline peers. Head hints are advisory; authoritative state is recovered through `EntitySync` and custody authorization. The event relay may cause the outbox publisher to be invoked again after a hint-publication failure, so downstream replication must be idempotent.
-
-The outbox is not consensus, leader election, conflict resolution, or exactly-once transport. Multi-writer ownership and conflicting concurrent histories require a separate governance protocol.
+The Outbox is not consensus, leader election, conflict resolution, exactly-once delivery or a global ordering service. There is no current garbage collection of superseded Outbox-state blocks.

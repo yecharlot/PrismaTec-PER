@@ -1,85 +1,108 @@
 # Arquitectura de PrismaTec PER / PrismaTec PER Architecture
 
-## ES — Una estructura que explica el sistema
+## ES — Arquitectura actual
 
-PER adopta una **arquitectura por responsabilidades, organizada por dominio y orientada a features**. No busca maximizar capas ni dividir cada función en una abstracción. La regla de legibilidad es: una persona debe poder encontrar una idea en el directorio que lleva su nombre, seguir la transición sin perseguir referencias por todo el repositorio y distinguir con claridad teoría, núcleo y experimento.
+PER usa una arquitectura por responsabilidades, organizada por dominio y orientada a features. La entidad es propietaria de su identidad, memoria activa, autoridad, invariantes e historia. La infraestructura se conecta mediante contratos explícitos; los proveedores no crean identidad ni autoridad.
 
-### Principios de estructura
-
-1. **Feature-first en el dominio:** cada feature agrupa su modelo, reglas e invariantes; las dependencias externas se mantienen en el borde.
-2. **Clean Architecture pragmática:** el dominio no importa infraestructura. El runtime define puertos pequeños (`Authenticator`, `Persister`, `Replicator`); los adaptadores concretos se conectan desde el borde.
-3. **Un concepto, un archivo cuando mejora la lectura:** el paquete `runtime` se divide por responsabilidades (`identity.go`, `authority.go`, `memory.go`, `evidence.go`, `transition.go`). Los archivos colaboran dentro del mismo paquete para conservar encapsulación y evitar interfaces/capas prematuras.
-4. **Servicios coordinan, entidades deciden:** los orquestadores componen propuestas; las reglas e invariantes siguen siendo propiedad de las entidades.
-5. **No crear estructura vacía:** no agregar capas, directorios o patrones hasta que exista una responsabilidad concreta y un límite que proteger.
-
-### Mapa actual
+### Flujo de transición
 
 ```text
-runtime/                 Núcleo PER; puerta única de transición y conceptos transversales
-  entity.go              Entidad soberana y construcción/lecturas seguras
-  transition.go          Propuesta y flujo único RequestTransition
-  identity.go            RootCID, NodeID y PeerID
-  authority.go           Autoridad y autenticación
-  memory.go              Snapshot, borrador aislado y copias
-  evidence.go            Evidencia causal y record
-  adapters.go            Puertos de persistencia y replicación
-  errors.go              Errores estables del runtime
-  *_test.go              Pruebas de contratos del núcleo
-examples/smart-wms/      Experimento de dominio; crecerá por feature
-  inventory/             Reglas e invariantes de inventario
-  wms.go                 Composición/orquestación del experimento
-
-docs/                    Teoría y especificaciones bilingües
+RequestTransition
+  -> autenticación / autoridad / capacidad / versión
+  -> borrador aislado + invariantes
+  -> Record + evidencia causal
+  -> PersistenceStore
+       -> Record CID block
+       -> Outbox envelope CID block
+       -> Commit manifest CID block
+       -> pins + índices + entity head
+  -> batch atómico
+  -> actualización de memoria activa
+  -> OutboxDispatcher (asíncrono, at-least-once)
 ```
 
-### Cómo crecer sin volverlo monolítico
+### Mapa de responsabilidades
 
-Al implementar Smart-WMS, organizar por feature —por ejemplo `inventory/`, `purchaseorder/`, `salesorder/`, `transfer/`, `warehouse/`— y dentro de cada feature mantener juntas entidad, reglas, transiciones y pruebas. Si aparece persistencia real, agregar adaptadores bajo el borde de infraestructura y conectarlos mediante los puertos del runtime; no importar almacenamiento desde el dominio. Extraer un paquete compartido únicamente cuando haya una regla realmente común y estable.
+| Área | Responsabilidad |
+|---|---|
+| runtime/entity.go, transition.go | Entidad y única ruta de mutación |
+| runtime/identity.go, authority.go, capability.go | Identidad, custodia, autenticación y permisos |
+| runtime/memory.go, evidence.go | Snapshot, evidencia causal y registros |
+| runtime/ipfs_store.go | Bloques CID, commits, recuperación y Outbox nativo |
+| runtime/cloudflare_datastore.go | Adaptador remoto key/value sobre Worker SQLite DO |
+| runtime/mirrored_datastore.go | Cloudflare autoridad + Pebble réplica |
+| runtime/outbox.go | Contratos y dispatcher de entrega |
+| cmd/per-local-ipfs-node/ | Nodo Go/libp2p ejecutable |
+| cloudflare-do/ | Worker HTTP y Durable Object SQLite |
+| docs/ | Especificaciones, teoría, protocolos y resultados de experimentos |
 
-Cada feature debe documentar en español e inglés qué hace, por qué existe, qué principio preserva, qué propiedad permite y cómo integra el modelo PER. Los tests del runtime prueban contratos; los tests del feature prueban reglas del dominio.
+Los nombres describen responsabilidades; la lista exacta de archivos puede evolucionar. Consultar el árbol del repositorio para la implementación vigente.
 
-### Sello de desarrollo de yecharlot
+### Almacenamiento no es red
 
-El sello es **claridad antes que ceremonia**: nombres que cuentan el modelo, archivos pequeños con una responsabilidad legible, comentarios bilingües que explican el porqué, invariantes al lado de la entidad que protegen y un camino de mutación único y fácil de auditar. Esta convención guía futuras contribuciones; no sustituye la teoría de continuidad de autoridad.
+Pebble persiste localmente. Cloudflare DO SQLite persiste remotamente mediante HTTP. El nodo Go/libp2p mantiene la identidad PeerID, conexiones, DHT y transferencia de bloques. El Worker Cloudflare no ejecuta el nodo Go, Bitswap, Kademlia ni consenso.
 
-## EN — A structure that explains the system
+Los modos de persistencia de entidades y de DHT son independientes. Ambos usan Pebble por defecto; Cloudflare y mirror requieren selección explícita. Mirror no ofrece una transacción distribuida entre ambos proveedores.
 
-PER uses a **responsibility-based architecture organized by domain and oriented around features**. It does not seek to maximize layers or split every function into an abstraction. The readability rule is: a person should find an idea in the directory named for it, follow a transition without chasing references across the repository, and clearly distinguish theory, core, and experiment.
+### Coste de almacenamiento
 
-### Structural principles
+Cada transición actual guarda el Record como bloque y también incluye el Record dentro del envelope Outbox, por lo que hay duplicación serializada. El manifiesto, pins, índices y estados versionados del Outbox añaden metadatos. Los bloques quedan fijados y no existe garbage collection implementado. Ver docs/STORAGE_AUDIT.md.
 
-1. **Feature-first domain:** each feature groups its model, rules, and invariants; external dependencies stay at the edge.
-2. **Pragmatic Clean Architecture:** the domain does not import infrastructure. The runtime defines small ports (`Authenticator`, `Persister`, `Replicator`); concrete adapters connect at the edge.
-3. **One concept per file when it improves reading:** `runtime` is split by responsibility (`identity.go`, `authority.go`, `memory.go`, `evidence.go`, `transition.go`). Files collaborate in one package to preserve encapsulation and avoid premature interfaces/layers.
-4. **Services coordinate; entities decide:** orchestrators compose proposals; rules and invariants remain owned by entities.
-5. **Do not create empty structure:** add layers, directories, or patterns only when a concrete responsibility and boundary exist.
+### Garantías y límites
 
-### Current map
+- La transición solo se confirma después de persistencia satisfactoria.
+- El batch nativo usa Pebble Sync.
+- La recuperación valida CID, cadena de commits, versiones y evidencia.
+- La entrega Outbox es al menos una vez, no exactamente una vez.
+- La replicación y la DHT no son consenso.
+- La firma PeerID demuestra control de identidad de transporte, no autorización de custodia.
+- El modo mirror puede confirmar remotamente y fallar al escribir la réplica local.
+- No hay GC de bloques, compactación semántica de historia ni reconciliación automática completa de réplica.
+
+## EN — Current architecture
+
+PER uses a responsibility-based, domain-oriented, feature-first architecture. The entity owns its identity, active memory, authority, invariants and history. Infrastructure connects through explicit contracts; providers do not create identity or authority.
+
+### Transition flow
 
 ```text
-runtime/                 PER core; sole transition gate and cross-cutting concepts
-  entity.go              Sovereign entity and safe construction/reads
-  transition.go          Proposal and sole RequestTransition flow
-  identity.go            RootCID, NodeID, and PeerID
-  authority.go           Authority and authentication
-  memory.go              Snapshot, isolated draft, and copies
-  evidence.go            Causal evidence and record
-  adapters.go            Persistence and replication ports
-  errors.go              Stable runtime errors
-  *_test.go              Core contract tests
-examples/smart-wms/      Domain experiment; grows by feature
-  inventory/             Inventory rules and invariants
-  wms.go                 Experiment composition/orchestration
-
-docs/                    Bilingual theory and specifications
+RequestTransition
+  -> authentication / authority / capability / version
+  -> isolated draft + invariants
+  -> Record + causal evidence
+  -> PersistenceStore
+       -> Record CID block
+       -> Outbox envelope CID block
+       -> Commit manifest CID block
+       -> pins + indexes + entity head
+  -> atomic batch
+  -> active-memory update
+  -> OutboxDispatcher (asynchronous, at-least-once)
 ```
 
-### How to grow without becoming a monolith
+### Responsibility map
 
-As Smart-WMS is implemented, organize by feature—for example `inventory/`, `purchaseorder/`, `salesorder/`, `transfer/`, and `warehouse/`—and keep each feature's entity, rules, transitions, and tests together. If real persistence appears, add adapters at the infrastructure edge and connect them through runtime ports; do not import storage from the domain. Extract a shared package only when a genuinely common, stable rule exists.
+| Area | Responsibility |
+|---|---|
+| runtime/entity.go, transition.go | Entity and sole mutation path |
+| runtime/identity.go, authority.go, capability.go | Identity, custody, authentication, permissions |
+| runtime/memory.go, evidence.go | Snapshot, causal evidence, records |
+| runtime/ipfs_store.go | CID blocks, commits, recovery and native Outbox |
+| runtime/cloudflare_datastore.go | Remote key/value adapter over Worker SQLite DO |
+| runtime/mirrored_datastore.go | Cloudflare authority + Pebble replica |
+| runtime/outbox.go | Delivery contracts and dispatcher |
+| cmd/per-local-ipfs-node/ | Executable Go/libp2p node |
+| cloudflare-do/ | HTTP Worker and SQLite Durable Object |
+| docs/ | Specifications, theory, protocols and experiment results |
 
-Each feature should document in Spanish and English what it does, why it exists, which principle it preserves, what property it enables, and how it integrates with PER. Runtime tests verify contracts; feature tests verify domain rules.
+### Storage is not networking
 
-### yecharlot's development signature
+Pebble provides local persistence. Cloudflare DO SQLite provides remote persistence over HTTP. The Go/libp2p node owns PeerID, connections, DHT and block transfer. The Cloudflare Worker does not run Go, Bitswap, Kademlia or consensus.
 
-The signature is **clarity before ceremony**: names that express the model, small files with a readable responsibility, bilingual comments that explain why, invariants next to the entity they protect, and one mutation path that is easy to audit. This convention guides future contributions; it does not replace the theory of continuity of authority.
+Entity and DHT persistence modes are independent. Both default to Pebble; Cloudflare and mirror require explicit selection. Mirror is not a distributed transaction.
+
+### Storage overhead and limits
+
+Each transition currently stores the Record as a block and also embeds the Record in the Outbox envelope. The commit manifest, pins, indexes and immutable Outbox state versions add overhead. Blocks remain pinned and garbage collection is not implemented. See docs/STORAGE_AUDIT.md.
+
+The runtime has no consensus, exactly-once delivery, block garbage collection, semantic history compaction or complete automatic mirror-reconciliation protocol.
