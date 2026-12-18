@@ -60,4 +60,29 @@ Report medians and dispersion for repeated samples. Keep raw output. Do not comb
 - Physical storage allocation and device writes where measurable.
 - Abrupt process termination and corruption tests.
 
-No robust 30-sample result is currently recorded in this protocol.
+A 30-sample persistence campaign was completed on 2026-12-18; see the results below.
+
+
+## Persistence campaign result (2026-12-18)
+
+Run on GitHub Actions, Linux amd64, Intel Xeon 6973P-C, Go 1.26.0:
+
+```sh
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchmem -count=30 -benchtime=30x
+```
+
+Each sample averages 30 operations; 30 samples per arm.
+
+| Metric | Conventional atomic snapshot | PER content-addressed commits |
+|---|---:|---:|
+| Median ns/op | 31.18 ms | 21.98 ms |
+| Range | 29.09–190.69 ms | 20.90–23.99 ms |
+| Median disk-B/op | 99 B | 138,568 B |
+| Median B/op | 62,739 B | 1,061,463 B |
+| Median allocs/op | 721 | 8,004 |
+
+One conventional sample is a large outlier; report medians, not means, as the central comparison. PER's median time was about 29.5% lower in this specific runner/workload, but that is not a general performance claim.
+
+The file-length ratio (~1,400:1) is not semantically equivalent: the control retains only its final JSON checkpoint, while PER retains its full causal history and Outbox structures. The benchmark includes setup, 33 durable updates and close; it does not measure recovery latency. Functional recovery tests are separate. No user laptop, Cloudflare, physical disk allocation or device-write metrics were measured.
+
+Raw logs: GitHub Actions workflow run 50304685396, job 155167274372, in the repository's Actions history.
