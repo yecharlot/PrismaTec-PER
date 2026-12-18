@@ -10,18 +10,15 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
+	cidlib "github.com/ipfs/go-cid"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
-	datastore "github.com/ipfs/go-datastore"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
-	"github.com/libp2p/go-libp2p/core/peerstore"
-	ma "github.com/multiformats/go-multiaddr"
 )
 
 const probePayload = "PrismaTec PER local laptop node connectivity probe."
@@ -116,7 +113,7 @@ func run() error {
 	}
 	defer router.Close()
 
-	cid, err := store.PutBlock(ctx, []byte(probePayload))
+	probeCID, err := store.PutBlock(ctx, []byte(probePayload))
 	if err != nil {
 		return fmt.Errorf("persist local connectivity probe: %w", err)
 	}
@@ -142,14 +139,14 @@ func run() error {
 			announceCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
 			err := router.BootstrapAndWait(announceCtx)
 			if err == nil {
-				err = router.Provide(announceCtx, mustCID(cid), true)
+				err = router.Provide(announceCtx, mustCID(probeCID), true)
 			}
 			cancel()
 			if err != nil {
 				log.Printf("PER_LOCAL_NODE_DHT_PENDING error=%v", err)
 			} else {
 				announced = true
-				log.Printf("PER_LOCAL_NODE_DHT_READY peer=%s cid=%s routing_peers=%d", h.ID(), cid, router.RoutingTableSize())
+				log.Printf("PER_LOCAL_NODE_DHT_READY peer=%s cid=%s routing_peers=%d", h.ID(), probeCID, router.RoutingTableSize())
 			}
 		}
 
@@ -161,32 +158,22 @@ func run() error {
 		case <-reprovide.C:
 			if announced {
 				announceCtx, cancel := context.WithTimeout(ctx, 90*time.Second)
-				err := router.Provide(announceCtx, mustCID(cid), true)
+				err := router.Provide(announceCtx, mustCID(probeCID), true)
 				cancel()
 				if err != nil {
 					log.Printf("PER_LOCAL_NODE_REPROVIDE_FAILED error=%v", err)
 				} else {
-					log.Printf("PER_LOCAL_NODE_REPROVIDE_OK cid=%s", cid)
+					log.Printf("PER_LOCAL_NODE_REPROVIDE_OK cid=%s", probeCID)
 				}
 			}
 		}
 	}
 }
 
-func mustCID(value string) cid.Cid {
-	decoded, err := cid.Decode(value)
+func mustCID(value string) cidlib.Cid {
+	decoded, err := cidlib.Decode(value)
 	if err != nil {
 		panic(err)
 	}
 	return decoded
 }
-
-func parsePort(value string) (int, error) {
-	port, err := strconv.Atoi(value)
-	if err != nil || port < 1 || port > 65535 {
-		return 0, fmt.Errorf("invalid port %q", value)
-	}
-	return port, nil
-}
-
-var _ datastore.Batching = (datastore.Batching)(nil)
