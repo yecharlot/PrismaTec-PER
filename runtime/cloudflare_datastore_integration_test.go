@@ -74,9 +74,9 @@ func TestCloudflareDatastoreLiveRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = entity.RequestTransition(ctx, TransitionRequest{
-		ID: fmt.Sprintf("cloudflare-live-%s", namespace),
-		ActorID: "owner",
-		Capability: "write",
+		ID:              fmt.Sprintf("cloudflare-live-%s", namespace),
+		ActorID:         "owner",
+		Capability:      "write",
 		ExpectedVersion: 0,
 		Operation: testOperation(func(state *MutableState) error {
 			state.Set("counter", "persisted-remotely")
