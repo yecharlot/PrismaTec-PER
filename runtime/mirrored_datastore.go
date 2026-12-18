@@ -355,7 +355,9 @@ func (b *mirroredDatastoreBatch) commit(ctx context.Context, checks []cloudflare
 			}
 		}
 		if conditional {
-			if guarded, ok := batch.(interface {\n\t\t\t\tCommitIf(context.Context, []cloudflareKVCondition) error\n\t\t\t}); ok {
+			if guarded, ok := batch.(interface {
+				CommitIf(context.Context, []cloudflareKVCondition) error
+			}); ok {
 				return guarded.CommitIf(ctx, checks)
 			}
 			if len(checks) != 0 {
