@@ -74,68 +74,11 @@ jobs:
         run: npx wrangler deploy --config cloudflare-do/wrangler.jsonc
 
       - name: Verify PER entity recovery from Cloudflare SQLite
+        shell: bash
         env:
           PER_CF_INTEGRATION_ENDPOINT: https://per-do-sqlite-store.lhmolam-877.workers.dev
           PER_CF_INTEGRATION_TOKEN: ${{ secrets.PER_PROVIDER_STORAGE_TOKEN }}
-        run: go test ./runtime -run '^TestCloudflareDatastoreLiveRecovery        shell: bash
-        env:
-          PER_PROVIDER_STORAGE_TOKEN: ${{ secrets.PER_PROVIDER_STORAGE_TOKEN }}
-        run: |
-          node --input-type=module <<'NODE'
-          import { randomUUID } from "node:crypto";
-          import { Buffer } from "node:buffer";
-
-          const base = "https://per-do-sqlite-store.lhmolam-877.workers.dev";
-          const token = process.env.PER_PROVIDER_STORAGE_TOKEN;
-          if (!token) throw new Error("PER_PROVIDER_STORAGE_TOKEN is missing");
-          const headers = {
-            authorization: `Bearer ${token}`,
-            "content-type": "application/json",
-          };
-
-          for (const namespace of ["blocks", "dht"]) {
-            const key = `/per-smoke/${randomUUID()}`;
-            const value = Buffer.from(`PER authenticated SQLite smoke test: ${namespace}`).toString("base64");
-            const batchUrl = `${base}/v1/${namespace}/batch`;
-            let written = false;
-            try {
-              const put = await fetch(batchUrl, {
-                method: "POST",
-                headers,
-                body: JSON.stringify({ operations: [{ type: "put", key, value }] }),
-              });
-              if (put.status !== 204) {
-                throw new Error(`${namespace} write failed: HTTP ${put.status} ${await put.text()}`);
-              }
-              written = true;
-
-              const get = await fetch(
-                `${base}/v1/${namespace}/get?key=${encodeURIComponent(key)}`,
-                { headers: { authorization: `Bearer ${token}` } },
-              );
-              if (!get.ok) {
-                throw new Error(`${namespace} read failed: HTTP ${get.status} ${await get.text()}`);
-              }
-              const record = await get.json();
-              if (record.value !== value) {
-                throw new Error(`${namespace} round-trip returned a different value`);
-              }
-              console.log(`${namespace}: authenticated SQLite write/read verified`);
-            } finally {
-              if (written) {
-                const cleanup = await fetch(batchUrl, {
-                  method: "POST",
-                  headers,
-                  body: JSON.stringify({ operations: [{ type: "delete", key }] }),
-                });
-                if (cleanup.status !== 204) {
-                  throw new Error(`${namespace} smoke-test cleanup failed: HTTP ${cleanup.status}`);
-                }
-              }
-            }
-          }
-          NODE
- -count=1 -v
+        run: go test ./runtime -run '^TestCloudflareDatastoreLiveRecovery$' -count=1 -v
 
       - name: Verify authenticated SQLite round-trip
         shell: bash
