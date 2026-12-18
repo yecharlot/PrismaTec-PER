@@ -56,6 +56,13 @@ mode also keeps a Pebble replica of the DHT state. This lets operators, for
 example, run entity blocks in mirror mode while keeping DHT state local with
 `PER_PROVIDER_DHT_STORAGE_MODE=pebble`.
 
+Cloudflare DHT state is isolated per peer by default: its namespace is
+`dht-<PeerID>`. Set `PER_PROVIDER_DHT_NAMESPACE` only when intentionally
+reusing a namespace (for example, to migrate an older single-node deployment
+that used the legacy `dht` namespace). Do not share one DHT namespace between
+independent peers; their local routing/provider records are not a shared
+global DHT database.
+
 If the laptop already has Pebble data that must be seeded into Cloudflare before
 switching to mirror mode, set `PER_PROVIDER_STORAGE_SEED_FROM_PEBBLE=true` for
 the first mirror startup. PER copies only keys absent from Cloudflare, uses
