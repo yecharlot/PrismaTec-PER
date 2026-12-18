@@ -82,3 +82,28 @@ func TestMirroredDatastoreFallsBackToPebbleReplicaWhenAuthorityUnavailable(t *te
 	if err != nil || string(got) != "local-copy" { t.Fatalf("fallback value=%q err=%v", got, err) }
 	_ = mirror.Close()
 }
+
+func TestMigrateMissingDatastoreKeysNeverOverwritesCloudflare(t *testing.T) {
+	server := newCloudflareTestServer()
+	defer server.Close()
+	ctx := context.Background()
+	local := dssync.MutexWrap(datastore.NewMapDatastore())
+	remote, err := NewCloudflareDatastore(server.URL, "test-token", "migration")
+	if err != nil { t.Fatal(err) }
+
+	newKey := datastore.NewKey("/per/new")
+	existingKey := datastore.NewKey("/per/existing")
+	if err := local.Put(ctx, newKey, []byte("local-new")); err != nil { t.Fatal(err) }
+	if err := local.Put(ctx, existingKey, []byte("stale-local")); err != nil { t.Fatal(err) }
+	if err := remote.Put(ctx, existingKey, []byte("authoritative")); err != nil { t.Fatal(err) }
+
+	report, err := MigrateMissingDatastoreKeys(ctx, local, remote)
+	if err != nil { t.Fatal(err) }
+	if report.Copied != 1 || report.Present != 1 {
+		t.Fatalf("migration report=%+v, want copied=1 present=1", report)
+	}
+	got, err := remote.Get(ctx, newKey)
+	if err != nil || string(got) != "local-new" { t.Fatalf("migrated value=%q err=%v", got, err) }
+	got, err = remote.Get(ctx, existingKey)
+	if err != nil || string(got) != "authoritative" { t.Fatalf("overwritten remote value=%q err=%v", got, err) }
+}
