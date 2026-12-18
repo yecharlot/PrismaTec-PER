@@ -1,0 +1,84 @@
+package per
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	datastore "github.com/ipfs/go-datastore"
+	dsq "github.com/ipfs/go-datastore/query"
+	dssync "github.com/ipfs/go-datastore/sync"
+)
+
+func TestMirroredDatastoreWritesBothAndPrefersAuthority(t *testing.T) {
+	server := newCloudflareTestServer()
+	defer server.Close()
+	ctx := context.Background()
+	authority, err := NewCloudflareDatastore(server.URL, "test-token", "mirror")
+	if err != nil { t.Fatal(err) }
+	replica := dssync.MutexWrap(datastore.NewMapDatastore())
+	mirror, err := NewMirroredDatastore(authority, replica)
+	if err != nil { t.Fatal(err) }
+	defer mirror.Close()
+
+	key := datastore.NewKey("/per/mirror/value")
+	if err := mirror.Put(ctx, key, []byte("committed")); err != nil { t.Fatal(err) }
+	for name, target := range map[string]datastore.Datastore{"authority": authority, "replica": replica} {
+		got, err := target.Get(ctx, key)
+		if err != nil || string(got) != "committed" { t.Fatalf("%s value=%q err=%v", name, got, err) }
+	}
+
+	// A stale local value must not override the authoritative Cloudflare value.
+	if err := replica.Put(ctx, key, []byte("stale-local")); err != nil { t.Fatal(err) }
+	got, err := mirror.Get(ctx, key)
+	if err != nil || string(got) != "committed" { t.Fatalf("authoritative read=%q err=%v", got, err) }
+
+	results, err := mirror.Query(ctx, dsq.Query{Prefix: "/per/mirror"})
+	if err != nil { t.Fatal(err) }
+	entries, err := results.Rest()
+	if err != nil { t.Fatal(err) }
+	if len(entries) != 1 || string(entries[0].Value) != "committed" {
+		t.Fatalf("merged query=%v; want one authoritative value", entries)
+	}
+}
+
+func TestMirroredDatastoreConditionalConflictDoesNotWriteReplica(t *testing.T) {
+	server := newCloudflareTestServer()
+	defer server.Close()
+	ctx := context.Background()
+	authority, err := NewCloudflareDatastore(server.URL, "test-token", "mirror-cas")
+	if err != nil { t.Fatal(err) }
+	replica := dssync.MutexWrap(datastore.NewMapDatastore())
+	mirror, err := NewMirroredDatastore(authority, replica)
+	if err != nil { t.Fatal(err) }
+	defer mirror.Close()
+
+	key := datastore.NewKey("/per/value")
+	if err := authority.Put(ctx, key, []byte("head-1")); err != nil { t.Fatal(err) }
+	if err := replica.Put(ctx, key, []byte("head-1")); err != nil { t.Fatal(err) }
+	batch, err := mirror.Batch(ctx)
+	if err != nil { t.Fatal(err) }
+	if err := batch.Put(ctx, datastore.NewKey("/per/should-not-exist"), []byte("bad")); err != nil { t.Fatal(err) }
+	conditional := batch.(interface { CommitIf(context.Context, []cloudflareKVCondition) error })
+	err = conditional.CommitIf(ctx, []cloudflareKVCondition{{Key: key.String(), Exists: true, Value: []byte("stale-head")}})
+	if !errors.Is(err, ErrStaleVersion) { t.Fatalf("conditional commit error=%v, want stale version", err) }
+	if _, err := replica.Get(ctx, datastore.NewKey("/per/should-not-exist")); !errors.Is(err, datastore.ErrNotFound) {
+		t.Fatalf("conditional failure leaked into local replica: %v", err)
+	}
+}
+
+func TestMirroredDatastoreFallsBackToPebbleReplicaWhenAuthorityUnavailable(t *testing.T) {
+	server := newCloudflareTestServer()
+	ctx := context.Background()
+	authority, err := NewCloudflareDatastore(server.URL, "test-token", "mirror-fallback")
+	if err != nil { t.Fatal(err) }
+	replica := dssync.MutexWrap(datastore.NewMapDatastore())
+	mirror, err := NewMirroredDatastore(authority, replica)
+	if err != nil { t.Fatal(err) }
+	key := datastore.NewKey("/per/cached")
+	if err := replica.Put(ctx, key, []byte("local-copy")); err != nil { t.Fatal(err) }
+	server.Close()
+	got, err := mirror.Get(ctx, key)
+	if err != nil || string(got) != "local-copy" { t.Fatalf("fallback value=%q err=%v", got, err) }
+	_ = mirror.Close()
+}
