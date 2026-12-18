@@ -137,8 +137,11 @@ func run() error {
 		return fmt.Errorf("local persistence CID mismatch: got %q, want %q", storedCID, decodedCID)
 	}
 	verified, err := store.GetBlock(ctx, storedCID)
-	if err != nil || len(verified) != len(content) {
+	if err != nil {
 		return fmt.Errorf("verify locally persisted block: %w", err)
+	}
+	if len(verified) != len(content) {
+		return fmt.Errorf("locally persisted block length mismatch: got %d, want %d", len(verified), len(content))
 	}
 	log.Printf("PER_VERIFY_SUCCESS source=%s transport=BITSWAP dht=PUBLIC_AMINO cid=%s bytes=%d local_copy_before=ABSENT local_copy_after=VERIFIED", provider.ID, storedCID, len(verified))
 	return nil
