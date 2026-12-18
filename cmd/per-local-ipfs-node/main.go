@@ -110,6 +110,16 @@ func run() error {
 	case "mirror":
 		var authority datastore.Batching
 		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err == nil && strings.EqualFold(strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_SEED_FROM_PEBBLE")), "true") {
+			var source datastore.Batching
+			source, err = per.OpenPebbleDatastore(filepath.Join(dataDir, "blocks"))
+			if err == nil {
+				var report per.DatastoreMigrationReport
+				report, err = per.MigrateMissingDatastoreKeys(ctx, source, authority)
+				_ = source.Close()
+				if err == nil { log.Printf("PER_LOCAL_NODE_BLOCK_MIGRATION copied=%d already_present=%d", report.Copied, report.Present) }
+			}
+		}
 		if err == nil {
 			store, err = per.OpenMirroredIPFSStore(ctx, filepath.Join(dataDir, "blocks"), authority)
 		}
@@ -138,6 +148,16 @@ func run() error {
 	case "mirror":
 		var authority datastore.Batching
 		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		if err == nil && strings.EqualFold(strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_SEED_FROM_PEBBLE")), "true") {
+			var source datastore.Batching
+			source, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+			if err == nil {
+				var report per.DatastoreMigrationReport
+				report, err = per.MigrateMissingDatastoreKeys(ctx, source, authority)
+				_ = source.Close()
+				if err == nil { log.Printf("PER_LOCAL_NODE_DHT_MIGRATION copied=%d already_present=%d", report.Copied, report.Present) }
+			}
+		}
 		if err == nil {
 			var replica datastore.Batching
 			replica, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
