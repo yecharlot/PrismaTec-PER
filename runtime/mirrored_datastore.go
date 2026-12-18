@@ -378,7 +378,8 @@ func (b *mirroredDatastoreBatch) commit(ctx context.Context, checks []cloudflare
 	return nil
 }
 
-// Query uses the authority exclusively when reachable to avoid resurrecting local tombstones.\nfunc (m *MirroredDatastore) Query(ctx context.Context, query dsq.Query) (dsq.Results, error) {
+// Query uses the authority exclusively when reachable to avoid resurrecting local tombstones.
+func (m *MirroredDatastore) Query(ctx context.Context, query dsq.Query) (dsq.Results, error) {
 	if err := m.checkOpen(); err != nil {
 		return nil, err
 	}
