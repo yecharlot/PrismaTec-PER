@@ -75,6 +75,11 @@ func run() error {
 	}
 	defer h.Close()
 
+	dhtNamespace := strings.TrimSpace(os.Getenv("PER_PROVIDER_DHT_NAMESPACE"))
+	if dhtNamespace == "" {
+		dhtNamespace = "dht-" + h.ID().String()
+	}
+
 	storageEndpoint := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_ENDPOINT"))
 	storageToken := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_TOKEN"))
 	if (storageEndpoint == "") != (storageToken == "") {
@@ -146,7 +151,7 @@ func run() error {
 	case "pebble":
 		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
 	case "cloudflare":
-		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, dhtNamespace)
 	case "mirror":
 		var authority datastore.Batching
 		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
