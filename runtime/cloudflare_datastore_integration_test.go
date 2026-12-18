@@ -122,7 +122,6 @@ func TestCloudflareDatastoreLiveRecovery(t *testing.T) {
 	}
 }
 
-
 // TestCloudflareMirroredDatastoreLiveRecovery verifies that a PER entity
 // committed through Cloudflare + Pebble can be recovered with a fresh Pebble
 // replica using the deployed Worker as the sole authority.
@@ -183,7 +182,7 @@ func TestCloudflareMirroredDatastoreLiveRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = entity.RequestTransition(ctx, TransitionRequest{
-		ID: fmt.Sprintf("cloudflare-mirror-live-%s", namespace),
+		ID:      fmt.Sprintf("cloudflare-mirror-live-%s", namespace),
 		ActorID: "owner", Capability: "write", ExpectedVersion: 0,
 		Operation: testOperation(func(state *MutableState) error {
 			state.Set("counter", "mirrored-and-recoverable")
