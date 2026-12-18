@@ -43,7 +43,13 @@ func TestCloudflareDatastoreLiveRecovery(t *testing.T) {
 
 	cleanup := func() {
 		t.Helper()
-		results, err := remote.Query(ctx, dsq.Query{})
+		cleanupRemote, err := NewCloudflareDatastore(endpoint, token, namespace)
+		if err != nil {
+			t.Errorf("reopen mirror integration namespace for cleanup: %v", err)
+			return
+		}
+		defer cleanupRemote.Close()
+		results, err := cleanupRemote.Query(ctx, dsq.Query{})
 		if err != nil {
 			t.Errorf("query integration namespace for cleanup: %v", err)
 			return
@@ -53,7 +59,7 @@ func TestCloudflareDatastoreLiveRecovery(t *testing.T) {
 			t.Errorf("read integration namespace for cleanup: %v", err)
 			return
 		}
-		batch, err := remote.Batch(ctx)
+		batch, err := cleanupRemote.Batch(ctx)
 		if err != nil {
 			t.Errorf("create integration cleanup batch: %v", err)
 			return
