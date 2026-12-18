@@ -88,11 +88,7 @@ func run() error {
 
 	storageMode := strings.ToLower(strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_MODE")))
 	if storageMode == "" {
-		if storageEndpoint != "" {
-			storageMode = "cloudflare"
-		} else {
-			storageMode = "pebble"
-		}
+		storageMode = "pebble"
 	}
 	if storageMode != "pebble" && storageMode != "cloudflare" && storageMode != "mirror" {
 		return fmt.Errorf("PER_PROVIDER_STORAGE_MODE must be pebble, cloudflare, or mirror")
