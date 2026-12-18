@@ -86,6 +86,12 @@ automatically repair every old replica key, so a full replica reconciliation
 tool remains future work. If Cloudflare is unavailable, reads may fall back to
 Pebble, but writes fail rather than creating a second, conflicting authority.
 
+After this change is merged, the repository Actions workflow
+`Cloudflare mirror live recovery` can run both the live Cloudflare persistence
+test and the fresh-Pebble mirror recovery test using the existing
+`cloudflare-production` GitHub environment secret. It is manual
+(`workflow_dispatch`) and does not deploy or modify the Worker.
+
 Both Cloudflare variables are required for `cloudflare` and `mirror` modes.
 Enter the token interactively with `read -s` as shown above; do not put it in shell command history, this repository, a Gist, or a public issue.
 Cloudflare usage remains subject to the account's plan limits. No paid upgrade
