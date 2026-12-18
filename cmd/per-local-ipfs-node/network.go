@@ -40,7 +40,6 @@ func parseRelayPeers(value string) ([]peer.AddrInfo, error) {
 	return peers, nil
 }
 
-
 // nodeListenAddresses returns matching TCP and QUIC listen sockets. Port 0
 // preserves the laptop launcher's ephemeral-port behavior; VPS deployments
 // can set a stable port and open it in their host/cloud firewalls.
