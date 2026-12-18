@@ -2,121 +2,64 @@
 
 ## Purpose
 
-PrismaTec-PER owns identity, authority, transition validation, causal evidence,
-and recovery semantics. A persistence provider owns durable representation and
-storage mechanics only. Changing a provider must not change a RootCID, grant
-custody, or authorize a transition.
+PER owns identity, authority, transition validation, causal evidence and recovery semantics. A provider owns durable representation and storage mechanics. Changing providers must not change RootCID, grant custody or authorize a transition.
 
-The public boundary is `runtime.PersistenceStore`. It composes the existing
-PER contracts rather than replacing their semantics:
+The primary composition boundary is runtime.PersistenceStore. It composes contracts for atomic transition/outbox persistence, ordered Record loading, CID block storage, private-block metadata, backup/restore, AOS definition blocks, cognitive evidence verification, capability revocations, entity DAG installation, capability declarations and resource closing.
 
-- `AtomicOutboxPersister`: record, outbox envelope, and entity head share one
-  atomic commit point.
-- `OutboxStore`: durable claims, leases, acknowledgements, and retries.
-- `RecordLoader`: complete ordered history for recovery.
-- `ContentBlockStore`: immutable CID-addressed blocks with verification.
-- `PrivateBlockPersistence`: RootCID/namespace-scoped private block metadata.
-- `VerifiedBackupStore`: semantic export and restore.
-- `AOSDefinitionBlockStore`: immutable LISPAI-AOS definition blocks.
-- `EvidenceBlockVerifier`: Core belief and cognitive evidence block validation.
-- `CapabilityRevocationRepository`: durable capability revocation state.
-- `EntitySyncPersistence`: content blocks, entity manifest reads, and atomic verified DAG installation.
-- `PersistenceCapabilityProvider`: explicit guarantees.
-- `io.Closer`: release local files, connections, and transport resources.
+## Current providers
 
-## Provider selection
+| Mode | Authority | Replica/cache | Default |
+|---|---|---|---|
+| Native Pebble | Local Pebble | None | Yes |
+| Cloudflare DO SQLite | Remote DO namespace | None | No |
+| Mirror | Cloudflare | Local Pebble replica | No |
+| DHT store | Independent selector; Pebble by default | Depends on selected mode | Pebble |
 
-Applications create a registry at their composition root:
-
-```go
-registry := per.NewDefaultPersistenceRegistry()
-store, err := registry.Open(ctx, per.PersistenceConfig{
-    Provider:  "native", // empty also selects native
-    LocalPath: "/var/lib/my-app/per",
-})
-if err != nil {
-    return err
-}
-defer store.Close()
-```
-
-An application can register an external implementation without changing PER:
-
-```go
-registry.Register("cloudflare", cloudflare.Open)
-registry.Register("supabase", supabase.Open)
-store, err := registry.Open(ctx, per.PersistenceConfig{
-    Provider: "cloudflare",
-    Endpoint: os.Getenv("PER_STORE_URL"),
-    Token:    os.Getenv("PER_STORE_TOKEN"),
-})
-```
-
-Provider packages are intentionally not imported by the PER core module.
-Applications choose which provider packages to compile and register. An empty
-provider name means `native`; unknown names fail closed.
+The local node selects entity storage with PER_PROVIDER_STORAGE_MODE and DHT storage separately with PER_PROVIDER_DHT_STORAGE_MODE. Credentials do not implicitly switch modes.
 
 ## Mandatory guarantees
 
-The registry refuses a store that does not declare all runtime requirements:
-
+A complete provider must truthfully declare:
 1. Durable writes.
-2. Atomic transition + outbox commit, scoped to the complete store or one RootCID.
-3. Content-addressed blocks and CID verification on reads/writes.
-4. Complete ordered entity history recovery.
-5. Durable outbox leasing and lease-owner validation.
-6. Private block isolation.
+2. Atomic transition + Outbox commit at its declared scope.
+3. Content-addressed blocks and CID verification.
+4. Complete ordered history recovery.
+5. Durable Outbox leases and lease-owner validation.
+6. Private-block isolation.
 7. Verified backup and restore.
-8. LISPAI-AOS definition storage and cognitive evidence verification.
+8. AOS definition storage and cognitive evidence verification.
 9. Durable capability revocation state.
 10. Entity manifest and DAG installation.
 
-`CrossRootAtomicity` is reported separately. It is not required for a single
-entity transition and must never be inferred from per-store or per-RootCID
-atomicity. No capability declaration implies consensus, leader election, or
-fork resolution.
+Cross-root atomicity is separate and must not be inferred from per-store or per-RootCID atomicity. No capability declaration implies consensus, leader election or fork resolution.
 
-A provider must report the narrowest atomicity scope it can actually guarantee.
-For example, a remote object-per-RootCID design may report `root`; a single
-Pebble datastore batch may report `store`.
+## Provider semantics
+
+### Pebble
+
+The native store uses go-ds-pebble with pebble.Sync. One process owns a datastore path at a time. The entity commit, Outbox envelope, manifest, pins, indexes and head pointer are written in a single datastore batch.
+
+### Cloudflare Durable Objects
+
+The Worker in cloudflare-do exposes authenticated key/value operations. Each namespace maps to a SQLite-backed Durable Object; batch conditions and writes run inside one SQLite transaction. The Worker does not implement PER semantics or run libp2p.
+
+### Mirror
+
+Cloudflare is authoritative. A batch commits remotely first and then locally to Pebble. There is no distributed transaction. If the remote commit succeeds and local replication fails, MirrorCommitError means the remote transition may already be committed. Recover from the remote authority before retrying. Full automatic replica reconciliation is not implemented.
 
 ## Failure and security rules
 
-- A successful `PersistWithOutbox` means all referenced content and the new
-  head are durable. An error must not advance the visible head.
-- Remote adapters must use request contexts, bounded timeouts, idempotent
-  commit identifiers, and fail closed when durable confirmation is unavailable.
-- A local cache is allowed only when it is reconstructible and is never
-  acknowledged as the source of truth.
-- Tokens and credentials belong in environment/secret management. Never log
-  `PersistenceConfig.Token` or provider options containing secrets.
-- Private block access must enforce RootCID and namespace boundaries.
-- Backup/restore is a PER semantic operation; provider snapshots alone do not
-  replace CID, history, and outbox verification.
+- A successful persistence call means the new head and all referenced content are durable at the provider's declared boundary.
+- An error must not be interpreted as proof that a remote request did not commit; recover by reading the authoritative head.
+- Remote adapters use request contexts and conditional commits where supported.
+- Never log tokens or credentials.
+- Private-block access must enforce RootCID and namespace boundaries.
+- Provider-level snapshots do not replace PER CID/history/Outbox verification.
 
 ## Conformance
 
-Every adapter must run the same behavioral contract tests for atomic commits,
-CID round trips, corruption rejection, private block isolation, ordered
-recovery, outbox lease ownership, and verified backup/restore. Provider-specific
-integration tests should run against the actual remote service. Declaring
-capabilities is not a substitute for these tests.
+Every adapter must run the same behavioral contract tests for atomic commits, CID round trips, corruption rejection, private-block isolation, ordered recovery, Outbox lease ownership and verified backup/restore. Provider-specific tests must run against the real service. Capability declarations alone are insufficient.
 
-The native IPFS/Pebble implementation is the default adapter. Cloudflare,
-Supabase, PostgreSQL, S3-compatible stores, and other providers are separate
-modules that must satisfy this contract before production selection.
+## Storage efficiency boundary
 
-## Provider substitution status
-
-The peer block exchange, private peer block exchange, entity event
-replicator, and GossipSub revocation bus now consume narrow persistence
-interfaces instead of concrete `*IPFSStore` values. The native implementation
-satisfies these ports through the existing methods; no provider-specific SDK is
-imported into the runtime.
-
-`EntitySync` now depends on `EntitySyncPersistence`, whose
-`InstallEntityDAG` operation is the provider-level atomic boundary for verified
-entity recovery. Adapters must atomically persist all validated blocks, indexes,
-and the RootCID head before returning success. A provider that cannot guarantee
-this must not advertise `EntityDAGSync` or be registered as a complete PER
-runtime adapter.
+The provider contract does not require a specific compression or garbage-collection strategy. The current native implementation retains pinned immutable blocks and has no block GC. Record payload is currently embedded in the Outbox envelope as well as stored separately. These are known storage costs, not guarantees required by the adapter contract. See docs/STORAGE_AUDIT.md.
