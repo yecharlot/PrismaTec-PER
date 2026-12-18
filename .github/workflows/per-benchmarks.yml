@@ -34,8 +34,11 @@ jobs:
         if: github.event_name == 'pull_request'
         run: go test ./runtime -run '^$' -bench 'Benchmark(LispAI|Zyrion|Transition|BitswapOutboundScheduler)' -benchmem -count=3 -benchtime=1000x
       - name: Smoke-test persistence benchmark
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.head_ref != 'research/persistence-30-sample-campaign'
         run: go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchmem -count=1 -benchtime=1x
+      - name: Run persistence benchmark campaign from dedicated PR
+        if: github.event_name == 'pull_request' && github.head_ref == 'research/persistence-30-sample-campaign'
+        run: go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchmem -count=30 -benchtime=30x
       - name: Run persistence benchmark campaign
         if: github.event_name == 'workflow_dispatch'
         env:
