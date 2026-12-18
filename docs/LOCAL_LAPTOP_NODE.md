@@ -56,6 +56,15 @@ mode also keeps a Pebble replica of the DHT state. This lets operators, for
 example, run entity blocks in mirror mode while keeping DHT state local with
 `PER_PROVIDER_DHT_STORAGE_MODE=pebble`.
 
+If the laptop already has Pebble data that must be seeded into Cloudflare before
+switching to mirror mode, set `PER_PROVIDER_STORAGE_SEED_FROM_PEBBLE=true` for
+the first mirror startup. PER copies only keys absent from Cloudflare, uses
+conditional writes, and never overwrites an existing remote value. It applies
+to both the block and DHT stores when both are in mirror mode. This is an
+explicit one-time operation because it consumes Cloudflare requests and write
+quota; unset it after successful migration. A concurrent remote write makes
+the migration stop safely; rerun it after checking the authoritative store.
+
 ### Mirror consistency and failure handling
 
 Cloudflare is the commit authority in mirror mode. The two stores do not share
