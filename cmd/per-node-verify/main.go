@@ -12,11 +12,11 @@ import (
 	"time"
 
 	cidlib "github.com/ipfs/go-cid"
-	per "github.com/yecharlot/PrismaTec-PER/runtime"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	"github.com/libp2p/go-libp2p/core/peer"
 	ma "github.com/multiformats/go-multiaddr"
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 func main() {
