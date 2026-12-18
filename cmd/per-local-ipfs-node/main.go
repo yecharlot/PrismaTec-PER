@@ -117,7 +117,7 @@ func run() error {
 				var report per.DatastoreMigrationReport
 				report, err = per.MigrateMissingDatastoreKeys(ctx, source, authority)
 				_ = source.Close()
-				if err == nil { log.Printf("PER_LOCAL_NODE_BLOCK_MIGRATION copied=%d already_present=%d", report.Copied, report.Present) }
+				if err == nil {\n\t\t\t\t\tlog.Printf("PER_LOCAL_NODE_BLOCK_MIGRATION copied=%d already_present=%d", report.Copied, report.Present)\n\t\t\t\t}
 			}
 		}
 		if err == nil {
@@ -155,7 +155,7 @@ func run() error {
 				var report per.DatastoreMigrationReport
 				report, err = per.MigrateMissingDatastoreKeys(ctx, source, authority)
 				_ = source.Close()
-				if err == nil { log.Printf("PER_LOCAL_NODE_DHT_MIGRATION copied=%d already_present=%d", report.Copied, report.Present) }
+				if err == nil {\n\t\t\t\t\tlog.Printf("PER_LOCAL_NODE_DHT_MIGRATION copied=%d already_present=%d", report.Copied, report.Present)\n\t\t\t\t}
 			}
 		}
 		if err == nil {
