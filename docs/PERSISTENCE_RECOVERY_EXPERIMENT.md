@@ -64,7 +64,7 @@ See docs/STORAGE_AUDIT.md for the inventory and evidence boundaries.
 ## Open measurements
 
 A robust evaluation still needs:
-- 30 independent samples and complete raw output;
+- Retained raw output for reproducibility and dispersion analysis;
 - recovery latency and p50/p95 transition latency;
 - logical payload bytes versus retained file bytes versus physical allocated bytes;
 - bytes per Record, envelope, commit, pin, index and Outbox state;
