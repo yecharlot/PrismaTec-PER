@@ -81,35 +81,76 @@ func run() error {
 		return errors.New("PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN must be configured together")
 	}
 
+	storageMode := strings.ToLower(strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_MODE")))
+	if storageMode == "" {
+		if storageEndpoint != "" {
+			storageMode = "cloudflare"
+		} else {
+			storageMode = "pebble"
+		}
+	}
+	if storageMode != "pebble" && storageMode != "cloudflare" && storageMode != "mirror" {
+		return fmt.Errorf("PER_PROVIDER_STORAGE_MODE must be pebble, cloudflare, or mirror")
+	}
+	if storageMode != "pebble" && (storageEndpoint == "" || storageToken == "") {
+		return errors.New("Cloudflare storage modes require PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN")
+	}
+
 	var store *per.IPFSStore
 	var dhtStore datastore.Batching
-	if storageEndpoint != "" {
-		blockDatastore, err := per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
-		if err != nil {
-			return fmt.Errorf("configure Cloudflare block datastore: %w", err)
-		}
-		store, err = per.OpenIPFSStoreWithDatastore(ctx, blockDatastore)
-		if err != nil {
-			return fmt.Errorf("open PER block store on Cloudflare: %w", err)
-		}
-		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
-		if err != nil {
-			_ = store.Close()
-			return fmt.Errorf("configure Cloudflare DHT datastore: %w", err)
-		}
-		log.Printf("PER_LOCAL_NODE_STORAGE=CLOUDFLARE_DURABLE_OBJECT")
-	} else {
+	switch storageMode {
+	case "pebble":
 		store, err = per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
-		if err != nil {
-			return fmt.Errorf("open persistent PER block store: %w", err)
+	case "cloudflare":
+		var blockDatastore datastore.Batching
+		blockDatastore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err == nil {
+			store, err = per.OpenIPFSStoreWithDatastore(ctx, blockDatastore)
 		}
-		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
-		if err != nil {
-			_ = store.Close()
-			return fmt.Errorf("open persistent public Amino DHT store: %w", err)
+	case "mirror":
+		var authority datastore.Batching
+		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err == nil {
+			store, err = per.OpenMirroredIPFSStore(ctx, filepath.Join(dataDir, "blocks"), authority)
 		}
-		log.Printf("PER_LOCAL_NODE_STORAGE=PEBBLE")
 	}
+	if err != nil {
+		return fmt.Errorf("open PER block store (mode=%s): %w", storageMode, err)
+	}
+
+	dhtMode := strings.ToLower(strings.TrimSpace(os.Getenv("PER_PROVIDER_DHT_STORAGE_MODE")))
+	if dhtMode == "" {
+		dhtMode = storageMode
+	}
+	if dhtMode != "pebble" && dhtMode != "cloudflare" && dhtMode != "mirror" {
+		_ = store.Close()
+		return fmt.Errorf("PER_PROVIDER_DHT_STORAGE_MODE must be pebble, cloudflare, or mirror")
+	}
+	if dhtMode != "pebble" && (storageEndpoint == "" || storageToken == "") {
+		_ = store.Close()
+		return errors.New("Cloudflare DHT storage modes require PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN")
+	}
+	switch dhtMode {
+	case "pebble":
+		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+	case "cloudflare":
+		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+	case "mirror":
+		var authority datastore.Batching
+		authority, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		if err == nil {
+			var replica datastore.Batching
+			replica, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+			if err == nil {
+				dhtStore, err = per.NewMirroredDatastore(authority, replica)
+			}
+		}
+	}
+	if err != nil {
+		_ = store.Close()
+		return fmt.Errorf("open public Amino DHT datastore (mode=%s): %w", dhtMode, err)
+	}
+	log.Printf("PER_LOCAL_NODE_BLOCK_STORAGE=%s DHT_STORAGE=%s", strings.ToUpper(storageMode), strings.ToUpper(dhtMode))
 	defer store.Close()
 	defer dhtStore.Close()
 
