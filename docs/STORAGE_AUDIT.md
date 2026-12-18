@@ -98,7 +98,7 @@ The next audit measurements should separate:
 
 ## English summary
 
-PER retains causal history and delivery state, not just the latest application snapshot. The current code duplicates the Record inside the Outbox envelope, writes immutable state blocks for lease/retry/ack changes, and pins blocks without a garbage-collection lifecycle. The preliminary benchmark measures retained file length for one 33-update trial, not physical write amplification. More granular measurements are required before deciding which costs are necessary and which are avoidable.
+PER retains causal history and delivery state, not just the latest application snapshot. The current code duplicates the Record inside the Outbox envelope, writes immutable state blocks for lease/retry/ack changes, and pins blocks without a garbage-collection lifecycle. The completed repeated benchmark measures retained file length for 33 updates per sample, not physical write amplification. More granular measurements are required before deciding which costs are necessary and which are avoidable.
 
 
 ## Repeated persistence campaign — 2026-12-18
