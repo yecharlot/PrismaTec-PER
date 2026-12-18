@@ -1,0 +1,25 @@
+name: PER VPS installer validation
+
+on:
+  pull_request:
+    paths:
+      - "deploy/per-vps-install.sh"
+      - ".github/workflows/per-vps-installer.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n deploy/per-vps-install.sh
+      - name: Check required deployment safeguards
+        run: |
+          grep -q 'sha256sum --check' deploy/per-vps-install.sh
+          grep -q 'PER_PROVIDER_STORAGE_MODE=pebble' deploy/per-vps-install.sh
+          grep -q 'PER_PROVIDER_DHT_STORAGE_MODE=pebble' deploy/per-vps-install.sh
+          grep -q 'ProtectSystem=strict' deploy/per-vps-install.sh
+          grep -q 'PER_PROVIDER_LISTEN_PORT' deploy/per-vps-install.sh

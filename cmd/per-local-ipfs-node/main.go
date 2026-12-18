@@ -64,9 +64,13 @@ func run() error {
 		return fmt.Errorf("configure network assistance: %w", err)
 	}
 
+	listenAddresses, err := nodeListenAddresses(os.Getenv("PER_PROVIDER_LISTEN_PORT"))
+	if err != nil {
+		return err
+	}
 	options := []libp2p.Option{
 		libp2p.Identity(identity),
-		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0", "/ip4/0.0.0.0/udp/0/quic-v1"),
+		libp2p.ListenAddrStrings(listenAddresses...),
 	}
 	options = append(options, hostOptions...)
 	h, err := libp2p.New(options...)
