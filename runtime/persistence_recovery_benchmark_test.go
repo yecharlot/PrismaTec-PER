@@ -36,10 +36,9 @@ func directoryFileBytes(root string) (int64, error) {
 	return total, err
 }
 
-// BenchmarkPersistenceRecoveryArms measures one complete 33-transition
-// workload per operation. Both arms perform 33 durable updates and use the
-// same logical state sequence. Use -benchtime=10x or -benchtime=30x for a
-// bounded run with repeated independent trials.
+// BenchmarkPersistenceRecoveryArms measures a complete fresh-store/checkpoint
+// lifecycle and the same 33 durable logical updates in both arms. Setup,
+// persistence, and close are timed. disk-B/op is retained file length only.
 func BenchmarkPersistenceRecoveryArms(b *testing.B) {
 	b.Run("conventional_atomic_snapshot", func(b *testing.B) {
 		rootDir := b.TempDir()
