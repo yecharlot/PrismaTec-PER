@@ -33,6 +33,11 @@ func TestNewMirroredDatastoreAcceptsNonComparableImplementations(t *testing.T) {
 	if err := mirror.Close(); err != nil {
 		t.Fatalf("close mirrored datastore: %v", err)
 	}
+
+	shared := dssync.MutexWrap(datastore.NewMapDatastore())
+	if _, err := NewMirroredDatastore(shared, shared); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("constructor accepted the same datastore instance twice: %v", err)
+	}
 }
 
 func TestMirroredDatastoreWritesBothAndPrefersAuthority(t *testing.T) {
