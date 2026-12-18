@@ -59,5 +59,6 @@ go vet ./...
 - [Experimento de recuperación](docs/PERSISTENCE_RECOVERY_EXPERIMENT.md)
 - [Protocolo de benchmarks](docs/PER_BENCHMARK_PROTOCOL.md)
 - [Nodo laptop](docs/LOCAL_LAPTOP_NODE.md)
+- [Despliegue de nodo en VPS Ubuntu](docs/VPS_DEPLOYMENT.md)
 - [Cloudflare Durable Objects](docs/CLOUDFLARE_DURABLE_OBJECTS.md)
 - [Backup y restauración](docs/BACKUP-RESTORE.md)
