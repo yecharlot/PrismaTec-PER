@@ -11,9 +11,9 @@ This experiment is deliberately falsifiable. It does **not** assume PER is faste
 - **Control — conventional snapshot:** a single JSON checkpoint containing RootCID, version, and the complete application state. Each update atomically replaces the previous checkpoint.
 - **Treatment — PER:** the same initial state and logical updates are committed through `Entity.RequestTransition` to `IPFSStore` (CID-addressed blocks, entity commit history, and outbox). Recovery uses a newly opened store and `RecoverEntity`.
 
-Both arms run in the same process, on the same host and local filesystem, with the same deterministic workload. The PER arm receives one additional final state transition so the recovered application state can be compared exactly with the control checkpoint.
+Both arms use the same initial state and the same 33 logical transitions: 32 counter increments followed by a phase change. They run on the same host and local filesystem. The control persists the complete snapshot on every transition; PER persists its commit and content-addressed blocks.
 
-## Workload
+## Correctness and recovery test
 
 The automated test applies 32 ordered counter transitions and a final phase change. It then closes the PER store, reopens it as a new store instance, and reconstructs the entity. The control is independently loaded from its checkpoint file. The test compares:
 
@@ -35,21 +35,34 @@ go test ./runtime -count=1
 go test ./... -count=1
 ```
 
-## Metrics for the research report
+## Write benchmark
 
-The test currently establishes correctness properties, not a performance result. For a publishable comparison, repeat at least 30 independent trials and record:
+The benchmark `BenchmarkPersistenceRecoveryArms` executes the same 33 durable updates per benchmark operation for both arms. It reports Go's standard `ns/op`, `B/op`, and `allocs/op`, plus `disk-B/op` (sum of file lengths after closing the store/checkpoint). The disk metric is retained file length, not physical device allocation or total write amplification.
+
+A bounded 30-trial run:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=1
+```
+
+For repeated independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+This benchmark measures the complete write workload and close operation. It does **not** measure recovery latency, p95 transition latency, physical disk writes, or power-loss durability. Preserve raw output and record hardware, Go version, filesystem, workload size, and cache conditions before comparing results. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
+
+## Further metrics and failure injection
+
+For a publishable comparison, separately measure:
 
 - recovery latency (median, p95);
-- checkpoint/commit latency per transition (median, p95);
-- bytes written and bytes retained per trial;
-- exact state recovery rate;
-- identity continuity rate;
+- per-transition latency distribution (median, p95);
+- physical bytes written, if the platform exposes a reliable measurement;
+- exact state recovery rate and identity continuity rate;
 - number of verified causal records recovered;
 - behavior under injected termination at several commit boundaries.
-
-Report hardware, Go version, filesystem, workload size, and whether caches were warm. Keep the workload and hardware identical across arms. Do not compare a durable PER store against volatile RAM and call that a fair baseline.
-
-## Failure injection and interpretation
 
 The first automated test models a clean process/store restart after all writes. It does not yet simulate power loss, torn writes, corrupted media, host loss, multi-node failover, or IPFS network recovery. Those are separate test conditions.
 
