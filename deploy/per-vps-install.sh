@@ -20,7 +20,10 @@ fail() { printf '[PER VPS] ERROR: %s\n' "$*" >&2; exit 1; }
 . /etc/os-release
 [[ "${ID:-}" == "ubuntu" ]] || fail "This installer targets Ubuntu. Detected: ${PRETTY_NAME:-unknown}."
 [[ "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" || "${VERSION_ID:-}" == "26.04" ]] || log "Ubuntu ${VERSION_ID:-unknown}: not one of the validated LTS targets; proceeding best-effort."
-[[ "$LISTEN_PORT" =~ ^[0-9]+$ ]] && (( LISTEN_PORT >= 1024 && LISTEN_PORT <= 65535 )) || fail "PER_LISTEN_PORT must be 1024..65535."
+[[ "$LISTEN_PORT" =~ ^[0-9]+$ ]] || fail "PER_LISTEN_PORT must be numeric."
+LISTEN_PORT_NUM=$((10#$LISTEN_PORT))
+(( LISTEN_PORT_NUM >= 1024 && LISTEN_PORT_NUM <= 65535 )) || fail "PER_LISTEN_PORT must be 1024..65535."
+LISTEN_PORT="$LISTEN_PORT_NUM"
 [[ ! -e "$APP_ROOT" && ! -e "$CONFIG_DIR/$SERVICE_NAME.env" ]] || fail "Existing PER installation detected. This installer will not overwrite it."
 
 case "$(uname -m)" in
@@ -122,6 +125,10 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now "$SERVICE_NAME"
+if ! systemctl is-active --quiet "$SERVICE_NAME"; then
+  journalctl -u "$SERVICE_NAME" -n 60 --no-pager || true
+  fail "PER node service did not remain active; inspect the journal above."
+fi
 
 if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
   log "Opening PER libp2p port $LISTEN_PORT/tcp and $LISTEN_PORT/udp in UFW..."
