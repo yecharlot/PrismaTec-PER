@@ -1,0 +1,77 @@
+# Running a PER node on a laptop
+
+This launcher runs the Go/libp2p provider directly on a Linux laptop. It does
+not require Render, a paid VM, Docker, or a public hostname.
+
+## Requirements
+
+- Linux (the current launcher is intended for Kubuntu/Ubuntu and compatible distributions).
+- Go 1.26 or newer and OpenSSL.
+- An Internet connection for public IPFS Amino DHT bootstrap. LAN discovery uses mDNS.
+
+## Start
+
+From a clone of this repository:
+
+```sh
+chmod +x scripts/run-local-per-node.sh
+./scripts/run-local-per-node.sh
+```
+
+The first run creates `.per-node/identity.seed` with restrictive permissions.
+Keep this file private and backed up: it deterministically derives the node's
+Ed25519 libp2p identity. Do not regenerate it if the node is meant to retain
+its PeerID. The local Pebble stores live under `.per-node/data/`.
+
+The launcher limits Go build parallelism and Bitswap concurrency for modest
+hardware. Keep the terminal open while the node runs; Ctrl+C performs a
+graceful shutdown. The process can be restarted with the same identity and
+data directory.
+
+## Optional remote storage
+
+The default is local Pebble storage. To use the already deployed Cloudflare
+Durable Object backend, export both variables in the shell before launching:
+
+```sh
+export PER_PROVIDER_STORAGE_ENDPOINT="https://per-do-sqlite-store.lhmolam-877.workers.dev"
+export PER_PROVIDER_STORAGE_TOKEN="(provide the existing token locally; do not commit it)"
+./scripts/run-local-per-node.sh
+```
+
+Both variables are required together by the provider. The token must never be
+placed in this repository, a Gist, or a public issue. Cloudflare usage remains
+subject to the account's plan limits.
+
+## NAT and relay behavior
+
+The node enables AutoNAT v2, opportunistic hole punching, and router-assisted
+port mapping. These mechanisms do not guarantee inbound reachability. If the
+laptop is behind restrictive NAT or carrier-grade NAT, a trusted Circuit Relay
+v2 service may be required.
+
+Operators may provide up to four explicitly trusted relay multiaddresses,
+separated by semicolons, in `PER_PROVIDER_RELAY_PEERS`. Each address must end
+in `/p2p/<peer-id>`. The node does not silently trust arbitrary public relays.
+No relay is provisioned or paid for by this launcher.
+
+## What startup proves
+
+The startup log prints the PeerID and listening multiaddresses. A
+`PER_LOCAL_NODE_DHT_READY` line means the node joined the public Amino DHT and
+announced its synthetic public connectivity probe. If it only prints
+`PER_LOCAL_NODE_DHT_PENDING`, local storage and the libp2p host may still be
+running, but public DHT connectivity has not been established.
+
+A successful DHT announcement does not by itself prove that another peer can
+dial the laptop. Public reachability, relay use, Bitswap retrieval from a
+second independent node, and PER entity recovery must be verified separately.
+
+## Data and safety
+
+- Do not delete `.per-node/identity.seed` or `.per-node/data/` while expecting
+  the same node identity and local state.
+- The identity seed and Cloudflare token are secrets; never publish them.
+- This is a node process, not a system service. It stops when the process exits.
+- No billing plan, paid service, firewall rule, or router configuration is
+  changed automatically.
