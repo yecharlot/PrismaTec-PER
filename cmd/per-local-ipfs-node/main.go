@@ -15,6 +15,7 @@ import (
 	"time"
 
 	cidlib "github.com/ipfs/go-cid"
+	datastore "github.com/ipfs/go-datastore"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
@@ -63,13 +64,9 @@ func run() error {
 		return fmt.Errorf("configure network assistance: %w", err)
 	}
 
-	listenAddresses := []string{
-		"/ip4/0.0.0.0/tcp/0",
-		"/ip4/0.0.0.0/udp/0/quic-v1",
-	}
 	options := []libp2p.Option{
 		libp2p.Identity(identity),
-		libp2p.ListenAddrStrings(listenAddresses...),
+		libp2p.ListenAddrStrings("/ip4/0.0.0.0/tcp/0", "/ip4/0.0.0.0/udp/0/quic-v1"),
 	}
 	options = append(options, hostOptions...)
 	h, err := libp2p.New(options...)
@@ -78,16 +75,42 @@ func run() error {
 	}
 	defer h.Close()
 
-	store, err := per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
-	if err != nil {
-		return fmt.Errorf("open persistent PER block store: %w", err)
+	storageEndpoint := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_ENDPOINT"))
+	storageToken := strings.TrimSpace(os.Getenv("PER_PROVIDER_STORAGE_TOKEN"))
+	if (storageEndpoint == "") != (storageToken == "") {
+		return errors.New("PER_PROVIDER_STORAGE_ENDPOINT and PER_PROVIDER_STORAGE_TOKEN must be configured together")
+	}
+
+	var store *per.IPFSStore
+	var dhtStore datastore.Batching
+	if storageEndpoint != "" {
+		blockDatastore, err := per.NewCloudflareDatastore(storageEndpoint, storageToken, "blocks")
+		if err != nil {
+			return fmt.Errorf("configure Cloudflare block datastore: %w", err)
+		}
+		store, err = per.OpenIPFSStoreWithDatastore(ctx, blockDatastore)
+		if err != nil {
+			return fmt.Errorf("open PER block store on Cloudflare: %w", err)
+		}
+		dhtStore, err = per.NewCloudflareDatastore(storageEndpoint, storageToken, "dht")
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("configure Cloudflare DHT datastore: %w", err)
+		}
+		log.Printf("PER_LOCAL_NODE_STORAGE=CLOUDFLARE_DURABLE_OBJECT")
+	} else {
+		store, err = per.OpenIPFSStore(filepath.Join(dataDir, "blocks"))
+		if err != nil {
+			return fmt.Errorf("open persistent PER block store: %w", err)
+		}
+		dhtStore, err = per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
+		if err != nil {
+			_ = store.Close()
+			return fmt.Errorf("open persistent public Amino DHT store: %w", err)
+		}
+		log.Printf("PER_LOCAL_NODE_STORAGE=PEBBLE")
 	}
 	defer store.Close()
-
-	dhtStore, err := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "dht"))
-	if err != nil {
-		return fmt.Errorf("open persistent public Amino DHT store: %w", err)
-	}
 	defer dhtStore.Close()
 
 	discovery, err := per.NewPeerDiscovery(h)
@@ -122,7 +145,7 @@ func run() error {
 	for _, addr := range h.Addrs() {
 		log.Printf("PER_LOCAL_NODE_ADDRESS %s/p2p/%s", addr, h.ID())
 	}
-	log.Printf("PER_LOCAL_NODE_STORAGE=PEBBLE DHT=PUBLIC_AMINO MODE=AUTO_SERVER LAN_DISCOVERY=MDNS")
+	log.Printf("PER_LOCAL_NODE_DHT=PUBLIC_AMINO MODE=AUTO_SERVER LAN_DISCOVERY=MDNS")
 	if len(relayPeers) == 0 {
 		log.Printf("PER_LOCAL_NODE_RELAY=not_configured; direct connectivity depends on NAT/firewall")
 	} else {
