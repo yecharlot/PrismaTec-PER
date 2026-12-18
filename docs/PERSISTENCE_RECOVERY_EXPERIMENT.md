@@ -74,3 +74,30 @@ Expected neutral result: both arms should recover the same final application sta
 - No LLM or world-model prediction is involved yet. The experiment isolates persistence from inference.
 - The conventional control is a durable atomic snapshot, not an intentionally weak in-memory-only baseline.
 - Performance superiority is an open hypothesis until repeated measurements are collected.
+
+
+## Failure-boundary injection (added follow-up)
+
+Run the transition-boundary checks:
+
+```bash
+go test ./runtime -run 'TestPersistenceRecovery(AtTransitionBoundaries|RepeatedCommittedBoundaries)$' -count=1 -v
+```
+
+The tests cover two observable boundaries:
+- an operation mutates its candidate state and then returns an injected error; after closing and reopening the store, the failed transition must not appear in the recovered state, version, or history;
+- after a successful commit, the store is closed and reopened; the committed state and history must be recovered. A repeated test performs eight commit/restart/recovery cycles.
+
+These are deterministic fault-injection tests at the transition API boundary. They are **not** equivalent to killing the process at an arbitrary instruction, cutting power during an fsync, or corrupting storage media.
+
+## Benchmark campaign
+
+The benchmark now lives in `runtime/persistence_recovery_benchmark_test.go`. It applies 33 durable updates to both arms, including the final phase change, and includes store open/close in each benchmark operation.
+
+Run 30 independent samples:
+
+```bash
+go test ./runtime -run '^$' -bench '^BenchmarkPersistenceRecoveryArms$' -benchtime=30x -count=30
+```
+
+Preserve the complete raw output. Record CPU, RAM, Go version, OS, filesystem, storage device, and whether the machine was under other load. Compare medians and dispersion across the 30 samples; do not infer performance from one run. The reported `disk-B/op` is retained file length only, not physical bytes written.
