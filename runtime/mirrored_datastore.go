@@ -200,6 +200,22 @@ func (m *MirroredDatastore) Get(ctx context.Context, key datastore.Key) ([]byte,
 	return nil, fmt.Errorf("per: authority transport failed (%v); local replica read failed (%w)", err, localErr)
 }
 
+// GetPublicBlock delegates privacy authorization to the authoritative remote store.
+// It deliberately does not fall back to Pebble: a stale local privacy marker must
+// never make a private block appear public while Cloudflare is unreachable.
+func (m *MirroredDatastore) GetPublicBlock(ctx context.Context, contentCID string) ([]byte, error) {
+	if err := m.checkOpen(); err != nil {
+		return nil, err
+	}
+	guarded, ok := m.authority.(interface {
+		GetPublicBlock(context.Context, string) ([]byte, error)
+	})
+	if !ok {
+		return nil, errors.New("per: authoritative datastore does not enforce public-block privacy")
+	}
+	return guarded.GetPublicBlock(ctx, contentCID)
+}
+
 func (m *MirroredDatastore) Has(ctx context.Context, key datastore.Key) (bool, error) {
 	_, err := m.Get(ctx, key)
 	if errors.Is(err, datastore.ErrNotFound) {
