@@ -126,6 +126,11 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{}),
 		},
 		{
+			"name":        "per.node.connect_peer",
+			"description": "Connect to a peer using a full libp2p multiaddress ending in /p2p/<peer-id>.",
+			"inputSchema": object(map[string]any{"address": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.node.disconnect_peer",
 			"description": "Disconnect one connected peer without changing entity identity, custody or state.",
 			"inputSchema": object(map[string]any{"peer_id": map[string]any{"type": "string"}}),
@@ -136,9 +141,37 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"source": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.lispai.state",
+			"description": "Read the persistent node-control PER entity state, RootCID, version and causal history length.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.lispai.commit",
+			"description": "Evaluate LispAI against the current control-entity snapshot and commit its typed state proposals through RequestTransition. Requires the exact expected version.",
+			"inputSchema": object(map[string]any{
+				"source": map[string]any{"type": "string"},
+				"expected_version": map[string]any{"type": "integer"},
+				"transition_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
 			"name":        "per.lispai.stage",
 			"description": "Evaluate LispAI and store a pinned immutable source/evaluation artifact by CID. It is not activated and changes no PER entity.",
 			"inputSchema": object(map[string]any{"source": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.aos.activate",
+			"description": "Compile LISPAI-AOS and commit its version-bound definition through RequestTransition. Requires the exact expected version.",
+			"inputSchema": object(map[string]any{
+				"source": map[string]any{"type": "string"},
+				"expected_version": map[string]any{"type": "integer"},
+				"transition_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
+			"name":        "per.aos.active",
+			"description": "Read the currently committed AOS definition block from the PER content store.",
+			"inputSchema": object(map[string]any{}),
 		},
 		{
 			"name":        "per.aos.stage",
@@ -157,6 +190,18 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		return s.status(), nil
 	case "per.node.peers":
 		return map[string]any{"peers": s.peerList()}, nil
+	case "per.node.connect_peer":
+		var address string
+		if err := json.Unmarshal(args["address"], &address); err != nil {
+			return nil, fmt.Errorf("address is required")
+		}
+		connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		connected, err := s.connectPeer(connectCtx, address)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"connected": connected}, nil
 	case "per.node.disconnect_peer":
 		var peerID string
 		if err := json.Unmarshal(args["peer_id"], &peerID); err != nil {
@@ -167,6 +212,29 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, err
 		}
 		return map[string]any{"disconnected": disconnected}, nil
+	case "per.lispai.state":
+		snapshot := s.cfg.Entity.Snapshot()
+		return map[string]any{
+			"root_cid": string(s.cfg.Entity.Identity().RootCID),
+			"version": snapshot.Version,
+			"state": snapshot.Data(),
+			"history_length": len(s.cfg.Entity.History()),
+		}, nil
+	case "per.lispai.commit":
+		var source, transitionID string
+		var expectedVersion uint64
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if err := json.Unmarshal(args["expected_version"], &expectedVersion); err != nil {
+			return nil, fmt.Errorf("expected_version is required")
+		}
+		if len(args["transition_id"]) > 0 {
+			if err := json.Unmarshal(args["transition_id"], &transitionID); err != nil {
+				return nil, fmt.Errorf("transition_id must be a string")
+			}
+		}
+		return s.commitLisp(ctx, source, expectedVersion, transitionID)
 	case "per.lispai.evaluate", "per.lispai.stage":
 		var source string
 		if err := json.Unmarshal(args["source"], &source); err != nil {
@@ -180,6 +248,35 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return map[string]any{"mode": "dry_run", "result": result, "committed": false}, nil
 		}
 		return s.stageLisp(ctx, source)
+	case "per.aos.activate":
+		var source, transitionID string
+		var expectedVersion uint64
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if err := json.Unmarshal(args["expected_version"], &expectedVersion); err != nil {
+			return nil, fmt.Errorf("expected_version is required")
+		}
+		if len(args["transition_id"]) > 0 {
+			if err := json.Unmarshal(args["transition_id"], &transitionID); err != nil {
+				return nil, fmt.Errorf("transition_id must be a string")
+			}
+		}
+		return s.activateAOS(ctx, source, expectedVersion, transitionID)
+	case "per.aos.active":
+		cid := s.cfg.Entity.AOSDefinitionCID()
+		if cid == "" {
+			return map[string]any{"active": false}, nil
+		}
+		block, err := s.cfg.Store.GetAOSDefinitionBlock(ctx, cid)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"active": true, "definition_cid": cid,
+			"effective_entity_version": block.EffectiveEntityVersion,
+			"manifest": block.Manifest,
+		}, nil
 	case "per.aos.stage":
 		var source, root string
 		if err := json.Unmarshal(args["source"], &source); err != nil {
