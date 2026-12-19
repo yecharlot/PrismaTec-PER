@@ -23,6 +23,7 @@ Optional environment variables:
 - `PER_LISTEN_PORT`: libp2p TCP + QUIC UDP port; default `4001`.
 - `PER_HOME`: installation/data directory; default `$HOME/.local/share/prismatec-per`.
 - `PER_RELEASE_TAG`: static binary release tag; default `vps-latest`.
+- `PER_PROVIDER_CUSTODY_ALLOWLIST`: optional RootCID-scoped custodian policy, configured in `per-node.env` after installation. Syntax: `rootCID=peerID[,peerID];rootCID2=peerID`. Quote the complete value in the shell env file. If empty, the node can publish locally stored entities but rejects remote entity recovery.
 
 ## Files and process
 
@@ -60,7 +61,7 @@ The dashboard binds to `127.0.0.1:8788`; MCP is at `127.0.0.1:8788/mcp`. Keep th
 ssh -N -L 8788:127.0.0.1:8788 <vps-user>@<vps-host>
 ```
 
-Open `http://127.0.0.1:8788/`. The admin and MCP bearer tokens are separate and stored in `per-node.env`. The panel exposes the existing PER node controls and ARKEA MCP tools; it does not grant shell or OS administration.
+Open `http://127.0.0.1:8788/`. The admin and MCP bearer tokens are separate and stored in `per-node.env`. The panel exposes the existing PER node controls and ARKEA MCP tools; it does not grant shell or OS administration. The RootCID entity section can inspect and publish a locally persisted entity, or recover its complete DAG from an authorized custodian. Recovery authorization is configured per RootCID using `PER_PROVIDER_CUSTODY_ALLOWLIST`; the default empty policy is fail-closed.
 
 ## Network and validation boundary
 
