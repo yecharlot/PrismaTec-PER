@@ -12,11 +12,11 @@ import (
 )
 
 type fakeEntitySynchronizer struct {
-	provided []per.RootCID
-	synced []per.RootCID
-	manifest per.EntityManifest
+	provided   []per.RootCID
+	synced     []per.RootCID
+	manifest   per.EntityManifest
 	provideErr error
-	syncErr error
+	syncErr    error
 }
 
 func (f *fakeEntitySynchronizer) ProvideEntity(_ context.Context, root per.RootCID) error {
