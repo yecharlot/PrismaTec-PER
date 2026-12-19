@@ -25,19 +25,29 @@ type routingStatus interface {
 	RoutingTableSize() int
 }
 
+type PublicCIDProber interface {
+	ProbePublicCID(context.Context, string) (per.CommunicationCapabilities, error)
+}
+
+type PublicBlockFetcher interface {
+	GetBlock(context.Context, string) ([]byte, error)
+}
+
 type Config struct {
-	Host           host.Host
-	Router         routingStatus
-	Store          *per.IPFSStore
-	Entity         *per.Entity
-	ActorID        string
-	DataDir        string
-	StorageMode    string
-	DHTStorageMode string
-	AdminToken     string
-	MCPToken       string
-	AllowedOrigin  string
-	StartedAt      time.Time
+	Host               host.Host
+	Router             routingStatus
+	Store              *per.IPFSStore
+	PublicCIDProber    PublicCIDProber
+	PublicBlockFetcher PublicBlockFetcher
+	Entity             *per.Entity
+	ActorID            string
+	DataDir            string
+	StorageMode        string
+	DHTStorageMode     string
+	AdminToken         string
+	MCPToken           string
+	AllowedOrigin      string
+	StartedAt          time.Time
 }
 
 type Server struct {

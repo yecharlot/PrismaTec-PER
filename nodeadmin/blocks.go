@@ -1,10 +1,15 @@
 package nodeadmin
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+
+	"github.com/libp2p/go-libp2p/core/peer"
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 const maxAdminBlockBytes = 4 << 20
@@ -30,6 +35,62 @@ func (s *Server) blockStorageScope() string {
 	default:
 		return "node_local"
 	}
+}
+
+func (s *Server) providerPeerDetails(ids []peer.ID) []map[string]any {
+	details := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		addresses := make([]string, 0)
+		if s.cfg.Host != nil {
+			for _, address := range s.cfg.Host.Peerstore().Addrs(id) {
+				addresses = append(addresses, address.String())
+			}
+		}
+		details = append(details, map[string]any{"peer_id": id.String(), "addresses": addresses})
+	}
+	return details
+}
+
+func (s *Server) probePublicCID(ctx context.Context, contentCID string) (per.CommunicationCapabilities, error) {
+	if s.cfg.PublicCIDProber == nil {
+		return per.CommunicationCapabilities{}, fmt.Errorf("public provider discovery is not configured")
+	}
+	return s.cfg.PublicCIDProber.ProbePublicCID(ctx, contentCID)
+}
+
+func (s *Server) retrievePublicBlock(ctx context.Context, contentCID string) (map[string]any, error) {
+	if s.cfg.PublicBlockFetcher == nil {
+		return nil, fmt.Errorf("public Bitswap retrieval is not configured")
+	}
+	private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	if private {
+		return nil, per.ErrPrivateBlockRequired
+	}
+	if local, err := s.cfg.Store.GetPublicBlock(ctx, contentCID); err == nil {
+		return map[string]any{"cid": contentCID, "bytes": len(local), "retrieved": false, "source": "already_local", "storage_scope": s.blockStorageScope()}, nil
+	}
+	content, err := s.cfg.PublicBlockFetcher.GetBlock(ctx, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	if len(content) == 0 || len(content) > maxAdminBlockBytes {
+		return nil, fmt.Errorf("retrieved block size is outside the admin limit")
+	}
+	actualCID, err := per.ContentCID(content)
+	if err != nil || actualCID != contentCID {
+		return nil, fmt.Errorf("retrieved block failed CID verification")
+	}
+	storedCID, err := s.cfg.Store.PutBlock(ctx, content)
+	if err != nil {
+		return nil, err
+	}
+	if storedCID != contentCID {
+		return nil, fmt.Errorf("stored block CID differs from requested CID")
+	}
+	return map[string]any{"cid": contentCID, "bytes": len(content), "retrieved": true, "source": "public_amino_dht+native_bitswap", "pinned": true, "storage_scope": s.blockStorageScope()}, nil
 }
 
 func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
@@ -80,6 +141,41 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"cid": contentCID, "bytes": len(content), "pinned": true, "storage_scope": s.blockStorageScope()})
 	case strings.HasPrefix(r.URL.Path, "/api/v1/blocks/"):
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/blocks/"), "/")
+		if len(parts) == 2 && parts[1] == "providers" && r.Method == http.MethodGet {
+			capabilities, err := s.probePublicCID(r.Context(), parts[0])
+			if err != nil {
+				http.Error(w, "public provider lookup failed: "+err.Error(), http.StatusBadGateway)
+				return
+			}
+			writeJSON(w, map[string]any{
+				"cid":                          parts[0],
+				"provider_record_count":        capabilities.IPFSProviderRecords,
+				"provider_records":             s.providerPeerDetails(capabilities.ProviderRecordPeers),
+				"reachable_provider_count":     capabilities.ReachableProviders,
+				"reachable_providers":          s.providerPeerDetails(capabilities.ReachableProviderPeers),
+				"bitswap_compatible_providers": s.providerPeerDetails(capabilities.BitswapProviders),
+				"per_exchange_providers":       s.providerPeerDetails(capabilities.PERProviders),
+				"private_per_providers":        s.providerPeerDetails(capabilities.PrivatePERProviders),
+				"global_discovery":             capabilities.GlobalDiscovery,
+				"global_exchange":              capabilities.GlobalExchange,
+				"observed_at":                  capabilities.ObservedAt,
+				"expires_at":                   capabilities.ExpiresAt,
+			})
+			return
+		}
+		if len(parts) == 2 && parts[1] == "retrieve" && r.Method == http.MethodPost {
+			result, err := s.retrievePublicBlock(r.Context(), parts[0])
+			if err != nil {
+				status := http.StatusBadGateway
+				if errors.Is(err, per.ErrPrivateBlockRequired) {
+					status = http.StatusForbidden
+				}
+				http.Error(w, "public block retrieval failed: "+err.Error(), status)
+				return
+			}
+			writeJSON(w, result)
+			return
+		}
 		if len(parts) == 2 && parts[1] == "pin" && r.Method == http.MethodPost {
 			if err := s.cfg.Store.Pin(r.Context(), parts[0]); err != nil {
 				http.Error(w, fmt.Sprintf("cannot pin block: %v", err), http.StatusNotFound)

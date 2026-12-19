@@ -52,7 +52,7 @@ func TestDispatchMCPCombinesARKEAAndPERTools(t *testing.T) {
 	}
 	for _, name := range []string{
 		"arkea.reason", "arkea.interpret", "per.node.status",
-		"per.node.connect_peer", "per.lispai.evaluate", "per.lispai.commit",
+		"per.node.connect_peer", "per.data.providers", "per.data.retrieve", "per.lispai.evaluate", "per.lispai.commit",
 		"per.aos.stage", "per.aos.activate",
 	} {
 		if !found[name] {

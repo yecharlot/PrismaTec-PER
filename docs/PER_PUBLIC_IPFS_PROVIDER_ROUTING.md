@@ -27,3 +27,17 @@ The adapter deliberately has no `Close` method because it owns no goroutines or 
 Provider records are untrusted hints. Every candidate must pass authenticated libp2p connection and protocol negotiation. Every returned block must pass CID verification before persistence. The routing adapter does not grant custody, ownership, authorization, or permission to activate a RootCID transition.
 
 Private blocks are never publicly announced by this adapter. PER's private peer exchange remains a separate, capability-gated path.
+
+
+## Node control-plane retrieval
+
+The authenticated node manager now exposes the provider-routing path for individual public blocks:
+
+- `GET /api/v1/blocks/{cid}/providers` performs a bounded public Amino DHT lookup, dials discovered providers, and reports provider-record count, reachable providers, and peers that negotiated the exact Bitswap protocol. These are separate observations; a DHT record is not proof of custody.
+- `POST /api/v1/blocks/{cid}/retrieve` uses the native Bitswap fetcher, validates the returned bytes against the requested CID, then stores and pins the verified block in the node's configured backend.
+- Private CIDs are rejected before public retrieval. The public provider adapter also refuses to announce private blocks.
+- The dashboard exposes provider discovery and remote retrieval. MCP exposes the same operations as `per.data.providers` and `per.data.retrieve`.
+- Retrieval is currently for individual CIDv1/raw blocks up to the node-admin 4 MiB limit. It does not recursively recover an entity DAG or prove that a provider is an authorized custodian. Entity recovery remains governed by the separate signed-manifest and custody-authorizer workflow.
+- Pebble retrieval is node-local. Cloudflare-backed and mirrored modes retain their configured shared-storage semantics; the response reports the resulting storage scope.
+
+The node launcher wires the already-running native Bitswap engine and the public Amino DHT router into the authenticated control plane. No second libp2p host, identity, DHT namespace, or transfer protocol is created.

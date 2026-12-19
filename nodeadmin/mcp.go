@@ -132,6 +132,16 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.data.providers",
+			"description": "Query public IPFS Amino DHT for a CID and report provider records, reachable peers, and peers that negotiated the exact native Bitswap protocol. This is a live observation, not a custody guarantee.",
+			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.data.retrieve",
+			"description": "Retrieve a public raw CIDv1 block from discovered providers over native Bitswap, verify its CID, then pin it in this node's configured datastore. Private blocks are never fetched through public IPFS.",
+			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.node.status",
 			"description": "Read PER node identity, addresses, peers, DHT routing size and storage configuration.",
 			"inputSchema": object(map[string]any{}),
@@ -257,6 +267,35 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, err
 		}
 		return map[string]any{"cid": contentCID, "bytes": len(block), "private": private, "storage_scope": s.blockStorageScope(), "content_base64": base64.StdEncoding.EncodeToString(block)}, nil
+	case "per.data.providers":
+		var contentCID string
+		if err := json.Unmarshal(args["cid"], &contentCID); err != nil || strings.TrimSpace(contentCID) == "" {
+			return nil, fmt.Errorf("cid is required")
+		}
+		capabilities, err := s.probePublicCID(ctx, contentCID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"cid":                          contentCID,
+			"provider_record_count":        capabilities.IPFSProviderRecords,
+			"provider_records":             s.providerPeerDetails(capabilities.ProviderRecordPeers),
+			"reachable_provider_count":     capabilities.ReachableProviders,
+			"reachable_providers":          s.providerPeerDetails(capabilities.ReachableProviderPeers),
+			"bitswap_compatible_providers": s.providerPeerDetails(capabilities.BitswapProviders),
+			"per_exchange_providers":       s.providerPeerDetails(capabilities.PERProviders),
+			"private_per_providers":        s.providerPeerDetails(capabilities.PrivatePERProviders),
+			"global_discovery":             capabilities.GlobalDiscovery,
+			"global_exchange":              capabilities.GlobalExchange,
+			"observed_at":                  capabilities.ObservedAt,
+			"expires_at":                   capabilities.ExpiresAt,
+		}, nil
+	case "per.data.retrieve":
+		var contentCID string
+		if err := json.Unmarshal(args["cid"], &contentCID); err != nil || strings.TrimSpace(contentCID) == "" {
+			return nil, fmt.Errorf("cid is required")
+		}
+		return s.retrievePublicBlock(ctx, contentCID)
 	case "per.node.status":
 		return s.status(), nil
 	case "per.node.peers":
