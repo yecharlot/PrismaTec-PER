@@ -76,7 +76,12 @@ jobs:
           merge-multiple: true
       - name: Ensure this build is still the current main commit
         id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          git init release-tag
+          cd release-tag
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch --no-tags origin main
           MAIN_SHA="$(git rev-parse FETCH_HEAD)"
           if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
@@ -87,13 +92,8 @@ jobs:
           fi
       - name: Update rolling VPS release tag to the exact built commit
         if: steps.freshness.outputs.current == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
-          git init release-tag
           cd release-tag
-          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --depth=1 origin "$GITHUB_SHA"
           git tag -f vps-latest FETCH_HEAD
           git push origin refs/tags/vps-latest --force
       - name: Publish static binaries
