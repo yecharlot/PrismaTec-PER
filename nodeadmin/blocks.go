@@ -62,6 +62,7 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "block persistence failed", http.StatusInternalServerError)
 			return
 		}
+		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
 		writeJSON(w, blockItem{CID: contentCID, Bytes: len(content), Pinned: true})
 	case strings.HasPrefix(r.URL.Path, "/api/v1/blocks/"):
