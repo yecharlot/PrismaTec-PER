@@ -49,9 +49,12 @@ func TestAdminPublicCIDProviderDiscoveryReportsDistinctStages(t *testing.T) {
 		Store: store, AdminToken: strings.Repeat("a", 48),
 		PublicCIDProber: fixedPublicCIDProber{capabilities: per.CommunicationCapabilities{
 			ObservedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Minute),
-			IPFSProviderRecords: 3, ReachableProviders: 2,
-			BitswapProviders:  []peer.ID{"provider-bitswap"},
-			PERProviders:      []peer.ID{"provider-per"},
+			IPFSProviderRecords: 3,
+			ProviderRecordPeers: []peer.ID{"provider-a", "provider-bitswap", "provider-per"},
+			ReachableProviders:  2,
+			ReachableProviderPeers: []peer.ID{"provider-bitswap", "provider-per"},
+			BitswapProviders:    []peer.ID{"provider-bitswap"},
+			PERProviders:        []peer.ID{"provider-per"},
 			GlobalDiscovery:   true,
 			GlobalExchange:    true,
 		}},
@@ -63,7 +66,7 @@ func TestAdminPublicCIDProviderDiscoveryReportsDistinctStages(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("provider lookup status=%d body=%s", response.Code, response.Body.String())
 	}
-	for _, want := range []string{contentCID, "\"provider_records\":3", "\"reachable_providers\":2", "provider-bitswap"} {
+	for _, want := range []string{contentCID, "\"provider_record_count\":3", "\"reachable_provider_count\":2", "provider-bitswap"} {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Fatalf("provider lookup omitted %q: %s", want, response.Body.String())
 		}
