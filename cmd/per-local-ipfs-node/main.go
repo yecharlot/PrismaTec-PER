@@ -236,7 +236,11 @@ func run() error {
 		if adminToken == "" || mcpToken == "" {
 			return errors.New("PER_ADMIN_TOKEN and PER_MCP_TOKEN must be configured together")
 		}
-		ansRegistry, err := per.NewANSRegistry(store)
+		appAuthorizer, authErr := per.NewANSRecordAuthorizer(store)
+		if authErr != nil {
+			return fmt.Errorf("configure production ANS owner authorizer: %w", authErr)
+		}
+		ansRegistry, err := per.NewANSRegistryWithAuthorizer(store, appAuthorizer)
 		if err != nil {
 			return fmt.Errorf("configure local ANS registry: %w", err)
 		}
@@ -356,10 +360,6 @@ func run() error {
 				}
 			default:
 				return errors.New("PER_APP_ANS_SCOPE must be explicitly set to local or global when PER_APP_HTTP_ADDR is enabled")
-			}
-			appAuthorizer, authErr := per.NewANSRecordAuthorizer(store)
-			if authErr != nil {
-				return fmt.Errorf("configure production ANS owner authorizer: %w", authErr)
 			}
 			appHandler, handlerErr := per.NewANSHTTPHandlerWithResolver(
 				resolve, store, appAuthorizer, appScope, appNetworkID,
