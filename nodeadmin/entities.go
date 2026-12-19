@@ -2,6 +2,7 @@ package nodeadmin
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -106,4 +107,12 @@ func writeEntitySyncError(w http.ResponseWriter, err error) {
 		status = http.StatusGatewayTimeout
 	}
 	http.Error(w, fmt.Sprintf("entity operation failed: %v", err), status)
+}
+
+func entityRootArgument(args map[string]json.RawMessage) (per.RootCID, error) {
+	var raw string
+	if err := json.Unmarshal(args["root_cid"], &raw); err != nil || strings.TrimSpace(raw) == "" || len(raw) > 256 {
+		return "", fmt.Errorf("valid root_cid is required")
+	}
+	return per.RootCID(strings.TrimSpace(raw)), nil
 }
