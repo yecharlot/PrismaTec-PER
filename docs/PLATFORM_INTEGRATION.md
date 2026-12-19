@@ -113,7 +113,7 @@ La integración global ya está en `main`: expone `POST /api/v1/ans/global/publi
 1. **Data Explorer (base integrada):** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
 2. **Provider inventory / recuperación de bloques (integrado):** consulta DHT, conexión, negociación Bitswap, recuperación CID-verificada y pin local.
 3. **Recuperación completa RootCID (integrada en runtime y control plane):** publicación de DAG, manifiesto firmado, política de custodia por RootCID, validación de historial y dependencias, instalación atómica. Falta validar el flujo con dos nodos VPS reales y una política de custodia configurada por el operador.
-4. **ANS application hosting (pendiente):** conectar el handler al nodo, implementar autorización RootCID real, empaquetado CID, recuperación desde proveedor autorizado y servir una app estática de prueba; validar con dos VPS.
+4. **ANS application hosting (serving estático integrado, recuperación distribuida pendiente):** listener HTTP separado y opt-in, resolución ANS local/global, autorización RootCID por historial PER y lectura CID-verificada de bundles presentes localmente. Falta recuperar automáticamente bundles desde proveedores autorizados, probar entre dos VPS y añadir el ciclo de vida de despliegue.
 5. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
 6. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
 7. **PER Studio:** unificar estado de red, datos, ANS, contratos, aplicaciones, logs y pruebas.
