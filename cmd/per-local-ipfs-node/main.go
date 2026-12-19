@@ -242,13 +242,19 @@ func run() error {
 		}
 		var ansGlobal *per.ANSGlobalDiscovery
 		ansBootstrapPeers, peerErr := parseRelayPeers(os.Getenv("PER_ANS_BOOTSTRAP_PEERS"))
-		if peerErr != nil { return fmt.Errorf("parse PER_ANS_BOOTSTRAP_PEERS: %w", peerErr) }
+		if peerErr != nil {
+			return fmt.Errorf("parse PER_ANS_BOOTSTRAP_PEERS: %w", peerErr)
+		}
 		if len(ansBootstrapPeers) > 0 {
 			ansDHTStore, openErr := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "ans-dht"))
-			if openErr != nil { return fmt.Errorf("open dedicated ANS Kademlia datastore: %w", openErr) }
+			if openErr != nil {
+				return fmt.Errorf("open dedicated ANS Kademlia datastore: %w", openErr)
+			}
 			defer ansDHTStore.Close()
 			ansRouter, routerErr := per.NewANSKademliaRouter(ctx, per.ANSKademliaConfig{Host: h, Datastore: ansDHTStore, BootstrapPeers: ansBootstrapPeers, Mode: dht.ModeAutoServer})
-			if routerErr != nil { return fmt.Errorf("create PER ANS Kademlia router: %w", routerErr) }
+			if routerErr != nil {
+				return fmt.Errorf("create PER ANS Kademlia router: %w", routerErr)
+			}
 			defer ansRouter.Close()
 			if routerErr = ansRouter.Bootstrap(ctx); routerErr != nil {
 				return fmt.Errorf("bootstrap PER ANS Kademlia router: %w", routerErr)
