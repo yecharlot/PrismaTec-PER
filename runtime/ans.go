@@ -80,8 +80,9 @@ type ansSigningPayload struct {
 // It does not replace that local backup store with IPFS global. Global
 // propagation is an explicit network operation performed after registration.
 type ANSRegistry struct {
-	store *IPFSStore
-	mu    sync.Mutex
+	store      *IPFSStore
+	authorizer ANSRecordAuthorizer
+	mu         sync.Mutex
 }
 
 func NewANSRegistry(store *IPFSStore) (*ANSRegistry, error) {
@@ -89,6 +90,26 @@ func NewANSRegistry(store *IPFSStore) (*ANSRegistry, error) {
 		return nil, ErrInvalidConfig
 	}
 	return &ANSRegistry{store: store}, nil
+}
+
+// NewANSRegistryWithAuthorizer requires RootCID ownership validation for every
+// registration. It is the production constructor; the basic constructor is
+// retained for isolated registry use and compatibility tests.
+func NewANSRegistryWithAuthorizer(store *IPFSStore, authorizer ANSRecordAuthorizer) (*ANSRegistry, error) {
+	if store == nil || store.db == nil || authorizer == nil {
+		return nil, ErrInvalidConfig
+	}
+	return &ANSRegistry{store: store, authorizer: authorizer}, nil
+}
+
+func (r *ANSRegistry) authorizeRecord(ctx context.Context, record ANSRecord) error {
+	if err := verifyANSRecord(record); err != nil {
+		return err
+	}
+	if r != nil && r.authorizer != nil {
+		return r.authorizer.AuthorizeANSRecord(ctx, record)
+	}
+	return nil
 }
 
 // SignANSRecord signs a record with the owner's Ed25519 key. Callers should set
@@ -223,7 +244,7 @@ func (r *ANSRegistry) register(ctx context.Context, record ANSRecord, allowIniti
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := verifyANSRecord(record); err != nil {
+	if err := r.authorizeRecord(ctx, record); err != nil {
 		return err
 	}
 	record.Providers = canonicalANSProviders(record.Providers)
@@ -237,8 +258,10 @@ func (r *ANSRegistry) register(ctx context.Context, record ANSRecord, allowIniti
 		if json.Unmarshal(previousBytes, &previous) != nil || verifyANSRecord(previous) != nil {
 			return ErrCorruptRecord
 		}
-		if !ed25519.PublicKey(previous.OwnerKey).Equal(ed25519.PublicKey(record.OwnerKey)) ||
-			previous.RootCID != record.RootCID || record.Version < previous.Version {
+		if previous.RootCID != record.RootCID || record.Version < previous.Version {
+			return ErrANSConflict
+		}
+		if !ed25519.PublicKey(previous.OwnerKey).Equal(ed25519.PublicKey(record.OwnerKey)) && r.authorizer == nil {
 			return ErrANSConflict
 		}
 		if record.Version == previous.Version {
