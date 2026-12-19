@@ -8,7 +8,6 @@ import (
 	"io"
 	"strings"
 
-	"github.com/libp2p/go-libp2p/core/peer"
 )
 
 type MCPServer interface {
