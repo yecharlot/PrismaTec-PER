@@ -14,6 +14,7 @@ type ansOwnerTestAuthenticator struct{}
 func (ansOwnerTestAuthenticator) Authenticate(context.Context, string) error { return nil }
 
 type ansOwnerTestMutation struct{ key string }
+
 func (o ansOwnerTestMutation) Apply(state *MutableState) error {
 	state.Set(ANSOwnerPublicKeyStateKey, o.key)
 	return nil
