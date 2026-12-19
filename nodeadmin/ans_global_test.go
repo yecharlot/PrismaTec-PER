@@ -1,9 +1,13 @@
 package nodeadmin
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"path/filepath"
 	"testing"
 	"time"
@@ -33,7 +37,7 @@ func TestANSGlobalAdminPublishAndResolve(t *testing.T) {
 	router := &testANSValueRouter{}
 	global, err := per.NewANSGlobalDiscovery(registry, router)
 	if err != nil { t.Fatal(err) }
-	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil { t.Fatal(err) }
 	contentCID, err := per.ContentCID([]byte("PER app"))
 	if err != nil { t.Fatal(err) }
@@ -42,15 +46,23 @@ func TestANSGlobalAdminPublishAndResolve(t *testing.T) {
 		Version: 1, ContentCID: contentCID, UpdatedAt: time.Now().UTC(),
 	}, privateKey)
 	if err != nil { t.Fatal(err) }
-	_ = publicKey
 	server := &Server{cfg: Config{ANSRegistry: registry, ANSGlobal: global}}
-	if err := global.Publish(context.Background(), record); err != nil { t.Fatal(err) }
-	got, err := global.Resolve(context.Background(), record.Name)
+	body, err := json.Marshal(record)
 	if err != nil { t.Fatal(err) }
+	publishReq := httptest.NewRequest(http.MethodPost, "/api/v1/ans/global/publish", bytes.NewReader(body))
+	publishRes := httptest.NewRecorder()
+	server.handleANS(publishRes, publishReq)
+	if publishRes.Code != http.StatusOK { t.Fatalf("publish status=%d body=%s", publishRes.Code, publishRes.Body.String()) }
+
+	resolveReq := httptest.NewRequest(http.MethodGet, "/api/v1/ans/global/global.app.ans", nil)
+	resolveRes := httptest.NewRecorder()
+	server.handleANS(resolveRes, resolveReq)
+	if resolveRes.Code != http.StatusOK { t.Fatalf("resolve status=%d body=%s", resolveRes.Code, resolveRes.Body.String()) }
+	var got per.ANSRecord
+	if err := json.Unmarshal(resolveRes.Body.Bytes(), &got); err != nil { t.Fatal(err) }
 	if got.Name != record.Name || got.RootCID != record.RootCID || got.Version != record.Version {
 		t.Fatalf("unexpected resolved global record: %+v", got)
 	}
-	if server.cfg.ANSGlobal == nil { t.Fatal("global discovery not configured") }
 }
 
 func TestANSGlobalAdminUnavailableWithoutRouter(t *testing.T) {
