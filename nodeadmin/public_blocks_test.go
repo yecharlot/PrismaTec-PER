@@ -119,10 +119,37 @@ func TestAdminPublicRetrievalNeverFetchesPrivateCID(t *testing.T) {
 	request.Header.Set("Authorization", "Bearer "+server.cfg.AdminToken)
 	response := httptest.NewRecorder()
 	server.Handler().ServeHTTP(response, request)
-	if response.Code != http.StatusBadGateway {
+	if response.Code != http.StatusForbidden {
 		t.Fatalf("private retrieval status=%d body=%s", response.Code, response.Body.String())
 	}
 	if fetcher.calls != 0 {
 		t.Fatalf("private CID reached public fetcher %d times", fetcher.calls)
+	}
+}
+
+func TestAdminRemoteBlockRetrievalRejectsCIDMismatchWithoutPersisting(t *testing.T) {
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "mismatched-retrieval"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	requestedCID, err := per.ContentCID([]byte("requested content"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetcher := &fixedPublicBlockFetcher{content: []byte("different content")}
+	server := &Server{cfg: Config{Store: store, AdminToken: strings.Repeat("d", 48), PublicBlockFetcher: fetcher}}
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/blocks/"+requestedCID+"/retrieve", nil)
+	request.Header.Set("Authorization", "Bearer "+server.cfg.AdminToken)
+	response := httptest.NewRecorder()
+	server.Handler().ServeHTTP(response, request)
+	if response.Code != http.StatusBadGateway {
+		t.Fatalf("mismatched retrieval status=%d body=%s", response.Code, response.Body.String())
+	}
+	if exists, err := store.HasBlock(context.Background(), requestedCID); err != nil || exists {
+		t.Fatalf("mismatched payload persisted: exists=%t err=%v", exists, err)
+	}
+	if fetcher.calls != 1 {
+		t.Fatalf("fetch calls=%d, want 1", fetcher.calls)
 	}
 }
