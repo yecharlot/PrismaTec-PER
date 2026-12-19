@@ -218,18 +218,18 @@ func verifyANSRecord(record ANSRecord) error {
 	return nil
 }
 
-// Register validates the owner's signature and persists the record. Updates
-// must be strictly versioned, retain the same owner and RootCID, and cannot
-// overwrite a record with a stale version. The operation is serialized within
-// the owning PER process; it is not a distributed consensus primitive.
+// Register validates the owner's signature and, when configured, the RootCID
+// authority before persisting the record. Owner-key changes are accepted only
+// by an authorized registry after a valid PER ownership transfer. Updates
+// remain strictly versioned and RootCID-stable; this is not distributed consensus.
 func (r *ANSRegistry) Register(ctx context.Context, record ANSRecord) error {
 	return r.register(ctx, record, false)
 }
 
 // RegisterDiscovered accepts an owner-signed global record as a first-seen
-// checkpoint, even when its version is greater than one. It does not validate
-// the organism's evolution chain or authorize serving content; those checks
-// remain mandatory in the entity manifest/custody layer before use.
+// checkpoint, even when its ANS version is greater than one. When this registry
+// has a RootCID authorizer, the complete PER history is verified before the
+// checkpoint is stored, including ownership transfers.
 func (r *ANSRegistry) RegisterDiscovered(ctx context.Context, record ANSRecord) error {
 	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
 		return ErrANSInvalidRecord
