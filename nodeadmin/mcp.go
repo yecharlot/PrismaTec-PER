@@ -391,14 +391,22 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		return s.cfg.ANSRegistry.Resolve(ctx, "local", s.cfg.ANSNetworkID, name)
 	case "per.ans.global.resolve":
 		var name string
-		if err := json.Unmarshal(args["name"], &name); err != nil || strings.TrimSpace(name) == "" { return nil, fmt.Errorf("name is required") }
-		if s.cfg.ANSGlobal == nil { return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS") }
+		if err := json.Unmarshal(args["name"], &name); err != nil || strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("name is required")
+		}
+		if s.cfg.ANSGlobal == nil {
+			return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS")
+		}
 		return s.cfg.ANSGlobal.Resolve(ctx, name)
 	case "per.ans.global.publish":
 		var record per.ANSRecord
-		if err := json.Unmarshal(args["record"], &record); err != nil { return nil, fmt.Errorf("record must be a signed global ANS record object") }
+		if err := json.Unmarshal(args["record"], &record); err != nil {
+			return nil, fmt.Errorf("record must be a signed global ANS record object")
+		}
 		if s.cfg.ANSGlobal == nil { return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS") }
-		if err := s.cfg.ANSGlobal.Publish(ctx, record); err != nil { return nil, err }
+		if err := s.cfg.ANSGlobal.Publish(ctx, record); err != nil {
+			return nil, err
+		}
 		return map[string]any{"published": true, "scope": record.Scope, "name": record.Name, "root_cid": record.RootCID, "version": record.Version}, nil
 	case "per.ans.register":
 		var record per.ANSRecord
