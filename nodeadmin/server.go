@@ -371,6 +371,11 @@ func (s *Server) MCPHandler(next http.Handler, base MCPServer) http.Handler {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
+		accept := r.Header.Get("Accept")
+		if !strings.Contains(accept, "application/json") || !strings.Contains(accept, "text/event-stream") {
+			http.Error(w, "Accept must include application/json and text/event-stream", http.StatusNotAcceptable)
+			return
+		}
 		if !strings.Contains(r.Header.Get("Content-Type"), "application/json") {
 			http.Error(w, "content type must be application/json", http.StatusUnsupportedMediaType)
 			return
