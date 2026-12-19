@@ -41,7 +41,9 @@ type CommunicationCapabilities struct {
 	ObservedAt             time.Time
 	ExpiresAt              time.Time
 	IPFSProviderRecords    int
+	ProviderRecordPeers    []peer.ID
 	ReachableProviders     int
+	ReachableProviderPeers []peer.ID
 	BitswapProviders       []peer.ID
 	PERProviders           []peer.ID
 	PrivatePERProviders    []peer.ID
@@ -119,6 +121,7 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 			}
 			seen[provider.ID] = struct{}{}
 			result.IPFSProviderRecords++
+			result.ProviderRecordPeers = append(result.ProviderRecordPeers, provider.ID)
 			connectCtx, connectCancel := context.WithTimeout(probeCtx, defaultCommunicationProbeTimeout)
 			connectErr := i.host.Connect(connectCtx, provider)
 			connectCancel()
@@ -126,6 +129,7 @@ func (i *CommunicationIntelligence) ProbePublicCID(ctx context.Context, contentC
 				continue
 			}
 			result.ReachableProviders++
+			result.ReachableProviderPeers = append(result.ReachableProviderPeers, provider.ID)
 			if probePeerProtocol(probeCtx, i.host, provider.ID, bitswapProtocolIDs...) {
 				result.BitswapProviders = append(result.BitswapProviders, provider.ID)
 			}
