@@ -39,22 +39,34 @@ func TestANSGlobalAdminPublishAndResolve(t *testing.T) {
 	}
 	defer store.Close()
 	registry, err := per.NewANSRegistry(store)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	router := &testANSValueRouter{}
 	global, err := per.NewANSGlobalDiscovery(registry, router)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	_, privateKey, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	contentCID, err := per.ContentCID([]byte("PER app"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	record, err := per.SignANSRecord(per.ANSRecord{
 		Scope: per.ANSScopeGlobal, Name: "global.app.ans", RootCID: per.RootCID("root-global"),
 		Version: 1, ContentCID: contentCID, UpdatedAt: time.Now().UTC(),
 	}, privateKey)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := &Server{cfg: Config{ANSRegistry: registry, ANSGlobal: global}}
 	body, err := json.Marshal(record)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	publishReq := httptest.NewRequest(http.MethodPost, "/api/v1/ans/global/publish", bytes.NewReader(body))
 	publishRes := httptest.NewRecorder()
 	server.handleANS(publishRes, publishReq)
