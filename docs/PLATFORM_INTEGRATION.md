@@ -11,19 +11,22 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 | Subsistema | Código existente | Límite actual |
 |---|---|---|
 | Identidad y evolución | `runtime/transition.go`, `runtime/ipfs_store.go` | Las mutaciones confirmadas deben usar `Entity.RequestTransition`. |
-| Contenido | `IPFSStore.PutBlock/GetBlock/GetPublicBlock/Pin/HasBlock` | No hay todavía catálogo administrativo completo de archivos ni UX de carga/recuperación. |
+| Contenido | `IPFSStore` + `nodeadmin/blocks.go` | Carga, catálogo, inspección y descarga CID autenticados; en esta rama se añade descubrimiento DHT y recuperación individual Bitswap con verificación CID. Límite del panel: 4 MiB por bloque. |
 | ANS | `runtime/ans.go`, `ans_global.go`, `ans_network.go`, `ans_http.go` | Registros firmados y propagación existen; no equivalen a DNS público ni prueban disponibilidad global o retención autónoma. |
 | AOS | `aos_manifest.go`, `aos_contracts.go`, `aos_assembly.go`, `aos_definition.go` | Validación, resolución, composición y definición versionada existen; assembly no despliega ni ejecuta código. |
-| Control plane | `nodeadmin/server.go`, `dashboard.go`, `mcp.go` | Estado, peers, LispAI y AOS declarativo; faltan operaciones de datos, catálogo de proveedores y ciclo de vida de aplicaciones. |
+| Control plane | `nodeadmin/server.go`, `dashboard.go`, `mcp.go` | Estado, peers, LispAI, AOS declarativo y Data Explorer; esta rama añade proveedores por CID y recuperación remota vía HTTP/MCP. El ciclo de vida de aplicaciones sigue pendiente. |
 | Almacenamiento remoto | Cloudflare Durable Objects y mirror | Persistencia remota; no es un peer libp2p ni un runtime de aplicaciones. |
 
 ## Contratos de integración
 
 ### 1. Data Explorer
 
-- Carga de contenido mediante el nodo autenticado.
-- Calcular CIDv1/raw/SHA-256 con el formato de PER y persistir el bloque.
-- Recuperación siempre verificando que el contenido devuelto corresponde al CID solicitado.
+- Carga de contenido mediante el nodo autenticado; calcula CIDv1/raw/SHA-256 y persiste el bloque.
+- Catálogo, inspección y descarga de bloques locales; la interfaz administrativa limita cargas y recuperaciones individuales a 4 MiB.
+- En esta rama, `GET /api/v1/blocks/{cid}/providers` consulta Amino DHT, conecta proveedores y negocia Bitswap 1.2.0; separa anuncios, peers alcanzables y peers compatibles.
+- `POST /api/v1/blocks/{cid}/retrieve` recupera el bloque por Bitswap, verifica el CID completo y lo fija en el almacén activo.
+- MCP ofrece las mismas operaciones como `per.data.providers` y `per.data.retrieve`.
+- Esta recuperación es de bloques individuales; no debe confundirse con recuperación completa de una entidad ni con autorización de custodia.
 - Catálogo debe distinguir bloque local, pin local, bloque privado y ubicación remota confirmada.
 - En almacenes Cloudflare compartidos, API y MCP exponen `storage_scope` (`node_local`, `shared_backend` o `local_and_shared_backend`); un pin compartido no se presenta como custodia exclusiva del nodo.
 - Nunca anunciar un proveedor por el mero hecho de conocer un CID.
@@ -34,7 +37,8 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 
 - Un peer conectado no es necesariamente custodio de un bloque.
 - Una entrada DHT no demuestra disponibilidad.
-- Una ubicación se considera confirmada solo después de una consulta de disponibilidad y, cuando proceda, recuperación y verificación CID.
+- El endpoint de proveedores distingue registro DHT, conexión y negociación real del protocolo Bitswap; no afirma que el bloque se haya recuperado.
+- Una copia remota solo se confirma tras transferencia completa y verificación CID; el bloque recuperado queda fijado localmente.
 - El panel mostrará por separado peers conectados, peers conocidos, proveedores anunciados y proveedores verificados.
 
 ### 3. ANS
@@ -70,8 +74,8 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 
 ## Secuencia de implementación
 
-1. **Data Explorer:** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
-2. **Provider inventory:** vincular RootCID/ContentCID con proveedores y confirmar disponibilidad mediante prueba de recuperación.
+1. **Data Explorer (base integrada):** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
+2. **Provider inventory / recuperación de bloques (esta rama):** consulta DHT, conexión, negociación Bitswap, recuperación CID-verificada y pin local. La vinculación con RootCID y la recuperación de DAG completo siguen siendo el paso siguiente.
 3. **ANS operational path:** crear/actualizar/resolver nombres desde panel y MCP; servir una app estática de prueba desde un nodo.
 4. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
 5. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
