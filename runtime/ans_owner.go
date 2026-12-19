@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	ANSOwnerPublicKeyStateKey = "per.ans.owner.ed25519"
+	ANSOwnerPublicKeyStateKey         = "per.ans.owner.ed25519"
 	ansOwnerTransferSignatureStateKey = "per.ans.owner.transfer.signature"
 )
 
@@ -117,18 +117,18 @@ func validateANSOwnerTransition(root RootCID, version uint64, request Transition
 
 // ANSRecordAuthorizer verifies the complete entity history before accepting an
 // ANS record. A provider/custodian signature alone never grants name ownership.
-type ANSRecordAuthorizer struct {
+type RootANSRecordAuthorizer struct {
 	records RecordLoader
 }
 
-func NewANSRecordAuthorizer(records RecordLoader) (*ANSRecordAuthorizer, error) {
+func NewANSRecordAuthorizer(records RecordLoader) (*RootANSRecordAuthorizer, error) {
 	if records == nil {
 		return nil, ErrInvalidConfig
 	}
-	return &ANSRecordAuthorizer{records: records}, nil
+	return &RootANSRecordAuthorizer{records: records}, nil
 }
 
-func (a *ANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans ANSRecord) error {
+func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans ANSRecord) error {
 	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 ||
 		len(ans.OwnerKey) != ed25519.PublicKeySize || verifyANSRecord(ans) != nil {
 		return ErrANSUnauthorized
