@@ -43,6 +43,15 @@ MCP validates bearer credentials and the Origin header. This increment supports 
 
 The evaluator remains bounded and pure: `recordar` / `borrar` produce proposals. The control plane applies only those typed proposals inside a PER transition; it does not evaluate shell commands, load native plugins or grant operating-system access.
 
+### RootCID entity synchronization
+- Inspect a locally persisted entity manifest by stable RootCID.
+- Publish a locally stored entity's signed manifest and announce every block in its commit, record, outbox, cognition and AOS dependency DAG.
+- Recover a complete remote entity through the existing `EntitySync` runtime: provider discovery, signed manifest verification, explicit custody authorization, CID-checked block transfer, causal/outbox/cognition/AOS validation, then atomic installation.
+- HTTP routes: `GET /api/v1/entities/{rootCID}`, `POST /api/v1/entities/{rootCID}/provide` and `POST /api/v1/entities/{rootCID}/sync`.
+- MCP tools: `per.entity.inspect`, `per.entity.provide` and `per.entity.sync`.
+- Recovery fails closed unless the remote PeerID is explicitly authorized for that RootCID. `PER_PROVIDER_CUSTODY_ALLOWLIST` accepts `rootCID=peerID[,peerID];rootCID2=peerID`. An unset value allows publication but denies remote recovery.
+- Publishing does not grant custody authority; provider discovery, manifest signature and custody authorization remain separate checks.
+
 ### LISPAI-AOS
 - Compile and stage a manifest candidate by CID.
 - Activate a definition using `RequestTransition` with capability `aos:define` and an exact expected version.
@@ -53,6 +62,9 @@ AOS activation changes the declarative definition associated with the control en
 
 ### MCP tool names
 
+- `per.entity.inspect`
+- `per.entity.provide`
+- `per.entity.sync`
 - `per.node.status`
 - `per.node.peers`
 - `per.node.connect_peer`
@@ -91,6 +103,9 @@ PER_ADMIN_HTTP_ADDR=127.0.0.1:8788
 PER_ADMIN_TOKEN=<generated secret>
 PER_MCP_TOKEN=<generated secret>
 PER_ADMIN_ALLOWED_ORIGIN=
+# Optional; leave empty to allow publication but deny remote entity recovery.
+# Quote the complete value because semicolons are part of the list syntax.
+PER_PROVIDER_CUSTODY_ALLOWLIST='rootCID=peerID[,peerID];rootCID2=peerID'
 ```
 
 If both tokens are absent, the management listener remains disabled. If only one is present, node startup fails closed.
