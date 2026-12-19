@@ -180,8 +180,8 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 				!ed25519.Verify(ed25519.PublicKey(oldKey), payload, signature) {
 				return ErrCorruptRecord
 			}
-			// A new owner cannot backdate a name record to a version before
-			// the transition that established that owner's authority.
+			// A new owner cannot bind an ANS record to a PER entity version
+			// before the transition that established that owner's authority.
 			ownerAuthorityVersion = version
 		} else if currentSignature != previousSignature {
 			return ErrCorruptRecord
