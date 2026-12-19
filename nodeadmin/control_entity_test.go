@@ -36,6 +36,25 @@ func TestControlEntityCommitsAndRecoversLispAIProposals(t *testing.T) {
 	if evidence.ToVersion != 1 {
 		t.Fatalf("committed version=%d, want 1", evidence.ToVersion)
 	}
+	server := &Server{cfg: Config{Entity: entity, ActorID: ControlActorID}}
+	activation, err := server.activateAOS(ctx, `(flow sample (version "1.0.0") (orge worker (kind service)))`, 1, "test-aos-transition-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if activation["committed"] != true || entity.Snapshot().Version != 2 {
+		t.Fatalf("AOS activation did not commit: result=%v version=%d", activation, entity.Snapshot().Version)
+	}
+	definitionCID := entity.AOSDefinitionCID()
+	if definitionCID == "" {
+		t.Fatal("AOS definition CID was not attached to the committed entity")
+	}
+	definition, err := store.GetAOSDefinitionBlock(ctx, definitionCID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if definition.EffectiveEntityVersion != 2 || definition.Manifest.Name != "sample" {
+		t.Fatalf("unexpected recovered AOS definition: %+v", definition)
+	}
 	value, ok := entity.Snapshot().Value("runtime.flag")
 	if !ok || value != `"active"` {
 		t.Fatalf("committed state value=%q, exists=%v", value, ok)
@@ -48,8 +67,11 @@ func TestControlEntityCommitsAndRecoversLispAIProposals(t *testing.T) {
 	if recovered.Identity().RootCID != entity.Identity().RootCID {
 		t.Fatal("control entity RootCID changed during recovery")
 	}
-	if recovered.Snapshot().Version != 1 {
-		t.Fatalf("recovered version=%d, want 1", recovered.Snapshot().Version)
+	if recovered.Snapshot().Version != 2 {
+		t.Fatalf("recovered version=%d, want 2", recovered.Snapshot().Version)
+	}
+	if recovered.AOSDefinitionCID() != definitionCID {
+		t.Fatal("AOS definition CID was not recovered")
 	}
 	if got, ok := recovered.Snapshot().Value("runtime.flag"); !ok || got != `"active"` {
 		t.Fatalf("recovered state value=%q, exists=%v", got, ok)
