@@ -240,6 +240,23 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("configure local ANS registry: %w", err)
 		}
+		var ansGlobal *per.ANSGlobalDiscovery
+		ansBootstrapPeers, peerErr := parseRelayPeers(os.Getenv("PER_ANS_BOOTSTRAP_PEERS"))
+		if peerErr != nil { return fmt.Errorf("parse PER_ANS_BOOTSTRAP_PEERS: %w", peerErr) }
+		if len(ansBootstrapPeers) > 0 {
+			ansDHTStore, openErr := per.OpenPublicIPFSDHTDatastore(filepath.Join(dataDir, "ans-dht"))
+			if openErr != nil { return fmt.Errorf("open dedicated ANS Kademlia datastore: %w", openErr) }
+			defer ansDHTStore.Close()
+			ansRouter, routerErr := per.NewANSKademliaRouter(ctx, per.ANSKademliaConfig{Host: h, Datastore: ansDHTStore, BootstrapPeers: ansBootstrapPeers, Mode: dht.ModeAutoServer})
+			if routerErr != nil { return fmt.Errorf("create PER ANS Kademlia router: %w", routerErr) }
+			defer ansRouter.Close()
+			if routerErr = ansRouter.Bootstrap(ctx); routerErr != nil { return fmt.Errorf("bootstrap PER ANS Kademlia router: %w", routerErr) }
+			ansGlobal, routerErr = per.NewANSGlobalDiscovery(ansRegistry, ansRouter)
+			if routerErr != nil { return fmt.Errorf("configure global ANS discovery: %w", routerErr) }
+			log.Printf("PER_ANS_GLOBAL=enabled bootstrap_peers=%d protocol=%s", len(ansBootstrapPeers), per.ANSKademliaProtocolPrefix)
+		} else {
+			log.Printf("PER_ANS_GLOBAL=disabled reason=PER_ANS_BOOTSTRAP_PEERS_not_configured")
+		}
 		ansNetworkID := strings.TrimSpace(os.Getenv("PER_PROVIDER_NETWORK_ID"))
 		if ansNetworkID == "" {
 			ansNetworkID = dhtNamespace
@@ -266,7 +283,7 @@ func run() error {
 		admin, err := nodeadmin.New(nodeadmin.Config{
 			Host: h, Router: router, Store: store, Entity: adminEntity,
 			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher, EntitySync: entitySync,
-			ANSRegistry: ansRegistry, ANSNetworkID: ansNetworkID,
+			ANSRegistry: ansRegistry, ANSNetworkID: ansNetworkID, ANSGlobal: ansGlobal,
 			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
