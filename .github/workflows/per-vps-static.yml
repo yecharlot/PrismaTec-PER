@@ -75,14 +75,18 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Ensure this build is still the current main commit
+        id: freshness
         run: |
           git fetch --no-tags origin main
           MAIN_SHA="$(git rev-parse FETCH_HEAD)"
           if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
             echo "Skipping stale publication: built $GITHUB_SHA, current main is $MAIN_SHA."
-            exit 1
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Update rolling VPS release tag to the exact built commit
+        if: steps.freshness.outputs.current == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -93,6 +97,7 @@ jobs:
           git tag -f vps-latest FETCH_HEAD
           git push origin refs/tags/vps-latest --force
       - name: Publish static binaries
+        if: steps.freshness.outputs.current == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: vps-latest
