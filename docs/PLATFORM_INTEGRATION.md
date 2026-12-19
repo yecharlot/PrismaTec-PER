@@ -1,0 +1,99 @@
+# PER Platform Integration Contract
+
+Estado: diseño de integración incremental. Este documento no declara terminadas las capacidades que enumera.
+
+## Objetivo
+
+Unificar en el plano de control PER la administración de contenido, nodos, ANS, aplicaciones, contratos AOS y ejecución aislada. PER sigue siendo la autoridad de identidad, custodia, autorización, evolución y recuperación. Los demás componentes se conectan mediante adaptadores explícitos; no se crean rutas paralelas de mutación.
+
+## Inventario verificado en el código de PER
+
+| Subsistema | Código existente | Límite actual |
+|---|---|---|
+| Identidad y evolución | `runtime/transition.go`, `runtime/ipfs_store.go` | Las mutaciones confirmadas deben usar `Entity.RequestTransition`. |
+| Contenido | `IPFSStore.PutBlock/GetBlock/GetPublicBlock/Pin/HasBlock` | No hay todavía catálogo administrativo completo de archivos ni UX de carga/recuperación. |
+| ANS | `runtime/ans.go`, `ans_global.go`, `ans_network.go`, `ans_http.go` | Registros firmados y propagación existen; no equivalen a DNS público ni prueban disponibilidad global o retención autónoma. |
+| AOS | `aos_manifest.go`, `aos_contracts.go`, `aos_assembly.go`, `aos_definition.go` | Validación, resolución, composición y definición versionada existen; assembly no despliega ni ejecuta código. |
+| Control plane | `nodeadmin/server.go`, `dashboard.go`, `mcp.go` | Estado, peers, LispAI y AOS declarativo; faltan operaciones de datos, catálogo de proveedores y ciclo de vida de aplicaciones. |
+| Almacenamiento remoto | Cloudflare Durable Objects y mirror | Persistencia remota; no es un peer libp2p ni un runtime de aplicaciones. |
+
+## Contratos de integración
+
+### 1. Data Explorer
+
+- Carga de contenido mediante el nodo autenticado.
+- Calcular CIDv1/raw/SHA-256 con el formato de PER y persistir el bloque.
+- Recuperación siempre verificando que el contenido devuelto corresponde al CID solicitado.
+- Catálogo debe distinguir bloque local, pin local, bloque privado y ubicación remota confirmada.
+- Nunca anunciar un proveedor por el mero hecho de conocer un CID.
+- Los bloques privados no se sirven por el endpoint público de contenido.
+- La primera versión no promete nombres de archivo persistentes ni búsqueda full-text hasta que exista un índice de metadatos durable.
+
+### 2. Inventario de nodos y proveedores
+
+- Un peer conectado no es necesariamente custodio de un bloque.
+- Una entrada DHT no demuestra disponibilidad.
+- Una ubicación se considera confirmada solo después de una consulta de disponibilidad y, cuando proceda, recuperación y verificación CID.
+- El panel mostrará por separado peers conectados, peers conocidos, proveedores anunciados y proveedores verificados.
+
+### 3. ANS
+
+- Mantener separados los namespaces local y global.
+- Cada registro conserva firma Ed25519, RootCID, versión monotónica y ContentCID.
+- Actualizar nombres requiere comprobar titularidad y versión; no se permite sobrescritura silenciosa.
+- La resolución de un nombre no otorga permisos ni sustituye la autorización del organismo.
+- El serving web debe pasar por `ANSRecordAuthorizer` y leer contenido verificado desde el almacén.
+- El objetivo de publicación de apps será `nombre.app.ans`; su nombre estable no dependerá de una IP de VPS.
+
+### 4. Aplicaciones y contratos AOS
+
+- AOSManifest sigue siendo la descripción canónica y versionada.
+- `ResolveAOSContracts` exige bindings explícitos y versiones exactas.
+- `AssembleAOSManifest` produce un plan; no se interpreta como despliegue o ejecución.
+- Una activación de definición sigue pasando por `RequestTransition`.
+- El placement se registra como intención hasta que el nodo destino confirme recepción, validación y disponibilidad.
+- Un despliegue solo se marca activo tras comprobar el artefacto por CID en el nodo destino.
+
+### 5. Ejecución aislada
+
+- WASM es la primera unidad de ejecución portable.
+- El adaptador de ejecución deberá imponer capacidades concedidas por PER, límites de memoria, tiempo, tamaño de entrada/salida y ausencia de acceso implícito al host.
+- Las capacidades declaradas en un manifiesto AOS son descriptivas; no conceden autoridad.
+- No se ejecutan comandos shell, binarios nativos ni plugins Go arbitrarios desde el panel.
+
+### 6. MCP
+
+- Las herramientas MCP deben llamar a los mismos servicios del plano HTTP, no implementar una segunda lógica.
+- Lecturas pueden ser directas; mutaciones requieren autenticación, capacidad, expected version y evidencia según corresponda.
+- Operaciones de publicación/despliegue deben ser idempotentes o incluir un identificador de operación.
+
+## Secuencia de implementación
+
+1. **Data Explorer:** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
+2. **Provider inventory:** vincular RootCID/ContentCID con proveedores y confirmar disponibilidad mediante prueba de recuperación.
+3. **ANS operational path:** crear/actualizar/resolver nombres desde panel y MCP; servir una app estática de prueba desde un nodo.
+4. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
+5. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
+6. **PER Studio:** unificar estado de red, datos, ANS, contratos, aplicaciones, logs y pruebas.
+
+## Criterios de aceptación de extremo a extremo
+
+- Subir un archivo en el nodo A produce un CID verificable y visible en el catálogo.
+- Descargarlo desde el nodo A reproduce exactamente el hash/CID original.
+- El nodo B obtiene el bloque desde A por el mecanismo de intercambio y verifica el mismo CID.
+- El panel distingue correctamente dónde existe una copia comprobada y dónde solo hay un anuncio.
+- Registrar `demo.app.ans` requiere firma y autoridad; resolverlo devuelve el RootCID y ContentCID esperados.
+- El HTTP serving de ANS entrega el contenido correcto y rechaza contenido ausente, privado o no autorizado.
+- Un manifiesto AOS con binding incompatible falla antes de activación.
+- Un contrato/definición AOS activado se recupera con su versión y bloque inmutable tras reinicio.
+- Una app WASM se ejecuta con capacidades explícitas y límites; no puede acceder al host fuera de ellas.
+- Las mismas operaciones de lectura y mutación están disponibles por HTTP y MCP con idénticas reglas de autoridad.
+
+## Reglas de entrega
+
+- Trabajar en ramas y PR; no modificar `main` directamente.
+- No mezclar cambios de arquitectura con pruebas de interoperabilidad no relacionadas.
+- Cada etapa incluye pruebas unitarias, de integración y, cuando aplique, pruebas entre dos procesos/nodos.
+- Ejecutar al menos tres ciclos de verificación para cambios de código: suite dirigida, suite completa/race y revisión de regresiones/seguridad.
+- No activar servicios facturables ni cambiar configuración de Cloudflare/VPS sin autorización específica.
+- Documentar claramente qué está implementado, qué está probado y qué sigue siendo una limitación.
