@@ -1,7 +1,9 @@
 package nodeadmin
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -69,5 +71,48 @@ func TestAdminBlockExplorerUploadCatalogAndDownload(t *testing.T) {
 	}
 	if string(body) != "PER explorer test payload" {
 		t.Fatalf("downloaded=%q", body)
+	}
+}
+
+func TestDataMCPToolsPutListAndGet(t *testing.T) {
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "mcp-blocks"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server := &Server{cfg: Config{Store: store}}
+	payload := []byte("MCP data tool round trip")
+	encoded, err := json.Marshal(base64.StdEncoding.EncodeToString(payload))
+	if err != nil {
+		t.Fatal(err)
+	}
+	put, err := server.callNodeTool(t.Context(), "per.data.put", map[string]json.RawMessage{"content_base64": encoded})
+	if err != nil {
+		t.Fatal(err)
+	}
+	putResult := put.(map[string]any)
+	contentCID, ok := putResult["cid"].(string)
+	if !ok || contentCID == "" {
+		t.Fatalf("invalid put result: %#v", put)
+	}
+	listed, err := server.callNodeTool(t.Context(), "per.data.list", map[string]json.RawMessage{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(fmt.Sprint(listed), contentCID) {
+		t.Fatalf("catalog omitted CID %s: %#v", contentCID, listed)
+	}
+	cidJSON, _ := json.Marshal(contentCID)
+	got, err := server.callNodeTool(t.Context(), "per.data.get", map[string]json.RawMessage{"cid": cidJSON})
+	if err != nil {
+		t.Fatal(err)
+	}
+	getResult := got.(map[string]any)
+	decoded, err := base64.StdEncoding.DecodeString(getResult["content_base64"].(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(decoded) != string(payload) {
+		t.Fatalf("MCP get=%q, want %q", decoded, payload)
 	}
 }
