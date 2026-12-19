@@ -56,7 +56,7 @@ func (d *ANSGlobalDiscovery) Publish(ctx context.Context, record ANSRecord) erro
 	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
 		return ErrANSInvalidRecord
 	}
-	if err := verifyANSRecord(record); err != nil {
+	if err := d.registry.authorizeRecord(ctx, record); err != nil {
 		return err
 	}
 	key, err := ansGlobalRoutingKey(record.Name)
@@ -101,10 +101,17 @@ func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecor
 		if record.Scope != ANSScopeGlobal || record.Name != name || record.NetworkID != "" {
 			return ANSRecord{}, ErrCorruptRecord
 		}
-		if record.Tombstone {
-			return ANSRecord{}, ErrANSNotFound
+		// A durable checkpoint signed by a previous owner must not mask a
+		// newer globally published record after a legitimate PER transfer.
+		if d.registry.authorizer == nil || d.registry.authorizer.AuthorizeANSRecord(ctx, record) == nil {
+			if record.Tombstone {
+				return ANSRecord{}, ErrANSNotFound
+			}
+			return record, nil
 		}
-		return record, nil
+		// Continue to the routing layer. RegisterDiscovered below will verify
+		// the replacement record against the same RootCID authority.
+
 	}
 	if !errors.Is(err, datastore.ErrNotFound) {
 		return ANSRecord{}, err
