@@ -46,7 +46,9 @@ func (s *Server) handleEntities(w http.ResponseWriter, r *http.Request) {
 		}
 		result := entityManifestResponse(manifest, s.blockStorageScope(), "published")
 		result["published"] = true
-		result["provider_peer_id"] = s.cfg.Host.ID().String()
+		if s.cfg.Host != nil {
+			result["provider_peer_id"] = s.cfg.Host.ID().String()
+		}
 		writeJSON(w, result)
 	case len(parts) == 2 && parts[1] == "sync" && r.Method == http.MethodPost:
 		if s.cfg.EntitySync == nil {
