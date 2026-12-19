@@ -43,8 +43,10 @@ type ANSProvider struct {
 }
 
 // ANSRecord binds a human-readable ANS name to a persistent PER organism and
-// one immutable application content version. Local records require NetworkID;
-// global records use the global namespace. The owner signs every mutation.
+// one immutable application content version. Version is the ANS name revision;
+// EntityVersion is the PER organism snapshot whose owner key authorized it.
+// They are independent counters. Local records require NetworkID; global
+// records use the global namespace. The owner signs every mutation.
 type ANSRecord struct {
 	Scope      ANSScope      `json:"scope"`
 	NetworkID  string        `json:"network_id,omitempty"`
