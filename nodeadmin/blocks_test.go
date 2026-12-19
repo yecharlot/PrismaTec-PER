@@ -136,3 +136,21 @@ func TestDataMCPToolsRejectEmptyAndOversizedPayloads(t *testing.T) {
 		t.Fatal("oversized MCP payload was accepted")
 	}
 }
+
+func TestBlockStorageScopeReflectsConfiguredBackend(t *testing.T) {
+	tests := []struct {
+		mode string
+		want string
+	}{
+		{mode: "pebble", want: "node_local"},
+		{mode: "cloudflare", want: "shared_backend"},
+		{mode: "mirror", want: "local_and_shared_backend"},
+		{mode: "", want: "node_local"},
+	}
+	for _, test := range tests {
+		server := &Server{cfg: Config{StorageMode: test.mode}}
+		if got := server.blockStorageScope(); got != test.want {
+			t.Errorf("mode %q: scope=%q, want %q", test.mode, got, test.want)
+		}
+	}
+}
