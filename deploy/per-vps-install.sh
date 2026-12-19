@@ -41,9 +41,8 @@ curl --fail --location --retry 3 --silent --show-error "$BASE_URL/$BIN_NAME" -o 
 curl --fail --location --retry 3 --silent --show-error "$BASE_URL/$BIN_NAME.sha256" -o "$TMP_DIR/$BIN_NAME.sha256"
 
 EXPECTED="$(tr -d '[:space:]' < "$TMP_DIR/$BIN_NAME.sha256")"
-ACTUAL="$(sha256sum "$TMP_DIR/$BIN_NAME" | awk '{print $1}')"
 [[ "$EXPECTED" =~ ^[[:xdigit:]]{64}$ ]] || fail "Release checksum file is invalid."
-[[ "$ACTUAL" == "$EXPECTED" ]] || fail "Static binary SHA-256 verification failed."
+printf '%s  %s\\n' "$EXPECTED" "$TMP_DIR/$BIN_NAME" | sha256sum --check --status || fail "Static binary SHA-256 verification failed."
 
 mkdir -p "$APP_HOME/bin" "$APP_HOME/data" "$APP_HOME/logs"
 install -m 0755 "$TMP_DIR/$BIN_NAME" "$APP_HOME/bin/per-node"
