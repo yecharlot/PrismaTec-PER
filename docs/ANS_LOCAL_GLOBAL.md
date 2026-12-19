@@ -26,9 +26,10 @@ public Amino/IPFS DHT.
 
 ## Signed record and authority
 
-Each record contains scope, name, RootCID, monotonic version, immutable
-ContentCID, optional provider hints, Ed25519 owner public key, timestamp and
-signature. The owner signs every registration/update. Updates must preserve
+Each record contains scope, name, RootCID, ANS name revision (`Version`),
+PER entity snapshot (`EntityVersion`), immutable ContentCID, optional provider
+hints, Ed25519 owner public key, timestamp and signature. `Version` and
+`EntityVersion` are independent counters. The owner signs every registration/update. Updates must preserve
 the owner key and RootCID and advance the version. Same-version forks and stale
 updates are rejected. Tombstones are signed records with no ContentCID.
 
@@ -81,9 +82,13 @@ Authenticated interfaces:
 - MCP `per.ans.global.publish`
 - MCP `per.ans.global.resolve`
 
-Publishing requires a complete owner-signed global ANS record. The node never
-receives the owner's private key. Global resolution verifies the signed record
-and caches a durable checkpoint locally. Kademlia transports and selects
+Publishing requires a complete owner-signed global ANS record and the
+history-backed RootCID authorizer. A registry configured with that authorizer
+accepts an owner-key change only when the new record is signed by the key
+committed by a valid PER ownership transfer. The node never receives the
+owner's private key. Global resolution verifies the signed record, validates
+cached checkpoints against current RootCID authority, and refreshes a stale
+previous-owner checkpoint from Kademlia before caching the replacement. Kademlia transports and selects
 records; it is not distributed consensus, DNS delegation, or a guarantee of
 long-term retention. The current integration has process-restart and
 independent-process recovery tests, but a production deployment still needs
