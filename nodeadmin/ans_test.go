@@ -2,7 +2,6 @@ package nodeadmin
 
 import (
 	"bytes"
-	"context"
 	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/json"
@@ -95,7 +94,7 @@ func TestANSAdminRejectsGlobalAndWrongNetworkRecords(t *testing.T) {
 	}
 }
 
-func TestANSAdminRejectsTamperedSignatureAndStaleVersion(t *testing.T) {
+func TestANSAdminRejectsTamperedSignature(t *testing.T) {
 	server, record := newANSAdminFixture(t)
 	record.Signature[0] ^= 0xff
 	body, _ := json.Marshal(record)
@@ -106,5 +105,4 @@ func TestANSAdminRejectsTamperedSignatureAndStaleVersion(t *testing.T) {
 		t.Fatalf("tampered record status=%d body=%s", response.Code, response.Body.String())
 	}
 
-	_ = context.Background()
 }
