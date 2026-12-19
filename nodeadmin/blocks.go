@@ -16,10 +16,12 @@ type blockItem struct {
 	Private bool   `json:"private"`
 }
 
-// handleBlocks exposes the node-local content catalog and CID-verified block
-// transfer. It is mounted behind adminAuth; this is an administrative API,
-// not a public IPFS gateway.
-func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
+// handleBlocks exposes the active datastore catalog and CID-verified block
+// transfer. Cloudflare-backed modes may share this namespace across nodes, so
+// responses identify the storage scope instead of claiming node-local custody.
+// It is mounted behind adminAuth, not a public IPFS gateway.
+
+func (s *Server) blockStorageScope() string {\n\tswitch strings.ToLower(strings.TrimSpace(s.cfg.StorageMode)) {\n\tcase "cloudflare":\n\t\treturn "shared_backend"\n\tcase "mirror":\n\t\treturn "local_and_shared_backend"\n\tdefault:\n\t\treturn "node_local"\n\t}\n}\n\nfunc (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/v1/blocks" && r.Method == http.MethodGet:
 		cids, err := s.cfg.Store.ListPinnedBlocks(r.Context())
@@ -41,7 +43,7 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 			}
 			items = append(items, blockItem{CID: contentCID, Bytes: len(content), Pinned: true, Private: private})
 		}
-		writeJSON(w, map[string]any{"blocks": items, "count": len(items)})
+		writeJSON(w, map[string]any{"blocks": items, "count": len(items), "storage_scope": s.blockStorageScope()})
 	case r.URL.Path == "/api/v1/blocks" && r.Method == http.MethodPost:
 		if r.ContentLength > maxAdminBlockBytes {
 			http.Error(w, "block exceeds 4 MiB limit", http.StatusRequestEntityTooLarge)
@@ -64,7 +66,7 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusCreated)
-		writeJSON(w, blockItem{CID: contentCID, Bytes: len(content), Pinned: true})
+		writeJSON(w, map[string]any{"cid": contentCID, "bytes": len(content), "pinned": true, "storage_scope": s.blockStorageScope()})
 	case strings.HasPrefix(r.URL.Path, "/api/v1/blocks/"):
 		parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/blocks/"), "/")
 		if len(parts) == 2 && parts[1] == "pin" && r.Method == http.MethodPost {
@@ -72,7 +74,7 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, fmt.Sprintf("cannot pin block: %v", err), http.StatusNotFound)
 				return
 			}
-			writeJSON(w, blockItem{CID: parts[0], Pinned: true})
+			writeJSON(w, map[string]any{"cid": parts[0], "pinned": true, "storage_scope": s.blockStorageScope()})
 			return
 		}
 		if len(parts) == 1 && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
