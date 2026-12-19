@@ -47,6 +47,7 @@ type Config struct {
 	EntitySync         EntitySynchronizer
 	ANSRegistry        *per.ANSRegistry
 	ANSNetworkID       string
+	ANSGlobal          *per.ANSGlobalDiscovery
 	Entity             *per.Entity
 	ActorID            string
 	DataDir            string
