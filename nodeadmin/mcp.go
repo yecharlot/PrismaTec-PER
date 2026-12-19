@@ -277,11 +277,11 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, err
 		}
 		return map[string]any{
-			"cid":                         contentCID,
-			"provider_record_count":       capabilities.IPFSProviderRecords,
+			"cid":                          contentCID,
+			"provider_record_count":        capabilities.IPFSProviderRecords,
 			"provider_records":             s.providerPeerDetails(capabilities.ProviderRecordPeers),
 			"reachable_provider_count":     capabilities.ReachableProviders,
-			"reachable_providers":           s.providerPeerDetails(capabilities.ReachableProviderPeers),
+			"reachable_providers":          s.providerPeerDetails(capabilities.ReachableProviderPeers),
 			"bitswap_compatible_providers": s.providerPeerDetails(capabilities.BitswapProviders),
 			"per_exchange_providers":       s.providerPeerDetails(capabilities.PERProviders),
 			"private_per_providers":        s.providerPeerDetails(capabilities.PrivatePERProviders),
