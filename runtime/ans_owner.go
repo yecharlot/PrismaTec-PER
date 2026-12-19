@@ -115,8 +115,8 @@ func validateANSOwnerTransition(root RootCID, version uint64, request Transition
 	return nil
 }
 
-// ANSRecordAuthorizer verifies the complete entity history before accepting an
-// ANS record. A provider/custodian signature alone never grants name ownership.
+// RootANSRecordAuthorizer verifies the complete entity history before accepting
+// an ANS record. A provider/custodian signature alone never grants name ownership.
 type RootANSRecordAuthorizer struct {
 	records RecordLoader
 }
@@ -140,22 +140,25 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 	if len(records) == 0 || ans.Version > uint64(len(records)) {
 		return ErrANSUnauthorized
 	}
-	var previousKey, previousSignature string
-	var bindingVersion uint64
+
+	var previousKey, previousSignature, previousEvidenceHash string
+	var ownerAuthorityVersion uint64
 	for index, record := range records {
 		version := uint64(index + 1)
-		if record.Identity.RootCID != ans.RootCID || record.Snapshot.Version != version ||
+		if record.Identity.RootCID != ans.RootCID ||
+			record.Snapshot.Version != version ||
+			record.Evidence.FromVersion != version-1 ||
+			record.Evidence.PreviousHash != previousEvidenceHash ||
 			verifyRecord(record) != nil {
 			return ErrCorruptRecord
 		}
+		previousEvidenceHash = record.Evidence.Hash
+
 		state := record.Snapshot.Data()
 		currentKey, exists := state[ANSOwnerPublicKeyStateKey]
 		currentSignature := state[ansOwnerTransferSignatureStateKey]
 		if !exists || currentKey == "" {
-			if previousKey != "" {
-				return ErrCorruptRecord
-			}
-			if currentSignature != previousSignature {
+			if previousKey != "" || currentSignature != previousSignature {
 				return ErrCorruptRecord
 			}
 			continue
@@ -168,7 +171,7 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 			if currentSignature != "" {
 				return ErrCorruptRecord
 			}
-			bindingVersion = version
+			ownerAuthorityVersion = version
 		} else if currentKey != previousKey {
 			oldKey, oldErr := hex.DecodeString(previousKey)
 			signature, sigErr := hex.DecodeString(currentSignature)
@@ -177,19 +180,17 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 				!ed25519.Verify(ed25519.PublicKey(oldKey), payload, signature) {
 				return ErrCorruptRecord
 			}
+			// A new owner cannot backdate a name record to a version before
+			// the transition that established that owner's authority.
+			ownerAuthorityVersion = version
 		} else if currentSignature != previousSignature {
 			return ErrCorruptRecord
 		}
 		previousKey, previousSignature = currentKey, currentSignature
 	}
-	if bindingVersion == 0 || ans.Version < bindingVersion ||
-		!ed25519.PublicKey(previousKeyBytes(previousKey)).Equal(ed25519.PublicKey(ans.OwnerKey)) {
+	if ownerAuthorityVersion == 0 || ans.Version < ownerAuthorityVersion ||
+		hex.EncodeToString(ans.OwnerKey) != previousKey {
 		return ErrANSUnauthorized
 	}
 	return nil
-}
-
-func previousKeyBytes(encoded string) []byte {
-	decoded, _ := hex.DecodeString(encoded)
-	return decoded
 }
