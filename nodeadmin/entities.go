@@ -69,7 +69,9 @@ func (s *Server) handleEntities(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Allow", map[string]string{
 				"inspect": http.MethodGet, "provide": http.MethodPost, "sync": http.MethodPost,
 			}[func() string {
-				if len(parts) == 1 { return "inspect" }
+				if len(parts) == 1 {
+					return "inspect"
+				}
 				return parts[1]
 			}()])
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -81,14 +83,14 @@ func (s *Server) handleEntities(w http.ResponseWriter, r *http.Request) {
 
 func entityManifestResponse(manifest per.EntityManifest, storageScope, operation string) map[string]any {
 	return map[string]any{
-		"root_cid": string(manifest.RootCID),
-		"version": manifest.Version,
+		"root_cid":        string(manifest.RootCID),
+		"version":         manifest.Version,
 		"head_commit_cid": manifest.HeadCommitCID,
-		"evidence_hash": manifest.EvidenceHash,
-		"signer_peer_id": manifest.SignerPeerID,
-		"schema_version": manifest.SchemaVersion,
-		"operation": operation,
-		"storage_scope": storageScope,
+		"evidence_hash":   manifest.EvidenceHash,
+		"signer_peer_id":  manifest.SignerPeerID,
+		"schema_version":  manifest.SchemaVersion,
+		"operation":       operation,
+		"storage_scope":   storageScope,
 	}
 }
 
