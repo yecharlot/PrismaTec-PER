@@ -25,11 +25,11 @@ type routingStatus interface {
 	RoutingTableSize() int
 }
 
-type publicCIDProber interface {
+type PublicCIDProber interface {
 	ProbePublicCID(context.Context, string) (per.CommunicationCapabilities, error)
 }
 
-type publicBlockFetcher interface {
+type PublicBlockFetcher interface {
 	GetBlock(context.Context, string) ([]byte, error)
 }
 
@@ -37,8 +37,8 @@ type Config struct {
 	Host               host.Host
 	Router             routingStatus
 	Store              *per.IPFSStore
-	PublicCIDProber    publicCIDProber
-	PublicBlockFetcher publicBlockFetcher
+	PublicCIDProber    PublicCIDProber
+	PublicBlockFetcher PublicBlockFetcher
 	Entity             *per.Entity
 	ActorID        string
 	DataDir        string
