@@ -393,6 +393,9 @@ func run() error {
 		}
 	} else {
 		log.Printf("PER_ADMIN_HTTP_DISABLED reason=PER_ADMIN_TOKEN_and_PER_MCP_TOKEN_not_configured")
+		if strings.TrimSpace(os.Getenv("PER_APP_HTTP_ADDR")) != "" {
+			return errors.New("PER_APP_HTTP_ADDR requires PER_ADMIN_TOKEN and PER_MCP_TOKEN so ANS services can be initialized")
+		}
 	}
 	if len(relayPeers) == 0 {
 		log.Printf("PER_LOCAL_NODE_RELAY=not_configured; direct connectivity depends on NAT/firewall")
