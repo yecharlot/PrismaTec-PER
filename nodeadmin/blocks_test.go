@@ -14,7 +14,9 @@ import (
 
 func TestAdminBlockExplorerUploadCatalogAndDownload(t *testing.T) {
 	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "admin-blocks"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	token := strings.Repeat("a", 48)
 	server := &Server{cfg: Config{Store: store, AdminToken: token}}
@@ -22,31 +24,50 @@ func TestAdminBlockExplorerUploadCatalogAndDownload(t *testing.T) {
 
 	unauthorized := httptest.NewRecorder()
 	handler.ServeHTTP(unauthorized, httptest.NewRequest(http.MethodGet, "/api/v1/blocks", nil))
-	if unauthorized.Code != http.StatusUnauthorized { t.Fatalf("unauthorized status=%d", unauthorized.Code) }
+	if unauthorized.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthorized status=%d", unauthorized.Code)
+	}
 
 	upload := httptest.NewRequest(http.MethodPost, "/api/v1/blocks", strings.NewReader("PER explorer test payload"))
 	upload.Header.Set("Authorization", "Bearer "+token)
 	upload.Header.Set("Content-Type", "application/octet-stream")
 	uploaded := httptest.NewRecorder()
 	handler.ServeHTTP(uploaded, upload)
-	if uploaded.Code != http.StatusCreated { t.Fatalf("upload status=%d body=%s", uploaded.Code, uploaded.Body.String()) }
+	if uploaded.Code != http.StatusCreated {
+		t.Fatalf("upload status=%d body=%s", uploaded.Code, uploaded.Body.String())
+	}
 
-	var result struct { CID string `json:"cid"`; Pinned bool `json:"pinned"` }
-	if err := json.Unmarshal(uploaded.Body.Bytes(), &result); err != nil { t.Fatal(err) }
-	if result.CID == "" || !result.Pinned { t.Fatalf("unexpected upload result: %+v", result) }
+	var result struct {
+		CID    string `json:"cid"`
+		Pinned bool   `json:"pinned"`
+	}
+	if err := json.Unmarshal(uploaded.Body.Bytes(), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.CID == "" || !result.Pinned {
+		t.Fatalf("unexpected upload result: %+v", result)
+	}
 
 	list := httptest.NewRequest(http.MethodGet, "/api/v1/blocks", nil)
 	list.Header.Set("Authorization", "Bearer "+token)
 	listed := httptest.NewRecorder()
 	handler.ServeHTTP(listed, list)
-	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), result.CID) { t.Fatalf("catalog status=%d body=%s", listed.Code, listed.Body.String()) }
+	if listed.Code != http.StatusOK || !strings.Contains(listed.Body.String(), result.CID) {
+		t.Fatalf("catalog status=%d body=%s", listed.Code, listed.Body.String())
+	}
 
 	get := httptest.NewRequest(http.MethodGet, "/api/v1/blocks/"+result.CID, nil)
 	get.Header.Set("Authorization", "Bearer "+token)
 	downloaded := httptest.NewRecorder()
 	handler.ServeHTTP(downloaded, get)
-	if downloaded.Code != http.StatusOK { t.Fatalf("download status=%d body=%s", downloaded.Code, downloaded.Body.String()) }
+	if downloaded.Code != http.StatusOK {
+		t.Fatalf("download status=%d body=%s", downloaded.Code, downloaded.Body.String())
+	}
 	body, err := io.ReadAll(downloaded.Result().Body)
-	if err != nil { t.Fatal(err) }
-	if string(body) != "PER explorer test payload" { t.Fatalf("downloaded=%q", body) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(body) != "PER explorer test payload" {
+		t.Fatalf("downloaded=%q", body)
+	}
 }
