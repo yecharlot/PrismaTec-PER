@@ -58,8 +58,10 @@ func parseProviderAnnounceAddresses(value string) ([]ma.Multiaddr, error) {
 		if _, err := address.ValueForProtocol(ma.P_P2P); err == nil {
 			return nil, fmt.Errorf("PER_PROVIDER_ANNOUNCE_ADDRS must omit /p2p/<peer-id>; PER appends the current PeerID")
 		}
-		_, hasTCP := address.ValueForProtocol(ma.P_TCP)
-		_, hasQUIC := address.ValueForProtocol(ma.P_QUIC_V1)
+		_, tcpErr := address.ValueForProtocol(ma.P_TCP)
+		_, quicErr := address.ValueForProtocol(ma.P_QUIC_V1)
+		hasTCP := tcpErr == nil
+		hasQUIC := quicErr == nil
 		if !hasTCP && !hasQUIC {
 			return nil, fmt.Errorf("PER_PROVIDER_ANNOUNCE_ADDRS address %q must include /tcp/<port> or /udp/<port>/quic-v1", part)
 		}
