@@ -15,7 +15,7 @@ import (
 
 type fixedPublicCIDProber struct {
 	capabilities per.CommunicationCapabilities
-	err error
+	err          error
 }
 
 func (p fixedPublicCIDProber) ProbePublicCID(_ context.Context, contentCID string) (per.CommunicationCapabilities, error) {
@@ -26,8 +26,8 @@ func (p fixedPublicCIDProber) ProbePublicCID(_ context.Context, contentCID strin
 
 type fixedPublicBlockFetcher struct {
 	content []byte
-	err error
-	calls int
+	err     error
+	calls   int
 }
 
 func (f *fixedPublicBlockFetcher) GetBlock(context.Context, string) ([]byte, error) {
@@ -50,9 +50,10 @@ func TestAdminPublicCIDProviderDiscoveryReportsDistinctStages(t *testing.T) {
 		PublicCIDProber: fixedPublicCIDProber{capabilities: per.CommunicationCapabilities{
 			ObservedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Minute),
 			IPFSProviderRecords: 3, ReachableProviders: 2,
-			BitswapProviders: []peer.ID{"provider-bitswap"},
-			PERProviders: []peer.ID{"provider-per"},
-			GlobalDiscovery: true, GlobalExchange: true,
+			BitswapProviders:  []peer.ID{"provider-bitswap"},
+			PERProviders:      []peer.ID{"provider-per"},
+			GlobalDiscovery:   true,
+			GlobalExchange:    true,
 		}},
 	}}
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/blocks/"+contentCID+"/providers", nil)
