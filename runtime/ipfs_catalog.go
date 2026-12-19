@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strings"
 
-	datastore "github.com/ipfs/go-datastore"
 	query "github.com/ipfs/go-datastore/query"
 )
 
@@ -43,6 +42,3 @@ func (s *IPFSStore) ListPinnedBlocks(ctx context.Context) ([]string, error) {
 	return cids, nil
 }
 
-// Ensure the datastore import remains explicit in this extension file's API
-// contract: pins are indexed through the same datastore used by IPFSStore.
-var _ datastore.Batching = (datastore.Batching)(nil)
