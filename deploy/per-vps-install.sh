@@ -64,6 +64,8 @@ if [[ ! -e "$CONFIG" ]]; then
     # Optional: quote the full semicolon-separated RootCID=PeerID allowlist when editing.
     printf 'PER_PROVIDER_CUSTODY_ALLOWLIST=""\n'
     printf 'PER_PROVIDER_LISTEN_PORT=%s\n' "$LISTEN_PORT"
+    # Optional public IP or DNS multiaddresses; edit later without changing node identity.
+    printf 'PER_PROVIDER_ANNOUNCE_ADDRS=""\n'
     printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\n'
     # Public app serving stays disabled until the operator explicitly configures both values.
     printf 'PER_APP_HTTP_ADDR=""\n'
