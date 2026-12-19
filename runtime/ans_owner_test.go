@@ -79,7 +79,7 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 	}
 	record, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
-		Version: 2, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+		Version: 1, EntityVersion: 2, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
 	}, priv2)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +96,7 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 	// the transition that established their authority.
 	backdatedRecord, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
-		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+		Version: 1, EntityVersion: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
 	}, priv2)
 	if err != nil {
 		t.Fatal(err)
