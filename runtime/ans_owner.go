@@ -129,7 +129,7 @@ func NewANSRecordAuthorizer(records RecordLoader) (*RootANSRecordAuthorizer, err
 }
 
 func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans ANSRecord) error {
-	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 ||
+	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 || ans.EntityVersion == 0 ||
 		len(ans.OwnerKey) != ed25519.PublicKeySize || verifyANSRecord(ans) != nil {
 		return ErrANSUnauthorized
 	}
@@ -137,7 +137,7 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 	if err != nil {
 		return fmt.Errorf("%w: entity history unavailable: %v", ErrANSUnauthorized, err)
 	}
-	if len(records) == 0 || ans.Version > uint64(len(records)) {
+	if len(records) == 0 || ans.EntityVersion > uint64(len(records)) {
 		return ErrANSUnauthorized
 	}
 
@@ -180,15 +180,15 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 				!ed25519.Verify(ed25519.PublicKey(oldKey), payload, signature) {
 				return ErrCorruptRecord
 			}
-			// A new owner cannot backdate a name record to a version before
-			// the transition that established that owner's authority.
+			// A new owner cannot bind an ANS record to a PER entity version
+			// before the transition that established that owner's authority.
 			ownerAuthorityVersion = version
 		} else if currentSignature != previousSignature {
 			return ErrCorruptRecord
 		}
 		previousKey, previousSignature = currentKey, currentSignature
 	}
-	if ownerAuthorityVersion == 0 || ans.Version < ownerAuthorityVersion ||
+	if ownerAuthorityVersion == 0 || ans.EntityVersion < ownerAuthorityVersion ||
 		hex.EncodeToString(ans.OwnerKey) != previousKey {
 		return ErrANSUnauthorized
 	}

@@ -63,22 +63,30 @@ PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3K
 
 - Mantener separados los namespaces local y global.
 - Cada registro conserva firma Ed25519, RootCID, versión monotónica y ContentCID.
+- `ANSRecord.Version` y `ANSRecord.EntityVersion` son contadores independientes; el segundo fija el snapshot PER cuya clave propietaria autorizó el registro. Los registros sin `EntityVersion` no pueden servir aplicaciones.
 - Actualizar nombres requiere comprobar titularidad y versión; no se permite sobrescritura silenciosa.
 - La resolución de un nombre no otorga permisos ni sustituye la autorización del organismo.
-- `runtime.NewANSHTTPHandler` existe y tiene pruebas unitarias, pero todavía no está conectado al servidor HTTP del nodo de producción.
-- Antes de habilitar serving público debe implementarse un `ANSRecordAuthorizer` real que vincule la clave Ed25519 del registro con la autoridad/estado legítimo del RootCID y falle cerrado si no puede verificarlo. Una firma ANS válida por sí sola no autoriza alojamiento.
+- `RootANSRecordAuthorizer` verifica el historial PER completo, las transiciones de vinculación/transferencia de propietario y la continuidad de las evidencias antes de autorizar serving.
+- El nodo de producción crea `ANSRegistry` con ese autorizador: publicación local/global exige autoridad RootCID, las transferencias PER válidas pueden cambiar la clave propietaria y las claves ajenas se rechazan. La resolución global revalida checkpoints cacheados y actualiza los firmados por propietarios anteriores.
+- `NewANSHTTPHandlerWithResolver` permite resolver explícitamente ANS local o global. El handler no realiza fallback entre namespaces.
+- El binario de producción conecta el handler a un listener separado, activado solo mediante `PER_APP_HTTP_ADDR` y `PER_APP_ANS_SCOPE=local|global`.
+- El listener de aplicaciones nunca monta dashboard ni MCP. La administración continúa en `PER_ADMIN_HTTP_ADDR`, loopback por defecto.
+- Global serving usa `ANSGlobalDiscovery.Resolve` y requiere `PER_ANS_BOOTSTRAP_PEERS`. Local serving se limita al `PER_PROVIDER_NETWORK_ID` configurado.
+- El nodo debe tener la historia RootCID completa y el ContentCID de la app en su almacenamiento local. Las entidades remotas se sincronizan antes mediante `EntitySync` con allowlist de custodia RootCID-scoped; los bundles faltantes deben recuperarse y fijarse en el nodo por separado.
+- El serving actual es estático: GET/HEAD de archivos, verificación de autoridad RootCID, lectura CID-verificada, rechazo de traversal y cabeceras básicas de seguridad. No ejecuta WASM ni código del servidor.
+- La descarga automática del bundle desde proveedores no forma parte de este incremento. Si falta el bloque, el listener devuelve 503; si no puede verificarse autoridad, devuelve 403.
+- La configuración de hosting no abre firewall ni altera el VPS. El operador expone explícitamente el puerto de apps; nunca debe publicar el puerto administrativo 8788.
 - El objetivo de publicación de apps será `nombre.app.ans`; su nombre estable no dependerá de una IP de VPS.
 
-La integración global ya está en `main`: expone `POST /api/v1/ans/global/publish`, `GET /api/v1/ans/global/{name}`, MCP `per.ans.global.publish` y `per.ans.global.resolve`, además de controles en el panel. Usa Kademlia PER separado (`/prismatec-per`) y Pebble dedicado (`ans-dht`), habilitado solo cuando `PER_ANS_BOOTSTRAP_PEERS` contiene multiaddrs completos de nodos PER que ejecuten el mismo protocolo. Los bootstrap públicos IPFS no sirven como bootstrap ANS. Sin esa configuración, las operaciones globales responden servicio no disponible. La integración tiene pruebas de validación, persistencia/reinicio y recuperación entre procesos; aún falta una prueba operativa entre dos VPS reales. El registro local conserva `POST /api/v1/ans/register`, `GET /api/v1/ans/{name}` y MCP `per.ans.register`/`per.ans.resolve`, limitado a `PER_PROVIDER_NETWORK_ID`. `runtime.NewANSHTTPHandler` tiene pruebas unitarias, pero no está conectado al servidor de producción. No hay todavía hosting público de aplicaciones: falta implementar y probar un autorizador que vincule la clave propietaria con el estado/autoridad legítima del RootCID, recuperar/verificar el bundle y exponer el serving sin saltarse la política de custodia. ANS global no es DNS ni garantiza retención autónoma.
+La integración global ya está en `main`: expone `POST /api/v1/ans/global/publish`, `GET /api/v1/ans/global/{name}`, MCP `per.ans.global.publish` y `per.ans.global.resolve`, además de controles en el panel. Usa Kademlia PER separado (`/prismatec-per`) y Pebble dedicado (`ans-dht`), habilitado solo cuando `PER_ANS_BOOTSTRAP_PEERS` contiene multiaddrs completos de nodos PER que ejecuten el mismo protocolo. Los bootstrap públicos IPFS no sirven como bootstrap ANS. Sin esa configuración, las operaciones globales responden servicio no disponible. La integración tiene pruebas de validación, persistencia/reinicio y recuperación entre procesos; aún falta una prueba operativa entre dos VPS reales. El registro local conserva `POST /api/v1/ans/register`, `GET /api/v1/ans/{name}` y MCP `per.ans.register`/`per.ans.resolve`, limitado a `PER_PROVIDER_NETWORK_ID`.
 
 #### Autoridad propietaria ANS vinculada a RootCID
 
-- `RootANSRecordAuthorizer` / `NewANSRecordAuthorizer` verifica el historial PER completo, la continuidad de versiones y el encadenamiento de hashes de evidencia antes de autorizar un registro ANS.
 - La primera clave propietaria se fija mediante `BindANSOwnerKeyOperation` con capacidad `ans:owner:bind`.
 - Un cambio posterior exige `TransferANSOwnerKeyOperation` y firma Ed25519 del propietario anterior sobre `ANSOwnerTransferSigningBytes`, que liga RootCID, versión esperada, ID de transición y nueva clave.
 - Las transiciones genéricas no pueden modificar ni borrar la clave reservada. Se rechazan registros firmados por el propietario anterior, registros retroactivos del nuevo propietario y cadenas de evidencia desconectadas.
 - Si el historial completo no está disponible o no puede verificarse, la autorización falla cerrada.
-- Esta autoridad ya está implementada y probada en runtime, pero todavía debe cablearse en el camino de serving de producción. No habilitar hosting público hasta completar esa integración y las pruebas entre VPS.
+
 
 ### 4. Aplicaciones y contratos AOS
 
@@ -107,7 +115,7 @@ La integración global ya está en `main`: expone `POST /api/v1/ans/global/publi
 1. **Data Explorer (base integrada):** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
 2. **Provider inventory / recuperación de bloques (integrado):** consulta DHT, conexión, negociación Bitswap, recuperación CID-verificada y pin local.
 3. **Recuperación completa RootCID (integrada en runtime y control plane):** publicación de DAG, manifiesto firmado, política de custodia por RootCID, validación de historial y dependencias, instalación atómica. Falta validar el flujo con dos nodos VPS reales y una política de custodia configurada por el operador.
-4. **ANS application hosting (pendiente):** conectar el handler al nodo, implementar autorización RootCID real, empaquetado CID, recuperación desde proveedor autorizado y servir una app estática de prueba; validar con dos VPS.
+4. **ANS application hosting (serving estático integrado, recuperación distribuida pendiente):** listener HTTP separado y opt-in, resolución ANS local/global, autorización RootCID por historial PER y lectura CID-verificada de bundles presentes localmente. Falta recuperar automáticamente bundles desde proveedores autorizados, probar entre dos VPS y añadir el ciclo de vida de despliegue.
 5. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
 6. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
 7. **PER Studio:** unificar estado de red, datos, ANS, contratos, aplicaciones, logs y pruebas.

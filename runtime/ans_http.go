@@ -25,14 +25,30 @@ type ANSRecordAuthorizer interface {
 	AuthorizeANSRecord(context.Context, ANSRecord) error
 }
 
-// NewANSHTTPHandler exposes applications through /w/{name}.app.ans. Scope is
-// explicit at construction time: local and global resolvers never fall through
-// into each other. The caller supplies the PER authority check and content
-// reader, so neither HTTP nor ANS can invent organism authority.
+// ANSResolveFunc resolves a name only in the explicitly selected namespace.
+// Keeping resolution behind this function lets the production handler use
+// either the local registry or global Kademlia discovery without fallback.
+type ANSResolveFunc func(context.Context, ANSScope, string, string) (ANSRecord, error)
+
+// NewANSHTTPHandler exposes applications through /w/{name}.app.ans using the
+// local registry. It remains source-compatible with existing callers.
 func NewANSHTTPHandler(registry *ANSRegistry, blocks ANSBlockReader, authorizer ANSRecordAuthorizer, scope ANSScope, networkID string) (http.Handler, error) {
-	if registry == nil || blocks == nil || authorizer == nil ||
+	if registry == nil {
+		return nil, ErrInvalidConfig
+	}
+	return NewANSHTTPHandlerWithResolver(func(ctx context.Context, selectedScope ANSScope, selectedNetworkID, name string) (ANSRecord, error) {
+		return registry.Resolve(ctx, selectedScope, selectedNetworkID, name)
+	}, blocks, authorizer, scope, networkID)
+}
+
+// NewANSHTTPHandlerWithResolver exposes immutable application content through
+// /w/{name}.app.ans. Scope is explicit: local and global names never fall
+// through into one another. The caller supplies both PER authority validation
+// and CID-verifying content retrieval.
+func NewANSHTTPHandlerWithResolver(resolve ANSResolveFunc, blocks ANSBlockReader, authorizer ANSRecordAuthorizer, scope ANSScope, networkID string) (http.Handler, error) {
+	if resolve == nil || blocks == nil || authorizer == nil ||
 		(scope != ANSScopeLocal && scope != ANSScopeGlobal) ||
-		(scope == ANSScopeLocal && networkID == "") ||
+		(scope == ANSScopeLocal && strings.TrimSpace(networkID) == "") ||
 		(scope == ANSScopeGlobal && networkID != "") {
 		return nil, ErrInvalidConfig
 	}
@@ -53,7 +69,7 @@ func NewANSHTTPHandler(registry *ANSRegistry, blocks ANSBlockReader, authorizer 
 			http.NotFound(w, r)
 			return
 		}
-		record, err := registry.Resolve(r.Context(), scope, networkID, name)
+		record, err := resolve(r.Context(), scope, networkID, name)
 		if errors.Is(err, ErrANSNotFound) {
 			http.NotFound(w, r)
 			return
@@ -62,13 +78,17 @@ func NewANSHTTPHandler(registry *ANSRegistry, blocks ANSBlockReader, authorizer 
 			http.Error(w, "ANS resolution failed", http.StatusServiceUnavailable)
 			return
 		}
+		if record.Scope != scope || record.NetworkID != networkID || record.Name != name {
+			http.Error(w, "ANS resolver returned a record outside the selected namespace", http.StatusForbidden)
+			return
+		}
 		if err := authorizer.AuthorizeANSRecord(r.Context(), record); err != nil {
 			http.Error(w, "PER authorization failed", http.StatusForbidden)
 			return
 		}
 		block, err := blocks.GetBlock(r.Context(), record.ContentCID)
 		if err != nil {
-			http.Error(w, "application content unavailable", http.StatusServiceUnavailable)
+			http.Error(w, "application content unavailable on this node", http.StatusServiceUnavailable)
 			return
 		}
 		files := make(map[string][]byte)
@@ -101,6 +121,8 @@ func NewANSHTTPHandler(registry *ANSRegistry, blocks ANSBlockReader, authorizer 
 			contentType = "application/octet-stream"
 		}
 		w.Header().Set("Content-Type", contentType)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("ETag", fmt.Sprintf("\"%s\"", record.ContentCID))
 		w.Header().Set("Cache-Control", "public, max-age=60")
 		w.Header().Set("X-PER-RootCID", string(record.RootCID))

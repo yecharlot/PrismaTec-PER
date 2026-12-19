@@ -43,41 +43,46 @@ type ANSProvider struct {
 }
 
 // ANSRecord binds a human-readable ANS name to a persistent PER organism and
-// one immutable application content version. Local records require NetworkID;
-// global records use the global namespace. The owner signs every mutation.
+// one immutable application content version. Version is the ANS name revision;
+// EntityVersion is the PER organism snapshot whose owner key authorized it.
+// They are independent counters. Local records require NetworkID; global
+// records use the global namespace. The owner signs every mutation.
 type ANSRecord struct {
-	Scope      ANSScope      `json:"scope"`
-	NetworkID  string        `json:"network_id,omitempty"`
-	Name       string        `json:"name"`
-	RootCID    RootCID       `json:"root_cid"`
-	Version    uint64        `json:"version"`
-	ContentCID string        `json:"content_cid"`
-	Providers  []ANSProvider `json:"providers,omitempty"`
-	OwnerKey   []byte        `json:"owner_key"`
-	UpdatedAt  time.Time     `json:"updated_at"`
-	Tombstone  bool          `json:"tombstone,omitempty"`
-	Signature  []byte        `json:"signature"`
+	Scope         ANSScope      `json:"scope"`
+	NetworkID     string        `json:"network_id,omitempty"`
+	Name          string        `json:"name"`
+	RootCID       RootCID       `json:"root_cid"`
+	Version       uint64        `json:"version"`
+	EntityVersion uint64        `json:"entity_version,omitempty"`
+	ContentCID    string        `json:"content_cid"`
+	Providers     []ANSProvider `json:"providers,omitempty"`
+	OwnerKey      []byte        `json:"owner_key"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	Tombstone     bool          `json:"tombstone,omitempty"`
+	Signature     []byte        `json:"signature"`
 }
 
 type ansSigningPayload struct {
-	Scope      ANSScope      `json:"scope"`
-	NetworkID  string        `json:"network_id,omitempty"`
-	Name       string        `json:"name"`
-	RootCID    RootCID       `json:"root_cid"`
-	Version    uint64        `json:"version"`
-	ContentCID string        `json:"content_cid,omitempty"`
-	Providers  []ANSProvider `json:"providers,omitempty"`
-	OwnerKey   []byte        `json:"owner_key"`
-	UpdatedAt  time.Time     `json:"updated_at"`
-	Tombstone  bool          `json:"tombstone,omitempty"`
+	Scope         ANSScope      `json:"scope"`
+	NetworkID     string        `json:"network_id,omitempty"`
+	Name          string        `json:"name"`
+	RootCID       RootCID       `json:"root_cid"`
+	Version       uint64        `json:"version"`
+	EntityVersion uint64        `json:"entity_version,omitempty"`
+	ContentCID    string        `json:"content_cid,omitempty"`
+	Providers     []ANSProvider `json:"providers,omitempty"`
+	OwnerKey      []byte        `json:"owner_key"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	Tombstone     bool          `json:"tombstone,omitempty"`
 }
 
 // ANSRegistry stores signed ANS records in PER's existing local IPFS datastore.
 // It does not replace that local backup store with IPFS global. Global
 // propagation is an explicit network operation performed after registration.
 type ANSRegistry struct {
-	store *IPFSStore
-	mu    sync.Mutex
+	store      *IPFSStore
+	authorizer ANSRecordAuthorizer
+	mu         sync.Mutex
 }
 
 func NewANSRegistry(store *IPFSStore) (*ANSRegistry, error) {
@@ -87,8 +92,28 @@ func NewANSRegistry(store *IPFSStore) (*ANSRegistry, error) {
 	return &ANSRegistry{store: store}, nil
 }
 
+// NewANSRegistryWithAuthorizer requires RootCID ownership validation for every
+// registration. It is the production constructor; the basic constructor is
+// retained for isolated registry use and compatibility tests.
+func NewANSRegistryWithAuthorizer(store *IPFSStore, authorizer ANSRecordAuthorizer) (*ANSRegistry, error) {
+	if store == nil || store.db == nil || authorizer == nil {
+		return nil, ErrInvalidConfig
+	}
+	return &ANSRegistry{store: store, authorizer: authorizer}, nil
+}
+
+func (r *ANSRegistry) authorizeRecord(ctx context.Context, record ANSRecord) error {
+	if err := verifyANSRecord(record); err != nil {
+		return err
+	}
+	if r != nil && r.authorizer != nil {
+		return r.authorizer.AuthorizeANSRecord(ctx, record)
+	}
+	return nil
+}
+
 // SignANSRecord signs a record with the owner's Ed25519 key. Callers should set
-// Version, UpdatedAt and the correct scope before signing.
+// ANS Version, EntityVersion, UpdatedAt and the correct scope before signing.
 func SignANSRecord(record ANSRecord, privateKey ed25519.PrivateKey) (ANSRecord, error) {
 	if len(privateKey) != ed25519.PrivateKeySize {
 		return ANSRecord{}, ErrANSInvalidRecord
@@ -106,7 +131,7 @@ func SignANSRecord(record ANSRecord, privateKey ed25519.PrivateKey) (ANSRecord, 
 func (r ANSRecord) signingBytes() ([]byte, error) {
 	payload := ansSigningPayload{
 		Scope: r.Scope, NetworkID: r.NetworkID, Name: r.Name,
-		RootCID: r.RootCID, Version: r.Version, ContentCID: r.ContentCID,
+		RootCID: r.RootCID, Version: r.Version, EntityVersion: r.EntityVersion, ContentCID: r.ContentCID,
 		Providers: canonicalANSProviders(r.Providers), OwnerKey: r.OwnerKey,
 		UpdatedAt: r.UpdatedAt.UTC(), Tombstone: r.Tombstone,
 	}
@@ -193,18 +218,18 @@ func verifyANSRecord(record ANSRecord) error {
 	return nil
 }
 
-// Register validates the owner's signature and persists the record. Updates
-// must be strictly versioned, retain the same owner and RootCID, and cannot
-// overwrite a record with a stale version. The operation is serialized within
-// the owning PER process; it is not a distributed consensus primitive.
+// Register validates the owner's signature and, when configured, the RootCID
+// authority before persisting the record. Owner-key changes are accepted only
+// by an authorized registry after a valid PER ownership transfer. Updates
+// remain strictly versioned and RootCID-stable; this is not distributed consensus.
 func (r *ANSRegistry) Register(ctx context.Context, record ANSRecord) error {
 	return r.register(ctx, record, false)
 }
 
 // RegisterDiscovered accepts an owner-signed global record as a first-seen
-// checkpoint, even when its version is greater than one. It does not validate
-// the organism's evolution chain or authorize serving content; those checks
-// remain mandatory in the entity manifest/custody layer before use.
+// checkpoint, even when its ANS version is greater than one. When this registry
+// has a RootCID authorizer, the complete PER history is verified before the
+// checkpoint is stored, including ownership transfers.
 func (r *ANSRegistry) RegisterDiscovered(ctx context.Context, record ANSRecord) error {
 	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
 		return ErrANSInvalidRecord
@@ -219,7 +244,7 @@ func (r *ANSRegistry) register(ctx context.Context, record ANSRecord, allowIniti
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := verifyANSRecord(record); err != nil {
+	if err := r.authorizeRecord(ctx, record); err != nil {
 		return err
 	}
 	record.Providers = canonicalANSProviders(record.Providers)
@@ -233,8 +258,10 @@ func (r *ANSRegistry) register(ctx context.Context, record ANSRecord, allowIniti
 		if json.Unmarshal(previousBytes, &previous) != nil || verifyANSRecord(previous) != nil {
 			return ErrCorruptRecord
 		}
-		if !ed25519.PublicKey(previous.OwnerKey).Equal(ed25519.PublicKey(record.OwnerKey)) ||
-			previous.RootCID != record.RootCID || record.Version < previous.Version {
+		if previous.RootCID != record.RootCID || record.Version < previous.Version {
+			return ErrANSConflict
+		}
+		if !ed25519.PublicKey(previous.OwnerKey).Equal(ed25519.PublicKey(record.OwnerKey)) && r.authorizer == nil {
 			return ErrANSConflict
 		}
 		if record.Version == previous.Version {

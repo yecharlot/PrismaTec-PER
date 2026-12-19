@@ -236,7 +236,11 @@ func run() error {
 		if adminToken == "" || mcpToken == "" {
 			return errors.New("PER_ADMIN_TOKEN and PER_MCP_TOKEN must be configured together")
 		}
-		ansRegistry, err := per.NewANSRegistry(store)
+		appAuthorizer, authErr := per.NewANSRecordAuthorizer(store)
+		if authErr != nil {
+			return fmt.Errorf("configure production ANS owner authorizer: %w", authErr)
+		}
+		ansRegistry, err := per.NewANSRegistryWithAuthorizer(store, appAuthorizer)
 		if err != nil {
 			return fmt.Errorf("configure local ANS registry: %w", err)
 		}
@@ -331,8 +335,67 @@ func run() error {
 			}
 		}()
 		log.Printf("PER_ADMIN_HTTP_READY address=%s dashboard=/ mcp=/mcp", adminAddress)
+
+		// Application serving is a separate, opt-in listener. It never mounts
+		// the administrative dashboard or MCP routes.
+		appAddress := strings.TrimSpace(os.Getenv("PER_APP_HTTP_ADDR"))
+		if appAddress == "" {
+			log.Printf("PER_APP_HTTP_DISABLED reason=PER_APP_HTTP_ADDR_not_configured")
+		} else {
+			appScope := per.ANSScope(strings.ToLower(strings.TrimSpace(os.Getenv("PER_APP_ANS_SCOPE"))))
+			var resolve per.ANSResolveFunc
+			appNetworkID := ""
+			switch appScope {
+			case per.ANSScopeGlobal:
+				if ansGlobal == nil {
+					return errors.New("PER_APP_ANS_SCOPE=global requires PER_ANS_BOOTSTRAP_PEERS")
+				}
+				resolve = func(resolveCtx context.Context, _ per.ANSScope, _ string, name string) (per.ANSRecord, error) {
+					return ansGlobal.Resolve(resolveCtx, name)
+				}
+			case per.ANSScopeLocal:
+				appNetworkID = ansNetworkID
+				resolve = func(resolveCtx context.Context, scope per.ANSScope, networkID, name string) (per.ANSRecord, error) {
+					return ansRegistry.Resolve(resolveCtx, scope, networkID, name)
+				}
+			default:
+				return errors.New("PER_APP_ANS_SCOPE must be explicitly set to local or global when PER_APP_HTTP_ADDR is enabled")
+			}
+			appHandler, handlerErr := per.NewANSHTTPHandlerWithResolver(
+				resolve, store, appAuthorizer, appScope, appNetworkID,
+			)
+			if handlerErr != nil {
+				return fmt.Errorf("configure production ANS application handler: %w", handlerErr)
+			}
+			appListener, listenErr := net.Listen("tcp", appAddress)
+			if listenErr != nil {
+				return fmt.Errorf("listen for PER applications on %s: %w", appAddress, listenErr)
+			}
+			appHTTP := &http.Server{
+				Handler:           appHandler,
+				ReadHeaderTimeout: 5 * time.Second,
+				ReadTimeout:       15 * time.Second,
+				WriteTimeout:      30 * time.Second,
+				IdleTimeout:       60 * time.Second,
+				MaxHeaderBytes:    1 << 20,
+			}
+			defer func() {
+				shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				_ = appHTTP.Shutdown(shutdownCtx)
+			}()
+			go func() {
+				if serveErr := appHTTP.Serve(appListener); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
+					log.Printf("PER_APP_HTTP_ERROR error=%v", serveErr)
+				}
+			}()
+			log.Printf("PER_APP_HTTP_READY address=%s scope=%s route=/w/{name}.app.ans admin_listener_separate=true", appAddress, appScope)
+		}
 	} else {
 		log.Printf("PER_ADMIN_HTTP_DISABLED reason=PER_ADMIN_TOKEN_and_PER_MCP_TOKEN_not_configured")
+		if strings.TrimSpace(os.Getenv("PER_APP_HTTP_ADDR")) != "" {
+			return errors.New("PER_APP_HTTP_ADDR requires PER_ADMIN_TOKEN and PER_MCP_TOKEN so ANS services can be initialized")
+		}
 	}
 	if len(relayPeers) == 0 {
 		log.Printf("PER_LOCAL_NODE_RELAY=not_configured; direct connectivity depends on NAT/firewall")

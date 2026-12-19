@@ -56,7 +56,7 @@ func (d *ANSGlobalDiscovery) Publish(ctx context.Context, record ANSRecord) erro
 	if record.Scope != ANSScopeGlobal || record.NetworkID != "" {
 		return ErrANSInvalidRecord
 	}
-	if err := verifyANSRecord(record); err != nil {
+	if err := d.registry.authorizeRecord(ctx, record); err != nil {
 		return err
 	}
 	key, err := ansGlobalRoutingKey(record.Name)
@@ -74,9 +74,9 @@ func (d *ANSGlobalDiscovery) Publish(ctx context.Context, record ANSRecord) erro
 	return d.router.PutValue(ctx, key, value)
 }
 
-// Resolve first honors the node's durable local checkpoint. Only a cache miss
-// queries the global routing layer. A cached tombstone therefore cannot be
-// resurrected by a stale remote value.
+// Resolve honors a durable local checkpoint only while its owner remains
+// authorized by the current PER history. A stale previous-owner checkpoint is
+// refreshed from the global routing layer; an authorized tombstone stays final.
 func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecord, error) {
 	if d == nil || d.registry == nil || d.router == nil {
 		return ANSRecord{}, ErrInvalidConfig
@@ -101,10 +101,17 @@ func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecor
 		if record.Scope != ANSScopeGlobal || record.Name != name || record.NetworkID != "" {
 			return ANSRecord{}, ErrCorruptRecord
 		}
-		if record.Tombstone {
-			return ANSRecord{}, ErrANSNotFound
+		// A durable checkpoint signed by a previous owner must not mask a
+		// newer globally published record after a legitimate PER transfer.
+		if d.registry.authorizer == nil || d.registry.authorizer.AuthorizeANSRecord(ctx, record) == nil {
+			if record.Tombstone {
+				return ANSRecord{}, ErrANSNotFound
+			}
+			return record, nil
 		}
-		return record, nil
+		// Continue to the routing layer. RegisterDiscovered below will verify
+		// the replacement record against the same RootCID authority.
+		err = datastore.ErrNotFound
 	}
 	if !errors.Is(err, datastore.ErrNotFound) {
 		return ANSRecord{}, err

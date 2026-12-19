@@ -2,6 +2,8 @@ package per
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -175,4 +177,115 @@ func mustANSJSON(t *testing.T, record ANSRecord) []byte {
 		t.Fatal(err)
 	}
 	return encoded
+}
+
+func TestANSGlobalDiscoveryRefreshesCacheAfterOwnerTransfer(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	root := RootCID("root-global-owner-transfer")
+	entity, err := NewEntity(Config{
+		Identity:  Identity{RootCID: root, NodeID: "node-global", PeerID: "peer-global"},
+		Authority: NewAuthority("owner", nil), Initial: map[string]string{},
+		Authenticator: ansOwnerTestAuthenticator{}, Persister: store, Outbox: store,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub1, priv1, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "bind-global-owner", ActorID: "owner", Capability: "ans:owner:bind",
+		ExpectedVersion: 0, Operation: BindANSOwnerKeyOperation{PublicKey: pub1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	authorizer, err := NewANSRecordAuthorizer(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := NewANSRegistryWithAuthorizer(store, authorizer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := newMemoryANSRouter()
+	discovery, err := NewANSGlobalDiscovery(registry, router)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contentCID, err := ContentCID([]byte("global application v1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "global-transfer.app.ans", RootCID: root,
+		Version: 1, EntityVersion: 1, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := discovery.Publish(ctx, first); err != nil {
+		t.Fatalf("publish first owner record: %v", err)
+	}
+	if err := registry.RegisterDiscovered(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := discovery.Resolve(ctx, first.Name); err != nil || got.Version != 1 {
+		t.Fatalf("initial cached record failed: record=%+v err=%v", got, err)
+	}
+
+	pub2, priv2, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := ANSOwnerTransferSigningBytes(root, 1, "transfer-global-owner", pub2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "transfer-global-owner", ActorID: "owner", Capability: "ans:owner:transfer",
+		ExpectedVersion: 1, Operation: TransferANSOwnerKeyOperation{PublicKey: pub2, Signature: ed25519.Sign(priv1, payload)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: first.Name, RootCID: root,
+		Version: 2, EntityVersion: 2, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 1, 0, 0, time.UTC),
+	}, priv2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := discovery.Publish(ctx, second); err != nil {
+		t.Fatalf("new owner must be able to publish after PER transfer: %v", err)
+	}
+	_, attackerKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attackerRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: first.Name, RootCID: root,
+		Version: 3, EntityVersion: 2, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 2, 0, 0, time.UTC),
+	}, attackerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := discovery.Publish(ctx, attackerRecord); err == nil {
+		t.Fatal("global publishing must reject a key not authorized by RootCID history")
+	}
+	got, err := discovery.Resolve(ctx, first.Name)
+	if err != nil {
+		t.Fatalf("stale cached owner checkpoint should refresh from global routing: %v", err)
+	}
+	if got.Version != 2 || !ed25519.PublicKey(got.OwnerKey).Equal(pub2) {
+		t.Fatalf("global resolver returned stale owner record: %+v", got)
+	}
 }
