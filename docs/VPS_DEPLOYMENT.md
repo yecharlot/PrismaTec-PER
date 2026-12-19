@@ -67,9 +67,9 @@ ssh -N -L 8788:127.0.0.1:8788 <vps-user>@<vps-host>
 
 Open `http://127.0.0.1:8788/` and enter the admin bearer token. MCP clients use the separate MCP bearer token. The tokens are stored in `/etc/per/per-node.env`; never share that file. The browser stores its admin token only in the current tab's session storage.
 
-The panel currently displays node identity, addresses, peers, DHT routing size, storage mode and uptime; it can disconnect peers, evaluate LispAI, pin immutable LispAI candidate artifacts, and compile/pin LISPAI-AOS candidate manifests. MCP exposes the same node tools plus the existing ARKEA MCP reasoning tools. Detailed boundaries: [PER node control plane](PER_NODE_CONTROL_PLANE.md).
+The panel displays PeerID, RootCID, control-entity version, active AOS definition, addresses, peers, DHT routing size, storage mode and uptime. It can connect/disconnect peers, evaluate LispAI, stage immutable candidates, and commit LispAI state proposals through RequestTransition. It can also compile, stage and activate LISPAI-AOS definitions through a versioned PER transition. MCP exposes the same controls plus the existing ARKEA reasoning tools. Detailed boundaries: [PER node control plane](PER_NODE_CONTROL_PLANE.md).
 
-**Important:** LispAI evaluation returns proposals only. Staging is content-addressed storage, not activation. The current network-node process does not yet recover a PER Entity with a configured actor, capabilities and transition policy. Therefore arbitrary hot activation, entity mutation, custody transfer and complete system administration are not yet implemented. All future activation must be a versioned `RequestTransition` with authentication, authorization, expected version, invariants and evidence. The admin service remains loopback-only; use the SSH tunnel above rather than exposing port 8788.
+**Important:** LispAI evaluation returns proposals only; the explicit commit operation applies them through the node's administrative PER Entity and RequestTransition. AOS activation likewise attaches a version-bound definition block to a committed entity record. These operations do not execute arbitrary native code, grant OS privileges, or mutate unrelated application entities. Storage backend, firewall, listener and systemd changes still require a planned restart. The admin service remains loopback-only; use the SSH tunnel above rather than exposing port 8788.
 
 ## Identity, data, and operations
 
@@ -99,4 +99,4 @@ This is a first VPS node / network pilot, not a fully hardened production cluste
 4. long-running service restart and disk-growth behavior;
 5. resource sizing and monitoring for the actual VPS.
 
-No consensus, relay fleet, block garbage collection, automatic mirror reconciliation, public TLS management endpoint, OAuth authorization discovery, complete runtime hot activation, or multi-node failover is provided by this installer.
+No consensus, relay fleet, block garbage collection, automatic mirror reconciliation, public TLS management endpoint, OAuth authorization discovery, arbitrary native-code hot loading, or multi-node failover is provided by this installer.
