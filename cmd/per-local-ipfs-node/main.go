@@ -77,6 +77,14 @@ func run() error {
 		libp2p.ListenAddrStrings(listenAddresses...),
 	}
 	options = append(options, hostOptions...)
+	announceOption, err := providerAnnounceAddressOption(os.Getenv("PER_PROVIDER_ANNOUNCE_ADDRS"))
+	if err != nil {
+		return err
+	}
+	if announceOption != nil {
+		options = append(options, announceOption)
+		log.Printf("PER_LOCAL_NODE_ANNOUNCE_ADDRS=operator_override_enabled")
+	}
 	h, err := libp2p.New(options...)
 	if err != nil {
 		return fmt.Errorf("create local PER libp2p host: %w", err)
