@@ -267,6 +267,21 @@ func TestANSGlobalDiscoveryRefreshesCacheAfterOwnerTransfer(t *testing.T) {
 	if err := discovery.Publish(ctx, second); err != nil {
 		t.Fatalf("new owner must be able to publish after PER transfer: %v", err)
 	}
+	_, attackerKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attackerRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: first.Name, RootCID: root,
+		Version: 3, EntityVersion: 2, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 2, 0, 0, time.UTC),
+	}, attackerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := discovery.Publish(ctx, attackerRecord); err == nil {
+		t.Fatal("global publishing must reject a key not authorized by RootCID history")
+	}
 	got, err := discovery.Resolve(ctx, first.Name)
 	if err != nil {
 		t.Fatalf("stale cached owner checkpoint should refresh from global routing: %v", err)
