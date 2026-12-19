@@ -16,10 +16,10 @@ func TestEvaluateLispReturnsUncommittedProposal(t *testing.T) {
 	if len(result.Proposals) != 1 {
 		t.Fatalf("proposals=%d, want 1", len(result.Proposals))
 	}
-	if result.Proposals[0].Key != "feature.flag" || result.Proposals[0].Value != "enabled" {
+	if result.Proposals[0].Key != "feature.flag" || result.Proposals[0].Value != `"enabled"` {
 		t.Fatalf("unexpected proposal: %#v", result.Proposals[0])
 	}
-	if result.Value != "enabled" {
+	if result.Value != `"enabled"` {
 		t.Fatalf("value=%q, want enabled", result.Value)
 	}
 }
