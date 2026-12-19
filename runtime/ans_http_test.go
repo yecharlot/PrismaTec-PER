@@ -93,3 +93,64 @@ func TestANSHTTPHandlerServesOnlyAuthorizedScopedApplication(t *testing.T) {
 func testANSRecordTime() time.Time {
 	return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 }
+
+
+func TestANSHTTPHandlerWithGlobalResolver(t *testing.T) {
+	store, err := OpenIPFSStore(filepath.Join(t.TempDir(), "per-ipfs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	_, privateKey, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contentCID, err := store.PutBlock(context.Background(), []byte("<h1>Global</h1>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "global.app.ans", RootCID: "root-global",
+		Version: 1, ContentCID: contentCID, UpdatedAt: testANSRecordTime(),
+	}, privateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	called := false
+	resolve := func(_ context.Context, scope ANSScope, networkID, name string) (ANSRecord, error) {
+		called = true
+		if scope != ANSScopeGlobal || networkID != "" || name != "global.app.ans" {
+			t.Fatalf("unexpected resolver request: scope=%q network=%q name=%q", scope, networkID, name)
+		}
+		return record, nil
+	}
+	handler, err := NewANSHTTPHandlerWithResolver(resolve, store, testANSAuthorizer{}, ANSScopeGlobal, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequest("GET", "/w/global.app.ans", nil))
+	if !called || response.Code != 200 || response.Body.String() != "<h1>Global</h1>" {
+		t.Fatalf("global ANS handler failed: called=%v status=%d body=%q", called, response.Code, response.Body.String())
+	}
+	if response.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("missing content security header: %v", response.Header())
+	}
+
+	wrongNamespace, err := NewANSHTTPHandlerWithResolver(func(ctx context.Context, scope ANSScope, networkID, name string) (ANSRecord, error) {
+		record.Scope = ANSScopeLocal
+		record.NetworkID = "other-network"
+		return record, nil
+	}, store, testANSAuthorizer{}, ANSScopeGlobal, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response = httptest.NewRecorder()
+	wrongNamespace.ServeHTTP(response, httptest.NewRequest("GET", "/w/global.app.ans", nil))
+	if response.Code != 403 {
+		t.Fatalf("expected cross-namespace record rejection, got %d", response.Code)
+	}
+}
+
