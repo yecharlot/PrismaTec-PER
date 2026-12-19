@@ -253,7 +253,7 @@ func run() error {
 			if routerErr = ansRouter.Bootstrap(ctx); routerErr != nil { return fmt.Errorf("bootstrap PER ANS Kademlia router: %w", routerErr) }
 			ansGlobal, routerErr = per.NewANSGlobalDiscovery(ansRegistry, ansRouter)
 			if routerErr != nil { return fmt.Errorf("configure global ANS discovery: %w", routerErr) }
-			log.Printf("PER_ANS_GLOBAL=enabled bootstrap_peers=%d protocol=%s", len(ansBootstrapPeers), per.ANSKademliaProtocolPrefix)
+			log.Printf("PER_ANS_GLOBAL=enabled bootstrap_peers=%d protocol=%s datastore=%s", len(ansBootstrapPeers), per.ANSKademliaProtocolPrefix, filepath.Join(dataDir, "ans-dht"))
 		} else {
 			log.Printf("PER_ANS_GLOBAL=disabled reason=PER_ANS_BOOTSTRAP_PEERS_not_configured")
 		}
