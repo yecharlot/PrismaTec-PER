@@ -65,7 +65,7 @@ if [[ ! -e "$CONFIG" ]]; then
     printf 'PER_PROVIDER_CUSTODY_ALLOWLIST=""\n'
     printf 'PER_PROVIDER_LISTEN_PORT=%s\n' "$LISTEN_PORT"
     printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\n'
-    printf 'PER_ADMIN_TOKEN=%s\n' "$ADMIN_TOKEN"
+    # Public app serving stays disabled until the operator explicitly configures both values.\n    printf 'PER_APP_HTTP_ADDR=\\"\\"\\n'\n    printf 'PER_APP_ANS_SCOPE=\\"\\"\\n'\n    printf 'PER_ADMIN_TOKEN=%s\n' "$ADMIN_TOKEN"
     printf 'PER_MCP_TOKEN=%s\n' "$MCP_TOKEN"
     printf 'GOMAXPROCS=2\n'
   } > "$CONFIG"
