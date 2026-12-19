@@ -41,4 +41,3 @@ func (s *IPFSStore) ListPinnedBlocks(ctx context.Context) ([]string, error) {
 	sort.Strings(cids)
 	return cids, nil
 }
-
