@@ -3,6 +3,7 @@ package nodeadmin
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -116,6 +117,21 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 	}
 	return []map[string]any{
 		{
+			"name":        "per.data.list",
+			"description": "List locally pinned content blocks. Every returned CID is verified against its content; this does not claim remote replicas.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.data.put",
+			"description": "Store and pin a content block on this node from base64 bytes. Returns its CIDv1/raw/SHA-256 identifier. Maximum decoded size is 4 MiB.",
+			"inputSchema": object(map[string]any{"content_base64": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.data.get",
+			"description": "Retrieve a locally stored block by CID after content verification. Returns base64 content and privacy metadata.",
+			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.node.status",
 			"description": "Read PER node identity, addresses, peers, DHT routing size and storage configuration.",
 			"inputSchema": object(map[string]any{}),
@@ -186,6 +202,55 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 
 func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]json.RawMessage) (any, error) {
 	switch name {
+	case "per.data.list":
+		cids, err := s.cfg.Store.ListPinnedBlocks(ctx)
+		if err != nil {
+			return nil, err
+		}
+		items := make([]map[string]any, 0, len(cids))
+		for _, contentCID := range cids {
+			block, err := s.cfg.Store.GetBlock(ctx, contentCID)
+			if err != nil {
+				return nil, err
+			}
+			private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, map[string]any{"cid": contentCID, "bytes": len(block), "pinned": true, "private": private})
+		}
+		return map[string]any{"blocks": items, "count": len(items)}, nil
+	case "per.data.put":
+		var encoded string
+		if err := json.Unmarshal(args["content_base64"], &encoded); err != nil {
+			return nil, fmt.Errorf("content_base64 is required")
+		}
+		content, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("content_base64 is invalid")
+		}
+		if len(content) > maxAdminBlockBytes {
+			return nil, fmt.Errorf("content exceeds 4 MiB limit")
+		}
+		contentCID, err := s.cfg.Store.PutBlock(ctx, content)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cid": contentCID, "bytes": len(content), "pinned": true}, nil
+	case "per.data.get":
+		var contentCID string
+		if err := json.Unmarshal(args["cid"], &contentCID); err != nil || strings.TrimSpace(contentCID) == "" {
+			return nil, fmt.Errorf("cid is required")
+		}
+		block, err := s.cfg.Store.GetBlock(ctx, contentCID)
+		if err != nil {
+			return nil, err
+		}
+		private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cid": contentCID, "bytes": len(block), "private": private, "content_base64": base64.StdEncoding.EncodeToString(block)}, nil
 	case "per.node.status":
 		return s.status(), nil
 	case "per.node.peers":
