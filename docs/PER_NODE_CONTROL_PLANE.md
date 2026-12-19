@@ -51,6 +51,7 @@ The evaluator remains bounded and pure: `recordar` / `borrar` produce proposals.
 - MCP tools: `per.entity.inspect`, `per.entity.provide` and `per.entity.sync`.
 - Recovery fails closed unless the remote PeerID is explicitly authorized for that RootCID. `PER_PROVIDER_CUSTODY_ALLOWLIST` accepts `rootCID=peerID[,peerID];rootCID2=peerID`. An unset value allows publication but denies remote recovery.
 - Publishing does not grant custody authority; provider discovery, manifest signature and custody authorization remain separate checks.
+- Publication uses the public block-provider path. If any commit dependency is marked private, publication fails closed rather than announcing or serving that block. Private entity DAG transport is not part of this phase.
 
 ### LISPAI-AOS
 - Compile and stage a manifest candidate by CID.
