@@ -155,7 +155,7 @@ storage remains physically necessary.
 Current global ANS does not provide:
 
 - Public DNS delegation or resolution by ordinary browsers.
-- Automatic application hosting through the production node HTTP server.
+- Automatic retrieval of missing application bundles from arbitrary providers.
 - Automatic discovery of arbitrary public IPFS providers through ANS.
 - Distributed consensus, global ownership transfer or conflict governance.
 - Autonomous replication, retention or repair guarantees.
