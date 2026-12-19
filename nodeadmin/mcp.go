@@ -3,6 +3,7 @@ package nodeadmin
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -116,6 +117,21 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 	}
 	return []map[string]any{
 		{
+			"name":        "per.data.list",
+			"description": "List pinned content blocks in the active datastore. Every CID is verified. The result includes storage_scope because Cloudflare-backed namespaces may be shared across nodes.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.data.put",
+			"description": "Store and pin a content block in the configured datastore from base64 bytes. Returns its CIDv1/raw/SHA-256 identifier. Maximum decoded size is 4 MiB.",
+			"inputSchema": object(map[string]any{"content_base64": map[string]any{"type": "string", "maxLength": base64.StdEncoding.EncodedLen(maxAdminBlockBytes)}}),
+		},
+		{
+			"name":        "per.data.get",
+			"description": "Retrieve a block from the configured datastore by CID after content verification. Returns base64 content and privacy metadata.",
+			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.node.status",
 			"description": "Read PER node identity, addresses, peers, DHT routing size and storage configuration.",
 			"inputSchema": object(map[string]any{}),
@@ -149,9 +165,9 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.lispai.commit",
 			"description": "Evaluate LispAI against the current control-entity snapshot and commit its typed state proposals through RequestTransition. Requires the exact expected version.",
 			"inputSchema": object(map[string]any{
-				"source": map[string]any{"type": "string"},
+				"source":           map[string]any{"type": "string"},
 				"expected_version": map[string]any{"type": "integer"},
-				"transition_id": map[string]any{"type": "string"},
+				"transition_id":    map[string]any{"type": "string"},
 			}),
 		},
 		{
@@ -163,9 +179,9 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.aos.activate",
 			"description": "Compile LISPAI-AOS and commit its version-bound definition through RequestTransition. Requires the exact expected version.",
 			"inputSchema": object(map[string]any{
-				"source": map[string]any{"type": "string"},
+				"source":           map[string]any{"type": "string"},
 				"expected_version": map[string]any{"type": "integer"},
-				"transition_id": map[string]any{"type": "string"},
+				"transition_id":    map[string]any{"type": "string"},
 			}),
 		},
 		{
@@ -186,6 +202,61 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 
 func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]json.RawMessage) (any, error) {
 	switch name {
+	case "per.data.list":
+		cids, err := s.cfg.Store.ListPinnedBlocks(ctx)
+		if err != nil {
+			return nil, err
+		}
+		items := make([]map[string]any, 0, len(cids))
+		for _, contentCID := range cids {
+			block, err := s.cfg.Store.GetBlock(ctx, contentCID)
+			if err != nil {
+				return nil, err
+			}
+			private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+			if err != nil {
+				return nil, err
+			}
+			items = append(items, map[string]any{"cid": contentCID, "bytes": len(block), "pinned": true, "private": private})
+		}
+		return map[string]any{"blocks": items, "count": len(items), "storage_scope": s.blockStorageScope()}, nil
+	case "per.data.put":
+		var encoded string
+		if err := json.Unmarshal(args["content_base64"], &encoded); err != nil {
+			return nil, fmt.Errorf("content_base64 is required")
+		}
+		if len(encoded) > base64.StdEncoding.EncodedLen(maxAdminBlockBytes) {
+			return nil, fmt.Errorf("content exceeds 4 MiB limit")
+		}
+		content, err := base64.StdEncoding.DecodeString(encoded)
+		if err != nil {
+			return nil, fmt.Errorf("content_base64 is invalid")
+		}
+		if len(content) == 0 {
+			return nil, fmt.Errorf("empty blocks are not accepted")
+		}
+		contentCID, err := s.cfg.Store.PutBlock(ctx, content)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cid": contentCID, "bytes": len(content), "pinned": true, "storage_scope": s.blockStorageScope()}, nil
+	case "per.data.get":
+		var contentCID string
+		if err := json.Unmarshal(args["cid"], &contentCID); err != nil || strings.TrimSpace(contentCID) == "" {
+			return nil, fmt.Errorf("cid is required")
+		}
+		block, err := s.cfg.Store.GetBlock(ctx, contentCID)
+		if err != nil {
+			return nil, err
+		}
+		if len(block) > maxAdminBlockBytes {
+			return nil, fmt.Errorf("block exceeds 4 MiB MCP response limit")
+		}
+		private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"cid": contentCID, "bytes": len(block), "private": private, "storage_scope": s.blockStorageScope(), "content_base64": base64.StdEncoding.EncodeToString(block)}, nil
 	case "per.node.status":
 		return s.status(), nil
 	case "per.node.peers":
@@ -215,9 +286,9 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 	case "per.lispai.state":
 		snapshot := s.cfg.Entity.Snapshot()
 		return map[string]any{
-			"root_cid": string(s.cfg.Entity.Identity().RootCID),
-			"version": snapshot.Version,
-			"state": snapshot.Data(),
+			"root_cid":       string(s.cfg.Entity.Identity().RootCID),
+			"version":        snapshot.Version,
+			"state":          snapshot.Data(),
 			"history_length": len(s.cfg.Entity.History()),
 		}, nil
 	case "per.lispai.commit":
@@ -276,7 +347,7 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		return map[string]any{
 			"active": true, "definition_cid": cid,
 			"effective_entity_version": block.EffectiveEntityVersion,
-			"manifest": block.Manifest,
+			"manifest":                 block.Manifest,
 		}, nil
 	case "per.aos.stage":
 		var source, root string
