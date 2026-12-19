@@ -40,14 +40,14 @@ type Config struct {
 	PublicCIDProber    PublicCIDProber
 	PublicBlockFetcher PublicBlockFetcher
 	Entity             *per.Entity
-	ActorID        string
-	DataDir        string
-	StorageMode    string
-	DHTStorageMode string
-	AdminToken     string
-	MCPToken       string
-	AllowedOrigin  string
-	StartedAt      time.Time
+	ActorID            string
+	DataDir            string
+	StorageMode        string
+	DHTStorageMode     string
+	AdminToken         string
+	MCPToken           string
+	AllowedOrigin      string
+	StartedAt          time.Time
 }
 
 type Server struct {
