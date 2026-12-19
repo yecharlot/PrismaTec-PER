@@ -165,9 +165,9 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.lispai.commit",
 			"description": "Evaluate LispAI against the current control-entity snapshot and commit its typed state proposals through RequestTransition. Requires the exact expected version.",
 			"inputSchema": object(map[string]any{
-				"source": map[string]any{"type": "string"},
+				"source":           map[string]any{"type": "string"},
 				"expected_version": map[string]any{"type": "integer"},
-				"transition_id": map[string]any{"type": "string"},
+				"transition_id":    map[string]any{"type": "string"},
 			}),
 		},
 		{
@@ -280,9 +280,9 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 	case "per.lispai.state":
 		snapshot := s.cfg.Entity.Snapshot()
 		return map[string]any{
-			"root_cid": string(s.cfg.Entity.Identity().RootCID),
-			"version": snapshot.Version,
-			"state": snapshot.Data(),
+			"root_cid":       string(s.cfg.Entity.Identity().RootCID),
+			"version":        snapshot.Version,
+			"state":          snapshot.Data(),
 			"history_length": len(s.cfg.Entity.History()),
 		}, nil
 	case "per.lispai.commit":
@@ -341,7 +341,7 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		return map[string]any{
 			"active": true, "definition_cid": cid,
 			"effective_entity_version": block.EffectiveEntityVersion,
-			"manifest": block.Manifest,
+			"manifest":                 block.Manifest,
 		}, nil
 	case "per.aos.stage":
 		var source, root string
