@@ -1,172 +1,110 @@
 #!/usr/bin/env bash
-# Install a persistent PrismaTec PER libp2p node on Ubuntu (amd64/arm64).
-# Run as root: sudo bash per-vps-install.sh
+# Download and start the prebuilt static PER VPS node.
+# Run as the normal VPS user; sudo is neither needed nor accepted.
 set -Eeuo pipefail
 
-REPO_URL="https://github.com/yecharlot/PrismaTec-PER.git"
-GIT_REF="${PER_GIT_REF:-main}"
+REPO="yecharlot/PrismaTec-PER"
+RELEASE_TAG="${PER_RELEASE_TAG:-vps-latest}"
 LISTEN_PORT="${PER_LISTEN_PORT:-4001}"
-GO_VERSION="1.26.12"
-APP_ROOT="/opt/prismatec-per"
-STATE_DIR="/var/lib/per"
-CONFIG_DIR="/etc/per"
-SERVICE_NAME="per-node"
+APP_HOME="${PER_HOME:-$HOME/.local/share/prismatec-per}"
+BIN_NAME=""
 
 log() { printf '[PER VPS] %s\n' "$*"; }
 fail() { printf '[PER VPS] ERROR: %s\n' "$*" >&2; exit 1; }
 
-[[ $EUID -eq 0 ]] || fail "Run with sudo: sudo bash $0"
-[[ -r /etc/os-release ]] || fail "Cannot identify Linux distribution."
-. /etc/os-release
-[[ "${ID:-}" == "ubuntu" ]] || fail "This installer targets Ubuntu. Detected: ${PRETTY_NAME:-unknown}."
-[[ "${VERSION_ID:-}" == "22.04" || "${VERSION_ID:-}" == "24.04" || "${VERSION_ID:-}" == "26.04" ]] || log "Ubuntu ${VERSION_ID:-unknown}: not one of the validated LTS targets; proceeding best-effort."
+[[ $EUID -ne 0 ]] || fail "Do not use sudo or root. Run this installer as your normal VPS user."
+[[ -n "${HOME:-}" && -d "$HOME" && -w "$HOME" ]] || fail "HOME must be a writable user directory."
 [[ "$LISTEN_PORT" =~ ^[0-9]+$ ]] || fail "PER_LISTEN_PORT must be numeric."
-LISTEN_PORT_NUM=$((10#$LISTEN_PORT))
-(( LISTEN_PORT_NUM >= 1024 && LISTEN_PORT_NUM <= 65535 )) || fail "PER_LISTEN_PORT must be 1024..65535."
-LISTEN_PORT="$LISTEN_PORT_NUM"
-[[ ! -e "$APP_ROOT" && ! -e "$CONFIG_DIR/$SERVICE_NAME.env" ]] || fail "Existing PER installation detected. This installer will not overwrite it."
+PORT_NUM=$((10#$LISTEN_PORT))
+(( PORT_NUM >= 1024 && PORT_NUM <= 65535 )) || fail "PER_LISTEN_PORT must be between 1024 and 65535."
+LISTEN_PORT="$PORT_NUM"
+
+for tool in curl sha256sum od nohup; do
+  command -v "$tool" >/dev/null 2>&1 || fail "Required host utility '$tool' is missing. Install/provide it yourself; PER will not modify the OS."
+done
 
 case "$(uname -m)" in
-  x86_64)
-    GO_ARCH="amd64"
-    GO_SHA="625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f"
-    ;;
-  aarch64|arm64)
-    GO_ARCH="arm64"
-    GO_SHA="f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428"
-    ;;
-  *) fail "Unsupported CPU architecture: $(uname -m). Supported: x86_64, aarch64." ;;
+  x86_64|amd64) ARCH="amd64" ;;
+  aarch64|arm64) ARCH="arm64" ;;
+  *) fail "Unsupported architecture: $(uname -m). Supported: x86_64 and aarch64." ;;
 esac
+BIN_NAME="per-node-linux-$ARCH"
 
-log "Installing OS prerequisites..."
-export DEBIAN_FRONTEND=noninteractive
-APT_PACKAGES=(ca-certificates curl git openssl tar)
-if ! apt-get update; then
-  log "APT update reported errors. Checking whether Ubuntu package indexes are still usable..."
-  missing_packages=()
-  for package in "${APT_PACKAGES[@]}"; do
-    candidate="$(LC_ALL=C apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ { print $2; exit }')"
-    if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
-      missing_packages+=("$package")
-    fi
-  done
-  if (( ${#missing_packages[@]} > 0 )); then
-    fail "APT could not refresh package indexes and no cached candidate exists for: ${missing_packages[*]}. Repair or temporarily disable the failing APT source, run apt-get update, then retry. No APT source was modified by this installer."
-  fi
-  log "Continuing with available signed package indexes. Third-party APT sources were not changed."
-fi
-apt-get install -y --no-install-recommends "${APT_PACKAGES[@]}"
+[[ ! -e "$APP_HOME" ]] || fail "PER directory already exists at $APP_HOME. It will not be overwritten."
 
-log "Installing verified Go $GO_VERSION ($GO_ARCH)..."
-TOOL_ROOT="/opt/per-toolchain"
-mkdir -p "$TOOL_ROOT"
-TMP_ARCHIVE="$(mktemp)"
-trap 'rm -f "$TMP_ARCHIVE"' EXIT
-curl --fail --location --retry 3 --output "$TMP_ARCHIVE" "https://go.dev/dl/go${GO_VERSION}.linux-${GO_ARCH}.tar.gz"
-printf '%s  %s\n' "$GO_SHA" "$TMP_ARCHIVE" | sha256sum --check --status || fail "Go archive SHA-256 mismatch."
-mkdir -p "$TOOL_ROOT/go${GO_VERSION}"
-tar -C "$TOOL_ROOT/go${GO_VERSION}" --strip-components=1 -xzf "$TMP_ARCHIVE"
-ln -sfn "$TOOL_ROOT/go${GO_VERSION}" "$TOOL_ROOT/go"
-export PATH="$TOOL_ROOT/go/bin:$PATH"
-go version
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/per-vps.XXXXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-log "Creating dedicated unprivileged service account and directories..."
-if ! id per >/dev/null 2>&1; then
-  useradd --system --home-dir "$STATE_DIR" --create-home --shell /usr/sbin/nologin per
-fi
-install -d -o root -g root -m 0755 "$APP_ROOT"
-install -d -o per -g per -m 0750 "$STATE_DIR" "$STATE_DIR/data"
-install -d -o root -g per -m 0750 "$CONFIG_DIR"
+BASE_URL="https://github.com/$REPO/releases/download/$RELEASE_TAG"
+log "Downloading prebuilt static PER binary for linux/$ARCH ($RELEASE_TAG)..."
+curl --fail --location --retry 3 --silent --show-error "$BASE_URL/$BIN_NAME" -o "$TMP_DIR/$BIN_NAME"
+curl --fail --location --retry 3 --silent --show-error "$BASE_URL/$BIN_NAME.sha256" -o "$TMP_DIR/$BIN_NAME.sha256"
 
-log "Fetching PER source ($GIT_REF)..."
-git clone --depth 1 --branch "$GIT_REF" "$REPO_URL" "$APP_ROOT/src"
-SOURCE_SHA="$(git -C "$APP_ROOT/src" rev-parse HEAD)"
+EXPECTED="$(tr -d '[:space:]' < "$TMP_DIR/$BIN_NAME.sha256")"
+[[ "$EXPECTED" =~ ^[[:xdigit:]]{64}$ ]] || fail "Release checksum file is invalid."
+printf '%s  %s\n' "$EXPECTED" "$TMP_DIR/$BIN_NAME" | sha256sum --check --status || fail "Static binary SHA-256 verification failed."
 
-log "Building PER node binary..."
-cd "$APP_ROOT/src"
-GOMAXPROCS=2 "$TOOL_ROOT/go/bin/go" build -p 2 -trimpath -ldflags="-s -w" -o "$APP_ROOT/per-node" ./cmd/per-local-ipfs-node
-chown root:root "$APP_ROOT/per-node"
-chmod 0755 "$APP_ROOT/per-node"
+mkdir -p "$APP_HOME/bin" "$APP_HOME/data" "$APP_HOME/logs"
+install -m 0755 "$TMP_DIR/$BIN_NAME" "$APP_HOME/bin/per-node"
+printf '%s\n' "$RELEASE_TAG" > "$APP_HOME/RELEASE"
+chmod 0600 "$APP_HOME/RELEASE"
 
-log "Creating persistent node identity and protected configuration..."
-umask 077
-IDENTITY_SEED="$(openssl rand -hex 32)"
-ADMIN_TOKEN="$(openssl rand -hex 32)"
-MCP_TOKEN="$(openssl rand -hex 32)"
-cat > "$CONFIG_DIR/$SERVICE_NAME.env" <<EOF
-PER_PROVIDER_IDENTITY_SEED=$IDENTITY_SEED
-PER_PROVIDER_DATA_DIR=$STATE_DIR/data
-PER_PROVIDER_STORAGE_MODE=pebble
-PER_PROVIDER_DHT_STORAGE_MODE=pebble
-PER_PROVIDER_LISTEN_PORT=$LISTEN_PORT
-PER_ADMIN_HTTP_ADDR=127.0.0.1:8788
-PER_ADMIN_TOKEN=$ADMIN_TOKEN
-PER_MCP_TOKEN=$MCP_TOKEN
-GOMAXPROCS=2
-EOF
-chown root:per "$CONFIG_DIR/$SERVICE_NAME.env"
-chmod 0640 "$CONFIG_DIR/$SERVICE_NAME.env"
-printf 'source_ref=%s\nsource_commit=%s\ngo_version=%s\n' "$GIT_REF" "$SOURCE_SHA" "$GO_VERSION" > "$APP_ROOT/BUILD-INFO"
-chmod 0644 "$APP_ROOT/BUILD-INFO"
-
-log "Installing systemd service..."
-cat > "/etc/systemd/system/$SERVICE_NAME.service" <<EOF
-[Unit]
-Description=PrismaTec PER Persistent Entity Runtime node
-Wants=network-online.target
-After=network-online.target
-
-[Service]
-Type=simple
-User=per
-Group=per
-WorkingDirectory=$STATE_DIR
-EnvironmentFile=$CONFIG_DIR/$SERVICE_NAME.env
-ExecStart=$APP_ROOT/per-node
-Restart=on-failure
-RestartSec=5
-TimeoutStopSec=90
-KillSignal=SIGINT
-LimitNOFILE=65536
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ProtectKernelTunables=true
-ProtectKernelModules=true
-ProtectControlGroups=true
-RestrictSUIDSGID=true
-ReadWritePaths=$STATE_DIR
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-systemctl daemon-reload
-systemctl enable --now "$SERVICE_NAME"
-if ! systemctl is-active --quiet "$SERVICE_NAME"; then
-  journalctl -u "$SERVICE_NAME" -n 60 --no-pager || true
-  fail "PER node service did not remain active; inspect the journal above."
-fi
-
-if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -q "Status: active"; then
-  log "Opening PER libp2p port $LISTEN_PORT/tcp and $LISTEN_PORT/udp in UFW..."
-  ufw allow "$LISTEN_PORT/tcp" comment "PER libp2p TCP"
-  ufw allow "$LISTEN_PORT/udp" comment "PER libp2p QUIC"
+CONFIG="$APP_HOME/per-node.env"
+if [[ ! -e "$CONFIG" ]]; then
+  umask 077
+  IDENTITY_SEED="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  ADMIN_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  MCP_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
+  {
+    printf 'PER_PROVIDER_IDENTITY_SEED=%s\n' "$IDENTITY_SEED"
+    # Bash-escape the path so sourcing this private env file also works with spaces.
+    printf 'PER_PROVIDER_DATA_DIR=%q\n' "$APP_HOME/data"
+    printf 'PER_PROVIDER_STORAGE_MODE=pebble\n'
+    printf 'PER_PROVIDER_DHT_STORAGE_MODE=pebble\n'
+    printf 'PER_PROVIDER_LISTEN_PORT=%s\n' "$LISTEN_PORT"
+    printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\n'
+    printf 'PER_ADMIN_TOKEN=%s\n' "$ADMIN_TOKEN"
+    printf 'PER_MCP_TOKEN=%s\n' "$MCP_TOKEN"
+    printf 'GOMAXPROCS=2\n'
+  } > "$CONFIG"
+  chmod 0600 "$CONFIG"
 else
-  log "UFW is not active; no host firewall rules were changed."
+  fail "Configuration already exists at $CONFIG. Refusing to replace identity or credentials."
 fi
 
-log "Installation complete."
-log "Node identity is stored in $CONFIG_DIR/$SERVICE_NAME.env (root:per, mode 0640). Back it up securely; never publish it."
-log "Persistent Pebble data: $STATE_DIR/data"
-log "Source commit: $SOURCE_SHA"
-log "Listening port: $LISTEN_PORT/tcp and $LISTEN_PORT/udp (QUIC)"
-log "Dashboard: http://127.0.0.1:8788/ (SSH tunnel required for remote access)"
-log "MCP endpoint: http://127.0.0.1:8788/mcp (use the separate MCP bearer token in the protected env file)"
-log "Admin/MCP credentials are stored in $CONFIG_DIR/$SERVICE_NAME.env; do not print or share that file."
-log "Next: allow BOTH TCP and UDP $LISTEN_PORT in the VPS provider firewall/security group."
-log "Check: systemctl status $SERVICE_NAME --no-pager"
-log "Logs: journalctl -u $SERVICE_NAME -f"
-log "DHT readiness: journalctl -u $SERVICE_NAME | grep PER_LOCAL_NODE_DHT_READY"
-log "No Cloudflare, paid service, relay, Docker, or billing configuration was enabled."
+# Load the persistent node configuration into this process only.
+set -a
+# shellcheck disable=SC1090
+. "$CONFIG"
+set +a
+
+PID_FILE="$APP_HOME/per-node.pid"
+LOG_FILE="$APP_HOME/logs/per-node.log"
+if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
+  fail "PER already appears to be running (PID $(cat "$PID_FILE"))."
+fi
+rm -f "$PID_FILE"
+
+log "Starting PER in the background..."
+nohup "$APP_HOME/bin/per-node" >> "$LOG_FILE" 2>&1 < /dev/null &
+PID=$!
+printf '%s\n' "$PID" > "$PID_FILE"
+chmod 0600 "$PID_FILE"
+
+sleep 2
+if ! kill -0 "$PID" 2>/dev/null; then
+  rm -f "$PID_FILE"
+  tail -n 60 "$LOG_FILE" >&2 || true
+  fail "PER exited during startup. See $LOG_FILE."
+fi
+
+log "PER process started (PID $PID)."
+log "Binary: $APP_HOME/bin/per-node"
+log "Persistent Pebble data: $APP_HOME/data"
+log "Logs: $LOG_FILE"
+log "Identity and private tokens: $CONFIG (mode 0600; never share it)."
+log "Dashboard: http://127.0.0.1:8788/ (use an SSH tunnel; do not expose this port)."
+log "MCP: http://127.0.0.1:8788/mcp (separate MCP bearer token in the protected config)."
+log "Network: allow TCP and UDP $LISTEN_PORT in the VPS provider firewall if you want inbound peer connectivity."
+log "Stop: kill \$(cat \"$PID_FILE\")"
+log "No OS packages, users, services, firewall rules, repositories, or system configuration were changed."

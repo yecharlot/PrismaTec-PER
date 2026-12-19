@@ -1,0 +1,112 @@
+name: PER static VPS binaries
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Serialize main-branch publishing and cancel superseded runs.
+concurrency:
+  group: per-vps-static-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Go test suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run tests
+        env:
+          GOMAXPROCS: "2"
+        run: go test ./...
+
+  build:
+    name: Build static linux/${{ matrix.arch }}
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build static node
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "0"
+          GOMAXPROCS: "2"
+        run: |
+          mkdir -p dist
+          go build -p 2 -trimpath -ldflags="-s -w -buildid=" -o "dist/per-node-linux-${GOARCH}" ./cmd/per-local-ipfs-node
+          file "dist/per-node-linux-${GOARCH}" | tee "dist/per-node-linux-${GOARCH}.file"
+          grep -q "statically linked" "dist/per-node-linux-${GOARCH}.file"
+          sha256sum "dist/per-node-linux-${GOARCH}" | awk '{print $1}' > "dist/per-node-linux-${GOARCH}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: per-node-linux-${{ matrix.arch }}
+          path: |
+            dist/per-node-linux-${{ matrix.arch }}
+            dist/per-node-linux-${{ matrix.arch }}.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: per-node-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Ensure this build is still the current main commit
+        id: freshness
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init release-tag
+          cd release-tag
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin main
+          MAIN_SHA="$(git rev-parse FETCH_HEAD)"
+          if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "current=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping stale publication: built $GITHUB_SHA, current main is $MAIN_SHA."
+          else
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Update rolling VPS release tag to the exact built commit
+        if: steps.freshness.outputs.current == 'true'
+        run: |
+          cd release-tag
+          git tag -f vps-latest FETCH_HEAD
+          git push origin refs/tags/vps-latest --force
+      - name: Publish static binaries
+        if: steps.freshness.outputs.current == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vps-latest
+          name: PER VPS static binaries (rolling)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: |
+            dist/per-node-linux-amd64
+            dist/per-node-linux-amd64.sha256
+            dist/per-node-linux-arm64
+            dist/per-node-linux-arm64.sha256
