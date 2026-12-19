@@ -45,7 +45,7 @@ if ! apt-get update; then
   log "APT update reported errors. Checking whether Ubuntu package indexes are still usable..."
   missing_packages=()
   for package in "${APT_PACKAGES[@]}"; do
-    candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ { print $2; exit }')"
+    candidate="$(LC_ALL=C apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ { print $2; exit }')"
     if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
       missing_packages+=("$package")
     fi
