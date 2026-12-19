@@ -13,13 +13,15 @@ import (
 type MCPServer interface{Serve(context.Context,io.Reader,io.Writer)error}
 type mcpEnvelope struct{JSONRPC string `json:"jsonrpc"`;ID json.RawMessage `json:"id"`;Method string `json:"method"`;Params json.RawMessage `json:"params"`}
 func(s *Server)dispatchMCP(ctx context.Context,body []byte,base MCPServer)([]byte,bool,error){
- var req mcpEnvelope;if err:=json.Unmarshal(body,&req);err!=nil{return nil,false,fmt.Errorf("invalid MCP JSON-RPC: %w",err)}
+ var req mcpEnvelope
+ if err:=json.Unmarshal(body,&req);err!=nil{return nil,false,fmt.Errorf("invalid MCP JSON-RPC: %w",err)}
  if req.JSONRPC!="2.0"||req.Method==""{return nil,false,fmt.Errorf("invalid MCP JSON-RPC envelope")}
  if len(req.ID)==0{return nil,true,nil}
  if req.Method=="tools/list"{
   raw,err:=callBaseMCP(ctx,base,body);if err!=nil{return nil,false,err}
   var envelope struct{JSONRPC string `json:"jsonrpc"`;ID json.RawMessage `json:"id"`;Result struct{Tools []map[string]any `json:"tools"`} `json:"result"`;Error any `json:"error"`}
-  if err:=json.Unmarshal(raw,&envelope);err!=nil{return nil,false,err};if envelope.Error!=nil{return raw,false,nil}
+  if err:=json.Unmarshal(raw,&envelope);err!=nil{return nil,false,err}
+  if envelope.Error!=nil{return raw,false,nil}
   envelope.Result.Tools=append(envelope.Result.Tools,s.nodeToolDefinitions()...)
   out,err:=json.Marshal(envelope);return out,false,err
  }
@@ -34,7 +36,10 @@ func(s *Server)dispatchMCP(ctx context.Context,body []byte,base MCPServer)([]byt
 }
 func callBaseMCP(ctx context.Context,base MCPServer,body []byte)([]byte,error){
  if base==nil{return nil,fmt.Errorf("ARKEA MCP server is not configured")}
- var out bytes.Buffer;if err:=base.Serve(ctx,bytes.NewReader(append(append([]byte(nil),body...), '\n'),&out);err!=nil{return nil,err};return out.Bytes(),nil
+ var out bytes.Buffer
+ message:=append(append([]byte(nil),body...), '\n')
+ if err:=base.Serve(ctx,bytes.NewReader(message),&out);err!=nil{return nil,err}
+ return out.Bytes(),nil
 }
 func(s *Server)nodeToolDefinitions()[]map[string]any{
  object:=func(p map[string]any)map[string]any{return map[string]any{"type":"object","properties":p,"additionalProperties":false}}
