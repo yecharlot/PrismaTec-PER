@@ -66,7 +66,7 @@ func TestAdminPublicCIDProviderDiscoveryReportsDistinctStages(t *testing.T) {
 	if response.Code != http.StatusOK {
 		t.Fatalf("provider lookup status=%d body=%s", response.Code, response.Body.String())
 	}
-	for _, want := range []string{contentCID, "\"provider_record_count\":3", "\"reachable_provider_count\":2", "provider-bitswap"} {
+	for _, want := range []string{contentCID, "\"provider_record_count\":3", "\"reachable_provider_count\":2", peer.ID("provider-bitswap").String()} {
 		if !strings.Contains(response.Body.String(), want) {
 			t.Fatalf("provider lookup omitted %q: %s", want, response.Body.String())
 		}
