@@ -105,6 +105,19 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 		t.Fatal("new owner record must not predate the ownership transfer")
 	}
 
+	// Legacy ANS records without a PER entity version remain readable in the
+	// registry, but cannot authorize application serving.
+	legacyRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "legacy.app.ans", RootCID: root,
+		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := authorizer.AuthorizeANSRecord(ctx, legacyRecord); err == nil {
+		t.Fatal("legacy record without EntityVersion must not authorize serving")
+	}
+
 	oldRecord, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
 		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
