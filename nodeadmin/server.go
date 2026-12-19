@@ -33,12 +33,18 @@ type PublicBlockFetcher interface {
 	GetBlock(context.Context, string) ([]byte, error)
 }
 
+type EntitySynchronizer interface {
+	ProvideEntity(context.Context, per.RootCID) error
+	SyncEntity(context.Context, per.RootCID) (per.EntityManifest, error)
+}
+
 type Config struct {
 	Host               host.Host
 	Router             routingStatus
 	Store              *per.IPFSStore
 	PublicCIDProber    PublicCIDProber
 	PublicBlockFetcher PublicBlockFetcher
+	EntitySync         EntitySynchronizer
 	Entity             *per.Entity
 	ActorID            string
 	DataDir            string
@@ -141,6 +147,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("/api/v1/status", s.handleStatus)
 	api.HandleFunc("/api/v1/blocks", s.handleBlocks)
 	api.HandleFunc("/api/v1/blocks/", s.handleBlocks)
+	api.HandleFunc("/api/v1/entities/", s.handleEntities)
 	api.HandleFunc("/api/v1/peers", s.handlePeers)
 	api.HandleFunc("/api/v1/peers/connect", s.handleConnectPeer)
 	api.HandleFunc("/api/v1/peers/disconnect", s.handleDisconnectPeer)

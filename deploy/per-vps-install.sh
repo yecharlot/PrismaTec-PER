@@ -61,6 +61,8 @@ if [[ ! -e "$CONFIG" ]]; then
     printf 'PER_PROVIDER_DATA_DIR=%q\n' "$APP_HOME/data"
     printf 'PER_PROVIDER_STORAGE_MODE=pebble\n'
     printf 'PER_PROVIDER_DHT_STORAGE_MODE=pebble\n'
+    # Optional: quote the full semicolon-separated RootCID=PeerID allowlist when editing.
+    printf 'PER_PROVIDER_CUSTODY_ALLOWLIST=""\n'
     printf 'PER_PROVIDER_LISTEN_PORT=%s\n' "$LISTEN_PORT"
     printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\n'
     printf 'PER_ADMIN_TOKEN=%s\n' "$ADMIN_TOKEN"

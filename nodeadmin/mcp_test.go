@@ -52,7 +52,9 @@ func TestDispatchMCPCombinesARKEAAndPERTools(t *testing.T) {
 	}
 	for _, name := range []string{
 		"arkea.reason", "arkea.interpret", "per.node.status",
-		"per.node.connect_peer", "per.data.providers", "per.data.retrieve", "per.lispai.evaluate", "per.lispai.commit",
+		"per.node.connect_peer", "per.data.providers", "per.data.retrieve",
+		"per.entity.inspect", "per.entity.provide", "per.entity.sync",
+		"per.lispai.evaluate", "per.lispai.commit",
 		"per.aos.stage", "per.aos.activate",
 	} {
 		if !found[name] {
@@ -115,5 +117,37 @@ func TestDispatchMCPExecutesLispAIAsDryRunAndCommitsThroughPER(t *testing.T) {
 	}
 	if entity.Snapshot().Version != 1 {
 		t.Fatalf("PER entity version=%d, want 1", entity.Snapshot().Version)
+	}
+}
+
+func TestEntityMCPToolsInspectPublishAndRecoverRootCID(t *testing.T) {
+	store, entity, manifest := newPersistedTestEntity(t)
+	defer store.Close()
+	fake := &fakeEntitySynchronizer{manifest: manifest}
+	server := &Server{cfg: Config{Store: store, EntitySync: fake}}
+	args := map[string]json.RawMessage{
+		"root_cid": json.RawMessage("\"" + string(entity.Identity().RootCID) + "\""),
+	}
+
+	inspected, err := server.callNodeTool(context.Background(), "per.entity.inspect", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspected.(map[string]any)["head_commit_cid"] != manifest.HeadCommitCID {
+		t.Fatalf("unexpected inspected manifest: %#v", inspected)
+	}
+	published, err := server.callNodeTool(context.Background(), "per.entity.provide", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if published.(map[string]any)["published"] != true || len(fake.provided) != 1 {
+		t.Fatalf("entity was not published: result=%#v calls=%v", published, fake.provided)
+	}
+	recovered, err := server.callNodeTool(context.Background(), "per.entity.sync", args)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recovered.(map[string]any)["atomic_install"] != true || len(fake.synced) != 1 {
+		t.Fatalf("entity recovery was not reported: result=%#v calls=%v", recovered, fake.synced)
 	}
 }

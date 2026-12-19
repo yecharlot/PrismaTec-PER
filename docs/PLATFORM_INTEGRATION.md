@@ -11,10 +11,11 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 | Subsistema | Código existente | Límite actual |
 |---|---|---|
 | Identidad y evolución | `runtime/transition.go`, `runtime/ipfs_store.go` | Las mutaciones confirmadas deben usar `Entity.RequestTransition`. |
-| Contenido | `IPFSStore` + `nodeadmin/blocks.go` | Carga, catálogo, inspección y descarga CID autenticados; en esta rama se añade descubrimiento DHT y recuperación individual Bitswap con verificación CID. Límite del panel: 4 MiB por bloque. |
+| Contenido | `IPFSStore` + `nodeadmin/blocks.go` | Carga, catálogo, inspección y descarga CID autenticados; descubrimiento DHT y recuperación individual Bitswap con verificación CID. Límite del panel: 4 MiB por bloque. |
+| Entidades RootCID | `runtime/entity_sync.go`, `nodeadmin/entities.go` | Publicación de DAG y recuperación completa firmada/validada con instalación atómica. El panel/MCP lo exponen; la recuperación remota requiere allowlist de custodia por RootCID. |
 | ANS | `runtime/ans.go`, `ans_global.go`, `ans_network.go`, `ans_http.go` | Registros firmados y propagación existen; no equivalen a DNS público ni prueban disponibilidad global o retención autónoma. |
 | AOS | `aos_manifest.go`, `aos_contracts.go`, `aos_assembly.go`, `aos_definition.go` | Validación, resolución, composición y definición versionada existen; assembly no despliega ni ejecuta código. |
-| Control plane | `nodeadmin/server.go`, `dashboard.go`, `mcp.go` | Estado, peers, LispAI, AOS declarativo y Data Explorer; esta rama añade proveedores por CID y recuperación remota vía HTTP/MCP. El ciclo de vida de aplicaciones sigue pendiente. |
+| Control plane | `nodeadmin/server.go`, `dashboard.go`, `mcp.go` | Estado, peers, LispAI, AOS declarativo, Data Explorer, proveedores por CID y operaciones de inspección/publicación/recuperación completa de entidades vía HTTP/MCP. El ciclo de vida de aplicaciones sigue pendiente. |
 | Almacenamiento remoto | Cloudflare Durable Objects y mirror | Persistencia remota; no es un peer libp2p ni un runtime de aplicaciones. |
 
 ## Contratos de integración
@@ -26,12 +27,29 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 - En esta rama, `GET /api/v1/blocks/{cid}/providers` consulta Amino DHT, conecta proveedores y negocia Bitswap 1.2.0; separa anuncios, peers alcanzables y peers compatibles.
 - `POST /api/v1/blocks/{cid}/retrieve` recupera el bloque por Bitswap, verifica el CID completo y lo fija en el almacén activo.
 - MCP ofrece las mismas operaciones como `per.data.providers` y `per.data.retrieve`.
-- Esta recuperación es de bloques individuales; no debe confundirse con recuperación completa de una entidad ni con autorización de custodia.
+- La recuperación de bloques individuales no debe confundirse con recuperación completa de una entidad ni con autorización de custodia.
+- El control plane también expone `GET /api/v1/entities/{rootCID}`, `POST /api/v1/entities/{rootCID}/provide` y `POST /api/v1/entities/{rootCID}/sync`; MCP: `per.entity.inspect`, `per.entity.provide`, `per.entity.sync`.
+- La recuperación completa usa `EntitySync`: descubre el locator estable RootCID, verifica la firma del manifiesto contra el PeerID conectado, aplica una política de custodia RootCID-scoped, recupera commit/record/outbox/cognition/AOS dependencies, valida la cadena causal y realiza instalación atómica. El panel informa atomic install solo tras el retorno exitoso del runtime.
+- El nodo de producción configura `PER_PROVIDER_CUSTODY_ALLOWLIST=rootCID=peerID[,peerID];rootCID2=peerID`; sin política, la publicación sigue disponible pero la recuperación remota se rechaza por defecto.
 - Catálogo debe distinguir bloque local, pin local, bloque privado y ubicación remota confirmada.
 - En almacenes Cloudflare compartidos, API y MCP exponen `storage_scope` (`node_local`, `shared_backend` o `local_and_shared_backend`); un pin compartido no se presenta como custodia exclusiva del nodo.
 - Nunca anunciar un proveedor por el mero hecho de conocer un CID.
 - Los bloques privados no se sirven por el endpoint público de contenido.
 - La primera versión no promete nombres de archivo persistentes ni búsqueda full-text hasta que exista un índice de metadatos durable.
+
+#### Configuración operativa de custodia
+
+El instalador VPS crea PER_PROVIDER_CUSTODY_ALLOWLIST="" en ~/.local/share/prismatec-per/per-node.env. Para autorizar un custodio remoto para un RootCID concreto, edita esa línea con el valor completo entre comillas:
+
+```bash
+PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3Koo...peerID"
+```
+
+- El PeerID debe ser el del nodo que publica y conserva la entidad, no el PeerID local.
+- Una entrada solo autoriza el RootCID indicado; no concede autoridad sobre otras entidades.
+- Mantén el archivo en modo 0600; no publiques sus contenidos ni tokens.
+- Tras cambiar la política, reinicia el proceso PER para que lea la nueva configuración. Si la variable queda vacía, sync remoto falla de forma cerrada.
+- La publicación de una entidad local no requiere autorizar a un custodio remoto.
 
 ### 2. Inventario de nodos y proveedores
 
@@ -75,11 +93,12 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 ## Secuencia de implementación
 
 1. **Data Explorer (base integrada):** carga, catálogo de bloques locales, inspección CID, descarga y privacidad.
-2. **Provider inventory / recuperación de bloques (esta rama):** consulta DHT, conexión, negociación Bitswap, recuperación CID-verificada y pin local. La vinculación con RootCID y la recuperación de DAG completo siguen siendo el paso siguiente.
-3. **ANS operational path:** crear/actualizar/resolver nombres desde panel y MCP; servir una app estática de prueba desde un nodo.
-4. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
-5. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
-6. **PER Studio:** unificar estado de red, datos, ANS, contratos, aplicaciones, logs y pruebas.
+2. **Provider inventory / recuperación de bloques (integrado):** consulta DHT, conexión, negociación Bitswap, recuperación CID-verificada y pin local.
+3. **Recuperación completa RootCID (integrada en runtime y control plane):** publicación de DAG, manifiesto firmado, política de custodia por RootCID, validación de historial y dependencias, instalación atómica. Falta validar el flujo con dos nodos VPS reales y una política de custodia configurada por el operador.
+4. **ANS operational path:** crear/actualizar/resolver nombres desde panel y MCP; servir una app estática de prueba desde un nodo.
+5. **AOS lifecycle:** crear, validar, resolver contratos, ensamblar, probar y activar definición.
+6. **WASM deployment:** empaquetar módulo, verificar CID, desplegar en nodo destino, ejecutar en sandbox y registrar resultado.
+7. **PER Studio:** unificar estado de red, datos, ANS, contratos, aplicaciones, logs y pruebas.
 
 ## Criterios de aceptación de extremo a extremo
 

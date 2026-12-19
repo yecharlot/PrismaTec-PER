@@ -142,6 +142,21 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.entity.inspect",
+			"description": "Inspect the locally persisted manifest for a stable RootCID. Reports version, head commit CID and evidence hash; it does not claim remote custody.",
+			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.entity.provide",
+			"description": "Publish a locally persisted entity manifest and announce its complete immutable commit DAG to the PER/IPFS provider network.",
+			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.entity.sync",
+			"description": "Recover a complete entity DAG for a RootCID from an explicitly authorized custodian. Validates signatures, CID integrity, causal chain, outbox, cognition and AOS dependencies before atomic installation.",
+			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.node.status",
 			"description": "Read PER node identity, addresses, peers, DHT routing size and storage configuration.",
 			"inputSchema": object(map[string]any{}),
@@ -296,6 +311,53 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, fmt.Errorf("cid is required")
 		}
 		return s.retrievePublicBlock(ctx, contentCID)
+	case "per.entity.inspect":
+		root, err := entityRootArgument(args)
+		if err != nil {
+			return nil, err
+		}
+		manifest, err := s.cfg.Store.EntityManifest(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		return entityManifestResponse(manifest, s.blockStorageScope(), "local"), nil
+	case "per.entity.provide":
+		root, err := entityRootArgument(args)
+		if err != nil {
+			return nil, err
+		}
+		if s.cfg.EntitySync == nil {
+			return nil, fmt.Errorf("entity synchronization is not configured")
+		}
+		if err := s.cfg.EntitySync.ProvideEntity(ctx, root); err != nil {
+			return nil, err
+		}
+		manifest, err := s.cfg.Store.EntityManifest(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		result := entityManifestResponse(manifest, s.blockStorageScope(), "published")
+		result["published"] = true
+		if s.cfg.Host != nil {
+			result["provider_peer_id"] = s.cfg.Host.ID().String()
+		}
+		return result, nil
+	case "per.entity.sync":
+		root, err := entityRootArgument(args)
+		if err != nil {
+			return nil, err
+		}
+		if s.cfg.EntitySync == nil {
+			return nil, fmt.Errorf("entity synchronization is not configured")
+		}
+		manifest, err := s.cfg.EntitySync.SyncEntity(ctx, root)
+		if err != nil {
+			return nil, err
+		}
+		result := entityManifestResponse(manifest, s.blockStorageScope(), "recovered")
+		result["recovered"] = true
+		result["atomic_install"] = true
+		return result, nil
 	case "per.node.status":
 		return s.status(), nil
 	case "per.node.peers":
