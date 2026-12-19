@@ -2,6 +2,8 @@ package main
 
 import (
 	"testing"
+
+	ma "github.com/multiformats/go-multiaddr"
 )
 
 func TestParseProviderAnnounceAddresses(t *testing.T) {
@@ -31,6 +33,31 @@ func TestParseProviderAnnounceAddresses(t *testing.T) {
 				t.Fatalf("parseProviderAnnounceAddresses(%q) returned %d addresses, want %d", tt.value, len(got), tt.want)
 			}
 		})
+	}
+}
+
+func TestAppendProviderAnnounceAddressesPreservesAndDeduplicates(t *testing.T) {
+	discovered := []ma.Multiaddr{
+		ma.StringCast("/ip4/192.0.2.20/tcp/4001"),
+	}
+	announced := []ma.Multiaddr{
+		ma.StringCast("/ip4/203.0.113.10/tcp/4001"),
+		ma.StringCast("/ip4/192.0.2.20/tcp/4001"),
+		ma.StringCast("/dns4/per.example.net/udp/4001/quic-v1"),
+	}
+
+	got := appendProviderAnnounceAddresses(discovered, announced)
+	if len(got) != 3 {
+		t.Fatalf("got %d addresses, want 3: %v", len(got), got)
+	}
+	if got[0].String() != discovered[0].String() {
+		t.Fatalf("discovered address was not preserved: %v", got)
+	}
+	if got[1].String() != announced[0].String() || got[2].String() != announced[2].String() {
+		t.Fatalf("announced addresses were not appended in order: %v", got)
+	}
+	if len(discovered) != 1 {
+		t.Fatalf("input discovered slice was mutated: %v", discovered)
 	}
 }
 
