@@ -100,23 +100,46 @@ An ANS record is rejected if its key is not the current owner, if its version pr
 
 ## Application serving status
 
-The runtime contains `NewANSHTTPHandler`, which can serve an application
-bundle by name after resolving its ANS record, authorizing the RootCID through
-an explicit `ANSRecordAuthorizer`, and reading the content block from an
-explicit block reader. Its unit tests cover successful serving, assets,
-path traversal rejection and authorization denial.
+The production binary now wires the application handler to a dedicated HTTP
+listener, separate from the administrative dashboard/MCP listener. Hosting is
+disabled by default. It starts only when `PER_APP_HTTP_ADDR` is set and
+`PER_APP_ANS_SCOPE` is explicitly set to `local` or `global`.
 
-**The handler is not yet wired into the production node's HTTP server.** The
-node currently exposes the administrative ANS publish/resolve endpoints, not
-public application hosting. A production authorizer must bind the ANS owner
-key to the legitimate PER organism state/authority and must fail closed when
-the organism's current version or custody cannot be verified. Signature-only
-authorization is not acceptable.
+Example for global ANS hosting on a VPS:
 
-Application content is currently represented by an immutable CID pointing to
-a JSON file map or a single HTML block. A future hosting increment must also
-define how content bundles are created, pinned, retrieved from eligible
-providers, verified by CID and served with safe path/MIME/cache handling.
+```bash
+PER_APP_HTTP_ADDR=0.0.0.0:8080
+PER_APP_ANS_SCOPE=global
+```
+
+Global mode requires `PER_ANS_BOOTSTRAP_PEERS`. Local mode resolves only in
+the configured `PER_PROVIDER_NETWORK_ID` namespace (or the node's derived
+network namespace when unset). Requests use
+`http://<node-host>:8080/w/<name>.app.ans`; assets are addressed below that
+path. The admin dashboard and MCP remain on their separate loopback listener,
+normally `127.0.0.1:8788`, and are never mounted on the app listener.
+
+Before returning content, the handler resolves the record in exactly one ANS
+scope, verifies the record's scope/name/network fields, invokes
+`RootANSRecordAuthorizer` over the complete local PER history, and reads the
+immutable ContentCID through `IPFSStore.GetBlock` (which verifies the CID).
+The handler supports GET/HEAD, rejects path traversal, sets MIME and basic
+browser security headers, and returns 403 when RootCID authority cannot be
+verified.
+
+**Hosting preconditions:** the node must already possess the complete PER
+history for the RootCID and the application ContentCID block. For a remote
+organism, first synchronize it through the authenticated entity-sync control
+plane with an explicit RootCID-scoped custody allowlist. The application
+bundle itself must also be uploaded/retrieved and pinned on the hosting node.
+The HTTP handler does not yet fetch missing app bundles from arbitrary
+providers; missing content returns 503. It does not execute WASM or arbitrary
+server-side code: this increment serves static content only.
+
+The listener is opt-in and does not change firewall rules. The operator must
+explicitly expose the chosen app port at the VPS firewall/reverse proxy. Do not
+expose port 8788 or the MCP endpoint publicly.
+
 
 ## Storage, providers and retention
 
