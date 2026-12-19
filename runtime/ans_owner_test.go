@@ -1,0 +1,104 @@
+package per
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/hex"
+	"fmt"
+	"testing"
+	"time"
+)
+
+type ansOwnerTestAuthenticator struct{}
+
+func (ansOwnerTestAuthenticator) Authenticate(context.Context, string) error { return nil }
+
+type ansOwnerTestMutation struct{ key string }
+func (o ansOwnerTestMutation) Apply(state *MutableState) error {
+	state.Set(ANSOwnerPublicKeyStateKey, o.key)
+	return nil
+}
+
+func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+
+	root := RootCID("bafybeigdyrzt5sfp7udm7hu76uh7y26nf3qj5v6j2l7n4k5m6p7q8r9s0a")
+	entity, err := NewEntity(Config{
+		Identity: Identity{RootCID: root, NodeID: "node-a", PeerID: "peer-a"},
+		Authority: NewAuthority("owner", nil), Initial: map[string]string{},
+		Authenticator: ansOwnerTestAuthenticator{}, Persister: store, Outbox: store,
+	})
+	if err != nil { t.Fatal(err) }
+
+	pub1, priv1, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "bind-owner", ActorID: "owner", Capability: "ans:owner:bind",
+		ExpectedVersion: 0, Operation: BindANSOwnerKeyOperation{PublicKey: pub1},
+	}); err != nil { t.Fatalf("bind owner: %v", err) }
+
+	pub2, priv2, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	payload, err := ANSOwnerTransferSigningBytes(root, 1, "transfer-owner", pub2)
+	if err != nil { t.Fatal(err) }
+	signature := ed25519.Sign(priv1, payload)
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "transfer-owner", ActorID: "owner", Capability: "ans:owner:transfer",
+		ExpectedVersion: 1, Operation: TransferANSOwnerKeyOperation{PublicKey: pub2, Signature: signature},
+	}); err != nil { t.Fatalf("transfer owner: %v", err) }
+
+	appCID, err := store.PutBlock(ctx, []byte("immutable application bundle"))
+	if err != nil { t.Fatal(err) }
+	record, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
+		Version: 2, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv2)
+	if err != nil { t.Fatal(err) }
+	authorizer, err := NewANSRecordAuthorizer(store)
+	if err != nil { t.Fatal(err) }
+	if err := authorizer.AuthorizeANSRecord(ctx, record); err != nil {
+		t.Fatalf("new owner record should authorize: %v", err)
+	}
+
+	oldRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
+		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv1)
+	if err != nil { t.Fatal(err) }
+	if err := authorizer.AuthorizeANSRecord(ctx, oldRecord); err == nil {
+		t.Fatal("previous owner record must be rejected after transfer")
+	}
+
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "unauthorized-key-edit", ActorID: "owner", Capability: "ans:owner:transfer",
+		ExpectedVersion: 2, Operation: ansOwnerTestMutation{key: "00"},
+	}); err == nil {
+		t.Fatal("generic transition must not replace the owner key")
+	}
+}
+
+func fmtHexANS(value []byte) string { return hex.EncodeToString(value) }
+
+func TestANSOwnerTransferRejectsWrongSignature(t *testing.T) {
+	oldPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	newPub, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	payload, err := ANSOwnerTransferSigningBytes("root", 4, "move", newPub)
+	if err != nil { t.Fatal(err) }
+	wrongSignature := ed25519.Sign(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), payload)
+	before := map[string]string{ANSOwnerPublicKeyStateKey: fmtHexANS(oldPub)}
+	after := map[string]string{
+		ANSOwnerPublicKeyStateKey: fmtHexANS(newPub),
+		ansOwnerTransferSignatureStateKey: fmtHexANS(wrongSignature),
+	}
+	err = validateANSOwnerTransition("root", 4, TransitionRequest{
+		ID: "move", Capability: "ans:owner:transfer",
+		Operation: TransferANSOwnerKeyOperation{PublicKey: newPub, Signature: wrongSignature},
+	}, before, after)
+	if err == nil { t.Fatal("wrong owner signature must be rejected") }
+}
