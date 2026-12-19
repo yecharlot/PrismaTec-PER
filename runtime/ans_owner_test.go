@@ -120,7 +120,7 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 
 	oldRecord, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
-		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+		Version: 1, EntityVersion: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
 	}, priv1)
 	if err != nil {
 		t.Fatal(err)
