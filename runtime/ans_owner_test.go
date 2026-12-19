@@ -188,7 +188,6 @@ func TestANSOwnerTransferRejectsWrongSignature(t *testing.T) {
 	}
 }
 
-
 func TestANSRegistryAllowsOnlyPERAuthorizedOwnerTransfer(t *testing.T) {
 	ctx := context.Background()
 	store, err := OpenIPFSStore(t.TempDir())
