@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/libp2p/go-libp2p/core/peer"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
@@ -34,6 +35,20 @@ func (s *Server) blockStorageScope() string {
 	default:
 		return "node_local"
 	}
+}
+
+func (s *Server) providerPeerDetails(ids []peer.ID) []map[string]any {
+	details := make([]map[string]any, 0, len(ids))
+	for _, id := range ids {
+		addresses := make([]string, 0)
+		if s.cfg.Host != nil {
+			for _, address := range s.cfg.Host.Peerstore().Addrs(id) {
+				addresses = append(addresses, address.String())
+			}
+		}
+		details = append(details, map[string]any{"peer_id": id.String(), "addresses": addresses})
+	}
+	return details
 }
 
 func (s *Server) probePublicCID(ctx context.Context, contentCID string) (per.CommunicationCapabilities, error) {
@@ -134,11 +149,13 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 			}
 			writeJSON(w, map[string]any{
 				"cid": parts[0],
-				"provider_records": capabilities.IPFSProviderRecords,
-				"reachable_providers": capabilities.ReachableProviders,
-				"bitswap_compatible_providers": capabilities.BitswapProviders,
-				"per_exchange_providers": capabilities.PERProviders,
-				"private_per_providers": capabilities.PrivatePERProviders,
+				"provider_record_count": capabilities.IPFSProviderRecords,
+				"provider_records": s.providerPeerDetails(capabilities.ProviderRecordPeers),
+				"reachable_provider_count": capabilities.ReachableProviders,
+				"reachable_providers": s.providerPeerDetails(capabilities.ReachableProviderPeers),
+				"bitswap_compatible_providers": s.providerPeerDetails(capabilities.BitswapProviders),
+				"per_exchange_providers": s.providerPeerDetails(capabilities.PERProviders),
+				"private_per_providers": s.providerPeerDetails(capabilities.PrivatePERProviders),
 				"global_discovery": capabilities.GlobalDiscovery,
 				"global_exchange": capabilities.GlobalExchange,
 				"observed_at": capabilities.ObservedAt,
