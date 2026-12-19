@@ -77,12 +77,17 @@ chmod 0755 "$APP_ROOT/per-node"
 log "Creating persistent node identity and protected configuration..."
 umask 077
 IDENTITY_SEED="$(openssl rand -hex 32)"
+ADMIN_TOKEN="$(openssl rand -hex 32)"
+MCP_TOKEN="$(openssl rand -hex 32)"
 cat > "$CONFIG_DIR/$SERVICE_NAME.env" <<EOF
 PER_PROVIDER_IDENTITY_SEED=$IDENTITY_SEED
 PER_PROVIDER_DATA_DIR=$STATE_DIR/data
 PER_PROVIDER_STORAGE_MODE=pebble
 PER_PROVIDER_DHT_STORAGE_MODE=pebble
 PER_PROVIDER_LISTEN_PORT=$LISTEN_PORT
+PER_ADMIN_HTTP_ADDR=127.0.0.1:8788
+PER_ADMIN_TOKEN=$ADMIN_TOKEN
+PER_MCP_TOKEN=$MCP_TOKEN
 GOMAXPROCS=2
 EOF
 chown root:per "$CONFIG_DIR/$SERVICE_NAME.env"
@@ -143,6 +148,9 @@ log "Node identity is stored in $CONFIG_DIR/$SERVICE_NAME.env (root:per, mode 06
 log "Persistent Pebble data: $STATE_DIR/data"
 log "Source commit: $SOURCE_SHA"
 log "Listening port: $LISTEN_PORT/tcp and $LISTEN_PORT/udp (QUIC)"
+log "Dashboard: http://127.0.0.1:8788/ (SSH tunnel required for remote access)"
+log "MCP endpoint: http://127.0.0.1:8788/mcp (use the separate MCP bearer token in the protected env file)"
+log "Admin/MCP credentials are stored in $CONFIG_DIR/$SERVICE_NAME.env; do not print or share that file."
 log "Next: allow BOTH TCP and UDP $LISTEN_PORT in the VPS provider firewall/security group."
 log "Check: systemctl status $SERVICE_NAME --no-pager"
 log "Logs: journalctl -u $SERVICE_NAME -f"
