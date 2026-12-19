@@ -50,7 +50,8 @@ type ANSRecord struct {
 	NetworkID  string        `json:"network_id,omitempty"`
 	Name       string        `json:"name"`
 	RootCID    RootCID       `json:"root_cid"`
-	Version    uint64        `json:"version"`
+	Version        uint64        `json:"version"`
+	EntityVersion  uint64        `json:"entity_version,omitempty"`
 	ContentCID string        `json:"content_cid"`
 	Providers  []ANSProvider `json:"providers,omitempty"`
 	OwnerKey   []byte        `json:"owner_key"`
@@ -64,7 +65,8 @@ type ansSigningPayload struct {
 	NetworkID  string        `json:"network_id,omitempty"`
 	Name       string        `json:"name"`
 	RootCID    RootCID       `json:"root_cid"`
-	Version    uint64        `json:"version"`
+	Version        uint64        `json:"version"`
+	EntityVersion  uint64        `json:"entity_version,omitempty"`
 	ContentCID string        `json:"content_cid,omitempty"`
 	Providers  []ANSProvider `json:"providers,omitempty"`
 	OwnerKey   []byte        `json:"owner_key"`
@@ -88,7 +90,7 @@ func NewANSRegistry(store *IPFSStore) (*ANSRegistry, error) {
 }
 
 // SignANSRecord signs a record with the owner's Ed25519 key. Callers should set
-// Version, UpdatedAt and the correct scope before signing.
+// ANS Version, EntityVersion, UpdatedAt and the correct scope before signing.
 func SignANSRecord(record ANSRecord, privateKey ed25519.PrivateKey) (ANSRecord, error) {
 	if len(privateKey) != ed25519.PrivateKeySize {
 		return ANSRecord{}, ErrANSInvalidRecord
@@ -106,7 +108,7 @@ func SignANSRecord(record ANSRecord, privateKey ed25519.PrivateKey) (ANSRecord, 
 func (r ANSRecord) signingBytes() ([]byte, error) {
 	payload := ansSigningPayload{
 		Scope: r.Scope, NetworkID: r.NetworkID, Name: r.Name,
-		RootCID: r.RootCID, Version: r.Version, ContentCID: r.ContentCID,
+		RootCID: r.RootCID, Version: r.Version, EntityVersion: r.EntityVersion, ContentCID: r.ContentCID,
 		Providers: canonicalANSProviders(r.Providers), OwnerKey: r.OwnerKey,
 		UpdatedAt: r.UpdatedAt.UTC(), Tombstone: r.Tombstone,
 	}
