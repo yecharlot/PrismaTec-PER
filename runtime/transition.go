@@ -142,6 +142,9 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err := request.Operation.Apply(draft); err != nil {
 		return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
 	}
+	if err := validateANSOwnerTransition(e.identity.RootCID, e.version, request, e.state, draft.values); err != nil {
+		return Evidence{}, fmt.Errorf("per: ANS owner authority transition: %w", err)
+	}
 	next := Snapshot{Version: e.version + 1, values: clone(draft.values)}
 	for _, invariant := range e.invariants {
 		if err := invariant(next); err != nil {
