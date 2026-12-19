@@ -94,7 +94,6 @@ func testANSRecordTime() time.Time {
 	return time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 }
 
-
 func TestANSHTTPHandlerWithGlobalResolver(t *testing.T) {
 	store, err := OpenIPFSStore(filepath.Join(t.TempDir(), "per-ipfs"))
 	if err != nil {
@@ -154,8 +153,6 @@ func TestANSHTTPHandlerWithGlobalResolver(t *testing.T) {
 	}
 }
 
-
-
 func TestANSHTTPHandlerEnforcesRootCIDOwnerHistory(t *testing.T) {
 	ctx := context.Background()
 	store, err := OpenIPFSStore(filepath.Join(t.TempDir(), "per-ipfs"))
@@ -166,7 +163,7 @@ func TestANSHTTPHandlerEnforcesRootCIDOwnerHistory(t *testing.T) {
 
 	root := RootCID("root-served-app")
 	entity, err := NewEntity(Config{
-		Identity: Identity{RootCID: root, NodeID: "node-serving", PeerID: "peer-serving"},
+		Identity:  Identity{RootCID: root, NodeID: "node-serving", PeerID: "peer-serving"},
 		Authority: NewAuthority("owner", nil), Initial: map[string]string{},
 		Authenticator: ansOwnerTestAuthenticator{}, Persister: store, Outbox: store,
 	})
