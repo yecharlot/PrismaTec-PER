@@ -148,18 +148,18 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			writeJSON(w, map[string]any{
-				"cid": parts[0],
-				"provider_record_count": capabilities.IPFSProviderRecords,
-				"provider_records": s.providerPeerDetails(capabilities.ProviderRecordPeers),
-				"reachable_provider_count": capabilities.ReachableProviders,
-				"reachable_providers": s.providerPeerDetails(capabilities.ReachableProviderPeers),
+				"cid":                          parts[0],
+				"provider_record_count":        capabilities.IPFSProviderRecords,
+				"provider_records":             s.providerPeerDetails(capabilities.ProviderRecordPeers),
+				"reachable_provider_count":     capabilities.ReachableProviders,
+				"reachable_providers":          s.providerPeerDetails(capabilities.ReachableProviderPeers),
 				"bitswap_compatible_providers": s.providerPeerDetails(capabilities.BitswapProviders),
-				"per_exchange_providers": s.providerPeerDetails(capabilities.PERProviders),
-				"private_per_providers": s.providerPeerDetails(capabilities.PrivatePERProviders),
-				"global_discovery": capabilities.GlobalDiscovery,
-				"global_exchange": capabilities.GlobalExchange,
-				"observed_at": capabilities.ObservedAt,
-				"expires_at": capabilities.ExpiresAt,
+				"per_exchange_providers":       s.providerPeerDetails(capabilities.PERProviders),
+				"private_per_providers":        s.providerPeerDetails(capabilities.PrivatePERProviders),
+				"global_discovery":             capabilities.GlobalDiscovery,
+				"global_exchange":              capabilities.GlobalExchange,
+				"observed_at":                  capabilities.ObservedAt,
+				"expires_at":                   capabilities.ExpiresAt,
 			})
 			return
 		}
