@@ -90,6 +90,14 @@ independent-process recovery tests, but a production deployment still needs
 at least two externally reachable PER nodes configured as bootstrap peers and
 an operational test across those VPS instances.
 
+## RootCID owner binding and transfer
+
+The runtime now provides a history-backed `RootANSRecordAuthorizer` (`NewANSRecordAuthorizer`). It does not trust the ANS record signature alone: it loads the complete PER record history for the RootCID, verifies each record and the sequential evidence hash chain, then checks the Ed25519 owner key committed in organism state.
+
+The first owner key is committed through `BindANSOwnerKeyOperation` with capability `ans:owner:bind`. A later owner change requires `TransferANSOwnerKeyOperation` and a signature from the previous owner over the domain-separated payload produced by `ANSOwnerTransferSigningBytes`. The signed payload binds RootCID, expected version, transition ID and replacement public key. Ordinary transitions cannot alter or delete the reserved owner-key state.
+
+An ANS record is rejected if its key is not the current owner, if its version predates the transition that established that owner's authority, or if the PER evidence history is detached, incomplete or invalid. Nodes must have the complete verifiable record history available; otherwise authorization fails closed. These rules establish owner authority, but do not by themselves prove custody or content availability.
+
 ## Application serving status
 
 The runtime contains `NewANSHTTPHandler`, which can serve an application
