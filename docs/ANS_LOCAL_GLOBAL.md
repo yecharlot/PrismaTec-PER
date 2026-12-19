@@ -112,6 +112,11 @@ PER_APP_HTTP_ADDR=0.0.0.0:8080
 PER_APP_ANS_SCOPE=global
 ```
 
+The current node bootstrap initializes ANS services together with the authenticated
+control plane, so `PER_ADMIN_TOKEN` and `PER_MCP_TOKEN` must both be present
+(the VPS installer creates them). The app listener remains a separate HTTP
+server and does not expose those credentials or routes.
+
 Global mode requires `PER_ANS_BOOTSTRAP_PEERS`. Local mode resolves only in
 the configured `PER_PROVIDER_NETWORK_ID` namespace (or the node's derived
 network namespace when unset). Requests use
