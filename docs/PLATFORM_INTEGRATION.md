@@ -25,6 +25,7 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 - Calcular CIDv1/raw/SHA-256 con el formato de PER y persistir el bloque.
 - Recuperación siempre verificando que el contenido devuelto corresponde al CID solicitado.
 - Catálogo debe distinguir bloque local, pin local, bloque privado y ubicación remota confirmada.
+- En almacenes Cloudflare compartidos, API y MCP exponen `storage_scope` (`node_local`, `shared_backend` o `local_and_shared_backend`); un pin compartido no se presenta como custodia exclusiva del nodo.
 - Nunca anunciar un proveedor por el mero hecho de conocer un CID.
 - Los bloques privados no se sirven por el endpoint público de contenido.
 - La primera versión no promete nombres de archivo persistentes ni búsqueda full-text hasta que exista un índice de metadatos durable.
