@@ -2,128 +2,134 @@
 
 ## Purpose
 
-ANS preserves PrismaTec's existing application naming model. A name such as
-`sales.app.ans` resolves to a persistent organism (`RootCID`) and an immutable
-application content CID. ANS is not conventional DNS, IPNS, or a hosting vendor.
+ANS maps a stable name such as `sales.app.ans` to a persistent organism
+(`RootCID`) and an immutable application content CID. ANS is not conventional
+DNS, IPNS, or a hosting vendor.
 
-PER owns the signed record format, version checks, local persistence and
-resolution semantics. IPFS transports and stores immutable content; it does not
-grant name ownership or decide which organism version is legitimate.
+PER owns signed records, monotonic version rules, local persistence and
+resolution semantics. IPFS-compatible content storage transports immutable
+blocks; it does not grant name ownership, custody or authority to evolve an
+organism.
 
-## Two independent scopes
+## Independent scopes
 
-- **Local ANS**: records are keyed by an explicit `NetworkID`. Different LANs,
-  VPNs, labs or isolated PER deployments can use the same name without seeing
-  each other's records. Resolution must supply the intended network ID.
-- **Global ANS**: records use a separate global namespace and no NetworkID.
-  Global records are never silently used as a fallback for a missing local
-  name. This avoids accidental namespace leakage or shadowing.
+- **Local ANS**: records are keyed by an explicit `NetworkID`. Resolution
+  always supplies that network ID.
+- **Global ANS**: records use a separate namespace and an empty `NetworkID`.
+  Local and global names never silently fall through into one another.
 
-A local ANS registry works without Internet access or a global IPFS connection.
-Its durable records live in the existing PER local IPFSStore datastore; this
-does not change the default local backup path or turn that store into IPFS
-global.
+Both scopes persist verified records in the node's ANS registry. Global
+publication and cold resolution additionally use `ANSGlobalDiscovery` over a
+PER-specific Kademlia DHT. The global DHT uses protocol prefix
+`/prismatec-per` and a dedicated Pebble datastore at `ans-dht`; it is not the
+public Amino/IPFS DHT.
 
-## Record and authority
+## Signed record and authority
 
-Each record contains:
+Each record contains scope, name, RootCID, monotonic version, immutable
+ContentCID, optional provider hints, Ed25519 owner public key, timestamp and
+signature. The owner signs every registration/update. Updates must preserve
+the owner key and RootCID and advance the version. Same-version forks and stale
+updates are rejected. Tombstones are signed records with no ContentCID.
 
-- Scope and (for local records) NetworkID.
-- Fully-qualified lowercase name ending in `.ans`, for example
-  `sales.app.ans`.
-- Stable `RootCID` of the organism.
-- Monotonic record Version.
-- Immutable CIDv1/raw application ContentCID.
-- Optional NodeID/PeerID provider hints.
-- Ed25519 owner public key, timestamp and signature.
+A valid signature proves control of the record's signing key; it does not by
+itself prove that the key is authorized for the RootCID, that the organism's
+latest transition is legitimate, that a node is an authorized custodian, or
+that content is currently available. Serving must independently verify PER
+organism authority and content integrity.
 
-The owner signs every registration or update. Updates must preserve the
-registered owner key and RootCID and increase Version. Equal-version divergent
-records and stale updates are rejected. A tombstone is a signed record with an
-empty ContentCID. A CID proves content integrity, not ownership, custody or
-authorization; PER's custody and transition checks remain authoritative for
-organism evolution.
-
-## Runtime API
+## Local registry API
 
 ```go
-store, err := per.OpenIPFSStore("./data/per-ipfs")
+store, err := per.OpenIPFSStore("./data/blocks")
 if err != nil { return err }
 defer store.Close()
 
 registry, err := per.NewANSRegistry(store)
 if err != nil { return err }
 
-// Local resolution is explicitly bound to one PER network.
-record, err := registry.Resolve(ctx, per.ANSScopeLocal, "warehouse-lan", "sales.app.ans")
-
-// Global resolution uses the independent global namespace.
-record, err = registry.Resolve(ctx, per.ANSScopeGlobal, "", "sales.app.ans")
+record, err := registry.Resolve(ctx, per.ANSScopeLocal,
+    "warehouse-lan", "sales.app.ans")
 ```
 
-For network propagation, create one `ANSNetwork` per host. It joins both the
-local network-ID-isolated topic and the global topic. If the host already has
-an `EntityEventBus`, reuse its router so libp2p has only one GossipSub stream
-handler:
+Local registration/resolution is exposed through authenticated node admin
+HTTP and MCP tools `per.ans.register` and `per.ans.resolve`.
 
-```go
-events, err := per.NewEntityEventBus(ctx, host, revocationStore, networkID)
-if err != nil { return err }
-ans, err := per.NewANSNetworkWithRouter(ctx, events.GossipSubRouter(), registry, networkID)
-if err != nil { return err }
-defer ans.Close()
-defer events.Close()
+## Global Kademlia API and configuration
+
+The node enables global ANS only when `PER_ANS_BOOTSTRAP_PEERS` contains one
+or more reachable full libp2p multiaddresses of PER nodes running this same
+ANS protocol. Example format:
+
+```bash
+PER_ANS_BOOTSTRAP_PEERS="/ip4/203.0.113.10/tcp/4001/p2p/12D3KooW...;/ip4/203.0.113.11/tcp/4001/p2p/12D3KooX..."
 ```
 
-Without an existing event bus, `NewANSNetwork(ctx, host, registry, networkID)`
-creates a dedicated router. Local ANS uses a network-ID-isolated GossipSub
-topic; global ANS uses the global topic. Received records are independently
-signature-checked and version-checked before being persisted. GossipSub
-notifications are not a durable queue; the registry is the durable source of
-truth.
+The example addresses are placeholders, not live peers. Use the actual public
+multiaddresses and PeerIDs of trusted PER nodes. Do not put generic public
+IPFS/Amino bootstrap peers here: they do not speak the PER ANS protocol.
 
-For HTTP application serving, `NewANSHTTPHandler` requires three explicit
-dependencies: the registry, a block reader and an `ANSRecordAuthorizer`.
-This prevents a valid ANS signature alone from bypassing PER's organism
-authority checks. Configure one handler for local scope and another for global
-scope; neither silently falls back to the other namespace.
+The node opens its own Pebble datastore under `ans-dht`, starts a Kademlia
+router with protocol prefix `/prismatec-per`, and initializes
+`ANSGlobalDiscovery`. Without configured bootstrap peers, global operations
+return service unavailable while local ANS remains usable.
 
-## Relationship to global IPFS and autonomous retention
+Authenticated interfaces:
 
-ANS names a PER organism and identifies the content CID and candidate providers.
-It does not itself pin content. The planned PER autonomous retention subsystem
-must coordinate independent PER nodes that retain blocks in their own local
-IPFS stores, audit availability, repair missing replicas and advertise only
-verified providers. This removes the need to contract an external pinning
-service; it cannot remove the physical need for at least one online custodian
-with durable storage.
+- `POST /api/v1/ans/global/publish`
+- `GET /api/v1/ans/global/{name}`
+- MCP `per.ans.global.publish`
+- MCP `per.ans.global.resolve`
 
-The existing local IPFSStore and backup remain separate from IPFS global.
-Global discovery/provider records and Bitswap-compatible content transfer are
-separate integration work: the current PER peer discovery supports mDNS for
-LANs and configured static peers, while its custom block exchange is not
-Bitswap. Therefore this first ANS implementation does not claim automatic
-discovery of arbitrary public IPFS providers or global content availability.
+Publishing requires a complete owner-signed global ANS record. The node never
+receives the owner's private key. Global resolution verifies the signed record
+and caches a durable checkpoint locally. Kademlia transports and selects
+records; it is not distributed consensus, DNS delegation, or a guarantee of
+long-term retention. The current integration has process-restart and
+independent-process recovery tests, but a production deployment still needs
+at least two externally reachable PER nodes configured as bootstrap peers and
+an operational test across those VPS instances.
 
-## Deployment model
+## Application serving status
 
-- **Standalone/local LAN**: local registry resolves immediately from its local
-  datastore. ANSNetwork can replicate signed names among connected nodes using
-  the local network topic. mDNS/static peer discovery remains the transport
-  configuration.
-- **Global PER overlay**: global registry records propagate among connected
-  PER peers on the global topic. Nodes need configured reachable peers until
-  global bootstrap/DHT integration is completed.
-- **Application hosting**: a resolver reads the ANS record, validates its
-  signature and version, locates an eligible provider, retrieves the immutable
-  content, verifies the CID, and asks PER to validate the organism's legitimate
-  version before serving it.
+The runtime contains `NewANSHTTPHandler`, which can serve an application
+bundle by name after resolving its ANS record, authorizing the RootCID through
+an explicit `ANSRecordAuthorizer`, and reading the content block from an
+explicit block reader. Its unit tests cover successful serving, assets,
+path traversal rejection and authorization denial.
 
-## Explicit non-goals of this increment
+**The handler is not yet wired into the production node's HTTP server.** The
+node currently exposes the administrative ANS publish/resolve endpoints, not
+public application hosting. A production authorizer must bind the ANS owner
+key to the legitimate PER organism state/authority and must fail closed when
+the organism's current version or custody cannot be verified. Signature-only
+authorization is not acceptable.
 
-This increment does not claim to implement public DNS delegation, IPFS DHT
-bootstrap, Bitswap interoperability, automatic NAT traversal, global name
-governance/transfer, distributed consensus, or the autonomous retention/repair
-engine. Those require separate adapters and integration tests. ANS local
-resolution and signed scoped record exchange are the first foundation, not a
-claim that the global network is already deployed.
+Application content is currently represented by an immutable CID pointing to
+a JSON file map or a single HTML block. A future hosting increment must also
+define how content bundles are created, pinned, retrieved from eligible
+providers, verified by CID and served with safe path/MIME/cache handling.
+
+## Storage, providers and retention
+
+ANS identifies content; it does not automatically pin it. A provider hint is
+not proof of custody. A node must verify that a block is present and retrievable
+before advertising it as a verified provider. Independent retention and repair
+require a separate mechanism that audits replicas, detects loss and restores
+blocks from authorized custodians. At least one online node with durable
+storage remains physically necessary.
+
+## Explicit limitations
+
+Current global ANS does not provide:
+
+- Public DNS delegation or resolution by ordinary browsers.
+- Automatic application hosting through the production node HTTP server.
+- Automatic discovery of arbitrary public IPFS providers through ANS.
+- Distributed consensus, global ownership transfer or conflict governance.
+- Autonomous replication, retention or repair guarantees.
+- Proof that a signed RootCID record represents the latest legitimate organism
+  state without the separate PER authority/custody validation path.
+
+These are separate integration steps, not implied consequences of a successful
+Kademlia publish or resolve.
