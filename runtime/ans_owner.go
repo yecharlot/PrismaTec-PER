@@ -129,7 +129,7 @@ func NewANSRecordAuthorizer(records RecordLoader) (*RootANSRecordAuthorizer, err
 }
 
 func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans ANSRecord) error {
-	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 ||
+	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 || ans.EntityVersion == 0 ||
 		len(ans.OwnerKey) != ed25519.PublicKeySize || verifyANSRecord(ans) != nil {
 		return ErrANSUnauthorized
 	}
@@ -137,7 +137,7 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 	if err != nil {
 		return fmt.Errorf("%w: entity history unavailable: %v", ErrANSUnauthorized, err)
 	}
-	if len(records) == 0 || ans.Version > uint64(len(records)) {
+	if len(records) == 0 || ans.EntityVersion > uint64(len(records)) {
 		return ErrANSUnauthorized
 	}
 
@@ -188,7 +188,7 @@ func (a *RootANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans AN
 		}
 		previousKey, previousSignature = currentKey, currentSignature
 	}
-	if ownerAuthorityVersion == 0 || ans.Version < ownerAuthorityVersion ||
+	if ownerAuthorityVersion == 0 || ans.EntityVersion < ownerAuthorityVersion ||
 		hex.EncodeToString(ans.OwnerKey) != previousKey {
 		return ErrANSUnauthorized
 	}
