@@ -2,6 +2,7 @@ package nodeadmin
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -51,7 +52,7 @@ func (s *Server) retrievePublicBlock(ctx context.Context, contentCID string) (ma
 		return nil, err
 	}
 	if private {
-		return nil, fmt.Errorf("private blocks cannot be retrieved through public IPFS")
+		return nil, per.ErrPrivateBlockRequired
 	}
 	if local, err := s.cfg.Store.GetPublicBlock(ctx, contentCID); err == nil {
 		return map[string]any{"cid": contentCID, "bytes": len(local), "retrieved": false, "source": "already_local", "storage_scope": s.blockStorageScope()}, nil
@@ -148,7 +149,11 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 		if len(parts) == 2 && parts[1] == "retrieve" && r.Method == http.MethodPost {
 			result, err := s.retrievePublicBlock(r.Context(), parts[0])
 			if err != nil {
-				http.Error(w, "public block retrieval failed: "+err.Error(), http.StatusBadGateway)
+				status := http.StatusBadGateway
+				if errors.Is(err, per.ErrPrivateBlockRequired) {
+					status = http.StatusForbidden
+				}
+				http.Error(w, "public block retrieval failed: "+err.Error(), status)
 				return
 			}
 			writeJSON(w, result)
