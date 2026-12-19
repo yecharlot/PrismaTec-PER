@@ -1,73 +1,88 @@
-# PER node control plane: dashboard, MCP and LispAI
+# PER node control plane: dashboard, MCP and live LispAI/AOS evolution
 
-## Scope of this increment
+## Scope
 
-The Ubuntu node can optionally start one private HTTP listener that serves:
-- a browser dashboard at `/`;
-- authenticated JSON management endpoints under `/api/v1/`;
-- an MCP Streamable HTTP endpoint at `/mcp`, which combines the existing ARKEA MCP tools with node-management and LispAI tools.
+The Ubuntu node starts one private HTTP listener in the same Go/libp2p process:
+- browser dashboard at `/`;
+- authenticated management API under `/api/v1/`;
+- MCP endpoint at `/mcp`, combining existing ARKEA tools with PER node-control tools.
 
-The dashboard and MCP listener share the same process as the libp2p node. They do not create a second node identity, datastore, or authority domain.
+The control plane does not create a second libp2p identity. It creates/recoveries one administrative PER Entity whose RootCID is deterministically derived from the persistent node identity seed. RootCID remains distinct from NodeID and PeerID. Its history, state and AOS definition blocks are persisted in the same PER content-addressed store.
 
 ## Security model
 
-The VPS installer generates two independent 256-bit random bearer tokens:
+The VPS installer generates two independent 256-bit bearer tokens:
 - `PER_ADMIN_TOKEN` for the dashboard/API;
 - `PER_MCP_TOKEN` for MCP clients.
 
-Both are stored in `/etc/per/per-node.env` (root:per, mode 0640). Do not publish, paste, or send this file through chat. Rotate credentials by a planned configuration change and service restart; do not regenerate the node identity seed.
+Both are stored in `/etc/per/per-node.env` (root:per, mode 0640). Do not publish, paste, or send this file through chat. The node identity seed is in the same protected file; do not regenerate it if identity continuity is required.
 
-The listener defaults to `127.0.0.1:8788`. It is not exposed by the VPS firewall. For remote browser access, create an SSH tunnel from the operator workstation:
+The listener defaults to `127.0.0.1:8788`. It is not exposed by the VPS firewall. From the operator workstation:
 
 ```sh
 ssh -N -L 8788:127.0.0.1:8788 <vps-user>@<vps-host>
 ```
 
-Then open `http://127.0.0.1:8788/`. The browser asks for the admin token. For a remote MCP client, use `http://127.0.0.1:8788/mcp` through the same tunnel and configure the separate MCP bearer token. A public deployment must terminate HTTPS at a trusted reverse proxy and set `PER_ADMIN_ALLOWED_ORIGIN` to the exact browser origin; do not bind this management service to `0.0.0.0` on an untrusted network.
+Open `http://127.0.0.1:8788/` and enter the admin token. MCP clients use `http://127.0.0.1:8788/mcp` through the same tunnel and the separate MCP token. A public deployment must terminate HTTPS at a trusted reverse proxy, keep the application bound to loopback, and set `PER_ADMIN_ALLOWED_ORIGIN` to the exact browser origin.
 
-MCP requests validate bearer credentials and the Origin header. The implementation uses the JSON-RPC request/response path over HTTP POST; server-initiated streaming and OAuth authorization discovery are not included in this increment. Use a private tunnel until those features are implemented.
+MCP validates bearer credentials and the Origin header. This increment supports JSON request/response over HTTP POST; server-initiated streams and OAuth authorization discovery are not included. Use a private tunnel until those features are implemented.
 
-## Available operations
+## Dashboard and MCP capabilities
 
-### Dashboard and HTTP API
+### Node and network
+- Read PeerID, RootCID, control-entity version, active AOS definition CID, listen addresses, connected peers, DHT routing-table size, storage modes and uptime.
+- List connected peers.
+- Connect to a peer using a full libp2p multiaddress ending in `/p2p/<peer-id>`.
+- Disconnect a selected peer.
 
-- View PeerID, listen addresses, connected-peer count, DHT routing-table size, storage modes and uptime.
-- List connected peers and disconnect a selected peer.
-- Evaluate LispAI in dry-run mode.
-- Store and pin an immutable LispAI source/evaluation candidate by CID.
-- Compile a LISPAI-AOS source against an explicitly supplied RootCID and store/pin the compiled manifest candidate by CID.
+### LispAI
+- Evaluate LispAI against the current committed control-entity snapshot (dry-run).
+- Stage an immutable, pinned source/evaluation artifact by CID.
+- Commit typed LispAI proposals using `RequestTransition`, with actor authentication, authority/capability check, exact expected version, isolated draft, evidence and atomic record+outbox persistence.
+- Read the control entity's current state and causal history length.
 
-### MCP tools
+The evaluator remains bounded and pure: `recordar` / `borrar` produce proposals. The control plane applies only those typed proposals inside a PER transition; it does not evaluate shell commands, load native plugins or grant operating-system access.
 
-The endpoint merges the existing ARKEA tools with:
+### LISPAI-AOS
+- Compile and stage a manifest candidate by CID.
+- Activate a definition using `RequestTransition` with capability `aos:define` and an exact expected version.
+- The committed record links the version-bound AOS definition block, RootCID, predecessor definition and effective entity version.
+- Read the currently committed AOS definition block and manifest.
+
+AOS activation changes the declarative definition associated with the control entity. It does not execute arbitrary native code. Descriptive capabilities in an AOS manifest do not grant PER authority.
+
+### MCP tool names
+
 - `per.node.status`
 - `per.node.peers`
+- `per.node.connect_peer`
 - `per.node.disconnect_peer`
+- `per.lispai.state`
 - `per.lispai.evaluate`
 - `per.lispai.stage`
+- `per.lispai.commit`
 - `per.aos.stage`
+- `per.aos.activate`
+- `per.aos.active`
 
-ARKEA reasoning and interpretation tools remain available through the existing ARKEA MCP server.
+The existing ARKEA reasoning, interpretation, hypothesis discovery and planning tools are also exposed.
 
-## LispAI execution and PER authority
+## PER authority boundary
 
-LispAI is executed through the existing bounded parser/evaluator. The evaluator is pure with respect to the host and entity: forms such as `recordar` and `borrar` return typed proposals; they do not write directly to the PER entity. Evaluation has parser and execution budgets.
+All persistent LispAI state changes and AOS definition activations pass through `RequestTransition`. MCP does not have a second commit route. A stale expected version is rejected; the caller must read the new version and re-evaluate/re-submit. Every successful commit adds causal evidence and persists record + outbox atomically.
 
-Staging stores a content-addressed, pinned artifact containing the source and dry-run result. Staging is not activation. AOS staging compiles and stores a manifest candidate; it is not an AOSDefinitionBlock attached to a committed entity version.
+The control actor is accepted only behind the dashboard or MCP bearer-authentication boundary. The administrative control entity is separate from application entities hosted or exchanged by the network node. It does not grant authority over arbitrary other RootCIDs.
 
-This distinction is deliberate. The current public-network node process owns a libp2p host, DHT router and IPFS block store; it does not recover and own a configured PER Entity with an authenticated actor, capability set, expected version, transition invariants and atomic persistence path. Therefore this increment does **not** claim arbitrary hot code activation or direct entity mutation. Activating a LispAI/AOS extension must be added as a versioned PER transition through `RequestTransition`, with authentication, authorization, reviewable evidence and rollback by a later transition. No MCP or web operation may bypass that path.
+## Remaining limits
 
-## Current limitations and next implementation steps
-
-This is an initial management plane, not yet complete node administration. It does not yet:
-- create/recover arbitrary PER entities or transfer custody;
-- activate LispAI/AOS code at runtime;
-- dynamically load native Go plugins, execute shell commands, or modify systemd/network configuration;
-- change storage backends, firewall rules, listener ports or identity in-place;
-- provide role-scoped credentials, OAuth discovery, audit ledger for operator actions, or server-initiated MCP streams;
+This is a live administrative control plane, not arbitrary system execution. It does not yet:
+- create or transfer custody for arbitrary application entities;
+- dynamically load native Go plugins, execute shell commands, or modify the host OS;
+- change storage backends, firewall rules, listener ports or systemd configuration in-place;
+- implement role-scoped credentials, OAuth discovery, operator-action audit for non-entity network actions, or server-initiated MCP streams;
 - display physical disk allocation or write amplification.
 
-The next safe step is to give the node a persistent, explicitly configured administrative PER Entity and bind each management action to a capability + expected version. LispAI/AOS modules can then be proposed, compiled, tested, approved and committed as entity evolution. Runtime extension points should be declarative and sandboxed; arbitrary host-code execution is not an acceptable substitute for PER authority.
+Network and storage configuration changes still require a planned service restart. Native extensions, if ever supported, must be declarative or sandboxed and must not bypass PER authority.
 
 ## Configuration
 
