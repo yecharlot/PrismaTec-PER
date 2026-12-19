@@ -68,6 +68,8 @@ PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3K
 - El serving web debe pasar por `ANSRecordAuthorizer` y leer contenido verificado desde el almacén.
 - El objetivo de publicación de apps será `nombre.app.ans`; su nombre estable no dependerá de una IP de VPS.
 
+La primera integración operativa del registro local expone `POST /api/v1/ans/register` y `GET /api/v1/ans/{name}`, además de MCP `per.ans.register` y `per.ans.resolve`. El nodo solo acepta registros ya firmados por el propietario y limitados al `PER_PROVIDER_NETWORK_ID` configurado (por defecto, el namespace DHT del nodo). No recibe claves privadas. Esta fase es deliberadamente local: no publica en Kademlia global, no crea dominios DNS y no sirve aún la aplicación; esas operaciones requieren una siguiente integración explícita con `ANSGlobalDiscovery`, autorización RootCID y el handler de serving.
+
 ### 4. Aplicaciones y contratos AOS
 
 - AOSManifest sigue siendo la descripción canónica y versionada.

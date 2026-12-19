@@ -45,6 +45,8 @@ type Config struct {
 	PublicCIDProber    PublicCIDProber
 	PublicBlockFetcher PublicBlockFetcher
 	EntitySync         EntitySynchronizer
+	ANSRegistry        *per.ANSRegistry
+	ANSNetworkID       string
 	Entity             *per.Entity
 	ActorID            string
 	DataDir            string
@@ -148,6 +150,8 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("/api/v1/blocks", s.handleBlocks)
 	api.HandleFunc("/api/v1/blocks/", s.handleBlocks)
 	api.HandleFunc("/api/v1/entities/", s.handleEntities)
+	api.HandleFunc("/api/v1/ans/", s.handleANS)
+	api.HandleFunc("/api/v1/ans/register", s.handleANS)
 	api.HandleFunc("/api/v1/peers", s.handlePeers)
 	api.HandleFunc("/api/v1/peers/connect", s.handleConnectPeer)
 	api.HandleFunc("/api/v1/peers/disconnect", s.handleDisconnectPeer)

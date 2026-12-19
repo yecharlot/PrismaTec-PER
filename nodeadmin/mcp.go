@@ -9,6 +9,8 @@ import (
 	"io"
 	"strings"
 	"time"
+
+	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
 type MCPServer interface {
@@ -155,6 +157,16 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.entity.sync",
 			"description": "Recover a complete entity DAG for a RootCID from an explicitly authorized custodian. Validates signatures, CID integrity, causal chain, outbox, cognition and AOS dependencies before atomic installation.",
 			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.ans.resolve",
+			"description": "Resolve a signed ANS name in this node's configured local PER network. Does not perform global discovery or serve the application.",
+			"inputSchema": object(map[string]any{"name": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.ans.register",
+			"description": "Register an owner-signed ANS record in this node's local network namespace. The caller supplies the signature; the node never receives a private key.",
+			"inputSchema": object(map[string]any{"record": map[string]any{"type": "object"}}),
 		},
 		{
 			"name":        "per.node.status",
@@ -358,6 +370,30 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		result["recovered"] = true
 		result["atomic_install"] = true
 		return result, nil
+	case "per.ans.resolve":
+		var name string
+		if err := json.Unmarshal(args["name"], &name); err != nil || strings.TrimSpace(name) == "" {
+			return nil, fmt.Errorf("name is required")
+		}
+		if s.cfg.ANSRegistry == nil || strings.TrimSpace(s.cfg.ANSNetworkID) == "" {
+			return nil, fmt.Errorf("ANS registry is not configured")
+		}
+		return s.cfg.ANSRegistry.Resolve(ctx, "local", s.cfg.ANSNetworkID, name)
+	case "per.ans.register":
+		var record per.ANSRecord
+		if err := json.Unmarshal(args["record"], &record); err != nil {
+			return nil, fmt.Errorf("record must be a signed ANS record object")
+		}
+		if s.cfg.ANSRegistry == nil || strings.TrimSpace(s.cfg.ANSNetworkID) == "" {
+			return nil, fmt.Errorf("ANS registry is not configured")
+		}
+		if record.Scope != per.ANSScopeLocal || record.NetworkID != s.cfg.ANSNetworkID {
+			return nil, fmt.Errorf("only this node's configured local ANS network is accepted")
+		}
+		if err := s.cfg.ANSRegistry.Register(ctx, record); err != nil {
+			return nil, err
+		}
+		return map[string]any{"registered": true, "scope": record.Scope, "network_id": record.NetworkID, "name": record.Name, "root_cid": record.RootCID, "version": record.Version}, nil
 	case "per.node.status":
 		return s.status(), nil
 	case "per.node.peers":
