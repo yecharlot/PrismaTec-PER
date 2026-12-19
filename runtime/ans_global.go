@@ -111,7 +111,7 @@ func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecor
 		}
 		// Continue to the routing layer. RegisterDiscovered below will verify
 		// the replacement record against the same RootCID authority.
-
+		err = datastore.ErrNotFound
 	}
 	if !errors.Is(err, datastore.ErrNotFound) {
 		return ANSRecord{}, err
