@@ -1,0 +1,293 @@
+package nodeadmin
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+)
+
+type MCPServer interface {
+	Serve(context.Context, io.Reader, io.Writer) error
+}
+
+type mcpEnvelope struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params"`
+}
+
+func (s *Server) dispatchMCP(ctx context.Context, body []byte, base MCPServer) ([]byte, bool, error) {
+	var req mcpEnvelope
+	if err := json.Unmarshal(body, &req); err != nil {
+		return nil, false, fmt.Errorf("invalid MCP JSON-RPC: %w", err)
+	}
+	if req.JSONRPC != "2.0" || req.Method == "" {
+		return nil, false, fmt.Errorf("invalid MCP JSON-RPC envelope")
+	}
+	if len(req.ID) == 0 {
+		return nil, true, nil
+	}
+	if req.Method == "tools/list" {
+		raw, err := callBaseMCP(ctx, base, body)
+		if err != nil {
+			return nil, false, err
+		}
+		var envelope struct {
+			JSONRPC string          `json:"jsonrpc"`
+			ID      json.RawMessage `json:"id"`
+			Result  struct {
+				Tools []map[string]any `json:"tools"`
+			} `json:"result"`
+			Error any `json:"error"`
+		}
+		if err := json.Unmarshal(raw, &envelope); err != nil {
+			return nil, false, err
+		}
+		if envelope.Error != nil {
+			return raw, false, nil
+		}
+		envelope.Result.Tools = append(envelope.Result.Tools, s.nodeToolDefinitions()...)
+		out, err := json.Marshal(envelope)
+		return out, false, err
+	}
+	if req.Method != "tools/call" {
+		raw, err := callBaseMCP(ctx, base, body)
+		return raw, false, err
+	}
+
+	var call struct {
+		Name      string                     `json:"name"`
+		Arguments map[string]json.RawMessage `json:"arguments"`
+	}
+	if err := json.Unmarshal(req.Params, &call); err != nil {
+		return nil, false, fmt.Errorf("invalid MCP tool call")
+	}
+	if !strings.HasPrefix(call.Name, "per.") {
+		raw, err := callBaseMCP(ctx, base, body)
+		return raw, false, err
+	}
+
+	value, err := s.callNodeTool(ctx, call.Name, call.Arguments)
+	result := map[string]any{
+		"content": []map[string]string{{"type": "text", "text": ""}},
+	}
+	if err != nil {
+		result["isError"] = true
+		result["content"] = []map[string]string{{"type": "text", "text": err.Error()}}
+	} else {
+		encoded, encodeErr := json.Marshal(value)
+		if encodeErr != nil {
+			return nil, false, encodeErr
+		}
+		result["content"] = []map[string]string{{"type": "text", "text": string(encoded)}}
+	}
+	out, err := json.Marshal(map[string]any{
+		"jsonrpc": "2.0",
+		"id":      json.RawMessage(req.ID),
+		"result":  result,
+	})
+	return out, false, err
+}
+
+func callBaseMCP(ctx context.Context, base MCPServer, body []byte) ([]byte, error) {
+	if base == nil {
+		return nil, fmt.Errorf("ARKEA MCP server is not configured")
+	}
+	var out bytes.Buffer
+	message := append(append([]byte(nil), body...), '\n')
+	if err := base.Serve(ctx, bytes.NewReader(message), &out); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
+func (s *Server) nodeToolDefinitions() []map[string]any {
+	object := func(properties map[string]any) map[string]any {
+		return map[string]any{
+			"type":                 "object",
+			"properties":           properties,
+			"additionalProperties": false,
+		}
+	}
+	return []map[string]any{
+		{
+			"name":        "per.node.status",
+			"description": "Read PER node identity, addresses, peers, DHT routing size and storage configuration.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.node.peers",
+			"description": "List currently connected libp2p peers and their known addresses.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.node.connect_peer",
+			"description": "Connect to a peer using a full libp2p multiaddress ending in /p2p/<peer-id>.",
+			"inputSchema": object(map[string]any{"address": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.node.disconnect_peer",
+			"description": "Disconnect one connected peer without changing entity identity, custody or state.",
+			"inputSchema": object(map[string]any{"peer_id": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.lispai.evaluate",
+			"description": "Evaluate bounded LispAI using its pure evaluator. Returns uncommitted state proposals only.",
+			"inputSchema": object(map[string]any{"source": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.lispai.state",
+			"description": "Read the persistent node-control PER entity state, RootCID, version and causal history length.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.lispai.commit",
+			"description": "Evaluate LispAI against the current control-entity snapshot and commit its typed state proposals through RequestTransition. Requires the exact expected version.",
+			"inputSchema": object(map[string]any{
+				"source": map[string]any{"type": "string"},
+				"expected_version": map[string]any{"type": "integer"},
+				"transition_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
+			"name":        "per.lispai.stage",
+			"description": "Evaluate LispAI and store a pinned immutable source/evaluation artifact by CID. It is not activated and changes no PER entity.",
+			"inputSchema": object(map[string]any{"source": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.aos.activate",
+			"description": "Compile LISPAI-AOS and commit its version-bound definition through RequestTransition. Requires the exact expected version.",
+			"inputSchema": object(map[string]any{
+				"source": map[string]any{"type": "string"},
+				"expected_version": map[string]any{"type": "integer"},
+				"transition_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
+			"name":        "per.aos.active",
+			"description": "Read the currently committed AOS definition block from the PER content store.",
+			"inputSchema": object(map[string]any{}),
+		},
+		{
+			"name":        "per.aos.stage",
+			"description": "Compile LISPAI-AOS for an explicit RootCID and store a pinned immutable candidate manifest. Staging is not entity activation or a committed transition.",
+			"inputSchema": object(map[string]any{
+				"source":   map[string]any{"type": "string"},
+				"root_cid": map[string]any{"type": "string"},
+			}),
+		},
+	}
+}
+
+func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]json.RawMessage) (any, error) {
+	switch name {
+	case "per.node.status":
+		return s.status(), nil
+	case "per.node.peers":
+		return map[string]any{"peers": s.peerList()}, nil
+	case "per.node.connect_peer":
+		var address string
+		if err := json.Unmarshal(args["address"], &address); err != nil {
+			return nil, fmt.Errorf("address is required")
+		}
+		connectCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		connected, err := s.connectPeer(connectCtx, address)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"connected": connected}, nil
+	case "per.node.disconnect_peer":
+		var peerID string
+		if err := json.Unmarshal(args["peer_id"], &peerID); err != nil {
+			return nil, fmt.Errorf("peer_id is required")
+		}
+		disconnected, err := s.disconnectPeer(peerID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"disconnected": disconnected}, nil
+	case "per.lispai.state":
+		snapshot := s.cfg.Entity.Snapshot()
+		return map[string]any{
+			"root_cid": string(s.cfg.Entity.Identity().RootCID),
+			"version": snapshot.Version,
+			"state": snapshot.Data(),
+			"history_length": len(s.cfg.Entity.History()),
+		}, nil
+	case "per.lispai.commit":
+		var source, transitionID string
+		var expectedVersion *uint64
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if len(args["expected_version"]) == 0 || json.Unmarshal(args["expected_version"], &expectedVersion) != nil || expectedVersion == nil {
+			return nil, fmt.Errorf("expected_version is required")
+		}
+		if len(args["transition_id"]) > 0 {
+			if err := json.Unmarshal(args["transition_id"], &transitionID); err != nil {
+				return nil, fmt.Errorf("transition_id must be a string")
+			}
+		}
+		return s.commitLisp(ctx, source, *expectedVersion, transitionID)
+	case "per.lispai.evaluate", "per.lispai.stage":
+		var source string
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if name == "per.lispai.evaluate" {
+			snapshot := s.cfg.Entity.Snapshot()
+			result, err := evaluateLispWithMemory(ctx, source, snapshot.Data())
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"mode": "dry_run", "result": result, "expected_version": snapshot.Version, "committed": false}, nil
+		}
+		return s.stageLisp(ctx, source)
+	case "per.aos.activate":
+		var source, transitionID string
+		var expectedVersion *uint64
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if len(args["expected_version"]) == 0 || json.Unmarshal(args["expected_version"], &expectedVersion) != nil || expectedVersion == nil {
+			return nil, fmt.Errorf("expected_version is required")
+		}
+		if len(args["transition_id"]) > 0 {
+			if err := json.Unmarshal(args["transition_id"], &transitionID); err != nil {
+				return nil, fmt.Errorf("transition_id must be a string")
+			}
+		}
+		return s.activateAOS(ctx, source, *expectedVersion, transitionID)
+	case "per.aos.active":
+		cid := s.cfg.Entity.AOSDefinitionCID()
+		if cid == "" {
+			return map[string]any{"active": false}, nil
+		}
+		block, err := s.cfg.Store.GetAOSDefinitionBlock(ctx, cid)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{
+			"active": true, "definition_cid": cid,
+			"effective_entity_version": block.EffectiveEntityVersion,
+			"manifest": block.Manifest,
+		}, nil
+	case "per.aos.stage":
+		var source, root string
+		if err := json.Unmarshal(args["source"], &source); err != nil {
+			return nil, fmt.Errorf("source is required")
+		}
+		if err := json.Unmarshal(args["root_cid"], &root); err != nil {
+			return nil, fmt.Errorf("root_cid is required")
+		}
+		return s.stageAOS(ctx, source, root)
+	default:
+		return nil, fmt.Errorf("unknown PER MCP tool %q", name)
+	}
+}

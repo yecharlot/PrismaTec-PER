@@ -2,7 +2,7 @@
 
 ## Scope
 
-This deploys the existing Go/libp2p node as a persistent systemd service. It builds from the selected repository ref, stores entity blocks and DHT records in local Pebble, and uses one fixed TCP + QUIC port. It does not deploy Cloudflare, a relay, consensus, an HTTP API, or a production cluster.
+This deploys the existing Go/libp2p node as a persistent systemd service. It builds from the selected repository ref, stores entity blocks and DHT records in local Pebble, and uses one fixed TCP + QUIC port. It does not deploy Cloudflare, a relay, consensus, or a production cluster. When management tokens are provisioned, it also starts a private dashboard and MCP HTTP endpoint on loopback.
 
 The installer supports Ubuntu 22.04/24.04 LTS on x86_64 and ARM64. Other Ubuntu releases are best-effort. It downloads Go 1.26.12 from go.dev and verifies the official SHA-256 for the selected architecture before installation.
 
@@ -40,7 +40,7 @@ In the VPS provider's network firewall/security group, allow inbound:
 - TCP 4001
 - UDP 4001 (QUIC)
 
-If a different port was selected, use that port. The installer opens UFW rules only when UFW is already active. Do not expose unrelated ports; this node currently has no HTTP admin/API listener.
+If a different port was selected, use that port. The installer opens UFW rules only when UFW is already active. Do not expose unrelated ports. The dashboard/MCP listener is bound to loopback and must not be opened directly to the Internet.
 
 ## Verify
 
@@ -56,6 +56,20 @@ Look for:
 - `PER_LOCAL_NODE_DHT_READY` — joined public Amino DHT and announced its synthetic probe.
 
 A DHT-ready log does not prove inbound WAN connectivity or successful Bitswap transfer from another physical machine. Those require a second node on another network and an explicit provider-discovery + block-retrieval test.
+
+## Dashboard and MCP
+
+The dashboard is available on the VPS at `http://127.0.0.1:8788/`; the MCP endpoint is `http://127.0.0.1:8788/mcp`. Both are private. From the operator workstation, create an SSH tunnel:
+
+```sh
+ssh -N -L 8788:127.0.0.1:8788 <vps-user>@<vps-host>
+```
+
+Open `http://127.0.0.1:8788/` and enter the admin bearer token. MCP clients use the separate MCP bearer token. The tokens are stored in `/etc/per/per-node.env`; never share that file. The browser stores its admin token only in the current tab's session storage.
+
+The panel displays PeerID, RootCID, control-entity version, active AOS definition, addresses, peers, DHT routing size, storage mode and uptime. It can connect/disconnect peers, evaluate LispAI, stage immutable candidates, and commit LispAI state proposals through RequestTransition. It can also compile, stage and activate LISPAI-AOS definitions through a versioned PER transition. MCP exposes the same controls plus the existing ARKEA reasoning tools. Detailed boundaries: [PER node control plane](PER_NODE_CONTROL_PLANE.md).
+
+**Important:** LispAI evaluation returns proposals only; the explicit commit operation applies them through the node's administrative PER Entity and RequestTransition. AOS activation likewise attaches a version-bound definition block to a committed entity record. These operations do not execute arbitrary native code, grant OS privileges, or mutate unrelated application entities. Storage backend, firewall, listener and systemd changes still require a planned restart. The admin service remains loopback-only; use the SSH tunnel above rather than exposing port 8788.
 
 ## Identity, data, and operations
 
@@ -85,4 +99,4 @@ This is a first VPS node / network pilot, not a fully hardened production cluste
 4. long-running service restart and disk-growth behavior;
 5. resource sizing and monitoring for the actual VPS.
 
-No consensus, relay fleet, block garbage collection, automatic mirror reconciliation, TLS admin endpoint, or multi-node failover is provided by this installer.
+No consensus, relay fleet, block garbage collection, automatic mirror reconciliation, public TLS management endpoint, OAuth authorization discovery, arbitrary native-code hot loading, or multi-node failover is provided by this installer.

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +21,8 @@ import (
 	libp2p "github.com/libp2p/go-libp2p"
 	dht "github.com/libp2p/go-libp2p-kad-dht"
 	libcrypto "github.com/libp2p/go-libp2p/core/crypto"
+	arkeamcp "github.com/yecharlot/PrismaTec-PER/arkea/mcp"
+	nodeadmin "github.com/yecharlot/PrismaTec-PER/nodeadmin"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
@@ -216,6 +220,59 @@ func run() error {
 		log.Printf("PER_LOCAL_NODE_ADDRESS %s/p2p/%s", addr, h.ID())
 	}
 	log.Printf("PER_LOCAL_NODE_DHT=PUBLIC_AMINO MODE=AUTO_SERVER LAN_DISCOVERY=MDNS")
+
+	adminToken := strings.TrimSpace(os.Getenv("PER_ADMIN_TOKEN"))
+	mcpToken := strings.TrimSpace(os.Getenv("PER_MCP_TOKEN"))
+	if adminToken != "" || mcpToken != "" {
+		if adminToken == "" || mcpToken == "" {
+			return errors.New("PER_ADMIN_TOKEN and PER_MCP_TOKEN must be configured together")
+		}
+		adminEntity, err := nodeadmin.RecoverControlEntity(ctx, store, h.ID().String(), seed)
+		if err != nil {
+			return fmt.Errorf("recover PER node control entity: %w", err)
+		}
+		admin, err := nodeadmin.New(nodeadmin.Config{
+			Host: h, Router: router, Store: store, Entity: adminEntity,
+			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
+			StorageMode: storageMode, DHTStorageMode: dhtMode,
+			AdminToken: adminToken, MCPToken: mcpToken,
+			AllowedOrigin: strings.TrimSpace(os.Getenv("PER_ADMIN_ALLOWED_ORIGIN")),
+			StartedAt:     time.Now().UTC(),
+		})
+		if err != nil {
+			return fmt.Errorf("configure PER node management: %w", err)
+		}
+		adminAddress := strings.TrimSpace(os.Getenv("PER_ADMIN_HTTP_ADDR"))
+		if adminAddress == "" {
+			adminAddress = "127.0.0.1:8788"
+		}
+		if err := validateAdminListenAddress(adminAddress); err != nil {
+			return err
+		}
+		listener, err := net.Listen("tcp", adminAddress)
+		if err != nil {
+			return fmt.Errorf("listen for PER node management on %s: %w", adminAddress, err)
+		}
+		adminHTTP := &http.Server{
+			Handler:           admin.MCPHandler(admin.Handler(), arkeamcp.NewServer()),
+			ReadHeaderTimeout: 5 * time.Second,
+			IdleTimeout:       60 * time.Second,
+		}
+		go func() {
+			<-ctx.Done()
+			shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			_ = adminHTTP.Shutdown(shutdownCtx)
+		}()
+		go func() {
+			if err := adminHTTP.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				log.Printf("PER_ADMIN_HTTP_ERROR error=%v", err)
+			}
+		}()
+		log.Printf("PER_ADMIN_HTTP_READY address=%s dashboard=/ mcp=/mcp", adminAddress)
+	} else {
+		log.Printf("PER_ADMIN_HTTP_DISABLED reason=PER_ADMIN_TOKEN_and_PER_MCP_TOKEN_not_configured")
+	}
 	if len(relayPeers) == 0 {
 		log.Printf("PER_LOCAL_NODE_RELAY=not_configured; direct connectivity depends on NAT/firewall")
 	} else {
@@ -269,4 +326,19 @@ func mustCID(value string) cidlib.Cid {
 		panic(err)
 	}
 	return decoded
+}
+
+func validateAdminListenAddress(address string) error {
+	hostName, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("invalid PER_ADMIN_HTTP_ADDR %q: %w", address, err)
+	}
+	if hostName == "localhost" {
+		return nil
+	}
+	ip := net.ParseIP(hostName)
+	if ip == nil || !ip.IsLoopback() {
+		return fmt.Errorf("PER_ADMIN_HTTP_ADDR must bind to loopback only, got %q", address)
+	}
+	return nil
 }
