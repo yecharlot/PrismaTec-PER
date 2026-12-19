@@ -2,32 +2,31 @@ name: PER static VPS binaries
 
 on:
   pull_request:
-    paths:
-      - "cmd/**"
-      - "runtime/**"
-      - "nodeadmin/**"
-      - "arkea/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/per-vps-static.yml"
   push:
     branches: [main]
-    paths:
-      - "cmd/**"
-      - "runtime/**"
-      - "nodeadmin/**"
-      - "arkea/**"
-      - "go.mod"
-      - "go.sum"
-      - ".github/workflows/per-vps-static.yml"
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  test:
+    name: Go test suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Run tests
+        env:
+          GOMAXPROCS: "2"
+        run: go test ./...
+
   build:
     name: Build static linux/${{ matrix.arch }}
+    needs: test
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -54,7 +53,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: per-node-linux-${{ matrix.arch }}
-          path: dist/per-node-linux-${{ matrix.arch }}*
+          path: |
+            dist/per-node-linux-${{ matrix.arch }}
+            dist/per-node-linux-${{ matrix.arch }}.sha256
           if-no-files-found: error
           retention-days: 7
 
@@ -86,4 +87,8 @@ jobs:
           prerelease: true
           make_latest: false
           overwrite_files: true
-          files: dist/per-node-linux-*
+          files: |
+            dist/per-node-linux-amd64
+            dist/per-node-linux-amd64.sha256
+            dist/per-node-linux-arm64
+            dist/per-node-linux-arm64.sha256
