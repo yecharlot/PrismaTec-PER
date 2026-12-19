@@ -21,7 +21,18 @@ type blockItem struct {
 // responses identify the storage scope instead of claiming node-local custody.
 // It is mounted behind adminAuth, not a public IPFS gateway.
 
-func (s *Server) blockStorageScope() string {\n\tswitch strings.ToLower(strings.TrimSpace(s.cfg.StorageMode)) {\n\tcase "cloudflare":\n\t\treturn "shared_backend"\n\tcase "mirror":\n\t\treturn "local_and_shared_backend"\n\tdefault:\n\t\treturn "node_local"\n\t}\n}\n\nfunc (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
+func (s *Server) blockStorageScope() string {
+	switch strings.ToLower(strings.TrimSpace(s.cfg.StorageMode)) {
+	case "cloudflare":
+		return "shared_backend"
+	case "mirror":
+		return "local_and_shared_backend"
+	default:
+		return "node_local"
+	}
+}
+
+func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/v1/blocks" && r.Method == http.MethodGet:
 		cids, err := s.cfg.Store.ListPinnedBlocks(r.Context())
