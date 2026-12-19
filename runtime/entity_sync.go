@@ -122,10 +122,6 @@ func NewEntitySyncWithCustodyAuthorizer(store EntitySyncPersistence, h host.Host
 	return newEntitySync(store, h, contentRouting, authorizer)
 }
 
-// NewEntitySyncWithNativeBitswap wires the public IPFS DHT provider routing
-// and native Bitswap fetcher into atomic entity-DAG recovery. The supplied
-// engine is started here but remains caller-owned; close it after synchronization
-// has stopped. PER peer block exchange remains the fallback path.
 // NewEntitySyncWithCustodyAuthorizerAndPublicBlockFetcher composes entity-DAG
 // recovery with an already configured public block fetcher. The caller owns and
 // starts the fetcher; this constructor does not change host handler ownership.
@@ -147,6 +143,10 @@ func NewEntitySyncWithCustodyAuthorizerAndPublicBlockFetcher(
 	return syncer, nil
 }
 
+// NewEntitySyncWithNativeBitswap wires the public IPFS DHT provider routing
+// and native Bitswap fetcher into atomic entity-DAG recovery. The supplied
+// engine is started here but remains caller-owned; close it after synchronization
+// has stopped. PER peer block exchange remains the fallback path.
 func NewEntitySyncWithNativeBitswap(
 	store EntitySyncPersistence,
 	h host.Host,
