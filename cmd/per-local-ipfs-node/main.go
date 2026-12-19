@@ -210,6 +210,15 @@ func run() error {
 	}
 	defer router.Close()
 
+	communication, err := per.NewCommunicationIntelligence(h, router)
+	if err != nil {
+		return fmt.Errorf("configure public CID provider discovery: %w", err)
+	}
+	publicFetcher, err := per.NewNativeBitswapFetcher(engine, communication.ProbePublicCID)
+	if err != nil {
+		return fmt.Errorf("configure public Bitswap retrieval: %w", err)
+	}
+
 	probeCID, err := store.PutBlock(ctx, []byte(probePayload))
 	if err != nil {
 		return fmt.Errorf("persist local connectivity probe: %w", err)
@@ -233,6 +242,7 @@ func run() error {
 		}
 		admin, err := nodeadmin.New(nodeadmin.Config{
 			Host: h, Router: router, Store: store, Entity: adminEntity,
+			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher,
 			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
