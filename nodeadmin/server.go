@@ -342,9 +342,9 @@ func (s *Server) handleLispState(w http.ResponseWriter, r *http.Request) {
 	}
 	snapshot := s.cfg.Entity.Snapshot()
 	writeJSON(w, map[string]any{
-		"root_cid": string(s.cfg.Entity.Identity().RootCID),
-		"version": snapshot.Version,
-		"state": snapshot.Data(),
+		"root_cid":       string(s.cfg.Entity.Identity().RootCID),
+		"version":        snapshot.Version,
+		"state":          snapshot.Data(),
 		"history_length": len(s.cfg.Entity.History()),
 	})
 }
@@ -550,10 +550,10 @@ func (s *Server) handleAOSStage(w http.ResponseWriter, r *http.Request) {
 }
 
 type aosActivationOperation struct {
-	Name         string
-	Version      string
+	Name          string
+	Version       string
 	DefinitionCID string
-	AssemblyCID  string
+	AssemblyCID   string
 }
 
 func (op aosActivationOperation) Apply(state *per.MutableState) error {
@@ -649,7 +649,7 @@ func (s *Server) handleAOSActive(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]any{
 		"active": true, "definition_cid": cid,
 		"effective_entity_version": block.EffectiveEntityVersion,
-		"manifest": block.Manifest,
+		"manifest":                 block.Manifest,
 	})
 }
 
