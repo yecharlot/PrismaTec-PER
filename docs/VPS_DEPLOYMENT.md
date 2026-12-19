@@ -15,6 +15,8 @@ chmod 700 per-vps-install.sh
 sudo bash ./per-vps-install.sh
 ```
 
+Before installing, the script refreshes APT package indexes. If that refresh reports errors from unrelated third-party repositories, it checks that cached package candidates are available for every required Ubuntu package. It proceeds only when those candidates exist; otherwise it stops with the missing package names and asks for the APT source to be repaired. It never disables, edits, or trusts an unsigned repository, and never changes the host's APT source configuration.
+
 Optional settings can be supplied before running:
 
 ```sh
