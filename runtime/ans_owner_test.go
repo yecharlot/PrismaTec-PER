@@ -187,3 +187,105 @@ func TestANSOwnerTransferRejectsWrongSignature(t *testing.T) {
 		t.Fatal("wrong owner signature must be rejected")
 	}
 }
+
+
+func TestANSRegistryAllowsOnlyPERAuthorizedOwnerTransfer(t *testing.T) {
+	ctx := context.Background()
+	store, err := OpenIPFSStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	root := RootCID("root-ans-registry-transfer")
+	entity, err := NewEntity(Config{
+		Identity:  Identity{RootCID: root, NodeID: "node-a", PeerID: "peer-a"},
+		Authority: NewAuthority("owner", nil), Initial: map[string]string{},
+		Authenticator: ansOwnerTestAuthenticator{}, Persister: store, Outbox: store,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub1, priv1, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "bind-registry-owner", ActorID: "owner", Capability: "ans:owner:bind",
+		ExpectedVersion: 0, Operation: BindANSOwnerKeyOperation{PublicKey: pub1},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	authorizer, err := NewANSRecordAuthorizer(store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry, err := NewANSRegistryWithAuthorizer(store, authorizer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contentCID, err := ContentCID([]byte("first application"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "transfer.app.ans", RootCID: root,
+		Version: 1, EntityVersion: 1, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(ctx, first); err != nil {
+		t.Fatalf("register initial owner record: %v", err)
+	}
+
+	pub2, priv2, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := ANSOwnerTransferSigningBytes(root, 1, "transfer-registry-owner", pub2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, TransitionRequest{
+		ID: "transfer-registry-owner", ActorID: "owner", Capability: "ans:owner:transfer",
+		ExpectedVersion: 1, Operation: TransferANSOwnerKeyOperation{PublicKey: pub2, Signature: ed25519.Sign(priv1, payload)},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	second, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "transfer.app.ans", RootCID: root,
+		Version: 2, EntityVersion: 2, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 1, 0, 0, time.UTC),
+	}, priv2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(ctx, second); err != nil {
+		t.Fatalf("authorized owner transfer should update ANS record: %v", err)
+	}
+
+	_, attackerKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attackerRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "transfer.app.ans", RootCID: root,
+		Version: 3, EntityVersion: 2, ContentCID: contentCID,
+		UpdatedAt: time.Date(2026, 12, 19, 0, 2, 0, 0, time.UTC),
+	}, attackerKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := registry.Register(ctx, attackerRecord); err == nil {
+		t.Fatal("registry must reject a signed record from an unbound key")
+	}
+	resolved, err := registry.Resolve(ctx, ANSScopeGlobal, "", "transfer.app.ans")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resolved.Version != 2 || !ed25519.PublicKey(resolved.OwnerKey).Equal(pub2) {
+		t.Fatalf("registry did not retain the transferred owner record: %+v", resolved)
+	}
+}
