@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"testing"
 	"time"
 )
@@ -18,6 +20,12 @@ type ansOwnerTestMutation struct{ key string }
 func (o ansOwnerTestMutation) Apply(state *MutableState) error {
 	state.Set(ANSOwnerPublicKeyStateKey, o.key)
 	return nil
+}
+
+type ansOwnerTestRecordLoader []Record
+
+func (l ansOwnerTestRecordLoader) LoadRecords(context.Context, RootCID) ([]Record, error) {
+	return append([]Record(nil), l...), nil
 }
 
 func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
@@ -84,6 +92,19 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 		t.Fatalf("new owner record should authorize: %v", err)
 	}
 
+	// A new owner cannot publish a record at a version that predates
+	// the transition that established their authority.
+	backdatedRecord, err := SignANSRecord(ANSRecord{
+		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
+		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
+	}, priv2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := authorizer.AuthorizeANSRecord(ctx, backdatedRecord); err == nil {
+		t.Fatal("new owner record must not predate the ownership transfer")
+	}
+
 	oldRecord, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
 		Version: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
@@ -93,6 +114,27 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 	}
 	if err := authorizer.AuthorizeANSRecord(ctx, oldRecord); err == nil {
 		t.Fatal("previous owner record must be rejected after transfer")
+	}
+
+	history, err := store.LoadRecords(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	history[1].Evidence.PreviousHash = "detached-history"
+	evidence := history[1].Evidence
+	evidence.Hash = ""
+	canonical, err := json.Marshal(evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha256.Sum256(canonical)
+	history[1].Evidence.Hash = hex.EncodeToString(digest[:])
+	detachedAuthorizer, err := NewANSRecordAuthorizer(ansOwnerTestRecordLoader(history))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := detachedAuthorizer.AuthorizeANSRecord(ctx, record); err == nil {
+		t.Fatal("authorizer must reject individually valid records with a detached evidence chain")
 	}
 
 	if _, err := entity.RequestTransition(ctx, TransitionRequest{
