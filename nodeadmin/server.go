@@ -129,6 +129,8 @@ func (s *Server) Handler() http.Handler {
 
 	api := http.NewServeMux()
 	api.HandleFunc("/api/v1/status", s.handleStatus)
+	api.HandleFunc("/api/v1/blocks", s.handleBlocks)
+	api.HandleFunc("/api/v1/blocks/", s.handleBlocks)
 	api.HandleFunc("/api/v1/peers", s.handlePeers)
 	api.HandleFunc("/api/v1/peers/connect", s.handleConnectPeer)
 	api.HandleFunc("/api/v1/peers/disconnect", s.handleDisconnectPeer)
