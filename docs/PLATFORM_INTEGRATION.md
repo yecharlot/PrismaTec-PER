@@ -71,6 +71,15 @@ PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3K
 
 La integración global ya está en `main`: expone `POST /api/v1/ans/global/publish`, `GET /api/v1/ans/global/{name}`, MCP `per.ans.global.publish` y `per.ans.global.resolve`, además de controles en el panel. Usa Kademlia PER separado (`/prismatec-per`) y Pebble dedicado (`ans-dht`), habilitado solo cuando `PER_ANS_BOOTSTRAP_PEERS` contiene multiaddrs completos de nodos PER que ejecuten el mismo protocolo. Los bootstrap públicos IPFS no sirven como bootstrap ANS. Sin esa configuración, las operaciones globales responden servicio no disponible. La integración tiene pruebas de validación, persistencia/reinicio y recuperación entre procesos; aún falta una prueba operativa entre dos VPS reales. El registro local conserva `POST /api/v1/ans/register`, `GET /api/v1/ans/{name}` y MCP `per.ans.register`/`per.ans.resolve`, limitado a `PER_PROVIDER_NETWORK_ID`. `runtime.NewANSHTTPHandler` tiene pruebas unitarias, pero no está conectado al servidor de producción. No hay todavía hosting público de aplicaciones: falta implementar y probar un autorizador que vincule la clave propietaria con el estado/autoridad legítima del RootCID, recuperar/verificar el bundle y exponer el serving sin saltarse la política de custodia. ANS global no es DNS ni garantiza retención autónoma.
 
+#### Autoridad propietaria ANS vinculada a RootCID
+
+- `RootANSRecordAuthorizer` / `NewANSRecordAuthorizer` verifica el historial PER completo, la continuidad de versiones y el encadenamiento de hashes de evidencia antes de autorizar un registro ANS.
+- La primera clave propietaria se fija mediante `BindANSOwnerKeyOperation` con capacidad `ans:owner:bind`.
+- Un cambio posterior exige `TransferANSOwnerKeyOperation` y firma Ed25519 del propietario anterior sobre `ANSOwnerTransferSigningBytes`, que liga RootCID, versión esperada, ID de transición y nueva clave.
+- Las transiciones genéricas no pueden modificar ni borrar la clave reservada. Se rechazan registros firmados por el propietario anterior, registros retroactivos del nuevo propietario y cadenas de evidencia desconectadas.
+- Si el historial completo no está disponible o no puede verificarse, la autorización falla cerrada.
+- Esta autoridad ya está implementada y probada en runtime, pero todavía debe cablearse en el camino de serving de producción. No habilitar hosting público hasta completar esa integración y las pruebas entre VPS.
+
 ### 4. Aplicaciones y contratos AOS
 
 - AOSManifest sigue siendo la descripción canónica y versionada.
