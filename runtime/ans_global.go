@@ -74,9 +74,9 @@ func (d *ANSGlobalDiscovery) Publish(ctx context.Context, record ANSRecord) erro
 	return d.router.PutValue(ctx, key, value)
 }
 
-// Resolve first honors the node's durable local checkpoint. Only a cache miss
-// queries the global routing layer. A cached tombstone therefore cannot be
-// resurrected by a stale remote value.
+// Resolve honors a durable local checkpoint only while its owner remains
+// authorized by the current PER history. A stale previous-owner checkpoint is
+// refreshed from the global routing layer; an authorized tombstone stays final.
 func (d *ANSGlobalDiscovery) Resolve(ctx context.Context, name string) (ANSRecord, error) {
 	if d == nil || d.registry == nil || d.router == nil {
 		return ANSRecord{}, ErrInvalidConfig
