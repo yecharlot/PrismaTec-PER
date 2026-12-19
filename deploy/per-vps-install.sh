@@ -42,7 +42,7 @@ curl --fail --location --retry 3 --silent --show-error "$BASE_URL/$BIN_NAME.sha2
 
 EXPECTED="$(tr -d '[:space:]' < "$TMP_DIR/$BIN_NAME.sha256")"
 [[ "$EXPECTED" =~ ^[[:xdigit:]]{64}$ ]] || fail "Release checksum file is invalid."
-printf '%s  %s\\n' "$EXPECTED" "$TMP_DIR/$BIN_NAME" | sha256sum --check --status || fail "Static binary SHA-256 verification failed."
+printf '%s  %s\n' "$EXPECTED" "$TMP_DIR/$BIN_NAME" | sha256sum --check --status || fail "Static binary SHA-256 verification failed."
 
 mkdir -p "$APP_HOME/bin" "$APP_HOME/data" "$APP_HOME/logs"
 install -m 0755 "$TMP_DIR/$BIN_NAME" "$APP_HOME/bin/per-node"
@@ -105,5 +105,5 @@ log "Identity and private tokens: $CONFIG (mode 0600; never share it)."
 log "Dashboard: http://127.0.0.1:8788/ (use an SSH tunnel; do not expose this port)."
 log "MCP: http://127.0.0.1:8788/mcp (separate MCP bearer token in the protected config)."
 log "Network: allow TCP and UDP $LISTEN_PORT in the VPS provider firewall if you want inbound peer connectivity."
-log "Stop: kill $(cat '$PID_FILE')"
+log "Stop: kill \$(cat \"$PID_FILE\")"
 log "No OS packages, users, services, firewall rules, repositories, or system configuration were changed."
