@@ -403,7 +403,9 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		if err := json.Unmarshal(args["record"], &record); err != nil {
 			return nil, fmt.Errorf("record must be a signed global ANS record object")
 		}
-		if s.cfg.ANSGlobal == nil { return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS") }
+		if s.cfg.ANSGlobal == nil {
+			return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS")
+		}
 		if err := s.cfg.ANSGlobal.Publish(ctx, record); err != nil {
 			return nil, err
 		}
