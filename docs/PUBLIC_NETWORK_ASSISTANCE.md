@@ -45,3 +45,50 @@ A node behind restrictive NAT generally needs a relay reservation to remain reac
 - A successful loopback CI test is not proof of public Internet reachability.
 
 The existing explicit-address path remains supported and is the deterministic fallback. See [ROUTED_NETWORK_FIELD_VALIDATION.md](ROUTED_NETWORK_FIELD_VALIDATION.md) for the two-network test procedure. Record whether the successful connection was direct, hole-punched, or relayed; do not report one path as another.
+
+
+## Operator-announced public addresses
+
+The production node accepts the optional environment variable
+`PER_PROVIDER_ANNOUNCE_ADDRS`. It is a semicolon-separated list of public
+multiaddresses, without a trailing `/p2p/<peer-id>`. Supported transport
+forms must include TCP or QUIC v1, for example:
+
+```sh
+PER_PROVIDER_ANNOUNCE_ADDRS="/ip4/203.0.113.10/tcp/4001;/ip4/203.0.113.10/udp/4001/quic-v1"
+```
+
+A DNS name can be used when the public IP changes but the DNS record is kept
+up to date:
+
+```sh
+PER_PROVIDER_ANNOUNCE_ADDRS="/dns4/per.example.net/tcp/4001;/dns4/per.example.net/udp/4001/quic-v1"
+```
+
+The node appends its own current PeerID to advertised addresses. Do not include
+`/p2p/<peer-id>` in this setting. The value is validated at startup; malformed,
+duplicate, or transport-less addresses prevent startup rather than silently
+advertising a bad route. The configured addresses are added to libp2p's
+discovered addresses; they do not suppress discovered or relay addresses.
+
+For the VPS installer, edit the protected file
+`~/.local/share/prismatec-per/per-node.env`, set
+`PER_PROVIDER_ANNOUNCE_ADDRS`, then restart the node. The setting is optional;
+an empty value leaves address advertisement to libp2p's discovery and network
+assistance mechanisms. To change the advertised address later, edit the same
+setting and restart. The persisted identity seed, PeerID, RootCID, and data
+directory are not regenerated.
+
+Important distinctions:
+
+- `PER_PROVIDER_LISTEN_PORT` controls local TCP and QUIC listen sockets.
+- `PER_PROVIDER_ANNOUNCE_ADDRS` controls extra addresses advertised to peers.
+- A manually announced address is an operator assertion, not a reachability
+  proof. It must route to this node and the corresponding TCP/UDP ports must
+  be forwarded and allowed by host and provider firewalls.
+- AutoNAT v2 assesses reachability; it does not reliably discover or guarantee
+  a stable public IP. Hole punching and NAT port mapping remain opportunistic.
+- If the public IP is dynamic, use a DNS name whose record is updated, or edit
+  the environment value and restart when the IP changes.
+- Admin/MCP remains bound to loopback by default and is not exposed by this
+  setting.
