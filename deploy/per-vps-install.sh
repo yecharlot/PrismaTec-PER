@@ -55,17 +55,18 @@ if [[ ! -e "$CONFIG" ]]; then
   IDENTITY_SEED="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   ADMIN_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   MCP_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
-  cat > "$CONFIG" <<EOF
-PER_PROVIDER_IDENTITY_SEED=$IDENTITY_SEED
-PER_PROVIDER_DATA_DIR=$APP_HOME/data
-PER_PROVIDER_STORAGE_MODE=pebble
-PER_PROVIDER_DHT_STORAGE_MODE=pebble
-PER_PROVIDER_LISTEN_PORT=$LISTEN_PORT
-PER_ADMIN_HTTP_ADDR=127.0.0.1:8788
-PER_ADMIN_TOKEN=$ADMIN_TOKEN
-PER_MCP_TOKEN=$MCP_TOKEN
-GOMAXPROCS=2
-EOF
+  {
+    printf 'PER_PROVIDER_IDENTITY_SEED=%s\\n' "$IDENTITY_SEED"
+    # Bash-escape the path so sourcing this private env file also works with spaces.
+    printf 'PER_PROVIDER_DATA_DIR=%q\\n' "$APP_HOME/data"
+    printf 'PER_PROVIDER_STORAGE_MODE=pebble\\n'
+    printf 'PER_PROVIDER_DHT_STORAGE_MODE=pebble\\n'
+    printf 'PER_PROVIDER_LISTEN_PORT=%s\\n' "$LISTEN_PORT"
+    printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\\n'
+    printf 'PER_ADMIN_TOKEN=%s\\n' "$ADMIN_TOKEN"
+    printf 'PER_MCP_TOKEN=%s\\n' "$MCP_TOKEN"
+    printf 'GOMAXPROCS=2\\n'
+  } > "$CONFIG"
   chmod 0600 "$CONFIG"
 else
   fail "Configuration already exists at $CONFIG. Refusing to replace identity or credentials."
