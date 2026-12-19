@@ -179,9 +179,9 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.aos.activate",
 			"description": "Compile LISPAI-AOS and commit its version-bound definition through RequestTransition. Requires the exact expected version.",
 			"inputSchema": object(map[string]any{
-				"source": map[string]any{"type": "string"},
+				"source":           map[string]any{"type": "string"},
 				"expected_version": map[string]any{"type": "integer"},
-				"transition_id": map[string]any{"type": "string"},
+				"transition_id":    map[string]any{"type": "string"},
 			}),
 		},
 		{
