@@ -179,7 +179,6 @@ func mustANSJSON(t *testing.T, record ANSRecord) []byte {
 	return encoded
 }
 
-
 func TestANSGlobalDiscoveryRefreshesCacheAfterOwnerTransfer(t *testing.T) {
 	ctx := context.Background()
 	store, err := OpenIPFSStore(t.TempDir())
