@@ -92,8 +92,8 @@ func TestANSOwnerBindingTransferAndAuthorization(t *testing.T) {
 		t.Fatalf("new owner record should authorize: %v", err)
 	}
 
-	// A new owner cannot publish a record at a version that predates
-	// the transition that established their authority.
+	// ANS revision 1 is valid after transfer only when it binds to PER
+	// entity version 2; PER entity version 1 must be rejected.
 	backdatedRecord, err := SignANSRecord(ANSRecord{
 		Scope: ANSScopeGlobal, Name: "demo.app.ans", RootCID: root,
 		Version: 1, EntityVersion: 1, ContentCID: appCID, UpdatedAt: time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC),
