@@ -17,7 +17,7 @@ The VPS installer generates two independent 256-bit bearer tokens:
 
 Both are stored in `/etc/per/per-node.env` (root:per, mode 0640). Do not publish, paste, or send this file through chat. The node identity seed is in the same protected file; do not regenerate it if identity continuity is required.
 
-The listener defaults to `127.0.0.1:8788`. It is not exposed by the VPS firewall. From the operator workstation:
+The listener defaults to `127.0.0.1:8788`. The process rejects non-loopback bind addresses even if `PER_ADMIN_HTTP_ADDR` is overridden. It is not exposed by the VPS firewall. From the operator workstation:
 
 ```sh
 ssh -N -L 8788:127.0.0.1:8788 <vps-user>@<vps-host>
