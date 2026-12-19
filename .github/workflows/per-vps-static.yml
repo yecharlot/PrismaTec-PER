@@ -1,0 +1,89 @@
+name: PER static VPS binaries
+
+on:
+  pull_request:
+    paths:
+      - "cmd/**"
+      - "runtime/**"
+      - "nodeadmin/**"
+      - "arkea/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/per-vps-static.yml"
+  push:
+    branches: [main]
+    paths:
+      - "cmd/**"
+      - "runtime/**"
+      - "nodeadmin/**"
+      - "arkea/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/per-vps-static.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build static linux/${{ matrix.arch }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Build static node
+        env:
+          GOOS: linux
+          GOARCH: ${{ matrix.arch }}
+          CGO_ENABLED: "0"
+          GOMAXPROCS: "2"
+        run: |
+          mkdir -p dist
+          go build -p 2 -trimpath -ldflags="-s -w -buildid=" -o "dist/per-node-linux-${GOARCH}" ./cmd/per-local-ipfs-node
+          file "dist/per-node-linux-${GOARCH}" | tee "dist/per-node-linux-${GOARCH}.file"
+          grep -q "statically linked" "dist/per-node-linux-${GOARCH}.file"
+          sha256sum "dist/per-node-linux-${GOARCH}" | awk '{print $1}' > "dist/per-node-linux-${GOARCH}.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: per-node-linux-${{ matrix.arch }}
+          path: dist/per-node-linux-${{ matrix.arch }}*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: per-node-linux-*
+          path: dist
+          merge-multiple: true
+      - name: Update rolling VPS release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init release-tag
+          cd release-tag
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --depth=1 origin main
+          git tag -f vps-latest FETCH_HEAD
+          git push origin refs/tags/vps-latest --force
+      - name: Publish static binaries
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: vps-latest
+          name: PER VPS static binaries (rolling)
+          prerelease: true
+          make_latest: false
+          overwrite_files: true
+          files: dist/per-node-linux-*
