@@ -116,3 +116,23 @@ func TestDataMCPToolsPutListAndGet(t *testing.T) {
 		t.Fatalf("MCP get=%q, want %q", decoded, payload)
 	}
 }
+
+func TestDataMCPToolsRejectEmptyAndOversizedPayloads(t *testing.T) {
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "mcp-limits"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	server := &Server{cfg: Config{Store: store}}
+
+	empty, _ := json.Marshal("")
+	if _, err := server.callNodeTool(t.Context(), "per.data.put", map[string]json.RawMessage{"content_base64": empty}); err == nil {
+		t.Fatal("empty MCP block was accepted")
+	}
+
+	oversized := strings.Repeat("A", base64.StdEncoding.EncodedLen(maxAdminBlockBytes)+1)
+	encoded, _ := json.Marshal(oversized)
+	if _, err := server.callNodeTool(t.Context(), "per.data.put", map[string]json.RawMessage{"content_base64": encoded}); err == nil {
+		t.Fatal("oversized MCP payload was accepted")
+	}
+}
