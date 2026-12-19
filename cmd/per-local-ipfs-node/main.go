@@ -236,6 +236,14 @@ func run() error {
 		if adminToken == "" || mcpToken == "" {
 			return errors.New("PER_ADMIN_TOKEN and PER_MCP_TOKEN must be configured together")
 		}
+		ansRegistry, err := per.NewANSRegistry(store)
+		if err != nil {
+			return fmt.Errorf("configure local ANS registry: %w", err)
+		}
+		ansNetworkID := strings.TrimSpace(os.Getenv("PER_PROVIDER_NETWORK_ID"))
+		if ansNetworkID == "" {
+			ansNetworkID = dhtNamespace
+		}
 		adminEntity, err := nodeadmin.RecoverControlEntity(ctx, store, h.ID().String(), seed)
 		if err != nil {
 			return fmt.Errorf("recover PER node control entity: %w", err)
@@ -258,6 +266,7 @@ func run() error {
 		admin, err := nodeadmin.New(nodeadmin.Config{
 			Host: h, Router: router, Store: store, Entity: adminEntity,
 			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher, EntitySync: entitySync,
+			ANSRegistry: ansRegistry, ANSNetworkID: ansNetworkID,
 			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
