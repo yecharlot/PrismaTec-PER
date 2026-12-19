@@ -67,6 +67,7 @@ PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3K
 - Actualizar nombres requiere comprobar titularidad y versión; no se permite sobrescritura silenciosa.
 - La resolución de un nombre no otorga permisos ni sustituye la autorización del organismo.
 - `RootANSRecordAuthorizer` verifica el historial PER completo, las transiciones de vinculación/transferencia de propietario y la continuidad de las evidencias antes de autorizar serving.
+- El nodo de producción crea `ANSRegistry` con ese autorizador: publicación local/global exige autoridad RootCID, las transferencias PER válidas pueden cambiar la clave propietaria y las claves ajenas se rechazan. La resolución global revalida checkpoints cacheados y actualiza los firmados por propietarios anteriores.
 - `NewANSHTTPHandlerWithResolver` permite resolver explícitamente ANS local o global. El handler no realiza fallback entre namespaces.
 - El binario de producción conecta el handler a un listener separado, activado solo mediante `PER_APP_HTTP_ADDR` y `PER_APP_ANS_SCOPE=local|global`.
 - El listener de aplicaciones nunca monta dashboard ni MCP. La administración continúa en `PER_ADMIN_HTTP_ADDR`, loopback por defecto.
