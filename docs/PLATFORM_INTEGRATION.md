@@ -63,6 +63,7 @@ PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3K
 
 - Mantener separados los namespaces local y global.
 - Cada registro conserva firma Ed25519, RootCID, versión monotónica y ContentCID.
+- `ANSRecord.Version` y `ANSRecord.EntityVersion` son contadores independientes; el segundo fija el snapshot PER cuya clave propietaria autorizó el registro. Los registros sin `EntityVersion` no pueden servir aplicaciones.
 - Actualizar nombres requiere comprobar titularidad y versión; no se permite sobrescritura silenciosa.
 - La resolución de un nombre no otorga permisos ni sustituye la autorización del organismo.
 - `RootANSRecordAuthorizer` verifica el historial PER completo, las transiciones de vinculación/transferencia de propietario y la continuidad de las evidencias antes de autorizar serving.
