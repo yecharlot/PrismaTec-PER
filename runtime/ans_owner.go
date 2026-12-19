@@ -130,7 +130,7 @@ func NewANSRecordAuthorizer(records RecordLoader) (*ANSRecordAuthorizer, error) 
 
 func (a *ANSRecordAuthorizer) AuthorizeANSRecord(ctx context.Context, ans ANSRecord) error {
 	if a == nil || a.records == nil || ans.RootCID == "" || ans.Version == 0 ||
-		len(ans.OwnerKey) != ed25519.PublicKeySize {
+		len(ans.OwnerKey) != ed25519.PublicKeySize || verifyANSRecord(ans) != nil {
 		return ErrANSUnauthorized
 	}
 	records, err := a.records.LoadRecords(ctx, ans.RootCID)
