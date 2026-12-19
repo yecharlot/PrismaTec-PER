@@ -37,6 +37,20 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 - Los bloques privados no se sirven por el endpoint público de contenido.
 - La primera versión no promete nombres de archivo persistentes ni búsqueda full-text hasta que exista un índice de metadatos durable.
 
+#### Configuración operativa de custodia
+
+El instalador VPS crea PER_PROVIDER_CUSTODY_ALLOWLIST="" en ~/.local/share/prismatec-per/per-node.env. Para autorizar un custodio remoto para un RootCID concreto, edita esa línea con el valor completo entre comillas:
+
+```bash
+PER_PROVIDER_CUSTODY_ALLOWLIST="baf...rootCID=12D3Koo...peerID;otroRootCID=12D3Koo...peerID"
+```
+
+- El PeerID debe ser el del nodo que publica y conserva la entidad, no el PeerID local.
+- Una entrada solo autoriza el RootCID indicado; no concede autoridad sobre otras entidades.
+- Mantén el archivo en modo 0600; no publiques sus contenidos ni tokens.
+- Tras cambiar la política, reinicia el proceso PER para que lea la nueva configuración. Si la variable queda vacía, sync remoto falla de forma cerrada.
+- La publicación de una entidad local no requiere autorizar a un custodio remoto.
+
 ### 2. Inventario de nodos y proveedores
 
 - Un peer conectado no es necesariamente custodio de un bloque.
