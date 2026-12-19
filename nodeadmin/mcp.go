@@ -338,7 +338,9 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		}
 		result := entityManifestResponse(manifest, s.blockStorageScope(), "published")
 		result["published"] = true
-		result["provider_peer_id"] = s.cfg.Host.ID().String()
+		if s.cfg.Host != nil {
+			result["provider_peer_id"] = s.cfg.Host.ID().String()
+		}
 		return result, nil
 	case "per.entity.sync":
 		root, err := entityRootArgument(args)
