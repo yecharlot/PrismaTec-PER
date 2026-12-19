@@ -21,20 +21,26 @@ func providerAnnounceAddressOption(value string) (libp2p.Option, error) {
 	}
 
 	return libp2p.AddrsFactory(func(discovered []ma.Multiaddr) []ma.Multiaddr {
-		result := append([]ma.Multiaddr(nil), discovered...)
-		seen := make(map[string]struct{}, len(result)+len(addresses))
-		for _, address := range result {
-			seen[address.String()] = struct{}{}
-		}
-		for _, address := range addresses {
-			if _, exists := seen[address.String()]; exists {
-				continue
-			}
-			seen[address.String()] = struct{}{}
-			result = append(result, address)
-		}
-		return result
+		return appendProviderAnnounceAddresses(discovered, addresses)
 	}), nil
+}
+
+// appendProviderAnnounceAddresses preserves discovered routes and appends
+// configured routes once, without mutating the caller's slice.
+func appendProviderAnnounceAddresses(discovered, announced []ma.Multiaddr) []ma.Multiaddr {
+	result := append([]ma.Multiaddr(nil), discovered...)
+	seen := make(map[string]struct{}, len(result)+len(announced))
+	for _, address := range result {
+		seen[address.String()] = struct{}{}
+	}
+	for _, address := range announced {
+		if _, exists := seen[address.String()]; exists {
+			continue
+		}
+		seen[address.String()] = struct{}{}
+		result = append(result, address)
+	}
+	return result
 }
 
 func parseProviderAnnounceAddresses(value string) ([]ma.Multiaddr, error) {
