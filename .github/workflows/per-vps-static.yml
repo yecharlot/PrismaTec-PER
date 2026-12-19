@@ -9,6 +9,11 @@ on:
 permissions:
   contents: write
 
+# Serialize main-branch publishing and cancel superseded runs.
+concurrency:
+  group: per-vps-static-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Go test suite
@@ -69,14 +74,22 @@ jobs:
           pattern: per-node-linux-*
           path: dist
           merge-multiple: true
-      - name: Update rolling VPS release tag
+      - name: Ensure this build is still the current main commit
+        run: |
+          git fetch --no-tags origin main
+          MAIN_SHA="$(git rev-parse FETCH_HEAD)"
+          if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
+            echo "Skipping stale publication: built $GITHUB_SHA, current main is $MAIN_SHA."
+            exit 1
+          fi
+      - name: Update rolling VPS release tag to the exact built commit
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           git init release-tag
           cd release-tag
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          git fetch --depth=1 origin main
+          git fetch --depth=1 origin "$GITHUB_SHA"
           git tag -f vps-latest FETCH_HEAD
           git push origin refs/tags/vps-latest --force
       - name: Publish static binaries
