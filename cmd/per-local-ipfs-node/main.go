@@ -232,7 +232,7 @@ func run() error {
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
 			AllowedOrigin: strings.TrimSpace(os.Getenv("PER_ADMIN_ALLOWED_ORIGIN")),
-			StartedAt: time.Now().UTC(),
+			StartedAt:     time.Now().UTC(),
 		})
 		if err != nil {
 			return fmt.Errorf("configure PER node management: %w", err)
@@ -246,9 +246,9 @@ func run() error {
 			return fmt.Errorf("listen for PER node management on %s: %w", adminAddress, err)
 		}
 		adminHTTP := &http.Server{
-			Handler: admin.MCPHandler(admin.Handler(), arkeamcp.NewServer()),
+			Handler:           admin.MCPHandler(admin.Handler(), arkeamcp.NewServer()),
 			ReadHeaderTimeout: 5 * time.Second,
-			IdleTimeout: 60 * time.Second,
+			IdleTimeout:       60 * time.Second,
 		}
 		go func() {
 			<-ctx.Done()
