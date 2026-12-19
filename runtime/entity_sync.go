@@ -126,6 +126,27 @@ func NewEntitySyncWithCustodyAuthorizer(store EntitySyncPersistence, h host.Host
 // and native Bitswap fetcher into atomic entity-DAG recovery. The supplied
 // engine is started here but remains caller-owned; close it after synchronization
 // has stopped. PER peer block exchange remains the fallback path.
+// NewEntitySyncWithCustodyAuthorizerAndPublicBlockFetcher composes entity-DAG
+// recovery with an already configured public block fetcher. The caller owns and
+// starts the fetcher; this constructor does not change host handler ownership.
+func NewEntitySyncWithCustodyAuthorizerAndPublicBlockFetcher(
+	store EntitySyncPersistence,
+	h host.Host,
+	contentRouting routing.ContentRouting,
+	authorizer CustodyAuthorizer,
+	fetcher PublicBlockFetcher,
+) (*EntitySync, error) {
+	if authorizer == nil {
+		return nil, ErrInvalidConfig
+	}
+	syncer, err := newEntitySync(store, h, contentRouting, authorizer)
+	if err != nil {
+		return nil, err
+	}
+	syncer.publicBlockFetcher = fetcher
+	return syncer, nil
+}
+
 func NewEntitySyncWithNativeBitswap(
 	store EntitySyncPersistence,
 	h host.Host,
