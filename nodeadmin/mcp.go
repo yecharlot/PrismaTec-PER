@@ -222,11 +222,11 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		}, nil
 	case "per.lispai.commit":
 		var source, transitionID string
-		var expectedVersion uint64
+		var expectedVersion *uint64
 		if err := json.Unmarshal(args["source"], &source); err != nil {
 			return nil, fmt.Errorf("source is required")
 		}
-		if err := json.Unmarshal(args["expected_version"], &expectedVersion); err != nil {
+		if len(args["expected_version"]) == 0 || json.Unmarshal(args["expected_version"], &expectedVersion) != nil || expectedVersion == nil {
 			return nil, fmt.Errorf("expected_version is required")
 		}
 		if len(args["transition_id"]) > 0 {
@@ -234,27 +234,28 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 				return nil, fmt.Errorf("transition_id must be a string")
 			}
 		}
-		return s.commitLisp(ctx, source, expectedVersion, transitionID)
+		return s.commitLisp(ctx, source, *expectedVersion, transitionID)
 	case "per.lispai.evaluate", "per.lispai.stage":
 		var source string
 		if err := json.Unmarshal(args["source"], &source); err != nil {
 			return nil, fmt.Errorf("source is required")
 		}
 		if name == "per.lispai.evaluate" {
-			result, err := evaluateLisp(ctx, source)
+			snapshot := s.cfg.Entity.Snapshot()
+			result, err := evaluateLispWithMemory(ctx, source, snapshot.Data())
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"mode": "dry_run", "result": result, "committed": false}, nil
+			return map[string]any{"mode": "dry_run", "result": result, "expected_version": snapshot.Version, "committed": false}, nil
 		}
 		return s.stageLisp(ctx, source)
 	case "per.aos.activate":
 		var source, transitionID string
-		var expectedVersion uint64
+		var expectedVersion *uint64
 		if err := json.Unmarshal(args["source"], &source); err != nil {
 			return nil, fmt.Errorf("source is required")
 		}
-		if err := json.Unmarshal(args["expected_version"], &expectedVersion); err != nil {
+		if len(args["expected_version"]) == 0 || json.Unmarshal(args["expected_version"], &expectedVersion) != nil || expectedVersion == nil {
 			return nil, fmt.Errorf("expected_version is required")
 		}
 		if len(args["transition_id"]) > 0 {
@@ -262,7 +263,7 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 				return nil, fmt.Errorf("transition_id must be a string")
 			}
 		}
-		return s.activateAOS(ctx, source, expectedVersion, transitionID)
+		return s.activateAOS(ctx, source, *expectedVersion, transitionID)
 	case "per.aos.active":
 		cid := s.cfg.Entity.AOSDefinitionCID()
 		if cid == "" {
