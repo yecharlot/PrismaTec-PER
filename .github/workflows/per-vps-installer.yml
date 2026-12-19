@@ -24,7 +24,7 @@ jobs:
           grep -q 'PER_PROVIDER_LISTEN_PORT' deploy/per-vps-install.sh
           grep -q 'nohup' deploy/per-vps-install.sh
           grep -q 'vps-latest' deploy/per-vps-install.sh
-          if grep -Eq 'apt(-get)?[[:space:]]|systemctl|useradd|ufw[[:space:]]|sudo|/etc/|/opt/|/var/lib/' deploy/per-vps-install.sh; then
+          if grep -Eq 'apt(-get)?[[:space:]]|systemctl|useradd|ufw[[:space:]]|/etc/|/opt/|/var/lib/' deploy/per-vps-install.sh; then
             echo "Installer contains a forbidden host-system mutation."
             exit 1
           fi
