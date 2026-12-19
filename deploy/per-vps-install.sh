@@ -56,16 +56,16 @@ if [[ ! -e "$CONFIG" ]]; then
   ADMIN_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   MCP_TOKEN="$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'PER_PROVIDER_IDENTITY_SEED=%s\\n' "$IDENTITY_SEED"
+    printf 'PER_PROVIDER_IDENTITY_SEED=%s\n' "$IDENTITY_SEED"
     # Bash-escape the path so sourcing this private env file also works with spaces.
-    printf 'PER_PROVIDER_DATA_DIR=%q\\n' "$APP_HOME/data"
-    printf 'PER_PROVIDER_STORAGE_MODE=pebble\\n'
-    printf 'PER_PROVIDER_DHT_STORAGE_MODE=pebble\\n'
-    printf 'PER_PROVIDER_LISTEN_PORT=%s\\n' "$LISTEN_PORT"
-    printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\\n'
-    printf 'PER_ADMIN_TOKEN=%s\\n' "$ADMIN_TOKEN"
-    printf 'PER_MCP_TOKEN=%s\\n' "$MCP_TOKEN"
-    printf 'GOMAXPROCS=2\\n'
+    printf 'PER_PROVIDER_DATA_DIR=%q\n' "$APP_HOME/data"
+    printf 'PER_PROVIDER_STORAGE_MODE=pebble\n'
+    printf 'PER_PROVIDER_DHT_STORAGE_MODE=pebble\n'
+    printf 'PER_PROVIDER_LISTEN_PORT=%s\n' "$LISTEN_PORT"
+    printf 'PER_ADMIN_HTTP_ADDR=127.0.0.1:8788\n'
+    printf 'PER_ADMIN_TOKEN=%s\n' "$ADMIN_TOKEN"
+    printf 'PER_MCP_TOKEN=%s\n' "$MCP_TOKEN"
+    printf 'GOMAXPROCS=2\n'
   } > "$CONFIG"
   chmod 0600 "$CONFIG"
 else
