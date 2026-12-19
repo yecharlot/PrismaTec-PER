@@ -164,6 +164,16 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"name": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.ans.global.resolve",
+			"description": "Resolve a globally signed ANS record using the PER-specific Kademlia network. Requires configured PER_ANS_BOOTSTRAP_PEERS; this does not serve the application.",
+			"inputSchema": object(map[string]any{"name": map[string]any{"type": "string"}}),
+		},
+		{
+			"name":        "per.ans.global.publish",
+			"description": "Publish an owner-signed global ANS record to the PER-specific Kademlia network. The node never receives a private key.",
+			"inputSchema": object(map[string]any{"record": map[string]any{"type": "object"}}),
+		},
+		{
 			"name":        "per.ans.register",
 			"description": "Register an owner-signed ANS record in this node's local network namespace. The caller supplies the signature; the node never receives a private key.",
 			"inputSchema": object(map[string]any{"record": map[string]any{"type": "object"}}),
@@ -379,6 +389,17 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, fmt.Errorf("ANS registry is not configured")
 		}
 		return s.cfg.ANSRegistry.Resolve(ctx, "local", s.cfg.ANSNetworkID, name)
+	case "per.ans.global.resolve":
+		var name string
+		if err := json.Unmarshal(args["name"], &name); err != nil || strings.TrimSpace(name) == "" { return nil, fmt.Errorf("name is required") }
+		if s.cfg.ANSGlobal == nil { return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS") }
+		return s.cfg.ANSGlobal.Resolve(ctx, name)
+	case "per.ans.global.publish":
+		var record per.ANSRecord
+		if err := json.Unmarshal(args["record"], &record); err != nil { return nil, fmt.Errorf("record must be a signed global ANS record object") }
+		if s.cfg.ANSGlobal == nil { return nil, fmt.Errorf("global ANS routing is not configured; set PER_ANS_BOOTSTRAP_PEERS") }
+		if err := s.cfg.ANSGlobal.Publish(ctx, record); err != nil { return nil, err }
+		return map[string]any{"published": true, "scope": record.Scope, "name": record.Name, "root_cid": record.RootCID, "version": record.Version}, nil
 	case "per.ans.register":
 		var record per.ANSRecord
 		if err := json.Unmarshal(args["record"], &record); err != nil {
