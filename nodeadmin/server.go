@@ -34,12 +34,12 @@ type publicBlockFetcher interface {
 }
 
 type Config struct {
-	Host           host.Host
-	Router         routingStatus
-	Store          *per.IPFSStore
-	PublicCIDProber publicCIDProber
+	Host               host.Host
+	Router             routingStatus
+	Store              *per.IPFSStore
+	PublicCIDProber    publicCIDProber
 	PublicBlockFetcher publicBlockFetcher
-	Entity         *per.Entity
+	Entity             *per.Entity
 	ActorID        string
 	DataDir        string
 	StorageMode    string
