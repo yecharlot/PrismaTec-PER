@@ -16,10 +16,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Bash syntax
         run: bash -n deploy/per-vps-install.sh
-      - name: Check required deployment safeguards
+      - name: Check static-binary and no-OS-mutation contract
         run: |
           grep -q 'sha256sum --check' deploy/per-vps-install.sh
           grep -q 'PER_PROVIDER_STORAGE_MODE=pebble' deploy/per-vps-install.sh
           grep -q 'PER_PROVIDER_DHT_STORAGE_MODE=pebble' deploy/per-vps-install.sh
-          grep -q 'ProtectSystem=strict' deploy/per-vps-install.sh
           grep -q 'PER_PROVIDER_LISTEN_PORT' deploy/per-vps-install.sh
+          grep -q 'nohup' deploy/per-vps-install.sh
+          grep -q 'vps-latest' deploy/per-vps-install.sh
+          if grep -Eq 'apt(-get)?[[:space:]]|systemctl|useradd|ufw[[:space:]]|sudo|/etc/|/opt/|/var/lib/' deploy/per-vps-install.sh; then
+            echo "Installer contains a forbidden host-system mutation."
+            exit 1
+          fi
