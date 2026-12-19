@@ -48,32 +48,32 @@ type ANSProvider struct {
 // They are independent counters. Local records require NetworkID; global
 // records use the global namespace. The owner signs every mutation.
 type ANSRecord struct {
-	Scope      ANSScope      `json:"scope"`
-	NetworkID  string        `json:"network_id,omitempty"`
-	Name       string        `json:"name"`
-	RootCID    RootCID       `json:"root_cid"`
-	Version        uint64        `json:"version"`
-	EntityVersion  uint64        `json:"entity_version,omitempty"`
-	ContentCID string        `json:"content_cid"`
-	Providers  []ANSProvider `json:"providers,omitempty"`
-	OwnerKey   []byte        `json:"owner_key"`
-	UpdatedAt  time.Time     `json:"updated_at"`
-	Tombstone  bool          `json:"tombstone,omitempty"`
-	Signature  []byte        `json:"signature"`
+	Scope         ANSScope      `json:"scope"`
+	NetworkID     string        `json:"network_id,omitempty"`
+	Name          string        `json:"name"`
+	RootCID       RootCID       `json:"root_cid"`
+	Version       uint64        `json:"version"`
+	EntityVersion uint64        `json:"entity_version,omitempty"`
+	ContentCID    string        `json:"content_cid"`
+	Providers     []ANSProvider `json:"providers,omitempty"`
+	OwnerKey      []byte        `json:"owner_key"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	Tombstone     bool          `json:"tombstone,omitempty"`
+	Signature     []byte        `json:"signature"`
 }
 
 type ansSigningPayload struct {
-	Scope      ANSScope      `json:"scope"`
-	NetworkID  string        `json:"network_id,omitempty"`
-	Name       string        `json:"name"`
-	RootCID    RootCID       `json:"root_cid"`
-	Version        uint64        `json:"version"`
-	EntityVersion  uint64        `json:"entity_version,omitempty"`
-	ContentCID string        `json:"content_cid,omitempty"`
-	Providers  []ANSProvider `json:"providers,omitempty"`
-	OwnerKey   []byte        `json:"owner_key"`
-	UpdatedAt  time.Time     `json:"updated_at"`
-	Tombstone  bool          `json:"tombstone,omitempty"`
+	Scope         ANSScope      `json:"scope"`
+	NetworkID     string        `json:"network_id,omitempty"`
+	Name          string        `json:"name"`
+	RootCID       RootCID       `json:"root_cid"`
+	Version       uint64        `json:"version"`
+	EntityVersion uint64        `json:"entity_version,omitempty"`
+	ContentCID    string        `json:"content_cid,omitempty"`
+	Providers     []ANSProvider `json:"providers,omitempty"`
+	OwnerKey      []byte        `json:"owner_key"`
+	UpdatedAt     time.Time     `json:"updated_at"`
+	Tombstone     bool          `json:"tombstone,omitempty"`
 }
 
 // ANSRegistry stores signed ANS records in PER's existing local IPFS datastore.
