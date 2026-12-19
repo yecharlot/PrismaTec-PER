@@ -8,7 +8,7 @@ import (
 	query "github.com/ipfs/go-datastore/query"
 )
 
-// ListPinnedBlocks returns locally pinned CIDs in deterministic order.
+// ListPinnedBlocks returns pinned CIDs in the active datastore in deterministic order.\n// The datastore may be shared by multiple nodes when backed by Cloudflare; callers\n// must report the configured storage scope and must not infer exclusive custody.
 // Each returned CID is re-read and verified before it is included, so stale
 // pin markers and corrupt blocks are surfaced as errors rather than advertised.
 func (s *IPFSStore) ListPinnedBlocks(ctx context.Context) ([]string, error) {
