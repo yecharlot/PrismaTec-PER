@@ -227,8 +227,13 @@ func run() error {
 		if adminToken == "" || mcpToken == "" {
 			return errors.New("PER_ADMIN_TOKEN and PER_MCP_TOKEN must be configured together")
 		}
+		adminEntity, err := nodeadmin.RecoverControlEntity(ctx, store, h.ID().String(), seed)
+		if err != nil {
+			return fmt.Errorf("recover PER node control entity: %w", err)
+		}
 		admin, err := nodeadmin.New(nodeadmin.Config{
-			Host: h, Router: router, Store: store, DataDir: dataDir,
+			Host: h, Router: router, Store: store, Entity: adminEntity,
+			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
 			AllowedOrigin: strings.TrimSpace(os.Getenv("PER_ADMIN_ALLOWED_ORIGIN")),
