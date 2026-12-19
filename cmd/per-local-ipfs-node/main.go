@@ -240,9 +240,24 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("recover PER node control entity: %w", err)
 		}
+		custodyAuthorizer, err := custodyAuthorizerFromEnv(os.Getenv("PER_PROVIDER_CUSTODY_ALLOWLIST"))
+		if err != nil {
+			return fmt.Errorf("configure RootCID custody policy: %w", err)
+		}
+		entitySync, err := per.NewEntitySyncWithCustodyAuthorizerAndPublicBlockFetcher(
+			store, h, router, custodyAuthorizer, publicFetcher,
+		)
+		if err != nil {
+			return fmt.Errorf("configure RootCID entity synchronization: %w", err)
+		}
+		if strings.TrimSpace(os.Getenv("PER_PROVIDER_CUSTODY_ALLOWLIST")) == "" {
+			log.Printf("PER_ENTITY_SYNC_RECOVERY=fail-closed reason=custody_allowlist_not_configured")
+		} else {
+			log.Printf("PER_ENTITY_SYNC_RECOVERY=enabled custody_policy=root_scoped_allowlist")
+		}
 		admin, err := nodeadmin.New(nodeadmin.Config{
 			Host: h, Router: router, Store: store, Entity: adminEntity,
-			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher,
+			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher, EntitySync: entitySync,
 			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
