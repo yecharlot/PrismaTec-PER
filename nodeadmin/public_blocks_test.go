@@ -49,14 +49,14 @@ func TestAdminPublicCIDProviderDiscoveryReportsDistinctStages(t *testing.T) {
 		Store: store, AdminToken: strings.Repeat("a", 48),
 		PublicCIDProber: fixedPublicCIDProber{capabilities: per.CommunicationCapabilities{
 			ObservedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Minute),
-			IPFSProviderRecords: 3,
-			ProviderRecordPeers: []peer.ID{"provider-a", "provider-bitswap", "provider-per"},
-			ReachableProviders:  2,
+			IPFSProviderRecords:    3,
+			ProviderRecordPeers:    []peer.ID{"provider-a", "provider-bitswap", "provider-per"},
+			ReachableProviders:     2,
 			ReachableProviderPeers: []peer.ID{"provider-bitswap", "provider-per"},
-			BitswapProviders:    []peer.ID{"provider-bitswap"},
-			PERProviders:        []peer.ID{"provider-per"},
-			GlobalDiscovery:   true,
-			GlobalExchange:    true,
+			BitswapProviders:       []peer.ID{"provider-bitswap"},
+			PERProviders:           []peer.ID{"provider-per"},
+			GlobalDiscovery:        true,
+			GlobalExchange:         true,
 		}},
 	}}
 	request := httptest.NewRequest(http.MethodGet, "/api/v1/blocks/"+contentCID+"/providers", nil)
