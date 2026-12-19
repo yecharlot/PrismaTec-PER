@@ -40,8 +40,22 @@ esac
 
 log "Installing OS prerequisites..."
 export DEBIAN_FRONTEND=noninteractive
-apt-get update
-apt-get install -y --no-install-recommends ca-certificates curl git openssl tar
+APT_PACKAGES=(ca-certificates curl git openssl tar)
+if ! apt-get update; then
+  log "APT update reported errors. Checking whether Ubuntu package indexes are still usable..."
+  missing_packages=()
+  for package in "${APT_PACKAGES[@]}"; do
+    candidate="$(apt-cache policy "$package" 2>/dev/null | awk '/Candidate:/ { print $2; exit }')"
+    if [[ -z "$candidate" || "$candidate" == "(none)" ]]; then
+      missing_packages+=("$package")
+    fi
+  done
+  if (( ${#missing_packages[@]} > 0 )); then
+    fail "APT could not refresh package indexes and no cached candidate exists for: ${missing_packages[*]}. Repair or temporarily disable the failing APT source, run apt-get update, then retry. No APT source was modified by this installer."
+  fi
+  log "Continuing with available signed package indexes. Third-party APT sources were not changed."
+fi
+apt-get install -y --no-install-recommends "${APT_PACKAGES[@]}"
 
 log "Installing verified Go $GO_VERSION ($GO_ARCH)..."
 TOOL_ROOT="/opt/per-toolchain"
