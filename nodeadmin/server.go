@@ -355,14 +355,15 @@ func (s *Server) handleLispEvaluate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	result, err := evaluateLispWithMemory(r.Context(), source, s.cfg.Entity.Snapshot().Data())
+	snapshot := s.cfg.Entity.Snapshot()
+	result, err := evaluateLispWithMemory(r.Context(), source, snapshot.Data())
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
 	}
 	writeJSON(w, map[string]any{
 		"mode": "dry_run", "result": result,
-		"expected_version": s.cfg.Entity.Snapshot().Version, "committed": false,
+		"expected_version": snapshot.Version, "committed": false,
 	})
 }
 
@@ -476,15 +477,15 @@ func (s *Server) handleLispCommit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Source          string `json:"source"`
-		ExpectedVersion uint64 `json:"expected_version"`
-		TransitionID    string `json:"transition_id"`
+		Source          string  `json:"source"`
+		ExpectedVersion *uint64 `json:"expected_version"`
+		TransitionID    string  `json:"transition_id"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
-		http.Error(w, "invalid JSON or source too large", http.StatusBadRequest)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil || input.ExpectedVersion == nil {
+		http.Error(w, "invalid JSON or expected_version is missing", http.StatusBadRequest)
 		return
 	}
-	result, err := s.commitLisp(r.Context(), input.Source, input.ExpectedVersion, input.TransitionID)
+	result, err := s.commitLisp(r.Context(), input.Source, *input.ExpectedVersion, input.TransitionID)
 	if err != nil {
 		status := http.StatusUnprocessableEntity
 		if err == per.ErrStaleVersion {
@@ -497,7 +498,10 @@ func (s *Server) handleLispCommit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) stageAOS(ctx context.Context, source, root string) (map[string]any, error) {
-	manifest, err := per.CompileLISPAIAOS(source, per.RootCID(strings.TrimSpace(root)))
+	if per.RootCID(strings.TrimSpace(root)) != s.cfg.Entity.Identity().RootCID {
+		return nil, per.ErrUnauthorized
+	}
+	manifest, err := per.CompileLISPAIAOS(source, s.cfg.Entity.Identity().RootCID)
 	if err != nil {
 		return nil, err
 	}
@@ -606,15 +610,15 @@ func (s *Server) handleAOSActivate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Source          string `json:"source"`
-		ExpectedVersion uint64 `json:"expected_version"`
-		TransitionID    string `json:"transition_id"`
+		Source          string  `json:"source"`
+		ExpectedVersion *uint64 `json:"expected_version"`
+		TransitionID    string  `json:"transition_id"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil {
-		http.Error(w, "invalid JSON or source too large", http.StatusBadRequest)
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&input); err != nil || input.ExpectedVersion == nil {
+		http.Error(w, "invalid JSON or expected_version is missing", http.StatusBadRequest)
 		return
 	}
-	result, err := s.activateAOS(r.Context(), input.Source, input.ExpectedVersion, input.TransitionID)
+	result, err := s.activateAOS(r.Context(), input.Source, *input.ExpectedVersion, input.TransitionID)
 	if err != nil {
 		status := http.StatusUnprocessableEntity
 		if err == per.ErrStaleVersion {
