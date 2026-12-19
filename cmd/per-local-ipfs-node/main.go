@@ -246,6 +246,9 @@ func run() error {
 		if adminAddress == "" {
 			adminAddress = "127.0.0.1:8788"
 		}
+		if err := validateAdminListenAddress(adminAddress); err != nil {
+			return err
+		}
 		listener, err := net.Listen("tcp", adminAddress)
 		if err != nil {
 			return fmt.Errorf("listen for PER node management on %s: %w", adminAddress, err)
@@ -323,4 +326,19 @@ func mustCID(value string) cidlib.Cid {
 		panic(err)
 	}
 	return decoded
+}
+
+func validateAdminListenAddress(address string) error {
+	hostName, _, err := net.SplitHostPort(address)
+	if err != nil {
+		return fmt.Errorf("invalid PER_ADMIN_HTTP_ADDR %q: %w", address, err)
+	}
+	if hostName == "localhost" {
+		return nil
+	}
+	ip := net.ParseIP(hostName)
+	if ip == nil || !ip.IsLoopback() {
+		return fmt.Errorf("PER_ADMIN_HTTP_ADDR must bind to loopback only, got %q", address)
+	}
+	return nil
 }
