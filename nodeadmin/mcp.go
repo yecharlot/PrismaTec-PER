@@ -124,7 +124,7 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 		{
 			"name":        "per.data.put",
 			"description": "Store and pin a content block on this node from base64 bytes. Returns its CIDv1/raw/SHA-256 identifier. Maximum decoded size is 4 MiB.",
-			"inputSchema": object(map[string]any{"content_base64": map[string]any{"type": "string"}}),
+			"inputSchema": object(map[string]any{"content_base64": map[string]any{"type": "string", "maxLength": base64.StdEncoding.EncodedLen(maxAdminBlockBytes)}}),
 		},
 		{
 			"name":        "per.data.get",
@@ -225,12 +225,15 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		if err := json.Unmarshal(args["content_base64"], &encoded); err != nil {
 			return nil, fmt.Errorf("content_base64 is required")
 		}
+		if len(encoded) > base64.StdEncoding.EncodedLen(maxAdminBlockBytes) {
+			return nil, fmt.Errorf("content exceeds 4 MiB limit")
+		}
 		content, err := base64.StdEncoding.DecodeString(encoded)
 		if err != nil {
 			return nil, fmt.Errorf("content_base64 is invalid")
 		}
-		if len(content) > maxAdminBlockBytes {
-			return nil, fmt.Errorf("content exceeds 4 MiB limit")
+		if len(content) == 0 {
+			return nil, fmt.Errorf("empty blocks are not accepted")
 		}
 		contentCID, err := s.cfg.Store.PutBlock(ctx, content)
 		if err != nil {
@@ -245,6 +248,9 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 		block, err := s.cfg.Store.GetBlock(ctx, contentCID)
 		if err != nil {
 			return nil, err
+		}
+		if len(block) > maxAdminBlockBytes {
+			return nil, fmt.Errorf("block exceeds 4 MiB MCP response limit")
 		}
 		private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
 		if err != nil {
