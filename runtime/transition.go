@@ -174,7 +174,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if authorization != nil {
 		authorizationDigest = authorization.PayloadDigest
 	}
-	evidence, err := makeEvidence(e.identity.RootCID, request, e.version, next, e.previousEvidence, authorizationDigest)
+	evidence, err := makeEvidenceWithAuthorization(e.identity.RootCID, request, e.version, next, e.previousEvidence, authorizationDigest)
 	if err != nil {
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
