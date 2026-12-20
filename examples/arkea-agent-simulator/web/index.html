@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARKEA · Persistent Intellectual Agents</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#131c31;--line:#263552;--muted:#9aabc6;--ink:#eef4ff;--cyan:#69d7e8;--amber:#f2c36b;--red:#f18a8a;--green:#8ed8a8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 20% 0%,#1b2b48 0,#0b1020 45%);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:28px 20px 60px}h1{font-size:clamp(25px,4vw,40px);margin:0 0 6px;letter-spacing:-.04em}h2{font-size:17px;margin:0 0 14px}p{color:var(--muted);margin:6px 0 18px}.eyebrow{color:var(--cyan);text-transform:uppercase;letter-spacing:.15em;font-size:11px;font-weight:700}
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;margin:20px 0}.btn{border:1px solid var(--line);border-radius:10px;padding:11px 15px;background:#1a2943;color:var(--ink);font-weight:650;cursor:pointer}.btn.primary{background:#1e6677;border-color:#318da0}.btn:disabled{opacity:.5;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.panel{background:linear-gradient(145deg,#17233a,#111a2c);border:1px solid var(--line);border-radius:14px;padding:16px;min-width:0}.agent{border-top:3px solid var(--cyan)}.agent .role{color:var(--muted);font-size:12px}.mono{font:12px/1.5 ui-monospace,monospace;overflow-wrap:anywhere;color:#b9c9e2}.metric{font-size:23px;font-weight:750;margin:8px 0}.status{display:inline-block;border:1px solid var(--line);padding:3px 8px;border-radius:20px;font-size:11px;color:var(--amber)}
+.two{display:grid;grid-template-columns:1.15fr .85fr;gap:12px;margin-top:12px}.event{padding:10px 0;border-bottom:1px solid var(--line);color:#d5e0f3}.event:last-child{border:0}.truth{color:var(--amber);font-weight:700}.truth.bad{color:var(--red)}.truth.good{color:var(--green)}.foot{font-size:12px;color:var(--muted);margin-top:16px}
+@media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}}@media(max-width:480px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body><main>
+<div class="eyebrow">PrismaTec-PER · ARKEA Lab</div>
+<h1>Agentes intelectuales persistentes</h1>
+<p>Cuatro entidades PER independientes investigan una red simulada. Cada agente conserva su RootCID, memoria versionada, grafo intelectual y evidencia CID-addressed.</p>
+<div class="toolbar"><button class="btn primary" id="run">Ejecutar escenario</button><button class="btn" id="restart">Cerrar almacén y recuperar</button></div>
+<section class="grid" id="agents"></section>
+<section class="two">
+<div class="panel"><h2>Secuencia intelectual</h2><div id="events"><span class="role">Ejecuta el escenario para iniciar la investigación.</span></div></div>
+<div class="panel"><h2>Resultado de razonamiento</h2><div id="reasoning"><span class="role">Sin resultados todavía.</span></div><div style="margin-top:16px"><h2>Validación unificada</h2><div id="validation" class="status">Pendiente</div></div></div>
+</section>
+<div class="foot">Simulación determinista y acotada. Las observaciones son sintéticas; no controla infraestructura real ni demuestra consenso distribuido. La recuperación utiliza el almacén local IPFS/Pebble de PER.</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+async function request(path,method="GET"){const r=await fetch(path,{method});const body=await r.json().catch(()=>({error:"Respuesta no válida"}));if(!r.ok)throw new Error(body.error||r.statusText);return body}
+function render(data){
+$("agents").innerHTML=(data.agents||[]).map(a=>'<article class="panel agent"><strong>'+a.id+'</strong><div class="role">'+a.role+'</div><div class="metric">v'+a.version+'</div><div class="status">'+a.status+'</div><p class="mono">RootCID<br>'+a.root_cid+'</p><p class="role">Objetos grafo: '+a.graph_objects+' · Historial: '+a.history_length+'</p><div class="role">'+a.last_action+'</div></article>').join("");
+$("events").innerHTML=(data.events||[]).map(x=>'<div class="event">• '+x+'</div>').join("")||'<span class="role">No hay eventos recientes.</span>';
+$("reasoning").innerHTML=(data.derived||[]).map(f=>'<div class="event"><span class="mono">'+f.statement.subject+' / '+f.statement.predicate+' / '+f.statement.object+'</span><br><span class="truth '+(f.value==="True"?"good":"bad")+'">'+f.value+'</span> · '+(f.evidence_cids||[]).length+' evidencias</div>').join("")||'<span class="role">Sin derivaciones.</span>';
+if((data.contradictions||[]).length)$("reasoning").innerHTML+='<div class="event"><span class="truth bad">Contradicciones explícitas</span><br>'+data.contradictions.map(x=>x.subject+' / '+x.predicate+' / '+x.object).join("<br>")+'</div>';
+$("validation").textContent=data.validation?.decision||"Pendiente";
+if(data.validation?.value)$("validation").textContent+=" · "+data.validation.value;
+if(data.recovered)$("validation").textContent+=" · recuperación completada";
+}
+async function run(button,path){button.disabled=true;try{render(await request(path,"POST"))}catch(e){alert(e.message)}finally{button.disabled=false}}
+$("run").onclick=()=>run($("run"),"/api/run");
+$("restart").onclick=()=>run($("restart"),"/api/restart");
+request("/api/state").then(render).catch(e=>console.error(e));
+</script></body></html>

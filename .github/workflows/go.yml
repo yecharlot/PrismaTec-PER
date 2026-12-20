@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "feature/**"
+      - "demo/**"
 
 permissions:
   contents: read
@@ -71,6 +72,15 @@ jobs:
 
       - name: Test
         run: go test ./...
+
+      - name: Repeat ARKEA graph inquiry tests three times
+        run: go test ./arkea -run '^TestGraphActiveInquiry' -count=3
+
+      - name: Repeat graph evidence projection tests three times
+        run: go test ./arkea -run '^TestReasoningFactsFromGraph' -count=3
+
+      - name: Repeat persistent-agent simulator tests three times
+        run: go test ./examples/arkea-agent-simulator -count=3
 
       - name: Repeat network-assistance tests three times
         run: go test ./examples/lan-peer-validation -run '^TestNetworkAssist' -count=3
