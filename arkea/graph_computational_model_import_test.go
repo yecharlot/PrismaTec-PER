@@ -13,9 +13,9 @@ import (
 func graphTestComputationalModel(t *testing.T, id string, revision uint64, previousDigest string, weight float64) per.ComputationalModel {
 	t.Helper()
 	model, err := per.SealComputationalModel(per.ComputationalModel{
-		SchemaVersion: per.ComputationalModelSchemaVersion,
-		ID: id,
-		Revision: revision,
+		SchemaVersion:  per.ComputationalModelSchemaVersion,
+		ID:             id,
+		Revision:       revision,
 		PreviousDigest: previousDigest,
 		Nodes: []per.ComputationalNode{
 			{ID: "input", Role: per.ComputationalInput, Activation: per.ActivationIdentity},
