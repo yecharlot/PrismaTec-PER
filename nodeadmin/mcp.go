@@ -144,6 +144,14 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"cid": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.data.retrieve_from_peer",
+			"description": "Retrieve a public CID block from one exact connected or address-known PER PeerID over the native PER block-exchange protocol. The block is CID-verified and pinned locally; this bypasses public Amino DHT provider discovery.",
+			"inputSchema": object(map[string]any{
+				"cid": map[string]any{"type": "string"},
+				"peer_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
 			"name":        "per.entity.inspect",
 			"description": "Inspect the locally persisted manifest for a stable RootCID. Reports version, head commit CID and evidence hash; it does not claim remote custody.",
 			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
@@ -333,6 +341,15 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, fmt.Errorf("cid is required")
 		}
 		return s.retrievePublicBlock(ctx, contentCID)
+	case "per.data.retrieve_from_peer":
+		var contentCID, peerID string
+		if err := json.Unmarshal(args["cid"], &contentCID); err != nil || strings.TrimSpace(contentCID) == "" {
+			return nil, fmt.Errorf("cid is required")
+		}
+		if err := json.Unmarshal(args["peer_id"], &peerID); err != nil || strings.TrimSpace(peerID) == "" {
+			return nil, fmt.Errorf("peer_id is required")
+		}
+		return s.retrieveBlockFromPeer(ctx, contentCID, peerID)
 	case "per.entity.inspect":
 		root, err := entityRootArgument(args)
 		if err != nil {
