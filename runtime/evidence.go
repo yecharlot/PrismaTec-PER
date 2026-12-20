@@ -43,7 +43,11 @@ type Record struct {
 // cubre todos los campos salvo su propio valor.
 // EN: Go deterministically encodes string-keyed maps as JSON; the final hash covers all
 // fields except its own value.
-func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous, authorizationDigest string) (Evidence, error) {
+func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous string) (Evidence, error) {
+	return makeEvidenceWithAuthorization(root, request, from, next, previous, "")
+}
+
+func makeEvidenceWithAuthorization(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous, authorizationDigest string) (Evidence, error) {
 	stateBytes, err := json.Marshal(next.values)
 	if err != nil {
 		return Evidence{}, err
