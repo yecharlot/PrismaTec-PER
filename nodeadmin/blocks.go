@@ -93,6 +93,52 @@ func (s *Server) retrievePublicBlock(ctx context.Context, contentCID string) (ma
 	return map[string]any{"cid": contentCID, "bytes": len(content), "retrieved": true, "source": "public_amino_dht+native_bitswap", "pinned": true, "storage_scope": s.blockStorageScope()}, nil
 }
 
+func (s *Server) retrieveBlockFromPeer(ctx context.Context, contentCID, rawPeerID string) (map[string]any, error) {
+	if strings.TrimSpace(contentCID) == "" {
+		return nil, fmt.Errorf("cid is required")
+	}
+	if len(contentCID) > 256 {
+		return nil, fmt.Errorf("cid is too long")
+	}
+	private, err := s.cfg.Store.IsPrivateBlock(ctx, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	if private {
+		return nil, per.ErrPrivateBlockRequired
+	}
+	providerID, err := peer.Decode(strings.TrimSpace(rawPeerID))
+	if err != nil {
+		return nil, fmt.Errorf("invalid peer_id: %w", err)
+	}
+	retriever, ok := s.cfg.EntitySync.(interface {
+		FetchBlockFromPeer(context.Context, peer.ID, string) ([]byte, error)
+	})
+	if !ok {
+		return nil, fmt.Errorf("direct PER peer block exchange is not configured")
+	}
+	content, err := retriever.FetchBlockFromPeer(ctx, providerID, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	actualCID, err := per.ContentCID(content)
+	if err != nil || actualCID != contentCID {
+		return nil, fmt.Errorf("peer block failed CID verification")
+	}
+	storedCID, err := s.cfg.Store.PutBlock(ctx, content)
+	if err != nil {
+		return nil, err
+	}
+	if storedCID != contentCID {
+		return nil, fmt.Errorf("stored block CID differs from requested CID")
+	}
+	return map[string]any{
+		"cid": contentCID, "bytes": len(content), "retrieved": true,
+		"source": "explicit_per_peer_exchange", "peer_id": providerID.String(),
+		"pinned": true, "storage_scope": s.blockStorageScope(),
+	}, nil
+}
+
 func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/api/v1/blocks" && r.Method == http.MethodGet:
@@ -171,6 +217,28 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 					status = http.StatusForbidden
 				}
 				http.Error(w, "public block retrieval failed: "+err.Error(), status)
+				return
+			}
+			writeJSON(w, result)
+			return
+		}
+		if len(parts) == 2 && parts[1] == "retrieve-from-peer" && r.Method == http.MethodPost {
+			var input struct {
+				PeerID string `json:"peer_id"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&input); err != nil {
+				http.Error(w, "invalid JSON", http.StatusBadRequest)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), exchangeTimeout)
+			defer cancel()
+			result, err := s.retrieveBlockFromPeer(ctx, parts[0], input.PeerID)
+			if err != nil {
+				status := http.StatusBadGateway
+				if errors.Is(err, per.ErrPrivateBlockRequired) {
+					status = http.StatusForbidden
+				}
+				http.Error(w, "direct PER peer retrieval failed: "+err.Error(), status)
 				return
 			}
 			writeJSON(w, result)
