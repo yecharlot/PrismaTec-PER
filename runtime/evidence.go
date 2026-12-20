@@ -21,6 +21,7 @@ type Evidence struct {
 	ToVersion    uint64  `json:"to_version"`
 	PreviousHash string  `json:"previous_hash,omitempty"`
 	StateHash    string  `json:"state_hash"`
+	AuthorizationDigest string `json:"authorization_digest,omitempty"`
 	Hash         string  `json:"hash"`
 }
 
@@ -31,6 +32,7 @@ type Record struct {
 	Identity Identity `json:"identity"`
 	Snapshot Snapshot `json:"snapshot"`
 	Evidence   Evidence          `json:"evidence"`
+	Authorization *TransitionAuthorization `json:"authorization,omitempty"`
 	Cognition        *CognitiveRecord   `json:"cognition,omitempty"`
 	AOSDefinitionCID string             `json:"aos_definition_cid,omitempty"`
 	AOSDefinition    *AOSDefinitionBlock `json:"aos_definition,omitempty"`
@@ -41,7 +43,7 @@ type Record struct {
 // cubre todos los campos salvo su propio valor.
 // EN: Go deterministically encodes string-keyed maps as JSON; the final hash covers all
 // fields except its own value.
-func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous string) (Evidence, error) {
+func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Snapshot, previous, authorizationDigest string) (Evidence, error) {
 	stateBytes, err := json.Marshal(next.values)
 	if err != nil {
 		return Evidence{}, err
@@ -55,6 +57,7 @@ func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Sna
 		ToVersion:    next.Version,
 		PreviousHash: previous,
 		StateHash:    hex.EncodeToString(stateDigest[:]),
+		AuthorizationDigest: authorizationDigest,
 	}
 	canonical, err := json.Marshal(evidence)
 	if err != nil {
