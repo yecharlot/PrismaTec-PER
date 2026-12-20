@@ -106,6 +106,38 @@ func (x *PeerBlockExchange) FetchBlock(ctx context.Context, contentCID string) (
 	}
 }
 
+// FetchBlockFromPeer retrieves one public block from the explicitly selected
+// PER peer. It does not rely on provider records or public Amino DHT discovery.
+func (x *PeerBlockExchange) FetchBlockFromPeer(ctx context.Context, providerID peer.ID, contentCID string) ([]byte, error) {
+	if providerID == "" || providerID == x.host.ID() {
+		return nil, ErrInvalidConfig
+	}
+	if content, err := x.store.GetPublicBlock(ctx, contentCID); err == nil {
+		return content, nil
+	} else if !errors.Is(err, datastore.ErrNotFound) {
+		return nil, err
+	}
+	if _, err := decodeRawCID(contentCID); err != nil {
+		return nil, err
+	}
+	provider := x.host.Peerstore().PeerInfo(providerID)
+	if provider.ID == "" {
+		provider.ID = providerID
+	}
+	content, err := x.fetchFromPeer(ctx, provider, contentCID)
+	if err != nil {
+		return nil, err
+	}
+	storedCID, err := x.store.PutBlock(ctx, content)
+	if err != nil {
+		return nil, err
+	}
+	if storedCID != contentCID {
+		return nil, fmt.Errorf("%w: fetched block CID mismatch", ErrCorruptRecord)
+	}
+	return content, nil
+}
+
 // Replicate implements the existing PER Replicator port. It publishes the
 // immutable record block by CID; it does not claim to replicate the complete
 // entity commit DAG or provide consensus.
