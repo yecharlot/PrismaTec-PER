@@ -324,6 +324,9 @@ func cloneComputationalExecution(execution ComputationalExecution) Computational
 	execution.ModelSnapshot.Synapses = append([]ComputationalSynapse(nil), execution.ModelSnapshot.Synapses...)
 	execution.ModelSnapshot.EvidenceCIDs = append([]string(nil), execution.ModelSnapshot.EvidenceCIDs...)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	for i := range execution.Neurons {
+		execution.Neurons[i].PendingCauses = append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
+	}
 	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = append([]string(nil), execution.EvidenceCIDs...)
