@@ -14,10 +14,10 @@ import (
 // when an intellectual graph observation becomes an input to symbolic reasoning.
 // Free-form text is deliberately not interpreted as a fact by this projection.
 type GraphReasoningObservation struct {
-	ObservationID string `json:"observation_id"`
-	Statement Statement        `json:"statement"`
-	Value     per.ZyrionValue  `json:"value"`
-	SourceID  string           `json:"source_id"`
+	ObservationID string          `json:"observation_id"`
+	Statement     Statement       `json:"statement"`
+	Value         per.ZyrionValue `json:"value"`
+	SourceID      string          `json:"source_id"`
 }
 
 // ReasoningFactsFromGraph projects only the latest committed version of each
@@ -75,8 +75,8 @@ func ReasoningFactsFromGraph(graph IntellectualGraph) ([]ReasoningFact, error) {
 			}
 		}
 		fact := ReasoningFact{
-			Statement: observation.Statement,
-			Value: observation.Value,
+			Statement:    observation.Statement,
+			Value:        observation.Value,
 			EvidenceCIDs: append([]string(nil), object.EvidenceCIDs...),
 		}
 		if err := validateFact(fact); err != nil {
@@ -86,7 +86,6 @@ func ReasoningFactsFromGraph(graph IntellectualGraph) ([]ReasoningFact, error) {
 	}
 	return facts, nil
 }
-
 
 // GraphReasoningEvidence is the immutable content block that backs an observation.
 type GraphReasoningEvidence struct {
