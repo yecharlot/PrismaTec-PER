@@ -68,16 +68,36 @@ func run() error {
 		return fmt.Errorf("configure network assistance: %w", err)
 	}
 
-	listenAddresses, err := nodeListenAddresses(os.Getenv("PER_PROVIDER_LISTEN_PORT"))
-	if err != nil {
-		return err
+	announceAddresses := strings.TrimSpace(os.Getenv("PER_PROVIDER_ANNOUNCE_ADDRS"))
+	var listenAddresses []string
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("PER_PROVIDER_RENDER_WSS")), "true") {
+		renderPort := strings.TrimSpace(os.Getenv("PORT"))
+		if renderPort == "" {
+			renderPort = "10000"
+		}
+		var renderAddress string
+		listenAddresses, renderAddress, err = renderWebSocketListenConfig(renderPort, os.Getenv("RENDER_EXTERNAL_HOSTNAME"))
+		if err != nil {
+			return err
+		}
+		if announceAddresses == "" {
+			announceAddresses = renderAddress
+		} else {
+			announceAddresses += ";" + renderAddress
+		}
+		log.Printf("PER_LOCAL_NODE_TRANSPORT=render-websocket public_address=%s", renderAddress)
+	} else {
+		listenAddresses, err = nodeListenAddresses(os.Getenv("PER_PROVIDER_LISTEN_PORT"))
+		if err != nil {
+			return err
+		}
 	}
 	options := []libp2p.Option{
 		libp2p.Identity(identity),
 		libp2p.ListenAddrStrings(listenAddresses...),
 	}
 	options = append(options, hostOptions...)
-	announceOption, err := providerAnnounceAddressOption(os.Getenv("PER_PROVIDER_ANNOUNCE_ADDRS"))
+	announceOption, err := providerAnnounceAddressOption(announceAddresses)
 	if err != nil {
 		return err
 	}
