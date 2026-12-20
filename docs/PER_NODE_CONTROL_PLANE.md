@@ -43,6 +43,12 @@ MCP validates bearer credentials and the Origin header. This increment supports 
 
 The evaluator remains bounded and pure: `recordar` / `borrar` produce proposals. The control plane applies only those typed proposals inside a PER transition; it does not evaluate shell commands, load native plugins or grant operating-system access.
 
+### Explicit peer content transfer
+
+- HTTP `POST /api/v1/blocks/{cid}/retrieve-from-peer` accepts `{peer_id}` and fetches that CID from the exact selected PER peer over `/prismatec-per/block-exchange/1.0.0`; it bypasses public Amino DHT provider discovery, rejects private blocks, verifies the CID and pins the result locally.
+- MCP tool: `per.data.retrieve_from_peer` with `cid` and `peer_id`.
+- Dashboard: Data Explorer exposes a separate explicit-peer retrieval action; public DHT retrieval remains a different operation.
+
 ### RootCID entity synchronization
 - Inspect a locally persisted entity manifest by stable RootCID.
 - Publish a locally stored entity's signed manifest and announce every block in its commit, record, outbox, cognition and AOS dependency DAG.
@@ -63,6 +69,7 @@ AOS activation changes the declarative definition associated with the control en
 
 ### MCP tool names
 
+- `per.data.retrieve_from_peer`
 - `per.entity.inspect`
 - `per.entity.provide`
 - `per.entity.sync`
