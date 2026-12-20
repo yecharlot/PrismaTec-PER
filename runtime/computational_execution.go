@@ -43,13 +43,14 @@ type ComputationalPulseCause struct {
 // execution boundary. Threshold and LeakRate are explicit run parameters;
 // they are not silently inferred from topology or an external model.
 type ComputationalNeuronState struct {
-	NodeID              string  `json:"node_id"`
-	MembranePotential   float64 `json:"membrane_potential"`
-	Threshold             float64 `json:"threshold"`
-	LeakRate              float64 `json:"leak_rate"`
-	RefractoryPeriodSteps uint64  `json:"refractory_period_steps"`
-	RefractoryUntilStep   uint64  `json:"refractory_until_step"`
-	LastSpikeStep       uint64  `json:"last_spike_step"`
+	NodeID               string                    `json:"node_id"`
+	MembranePotential    float64                   `json:"membrane_potential"`
+	Threshold            float64                   `json:"threshold"`
+	LeakRate             float64                   `json:"leak_rate"`
+	RefractoryPeriodSteps uint64                    `json:"refractory_period_steps"`
+	RefractoryUntilStep  uint64                    `json:"refractory_until_step"`
+	LastSpikeStep        uint64                    `json:"last_spike_step"`
+	PendingCauses        []ComputationalPulseCause `json:"pending_causes,omitempty"`
 }
 
 // ComputationalSynapseState records execution counters, not a mutable weight.
