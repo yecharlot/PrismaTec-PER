@@ -112,29 +112,41 @@ func TestPeerBlockExchangeFetchesFromExplicitPeerWithoutProviderDiscovery(t *tes
 	defer consumerHost.Close()
 
 	providerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer providerStore.Close()
 	consumerStore, err := OpenIPFSStore(t.TempDir())
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer consumerStore.Close()
 
 	expected := []byte("PER direct peer transfer without DHT provider records")
 	contentCID, err := providerStore.PutBlock(ctx, expected)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := NewPeerBlockExchange(providerStore, providerHost, testContentRouting{}); err != nil {
 		t.Fatal(err)
 	}
 	consumer, err := NewPeerBlockExchange(consumerStore, consumerHost, testContentRouting{})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	consumerHost.Peerstore().AddAddrs(providerHost.ID(), providerHost.Addrs(), peerstore.PermanentAddrTTL)
 
 	actual, err := consumer.FetchBlockFromPeer(ctx, providerHost.ID(), contentCID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !bytes.Equal(actual, expected) {
 		t.Fatalf("got %q, want %q", actual, expected)
 	}
 	present, err := consumerStore.HasBlock(ctx, contentCID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if !present {
 		t.Fatal("directly fetched block was not persisted")
 	}
