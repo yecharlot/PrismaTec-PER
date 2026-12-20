@@ -11,6 +11,7 @@ func computationalStepFixture(t *testing.T) (ComputationalModel, ComputationalEx
 	execution := testComputationalExecution(model)
 	for i := range execution.Neurons {
 		if execution.Neurons[i].NodeID == "hidden" {
+			execution.Neurons[i].MembranePotential = 0
 			execution.Neurons[i].Threshold = 0.6
 			execution.Neurons[i].LeakRate = 0
 			execution.Neurons[i].RefractoryPeriodSteps = 1
