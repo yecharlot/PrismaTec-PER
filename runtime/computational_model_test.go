@@ -147,7 +147,6 @@ func TestComputationalModelChangesOnlyThroughPERTransition(t *testing.T) {
 	}
 }
 
-
 func TestListComputationalModelsReturnsSortedValidatedSnapshot(t *testing.T) {
 	first := testComputationalModel()
 	first.ID = "z-model"
@@ -172,7 +171,7 @@ func TestListComputationalModelsReturnsSortedValidatedSnapshot(t *testing.T) {
 	snapshot := Snapshot{values: map[string]string{
 		computationalModelStatePrefix + first.ID:  string(firstJSON),
 		computationalModelStatePrefix + second.ID: string(secondJSON),
-		"unrelated.state": "preserved",
+		"unrelated.state":                         "preserved",
 	}}
 	models, err := ListComputationalModels(snapshot)
 	if err != nil {
