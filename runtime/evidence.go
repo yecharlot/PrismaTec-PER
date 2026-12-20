@@ -14,28 +14,28 @@ import (
 // ES: El hash encadena identidad, propuesta, versiones, memoria y evidencia previa.
 // EN: The hash links identity, proposal, versions, memory, and preceding evidence.
 type Evidence struct {
-	TransitionID string  `json:"transition_id"`
-	RootCID      RootCID `json:"root_cid"`
-	ActorID      string  `json:"actor_id"`
-	FromVersion  uint64  `json:"from_version"`
-	ToVersion    uint64  `json:"to_version"`
-	PreviousHash string  `json:"previous_hash,omitempty"`
-	StateHash    string  `json:"state_hash"`
-	AuthorizationDigest string `json:"authorization_digest,omitempty"`
-	Hash         string  `json:"hash"`
+	TransitionID        string  `json:"transition_id"`
+	RootCID             RootCID `json:"root_cid"`
+	ActorID             string  `json:"actor_id"`
+	FromVersion         uint64  `json:"from_version"`
+	ToVersion           uint64  `json:"to_version"`
+	PreviousHash        string  `json:"previous_hash,omitempty"`
+	StateHash           string  `json:"state_hash"`
+	AuthorizationDigest string  `json:"authorization_digest,omitempty"`
+	Hash                string  `json:"hash"`
 }
 
 // Record is the durable/replicable unit produced by an accepted transition.
 // ES: Agrupa identidad, snapshot y evidencia para preservar su relación causal.
 // EN: It groups identity, snapshot, and evidence to preserve their causal relationship.
 type Record struct {
-	Identity Identity `json:"identity"`
-	Snapshot Snapshot `json:"snapshot"`
-	Evidence   Evidence          `json:"evidence"`
-	Authorization *TransitionAuthorization `json:"authorization,omitempty"`
-	Cognition        *CognitiveRecord   `json:"cognition,omitempty"`
-	AOSDefinitionCID string             `json:"aos_definition_cid,omitempty"`
-	AOSDefinition    *AOSDefinitionBlock `json:"aos_definition,omitempty"`
+	Identity         Identity                 `json:"identity"`
+	Snapshot         Snapshot                 `json:"snapshot"`
+	Evidence         Evidence                 `json:"evidence"`
+	Authorization    *TransitionAuthorization `json:"authorization,omitempty"`
+	Cognition        *CognitiveRecord         `json:"cognition,omitempty"`
+	AOSDefinitionCID string                   `json:"aos_definition_cid,omitempty"`
+	AOSDefinition    *AOSDefinitionBlock      `json:"aos_definition,omitempty"`
 }
 
 // makeEvidence calculates deterministic state and causal hashes for a candidate version.
@@ -50,13 +50,13 @@ func makeEvidence(root RootCID, request TransitionRequest, from uint64, next Sna
 	}
 	stateDigest := sha256.Sum256(stateBytes)
 	evidence := Evidence{
-		TransitionID: request.ID,
-		RootCID:      root,
-		ActorID:      request.ActorID,
-		FromVersion:  from,
-		ToVersion:    next.Version,
-		PreviousHash: previous,
-		StateHash:    hex.EncodeToString(stateDigest[:]),
+		TransitionID:        request.ID,
+		RootCID:             root,
+		ActorID:             request.ActorID,
+		FromVersion:         from,
+		ToVersion:           next.Version,
+		PreviousHash:        previous,
+		StateHash:           hex.EncodeToString(stateDigest[:]),
 		AuthorizationDigest: authorizationDigest,
 	}
 	canonical, err := json.Marshal(evidence)
