@@ -72,6 +72,7 @@ type ComputationalExecution struct {
 	ModelID       string                        `json:"model_id"`
 	ModelRevision uint64                        `json:"model_revision"`
 	ModelDigest   string                        `json:"model_digest"`
+	ModelSnapshot ComputationalModel           `json:"model_snapshot"`
 	Revision      uint64                        `json:"revision"`
 	PreviousDigest string                       `json:"previous_digest,omitempty"`
 	Step          uint64                        `json:"step"`
@@ -84,6 +85,7 @@ type ComputationalExecution struct {
 }
 
 func SealComputationalExecution(execution ComputationalExecution, model ComputationalModel) (ComputationalExecution, error) {
+	execution.ModelSnapshot = model
 	execution.ID = strings.TrimSpace(execution.ID)
 	execution.ModelID = strings.TrimSpace(execution.ModelID)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
@@ -105,8 +107,8 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	return execution, nil
 }
 
-func (execution ComputationalExecution) Validate(model ComputationalModel) error {
-	if err := execution.validate(model, true); err != nil {
+func (execution ComputationalExecution) Validate() error {
+	if err := execution.validate(true); err != nil {
 		return err
 	}
 	digest, err := computationalExecutionDigest(execution)
@@ -119,7 +121,8 @@ func (execution ComputationalExecution) Validate(model ComputationalModel) error
 	return nil
 }
 
-func (execution ComputationalExecution) validate(model ComputationalModel, requireDigest bool) error {
+func (execution ComputationalExecution) validate(requireDigest bool) error {
+	model := execution.ModelSnapshot
 	if err := model.Validate(); err != nil {
 		return fmt.Errorf("per: execution model is invalid: %w", err)
 	}
@@ -224,7 +227,8 @@ func computationalExecutionStateKey(id string) string { return computationalExec
 type ComputationalExecutionProposal struct { execution ComputationalExecution }
 
 func NewComputationalExecutionProposal(execution ComputationalExecution, model ComputationalModel) (ComputationalExecutionProposal, error) {
-	if err := execution.Validate(model); err != nil { return ComputationalExecutionProposal{}, err }
+	if execution.ModelSnapshot.ContentDigest != model.ContentDigest { return ComputationalExecutionProposal{}, fmt.Errorf("per: execution snapshot does not match supplied model") }
+	if err := execution.Validate(); err != nil { return ComputationalExecutionProposal{}, err }
 	return ComputationalExecutionProposal{execution: execution}, nil
 }
 
@@ -236,16 +240,18 @@ func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error 
 	var model ComputationalModel
 	if err := json.Unmarshal([]byte(modelJSON), &model); err != nil { return fmt.Errorf("per: decode execution model: %w", err) }
 	if err := model.Validate(); err != nil { return fmt.Errorf("per: stored execution model failed validation: %w", err) }
-	if err := execution.Validate(model); err != nil { return err }
+	if err := execution.Validate(); err != nil { return err }
 
 	key := computationalExecutionStateKey(execution.ID)
 	previousJSON, exists := state.Value(key)
 	if !exists {
 		if execution.Revision != 1 || execution.PreviousDigest != "" { return fmt.Errorf("per: first execution revision must be 1") }
+		if execution.ModelDigest != model.ContentDigest { return fmt.Errorf("per: new execution must pin the current PER model revision") }
 	} else {
 		var previous ComputationalExecution
 		if err := json.Unmarshal([]byte(previousJSON), &previous); err != nil { return fmt.Errorf("per: stored execution is invalid: %w", err) }
-		if err := previous.Validate(model); err != nil { return fmt.Errorf("per: stored execution failed validation: %w", err) }
+		if err := previous.Validate(); err != nil { return fmt.Errorf("per: stored execution failed validation: %w", err) }
+		if previous.ModelDigest != execution.ModelDigest { return fmt.Errorf("per: execution cannot change its pinned model") }
 		if previous.ID != execution.ID || previous.Revision == ^uint64(0) ||
 			execution.Revision != previous.Revision+1 || execution.PreviousDigest != previous.ContentDigest {
 			return fmt.Errorf("per: execution revision or lineage is stale")
@@ -263,16 +269,16 @@ func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error 
 	return nil
 }
 
-func LoadComputationalExecution(snapshot Snapshot, id string, model ComputationalModel) (ComputationalExecution, bool, error) {
+func LoadComputationalExecution(snapshot Snapshot, id string) (ComputationalExecution, bool, error) {
 	encoded, exists := snapshot.Value(computationalExecutionStateKey(strings.TrimSpace(id)))
 	if !exists { return ComputationalExecution{}, false, nil }
 	var execution ComputationalExecution
 	if err := json.Unmarshal([]byte(encoded), &execution); err != nil { return ComputationalExecution{}, true, fmt.Errorf("per: decode computational execution: %w", err) }
-	if err := execution.Validate(model); err != nil { return ComputationalExecution{}, true, err }
+	if err := execution.Validate(); err != nil { return ComputationalExecution{}, true, err }
 	return execution, true, nil
 }
 
-func ListComputationalExecutions(snapshot Snapshot, models map[string]ComputationalModel) ([]ComputationalExecution, error) {
+func ListComputationalExecutions(snapshot Snapshot) ([]ComputationalExecution, error) {
 	executions := make([]ComputationalExecution, 0)
 	for _, key := range snapshot.SortedKeys() {
 		if !strings.HasPrefix(key, computationalExecutionStatePrefix) { continue }
@@ -282,10 +288,8 @@ func ListComputationalExecutions(snapshot Snapshot, models map[string]Computatio
 		if !exists { return nil, fmt.Errorf("per: computational execution state changed during inspection") }
 		var execution ComputationalExecution
 		if err := json.Unmarshal([]byte(encoded), &execution); err != nil { return nil, fmt.Errorf("per: decode execution %q: %w", id, err) }
-		model, ok := models[execution.ModelID]
-		if !ok { return nil, fmt.Errorf("per: execution %q references a missing model", id) }
 		if execution.ID != id { return nil, fmt.Errorf("per: execution state key/ID mismatch for %q", id) }
-		if err := execution.Validate(model); err != nil { return nil, fmt.Errorf("per: execution %q failed validation: %w", id, err) }
+		if err := execution.Validate(); err != nil { return nil, fmt.Errorf("per: execution %q failed validation: %w", id, err) }
 		executions = append(executions, execution)
 	}
 	sort.Slice(executions, func(i, j int) bool { return executions[i].ID < executions[j].ID })
