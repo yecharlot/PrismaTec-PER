@@ -112,25 +112,7 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = sortedUniqueModelStrings(execution.EvidenceCIDs)
 	for i := range execution.Neurons {
-		causes := append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
-		sort.Slice(causes, func(a, b int) bool {
-			if causes[a].RequestID != causes[b].RequestID {
-				return causes[a].RequestID < causes[b].RequestID
-			}
-			return causes[a].OriginPeerID < causes[b].OriginPeerID
-		})
-		merged := make([]ComputationalPulseCause, 0, len(causes))
-		for _, cause := range causes {
-			if len(merged) > 0 && merged[len(merged)-1].RequestID == cause.RequestID &&
-				merged[len(merged)-1].OriginPeerID == cause.OriginPeerID {
-				if cause.TTL < merged[len(merged)-1].TTL {
-					merged[len(merged)-1].TTL = cause.TTL
-				}
-				continue
-			}
-			merged = append(merged, cause)
-		}
-		execution.Neurons[i].PendingCauses = merged
+		execution.Neurons[i].PendingCauses = canonicalComputationalPulseCauses(execution.Neurons[i].PendingCauses)
 	}
 	sort.Slice(execution.Neurons, func(i, j int) bool {
 		return execution.Neurons[i].NodeID < execution.Neurons[j].NodeID
@@ -289,6 +271,28 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		}
 	}
 	return nil
+}
+
+func canonicalComputationalPulseCauses(causes []ComputationalPulseCause) []ComputationalPulseCause {
+	ordered := append([]ComputationalPulseCause(nil), causes...)
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].RequestID != ordered[j].RequestID {
+			return ordered[i].RequestID < ordered[j].RequestID
+		}
+		return ordered[i].OriginPeerID < ordered[j].OriginPeerID
+	})
+	merged := make([]ComputationalPulseCause, 0, len(ordered))
+	for _, cause := range ordered {
+		if len(merged) > 0 && merged[len(merged)-1].RequestID == cause.RequestID &&
+			merged[len(merged)-1].OriginPeerID == cause.OriginPeerID {
+			if cause.TTL < merged[len(merged)-1].TTL {
+				merged[len(merged)-1].TTL = cause.TTL
+			}
+			continue
+		}
+		merged = append(merged, cause)
+	}
+	return merged
 }
 
 func computationalExecutionDigest(execution ComputationalExecution) (string, error) {
