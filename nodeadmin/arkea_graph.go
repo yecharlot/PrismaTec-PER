@@ -34,13 +34,13 @@ type computationalModelProjectionSummary struct {
 }
 
 type arkeaGraphInspection struct {
-	RootCID              string                              `json:"root_cid"`
-	EntityVersion        uint64                              `json:"entity_version"`
-	ObjectCount          int                                 `json:"object_count"`
-	RelationCount        int                                 `json:"relation_count"`
-	DerivationCount      int                                 `json:"derivation_count"`
-	ComputationalModels  []computationalModelProjectionSummary `json:"computational_models"`
-	Graph                arkea.IntellectualGraph             `json:"graph"`
+	RootCID             string                                `json:"root_cid"`
+	EntityVersion       uint64                                `json:"entity_version"`
+	ObjectCount         int                                   `json:"object_count"`
+	RelationCount       int                                   `json:"relation_count"`
+	DerivationCount     int                                   `json:"derivation_count"`
+	ComputationalModels []computationalModelProjectionSummary `json:"computational_models"`
+	Graph               arkea.IntellectualGraph              `json:"graph"`
 }
 
 // inspectARKEAGraph mounts a locally persisted organism using a deny-all
@@ -80,13 +80,13 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		return arkeaGraphInspection{}, fmt.Errorf("load validated ARKEA graph: %w", err)
 	}
 	result := arkeaGraphInspection{
-		RootCID:         string(root),
-		EntityVersion:   manifest.Version,
-		ObjectCount:     len(graph.Objects),
-		RelationCount:   len(graph.Relations),
-		DerivationCount: len(graph.Derivations),
+		RootCID:             string(root),
+		EntityVersion:       manifest.Version,
+		ObjectCount:         len(graph.Objects),
+		RelationCount:       len(graph.Relations),
+		DerivationCount:     len(graph.Derivations),
 		ComputationalModels: make([]computationalModelProjectionSummary, 0),
-		Graph:           graph,
+		Graph:               graph,
 	}
 	for _, object := range graph.Objects {
 		if object.Kind != arkea.GraphObjectComputationalModel {
