@@ -46,3 +46,30 @@ The tool is exposed by the node's existing authenticated MCP endpoint. It return
 ## Deliberate exclusions
 
 This feature does not implement neuron execution, inference, training, Hebbian learning, distributed scheduling, federated learning, app deployment or LispAI mutation. Those require separate versioned execution contracts, reproducible results and PER-authorized transitions.
+
+
+## Neural execution preview
+
+The graph inspection now includes locally persisted computational execution summaries: execution ID, pinned model revision, checkpoint revision, step, status, digest, neuron/synapse counts, pending pulse count and pending causal references.
+
+Authenticated HTTP endpoint:
+
+`POST /api/v1/arkea/execution/preview-step`
+
+Start from a committed local checkpoint:
+
+```json
+{"root_cid":"<RootCID>","execution_id":"<execution-id>"}
+```
+
+Continue a temporary preview by submitting the returned next checkpoint:
+
+```json
+{"execution": { "...": "the complete next_execution object returned by the previous preview" }}
+```
+
+The response contains the next checkpoint and a digest-bearing step result. The dashboard retains that checkpoint only in page memory, allowing multiple preview steps; resetting or refreshing returns the preview to the committed local checkpoint.
+
+MCP tool: `per.arkea.execution.preview_step`, with root_cid and execution_id. It previews one step from the verified local checkpoint.
+
+**No preview is persisted.** The node recovers the source entity through the read-only inspector and runs the pure step engine. It does not call RequestTransition, change execution revision in the entity, mutate weights, or grant the node administrator authority over the organism. A separate owner-authorized workflow is required to commit checkpoints with model:execute.
