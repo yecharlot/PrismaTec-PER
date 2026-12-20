@@ -34,25 +34,25 @@ type computationalModelProjectionSummary struct {
 }
 
 type computationalExecutionSummary struct {
-	ID                string                          `json:"id"`
-	ModelID           string                          `json:"model_id"`
-	ModelRevision     uint64                          `json:"model_revision"`
-	Revision          uint64                          `json:"revision"`
-	Step              uint64                          `json:"step"`
+	ID                string                           `json:"id"`
+	ModelID           string                           `json:"model_id"`
+	ModelRevision     uint64                           `json:"model_revision"`
+	Revision          uint64                           `json:"revision"`
+	Step              uint64                           `json:"step"`
 	Status            per.ComputationalExecutionStatus `json:"status"`
-	ContentDigest     string                          `json:"content_digest"`
-	NeuronCount       int                             `json:"neuron_count"`
-	SynapseCount      int                             `json:"synapse_count"`
-	PendingPulseCount int                             `json:"pending_pulse_count"`
-	PendingCauseCount int                             `json:"pending_cause_count"`
+	ContentDigest     string                           `json:"content_digest"`
+	NeuronCount       int                              `json:"neuron_count"`
+	SynapseCount      int                              `json:"synapse_count"`
+	PendingPulseCount int                              `json:"pending_pulse_count"`
+	PendingCauseCount int                              `json:"pending_cause_count"`
 }
 
 type arkeaGraphInspection struct {
-	RootCID             string                                `json:"root_cid"`
-	EntityVersion       uint64                                `json:"entity_version"`
-	ObjectCount         int                                   `json:"object_count"`
-	RelationCount       int                                   `json:"relation_count"`
-	DerivationCount     int                                   `json:"derivation_count"`
+	RootCID                 string                                `json:"root_cid"`
+	EntityVersion           uint64                                `json:"entity_version"`
+	ObjectCount             int                                   `json:"object_count"`
+	RelationCount           int                                   `json:"relation_count"`
+	DerivationCount         int                                   `json:"derivation_count"`
 	ComputationalModels     []computationalModelProjectionSummary `json:"computational_models"`
 	ComputationalExecutions []computationalExecutionSummary       `json:"computational_executions"`
 	Graph                   arkea.IntellectualGraph               `json:"graph"`
@@ -88,7 +88,6 @@ func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (
 	}
 	return entity, manifest, root, nil
 }
-
 
 // inspectARKEAGraph returns the validated graph and execution summaries for one RootCID.
 func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arkeaGraphInspection, error) {
