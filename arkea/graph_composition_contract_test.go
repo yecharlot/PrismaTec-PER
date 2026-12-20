@@ -70,6 +70,26 @@ func TestValidateGraphCompositionRejectsIncompatiblePortTypes(t *testing.T) {
 	}
 }
 
+func TestValidateGraphCompositionKeepsRequiredChildOutputIndeterminate(t *testing.T) {
+	contract := validGraphCompositionContract()
+	contract.Components[0].Outputs = append(contract.Components[0].Outputs,
+		GraphCompositionPort{ID: "audit", DataType: "audit", Required: true},
+	)
+	result, err := ValidateGraphComposition(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, missing := range result.MissingBindings {
+		if missing == "component-output.normalizer.audit" {
+			found = true
+		}
+	}
+	if result.Value != per.ZyrionIndeterminate || result.Complete || !found {
+		t.Fatalf("unwired required child output was treated as complete: %+v", result)
+	}
+}
+
 func TestValidateGraphCompositionRejectsDependencyCycles(t *testing.T) {
 	contract := validGraphCompositionContract()
 	contract.ParentInputs[0].DataType = "record"
