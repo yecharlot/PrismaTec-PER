@@ -33,6 +33,43 @@ func TestPlanGraphRecursiveDecompositionsExpandsAndStopsAtEvidenceFrontier(t *te
 	}
 }
 
+func TestPlanGraphRecursiveDecompositionsDoesNotReuseSiblingSources(t *testing.T) {
+	graph, need := graphDecompositionFixture(t)
+	plan, err := PlanGraphRecursiveDecompositions(
+		context.Background(), graph, need, per.RootCID("root:agent"), 9,
+		GraphRecursiveDecompositionOptions{MaxDepth: 3, MaxNodes: 16, MaxCandidatesPerNeed: 16},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Root == nil || plan.Root.Proposal == nil {
+		t.Fatalf("root proposal was not discovered: %+v", plan.Root)
+	}
+	parentSources := make(map[string]struct{}, len(plan.Root.Proposal.Components))
+	for _, component := range plan.Root.Proposal.Components {
+		parentSources[component.abstractionKey()] = struct{}{}
+	}
+	var inspect func(*GraphRecursiveDecompositionNode)
+	inspect = func(node *GraphRecursiveDecompositionNode) {
+		if node == nil {
+			return
+		}
+		if node.Proposal != nil {
+			for _, component := range node.Proposal.Components {
+				if _, reused := parentSources[component.abstractionKey()]; reused {
+					t.Errorf("recursive child reused a source already selected by its parent: %s", component.abstractionKey())
+				}
+			}
+		}
+		for _, child := range node.Children {
+			inspect(child)
+		}
+	}
+	for _, child := range plan.Root.Children {
+		inspect(child)
+	}
+}
+
 func TestPlanGraphRecursiveDecompositionsEnforcesNodeBudget(t *testing.T) {
 	graph, need := graphDecompositionFixture(t)
 	plan, err := PlanGraphRecursiveDecompositions(
