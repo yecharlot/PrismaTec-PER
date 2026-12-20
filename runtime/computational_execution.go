@@ -18,6 +18,7 @@ const (
 	ComputationalExecutionCapability          = "model:execute"
 	computationalExecutionStatePrefix         = "prismatec:execution:"
 	maxPendingComputationalPulses             = 4096
+	maxPendingComputationalCauses             = 4096
 	maxComputationalPulseTTL                  = 1024
 )
 
@@ -29,6 +30,14 @@ const (
 	ExecutionCompleted ComputationalExecutionStatus = "completed"
 	ExecutionAborted   ComputationalExecutionStatus = "aborted"
 )
+
+// ComputationalPulseCause preserves request provenance while membrane
+// potential accumulates across multiple execution steps.
+type ComputationalPulseCause struct {
+	RequestID    string `json:"request_id"`
+	OriginPeerID string `json:"origin_peer_id"`
+	TTL          uint16 `json:"ttl"`
+}
 
 // ComputationalNeuronState is one neuron's dynamic state at a committed
 // execution boundary. Threshold and LeakRate are explicit run parameters;
@@ -96,9 +105,33 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	execution.ID = strings.TrimSpace(execution.ID)
 	execution.ModelID = strings.TrimSpace(execution.ModelID)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	for i := range execution.Neurons {
+		execution.Neurons[i].PendingCauses = append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
+	}
 	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = sortedUniqueModelStrings(execution.EvidenceCIDs)
+	for i := range execution.Neurons {
+		causes := append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
+		sort.Slice(causes, func(a, b int) bool {
+			if causes[a].RequestID != causes[b].RequestID {
+				return causes[a].RequestID < causes[b].RequestID
+			}
+			return causes[a].OriginPeerID < causes[b].OriginPeerID
+		})
+		merged := make([]ComputationalPulseCause, 0, len(causes))
+		for _, cause := range causes {
+			if len(merged) > 0 && merged[len(merged)-1].RequestID == cause.RequestID &&
+				merged[len(merged)-1].OriginPeerID == cause.OriginPeerID {
+				if cause.TTL < merged[len(merged)-1].TTL {
+					merged[len(merged)-1].TTL = cause.TTL
+				}
+				continue
+			}
+			merged = append(merged, cause)
+		}
+		execution.Neurons[i].PendingCauses = merged
+	}
 	sort.Slice(execution.Neurons, func(i, j int) bool {
 		return execution.Neurons[i].NodeID < execution.Neurons[j].NodeID
 	})
@@ -167,6 +200,7 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		nodes[node.ID] = struct{}{}
 	}
 	seenNodes := make(map[string]struct{}, len(execution.Neurons))
+	totalPendingCauses := 0
 	for _, neuron := range execution.Neurons {
 		if _, ok := nodes[neuron.NodeID]; !ok {
 			return fmt.Errorf("per: execution contains unknown neuron %q", neuron.NodeID)
@@ -192,6 +226,22 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		}
 		if execution.Step < neuron.RefractoryUntilStep && neuron.MembranePotential >= neuron.Threshold {
 			return fmt.Errorf("per: refractory neuron %q cannot retain a firing-ready membrane potential", neuron.NodeID)
+		}
+		totalPendingCauses += len(neuron.PendingCauses)
+		if totalPendingCauses > maxPendingComputationalCauses {
+			return fmt.Errorf("per: execution pending cause limit exceeded")
+		}
+		seenCauses := make(map[string]struct{}, len(neuron.PendingCauses))
+		for _, cause := range neuron.PendingCauses {
+			if strings.TrimSpace(cause.RequestID) == "" || strings.TrimSpace(cause.OriginPeerID) == "" ||
+				cause.TTL == 0 || cause.TTL > maxComputationalPulseTTL {
+				return fmt.Errorf("per: neuron %q has invalid pending pulse cause", neuron.NodeID)
+			}
+			key := cause.RequestID + "\x00" + cause.OriginPeerID
+			if _, exists := seenCauses[key]; exists {
+				return fmt.Errorf("per: neuron %q has duplicate pending pulse cause", neuron.NodeID)
+			}
+			seenCauses[key] = struct{}{}
 		}
 		seenNodes[neuron.NodeID] = struct{}{}
 	}
