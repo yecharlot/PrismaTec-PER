@@ -231,7 +231,7 @@ func TestEntitySyncRejectsManifestForDifferentRoot(t *testing.T) {
 func makeEntitySyncTestRecord(t *testing.T, root RootCID, transitionID string, version uint64, values map[string]string) Record {
 	t.Helper()
 	snapshot := Snapshot{Version: version, values: clone(values)}
-	evidence, err := makeEvidence(root, TransitionRequest{ID: transitionID, ActorID: "owner"}, version-1, snapshot, "")
+	evidence, err := makeEvidence(root, TransitionRequest{ID: transitionID, ActorID: "owner"}, version-1, snapshot, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
