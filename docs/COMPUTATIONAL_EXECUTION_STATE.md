@@ -13,7 +13,7 @@ Cada ejecución versionada incluye:
 - ID estable de ejecución, ID de modelo y revisión;
 - digest y copia inmutable completa de la revisión del modelo utilizada;
 - número de paso, estado running/paused/completed/aborted;
-- estado por neurona: potencial de membrana, umbral, tasa de fuga, fin del periodo refractario y último disparo;
+- estado por neurona: potencial de membrana, umbral, tasa de fuga, duración del periodo refractario, fin del periodo refractario, último disparo y causas de pulsos aún acumuladas;
 - estado por sinapsis: último paso de actualización y contador de activaciones exitosas;
 - cola de pulsos pendientes: ID, RequestID, origen, origen/destino, intensidad, TTL y paso de creación;
 - digest de contenido, enlace a la revisión anterior y CIDs de evidencia.
@@ -38,3 +38,8 @@ La copia del modelo dentro del checkpoint es intencional: una ejecución debe se
 Este contrato no dispara neuronas, no consume pulsos, no calcula inferencias, no programa ejecutores, no transmite mensajes libp2p, no actualiza pesos y no entrena modelos. Solo permite representar y persistir checkpoints completos, verificables y recuperables mediante PER.
 
 Los siguientes módulos deben definir, por separado, la semántica determinista del paso neuronal, consumo/expiración de pulsos, evidencia de inferencia, selección y autorización de ejecutores, y propuestas de aprendizaje. Ningún resultado declarado como exitoso concede por sí mismo autoridad para cambiar el modelo.
+
+
+## Causas acumuladas
+
+El estado de cada neurona conserva RequestID, OriginPeerID y TTL de las señales que contribuyeron al potencial todavía no disparado. Esto evita perder la procedencia cuando una neurona acumula potencial durante varios pasos. Las causas duplicadas por la misma solicitud y origen se consolidan conservando el TTL más restrictivo. El motor las consume al disparar y las propaga a las sinapsis salientes.
