@@ -179,6 +179,15 @@ func NewEntitySyncWithNativeBitswap(
 	return syncer, nil
 }
 
+// FetchBlockFromPeer fetches a public content block from the exact PeerID
+// selected by the caller, bypassing provider-record discovery.
+func (x *EntitySync) FetchBlockFromPeer(ctx context.Context, providerID peer.ID, contentCID string) ([]byte, error) {
+	if x == nil || x.exchange == nil {
+		return nil, ErrInvalidConfig
+	}
+	return x.exchange.FetchBlockFromPeer(ctx, providerID, contentCID)
+}
+
 func newEntitySync(store EntitySyncPersistence, h host.Host, contentRouting routing.ContentRouting, authorizer CustodyAuthorizer) (*EntitySync, error) {
 	if store == nil || h == nil || contentRouting == nil {
 		return nil, ErrInvalidConfig

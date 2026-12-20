@@ -26,6 +26,7 @@ Unificar en el plano de control PER la administración de contenido, nodos, ANS,
 - Catálogo, inspección y descarga de bloques locales; la interfaz administrativa limita cargas y recuperaciones individuales a 4 MiB.
 - En esta rama, `GET /api/v1/blocks/{cid}/providers` consulta Amino DHT, conecta proveedores y negocia Bitswap 1.2.0; separa anuncios, peers alcanzables y peers compatibles.
 - `POST /api/v1/blocks/{cid}/retrieve` recupera el bloque por Bitswap, verifica el CID completo y lo fija en el almacén activo.
+- `POST /api/v1/blocks/{cid}/retrieve-from-peer` recibe un `peer_id` explícito y usa el protocolo nativo `/prismatec-per/block-exchange/1.0.0`; no depende de anuncios de proveedores Amino DHT. Rechaza bloques privados, verifica el CID y fija el bloque recuperado. MCP: `per.data.retrieve_from_peer`.
 - MCP ofrece las mismas operaciones como `per.data.providers` y `per.data.retrieve`.
 - La recuperación de bloques individuales no debe confundirse con recuperación completa de una entidad ni con autorización de custodia.
 - El control plane también expone `GET /api/v1/entities/{rootCID}`, `POST /api/v1/entities/{rootCID}/provide` y `POST /api/v1/entities/{rootCID}/sync`; MCP: `per.entity.inspect`, `per.entity.provide`, `per.entity.sync`.
