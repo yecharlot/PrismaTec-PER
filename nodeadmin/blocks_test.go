@@ -1,6 +1,7 @@
 package nodeadmin
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/libp2p/go-libp2p/core/peer"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
 )
 
@@ -71,6 +73,45 @@ func TestAdminBlockExplorerUploadCatalogAndDownload(t *testing.T) {
 	}
 	if string(body) != "PER explorer test payload" {
 		t.Fatalf("downloaded=%q", body)
+	}
+}
+
+type testNodeEntitySync struct {
+	store *per.IPFSStore
+	data []byte
+}
+
+func (s testNodeEntitySync) ProvideEntity(context.Context, per.RootCID) error { return nil }
+func (s testNodeEntitySync) SyncEntity(context.Context, per.RootCID) (per.EntityManifest, error) { return per.EntityManifest{}, nil }
+func (s testNodeEntitySync) FetchBlockFromPeer(ctx context.Context, id peer.ID, contentCID string) ([]byte, error) {
+	if id.String() != "12D3KooWTestPeer" && id == "" { return nil, fmt.Errorf("invalid peer") }
+	stored, err := s.store.PutBlock(ctx, s.data)
+	if err != nil { return nil, err }
+	if stored != contentCID { return nil, fmt.Errorf("unexpected requested CID") }
+	return append([]byte(nil), s.data...), nil
+}
+
+func TestAdminBlockExplorerRetrievesFromExplicitPERPeer(t *testing.T) {
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "peer-blocks"))
+	if err != nil { t.Fatal(err) }
+	defer store.Close()
+	payload := []byte("explicit PER peer transfer test")
+	contentCID, err := per.ContentCID(payload)
+	if err != nil { t.Fatal(err) }
+	token := strings.Repeat("b", 48)
+	server := &Server{cfg: Config{Store: store, AdminToken: token, EntitySync: testNodeEntitySync{store: store, data: payload}}}
+	body := strings.NewReader(`{"peer_id":"12D3KooWTestPeer"}`)
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/blocks/"+contentCID+"/retrieve-from-peer", body)
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	server.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK { t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String()) }
+	if !strings.Contains(rec.Body.String(), "explicit_per_peer_exchange") || !strings.Contains(rec.Body.String(), contentCID) {
+		t.Fatalf("unexpected result: %s", rec.Body.String())
+	}
+	if ok, err := store.HasBlock(t.Context(), contentCID); err != nil || !ok {
+		t.Fatalf("block not persisted: ok=%v err=%v", ok, err)
 	}
 }
 
