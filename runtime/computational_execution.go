@@ -67,15 +67,15 @@ type ComputationalPulse struct {
 // model run. Every revision pins the exact topology digest and is committed
 // only through Entity.RequestTransition.
 type ComputationalExecution struct {
-	SchemaVersion  uint8                         `json:"schema_version"`
-	ID             string                        `json:"id"`
-	ModelID        string                        `json:"model_id"`
-	ModelRevision  uint64                        `json:"model_revision"`
-	ModelDigest    string                        `json:"model_digest"`
-	ModelSnapshot  ComputationalModel            `json:"model_snapshot"`
-	Revision       uint64                        `json:"revision"`
-	PreviousDigest string                        `json:"previous_digest,omitempty"`
-	Step           uint64                        `json:"step"`
+	SchemaVersion  uint8                        `json:"schema_version"`
+	ID             string                       `json:"id"`
+	ModelID        string                       `json:"model_id"`
+	ModelRevision  uint64                       `json:"model_revision"`
+	ModelDigest    string                       `json:"model_digest"`
+	ModelSnapshot  ComputationalModel           `json:"model_snapshot"`
+	Revision       uint64                       `json:"revision"`
+	PreviousDigest string                       `json:"previous_digest,omitempty"`
+	Step           uint64                       `json:"step"`
 	Status         ComputationalExecutionStatus `json:"status"`
 	Neurons        []ComputationalNeuronState   `json:"neurons"`
 	Synapses       []ComputationalSynapseState  `json:"synapses"`
