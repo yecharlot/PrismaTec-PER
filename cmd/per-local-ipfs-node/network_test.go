@@ -24,10 +24,10 @@ func TestRenderWebSocketListenConfig(t *testing.T) {
 		wantErr  bool
 	}{
 		{
-			name: "Render public WSS",
-			port: "10000",
+			name:     "Render public WSS",
+			port:     "10000",
 			hostname: "per-render-node.onrender.com",
-			want: []string{"/ip4/0.0.0.0/tcp/10000/ws"},
+			want:     []string{"/ip4/0.0.0.0/tcp/10000/ws"},
 			announce: "/dns4/per-render-node.onrender.com/tcp/443/wss",
 		},
 		{name: "missing hostname", port: "10000", wantErr: true},
