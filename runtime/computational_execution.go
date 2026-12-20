@@ -36,9 +36,10 @@ const (
 type ComputationalNeuronState struct {
 	NodeID              string  `json:"node_id"`
 	MembranePotential   float64 `json:"membrane_potential"`
-	Threshold           float64 `json:"threshold"`
-	LeakRate            float64 `json:"leak_rate"`
-	RefractoryUntilStep uint64  `json:"refractory_until_step"`
+	Threshold             float64 `json:"threshold"`
+	LeakRate              float64 `json:"leak_rate"`
+	RefractoryPeriodSteps uint64  `json:"refractory_period_steps"`
+	RefractoryUntilStep   uint64  `json:"refractory_until_step"`
 	LastSpikeStep       uint64  `json:"last_spike_step"`
 }
 
@@ -178,6 +179,19 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 			math.IsNaN(neuron.LeakRate) || math.IsInf(neuron.LeakRate, 0) || neuron.LeakRate < 0 || neuron.LeakRate > 1 ||
 			neuron.LastSpikeStep > execution.Step {
 			return fmt.Errorf("per: neuron %q has invalid dynamic state", neuron.NodeID)
+		}
+		if neuron.LastSpikeStep == 0 {
+			if neuron.RefractoryUntilStep != 0 {
+				return fmt.Errorf("per: neuron %q has a refractory deadline without a prior spike", neuron.NodeID)
+			}
+		} else {
+			if neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
+				neuron.RefractoryUntilStep != neuron.LastSpikeStep+neuron.RefractoryPeriodSteps+1 {
+				return fmt.Errorf("per: neuron %q has inconsistent refractory state", neuron.NodeID)
+			}
+		}
+		if execution.Step < neuron.RefractoryUntilStep && neuron.MembranePotential >= neuron.Threshold {
+			return fmt.Errorf("per: refractory neuron %q cannot retain a firing-ready membrane potential", neuron.NodeID)
 		}
 		seenNodes[neuron.NodeID] = struct{}{}
 	}
