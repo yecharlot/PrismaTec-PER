@@ -107,7 +107,9 @@ func TestAdminBlockExplorerRetrievesFromExplicitPERPeer(t *testing.T) {
 	defer store.Close()
 	payload := []byte("explicit PER peer transfer test")
 	contentCID, err := per.ContentCID(payload)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	token := strings.Repeat("b", 48)
 	server := &Server{cfg: Config{Store: store, AdminToken: token, EntitySync: testNodeEntitySync{store: store, data: payload}}}
 	body := strings.NewReader(`{"peer_id":"12D3KooWDeAXwrrvshXQjgKUQgjUQ1pgV5yyp7oZVB2V6cAX4hrq"}`)
