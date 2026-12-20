@@ -247,6 +247,17 @@ type ComputationalExecutionProposal struct {
 	execution ComputationalExecution
 }
 
+func cloneComputationalExecution(execution ComputationalExecution) ComputationalExecution {
+	execution.ModelSnapshot.Nodes = append([]ComputationalNode(nil), execution.ModelSnapshot.Nodes...)
+	execution.ModelSnapshot.Synapses = append([]ComputationalSynapse(nil), execution.ModelSnapshot.Synapses...)
+	execution.ModelSnapshot.EvidenceCIDs = append([]string(nil), execution.ModelSnapshot.EvidenceCIDs...)
+	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
+	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
+	execution.EvidenceCIDs = append([]string(nil), execution.EvidenceCIDs...)
+	return execution
+}
+
 func NewComputationalExecutionProposal(execution ComputationalExecution, model ComputationalModel) (ComputationalExecutionProposal, error) {
 	if err := model.Validate(); err != nil {
 		return ComputationalExecutionProposal{}, fmt.Errorf("per: supplied execution model is invalid: %w", err)
@@ -257,7 +268,7 @@ func NewComputationalExecutionProposal(execution ComputationalExecution, model C
 	if err := execution.Validate(); err != nil {
 		return ComputationalExecutionProposal{}, err
 	}
-	return ComputationalExecutionProposal{execution: execution}, nil
+	return ComputationalExecutionProposal{execution: cloneComputationalExecution(execution)}, nil
 }
 
 func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error {
