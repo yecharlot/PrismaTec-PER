@@ -157,6 +157,11 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
 		},
 		{
+			"name":        "per.arkea.graph.inspect",
+			"description": "Inspect the verified, locally persisted ARKEA intellectual graph for one RootCID. Read-only: reports objects, relations, derivations and computational model topology; it does not commit PER transitions or fetch remote data.",
+			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
+		},
+		{
 			"name":        "per.entity.provide",
 			"description": "Publish a locally persisted entity manifest and announce its complete immutable commit DAG to the PER/IPFS provider network.",
 			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
@@ -350,6 +355,12 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, fmt.Errorf("peer_id is required")
 		}
 		return s.retrieveBlockFromPeer(ctx, contentCID, peerID)
+	case "per.arkea.graph.inspect":
+		var rootCID string
+		if err := json.Unmarshal(args["root_cid"], &rootCID); err != nil || strings.TrimSpace(rootCID) == "" {
+			return nil, fmt.Errorf("root_cid is required")
+		}
+		return s.inspectARKEAGraph(ctx, rootCID)
 	case "per.entity.inspect":
 		root, err := entityRootArgument(args)
 		if err != nil {
