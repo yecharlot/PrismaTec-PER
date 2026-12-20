@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/libp2p/go-libp2p/core/peer"
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
@@ -230,7 +231,7 @@ func (s *Server) handleBlocks(w http.ResponseWriter, r *http.Request) {
 				http.Error(w, "invalid JSON", http.StatusBadRequest)
 				return
 			}
-			ctx, cancel := context.WithTimeout(r.Context(), exchangeTimeout)
+			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 			defer cancel()
 			result, err := s.retrieveBlockFromPeer(ctx, parts[0], input.PeerID)
 			if err != nil {
