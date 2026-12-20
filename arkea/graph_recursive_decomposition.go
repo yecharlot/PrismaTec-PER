@@ -101,6 +101,16 @@ func PlanGraphRecursiveDecompositions(ctx context.Context, graph IntellectualGra
 			return node, nil
 		}
 
+		// All sources selected together by a parent are ancestors of every child.
+		// Excluding only the current child allows its sibling to be selected again
+		// through another branch, creating a recursive self-reference.
+		childAncestry := make(map[string]struct{}, len(ancestry)+len(selected.Components))
+		for key := range ancestry {
+			childAncestry[key] = struct{}{}
+		}
+		for _, selectedComponent := range selected.Components {
+			childAncestry[selectedComponent.abstractionKey()] = struct{}{}
+		}
 		for _, component := range selected.Components {
 			childNeed := graphComponentNeed(need, component)
 			if plan.EvaluatedNodes >= options.MaxNodes {
@@ -108,11 +118,6 @@ func PlanGraphRecursiveDecompositions(ctx context.Context, graph IntellectualGra
 				plan.DeferredNeedIDs = append(plan.DeferredNeedIDs, childNeed.ID)
 				continue
 			}
-			childAncestry := make(map[string]struct{}, len(ancestry)+1)
-			for key := range ancestry {
-				childAncestry[key] = struct{}{}
-			}
-			childAncestry[component.abstractionKey()] = struct{}{}
 			child, err := visit(childNeed, depth+1, childAncestry)
 			if err != nil {
 				return nil, err
