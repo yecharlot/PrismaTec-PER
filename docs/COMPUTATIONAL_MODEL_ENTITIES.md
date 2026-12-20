@@ -38,3 +38,31 @@ PERIntellectualGraph.ImportComputationalModels proyecta los modelos confirmados 
 - La cabeza del grafo solo se hace visible mediante la transición PER autorizada que ya utiliza PERIntellectualGraph.Commit.
 
 Esta integración permite que ARKEA relacione topología, sinapsis, revisiones y evidencia con hipótesis, observaciones y motores intelectuales. Todavía no ejecuta la red neuronal: entrenamiento, inferencia, aprendizaje Hebbiano/supervisado y distribución entre nodos siguen siendo etapas posteriores con contratos y evidencias reproducibles.
+
+
+## Diferencia respecto al modelo neuronal dinámico del código original
+
+El código histórico contiene un segundo nivel que todavía no está representado por ComputationalModel:
+
+- Estado dinámico de neurona: potencial de membrana, umbral de disparo, tasa de fuga, periodo refractario y último disparo.
+- Estado de sinapsis: peso, último cambio y contador de activaciones exitosas.
+- Propagación de pulsos entre nodos, con destino y señal de intensidad.
+- Solicitudes de inferencia con RequestID, origen y TTL.
+- Consultas de memoria distribuida con identidad de consulta, origen y TTL.
+- Actualización Hebbiana que refuerza o debilita pesos según el resultado declarado.
+
+La topología versionada incorporada en PER cubre nodos, roles, activaciones, conexiones y pesos iniciales/evolutivos. No cubre todavía el estado temporal de neuronas, el ciclo de disparo, el periodo refractario, la ejecución de inferencia ni el protocolo de aprendizaje.
+
+Esta separación es deliberada: la topología del modelo es definición persistente; el potencial de membrana y los contadores de disparos son estado de ejecución. La siguiente especificación debe decidir si ese estado dinámico pertenece a una entidad neuronal por nodo o a una sesión/ejecución versionada del modelo. No se debe mezclar silenciosamente con la definición estática.
+
+El código histórico también tiene límites que no deben copiarse como garantías: la selección de vecino elige el mayor peso, pero el reenvío publica por el topic general y no usa realmente el destino; el cálculo local de inferencia promedia entradas y aplica sigmoid; y el aprendizaje usa un booleano de éxito declarado. Son prototipos útiles para recuperar conceptos (spikes, TTL, refuerzo, memoria distribuida), no algoritmos validados de inferencia o aprendizaje distribuido.
+
+Por tanto, el próximo módulo neuronal deberá separar:
+1. definición/topología inmutable del modelo;
+2. estado dinámico de cada ejecución o neurona;
+3. solicitud de inferencia y plan de distribución;
+4. resultado y métricas reproducibles;
+5. propuesta de aprendizaje con datos, algoritmo, parámetros y evidencia;
+6. transición PER que autoriza y persiste el nuevo estado.
+
+ARKEA podrá descubrir composiciones, planificar consultas y evaluar resultados; no debe convertir por sí solo un resultado de inferencia en verdad ni un éxito declarado en permiso para modificar pesos.
