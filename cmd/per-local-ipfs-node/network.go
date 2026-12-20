@@ -40,6 +40,26 @@ func parseRelayPeers(value string) ([]peer.AddrInfo, error) {
 	return peers, nil
 }
 
+// renderWebSocketListenConfig exposes the libp2p WebSocket transport through
+// Render's public HTTPS/WebSocket listener. TLS terminates at Render's edge;
+// libp2p receives the upgraded HTTP connection on PORT.
+func renderWebSocketListenConfig(portValue, hostname string) ([]string, string, error) {
+	portValue = strings.TrimSpace(portValue)
+	port, err := strconv.Atoi(portValue)
+	if err != nil || port < 1 || port > 65535 {
+		return nil, "", fmt.Errorf("Render PORT must be an integer from 1 to 65535")
+	}
+	hostname = strings.TrimSpace(hostname)
+	if hostname == "" || strings.ContainsAny(hostname, "/:") {
+		return nil, "", fmt.Errorf("RENDER_EXTERNAL_HOSTNAME is missing or invalid")
+	}
+	publicAddress, err := ma.NewMultiaddr(fmt.Sprintf("/dns4/%s/tcp/443/wss", hostname))
+	if err != nil {
+		return nil, "", fmt.Errorf("invalid Render public hostname %q: %w", hostname, err)
+	}
+	return []string{fmt.Sprintf("/ip4/0.0.0.0/tcp/%d/ws", port)}, publicAddress.String(), nil
+}
+
 // nodeListenAddresses returns matching TCP and QUIC listen sockets. Port 0
 // preserves the laptop launcher's ephemeral-port behavior; VPS deployments
 // can set a stable port and open it in their host/cloud firewalls.
