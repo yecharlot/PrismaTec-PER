@@ -1,0 +1,23 @@
+# Full PER node for Render Web Services.
+# Render terminates TLS and forwards WebSocket upgrades to PORT.
+FROM golang:1.26.0-bookworm AS build
+WORKDIR /src
+
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/per-node ./cmd/per-local-ipfs-node
+
+FROM debian:bookworm-slim
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /out/per-node /usr/local/bin/per-node
+ENV PER_PROVIDER_RENDER_WSS=true
+ENV PER_PROVIDER_STORAGE_MODE=cloudflare
+ENV PER_PROVIDER_DHT_STORAGE_MODE=cloudflare
+ENV PER_PROVIDER_DATA_DIR=/tmp/per-render-node
+EXPOSE 10000
+ENTRYPOINT ["/usr/local/bin/per-node"]
