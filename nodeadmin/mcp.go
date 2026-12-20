@@ -147,7 +147,7 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			"name":        "per.data.retrieve_from_peer",
 			"description": "Retrieve a public CID block from one exact connected or address-known PER PeerID over the native PER block-exchange protocol. The block is CID-verified and pinned locally; this bypasses public Amino DHT provider discovery.",
 			"inputSchema": object(map[string]any{
-				"cid": map[string]any{"type": "string"},
+				"cid":     map[string]any{"type": "string"},
 				"peer_id": map[string]any{"type": "string"},
 			}),
 		},
