@@ -131,7 +131,7 @@ func AdvanceComputationalExecution(execution ComputationalExecution) (Computatio
 				continue
 			}
 			pulse := ComputationalPulse{
-				ID:           computationalPulseID(execution.ID, nextStep, synapse.ID, cause.RequestID, cause.OriginPeerID),
+				ID:           computationalPulseID(execution.ID, execution.ContentDigest, nextStep, synapse.ID, cause.RequestID, cause.OriginPeerID),
 				RequestID:    cause.RequestID,
 				OriginPeerID: cause.OriginPeerID,
 				SourceNodeID: synapse.From,
@@ -175,8 +175,8 @@ func AdvanceComputationalExecution(execution ComputationalExecution) (Computatio
 	return sealed, result, nil
 }
 
-func computationalPulseID(executionID string, step uint64, synapseID, requestID, originPeerID string) string {
-	value := strings.Join([]string{executionID, fmt.Sprint(step), synapseID, requestID, originPeerID}, "\x00")
+func computationalPulseID(executionID, parentDigest string, step uint64, synapseID, requestID, originPeerID string) string {
+	value := strings.Join([]string{executionID, parentDigest, fmt.Sprint(step), synapseID, requestID, originPeerID}, "\x00")
 	digest := sha256.Sum256([]byte(value))
 	return hex.EncodeToString(digest[:])
 }
