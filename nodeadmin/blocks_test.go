@@ -84,7 +84,7 @@ type testNodeEntitySync struct {
 func (s testNodeEntitySync) ProvideEntity(context.Context, per.RootCID) error { return nil }
 func (s testNodeEntitySync) SyncEntity(context.Context, per.RootCID) (per.EntityManifest, error) { return per.EntityManifest{}, nil }
 func (s testNodeEntitySync) FetchBlockFromPeer(ctx context.Context, id peer.ID, contentCID string) ([]byte, error) {
-	if id.String() != "12D3KooWTestPeer" && id == "" { return nil, fmt.Errorf("invalid peer") }
+	if id.String() != "12D3KooWDeAXwrrvshXQjgKUQgjUQ1pgV5yyp7oZVB2V6cAX4hrq" { return nil, fmt.Errorf("unexpected peer id") }
 	stored, err := s.store.PutBlock(ctx, s.data)
 	if err != nil { return nil, err }
 	if stored != contentCID { return nil, fmt.Errorf("unexpected requested CID") }
@@ -100,7 +100,7 @@ func TestAdminBlockExplorerRetrievesFromExplicitPERPeer(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	token := strings.Repeat("b", 48)
 	server := &Server{cfg: Config{Store: store, AdminToken: token, EntitySync: testNodeEntitySync{store: store, data: payload}}}
-	body := strings.NewReader(`{"peer_id":"12D3KooWTestPeer"}`)
+	body := strings.NewReader(`{"peer_id":"12D3KooWDeAXwrrvshXQjgKUQgjUQ1pgV5yyp7oZVB2V6cAX4hrq"}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/blocks/"+contentCID+"/retrieve-from-peer", body)
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Content-Type", "application/json")
