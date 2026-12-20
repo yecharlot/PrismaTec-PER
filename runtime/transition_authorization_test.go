@@ -36,7 +36,7 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	outbox := newTestOutbox()
 	persister := &testPersister{outbox: outbox}
 	config := Config{
-		Identity: Identity{RootCID: "root:signed-entity", NodeID: "node:test", PeerID: "peer:test"},
+		Identity:  Identity{RootCID: "root:signed-entity", NodeID: "node:test", PeerID: "peer:test"},
 		Authority: NewAuthority("owner", nil), Initial: map[string]string{"value": "before"},
 		Authenticator: authenticator, Persister: persister, Outbox: outbox,
 		RequireSignedTransitions: true,
@@ -121,7 +121,7 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	base := &testPersister{outbox: outbox}
 	store := signedRecoveryStore{testPersister: base}
 	config := Config{
-		Identity: Identity{RootCID: "root:recover-signed", NodeID: "node:test", PeerID: "peer:test"},
+		Identity:  Identity{RootCID: "root:recover-signed", NodeID: "node:test", PeerID: "peer:test"},
 		Authority: NewAuthority("owner", nil), Initial: map[string]string{"v": "0"},
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 		RequireSignedTransitions: true,
@@ -161,9 +161,9 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 
 func TestSignedTransitionModeRequiresProofCapableAuthenticator(t *testing.T) {
 	_, err := NewEntity(Config{
-		Identity: Identity{RootCID: "root:strict"},
+		Identity:      Identity{RootCID: "root:strict"},
 		Authenticator: &testAuthenticator{},
-		Persister: &testPersister{outbox: newTestOutbox()}, Outbox: newTestOutbox(),
+		Persister:     &testPersister{outbox: newTestOutbox()}, Outbox: newTestOutbox(),
 		RequireSignedTransitions: true,
 	})
 	if !errors.Is(err, ErrInvalidConfig) {
