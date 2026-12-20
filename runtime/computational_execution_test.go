@@ -208,3 +208,23 @@ func TestListComputationalExecutionsRejectsCorruptState(t *testing.T) {
 		t.Fatal("corrupt execution state was silently omitted")
 	}
 }
+
+func TestComputationalExecutionRequiresPERExecuteCapability(t *testing.T) {
+	fixture := newTestFixture(t, nil)
+	model := testComputationalModel()
+	execution := testComputationalExecution(model)
+	proposal, err := NewComputationalExecutionProposal(execution, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = fixture.entity.RequestTransition(context.Background(), TransitionRequest{
+		ID:              "execution-without-capability",
+		ActorID:         "worker",
+		Capability:      ComputationalExecutionCapability,
+		ExpectedVersion: 0,
+		Operation:       proposal,
+	})
+	if err == nil {
+		t.Fatal("execution transition succeeded without model:execute capability")
+	}
+}
