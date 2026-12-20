@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	cid "github.com/ipfs/go-cid"
 	libp2p "github.com/libp2p/go-libp2p"
 	"github.com/libp2p/go-libp2p/core/peer"
 	"github.com/libp2p/go-libp2p/core/peerstore"
-	cid "github.com/ipfs/go-cid"
 )
 
 type testContentRouting struct {
