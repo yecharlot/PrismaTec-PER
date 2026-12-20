@@ -118,6 +118,7 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 		components[id], inputs[id], outputs[id] = component, in, out
 	}
 	requiredInputBindings := make(map[string]int)
+	requiredOutputBindings := make(map[string]int)
 	parentInputUse := make(map[string]int)
 	parentOutputUse := make(map[string]int)
 	seenBindings := make(map[string]struct{})
@@ -150,6 +151,7 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 			if !ok {
 				return result, fmt.Errorf("arkea: binding references unknown output %s.%s", binding.FromCapabilityID, binding.FromPortID)
 			}
+			requiredOutputBindings[binding.FromCapabilityID+"|"+binding.FromPortID]++
 		}
 		var target GraphCompositionPort
 		if binding.ToCapabilityID == "" {
@@ -207,6 +209,13 @@ func ValidateGraphComposition(contract GraphCompositionContract) (GraphCompositi
 		for portID, port := range ports {
 			if port.Required && requiredInputBindings[componentID+"|"+portID] == 0 {
 				result.MissingBindings = append(result.MissingBindings, componentID+"."+portID)
+			}
+		}
+	}
+	for componentID, ports := range outputs {
+		for portID, port := range ports {
+			if port.Required && requiredOutputBindings[componentID+"|"+portID] == 0 {
+				result.MissingBindings = append(result.MissingBindings, "component-output."+componentID+"."+portID)
 			}
 		}
 	}
