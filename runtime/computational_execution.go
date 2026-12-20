@@ -86,6 +86,9 @@ type ComputationalExecution struct {
 
 func SealComputationalExecution(execution ComputationalExecution, model ComputationalModel) (ComputationalExecution, error) {
 	execution.ModelSnapshot = model
+	execution.ModelSnapshot.Nodes = append([]ComputationalNode(nil), model.Nodes...)
+	execution.ModelSnapshot.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
+	execution.ModelSnapshot.EvidenceCIDs = append([]string(nil), model.EvidenceCIDs...)
 	execution.ModelID = model.ID
 	execution.ModelRevision = model.Revision
 	execution.ModelDigest = model.ContentDigest
@@ -230,6 +233,7 @@ func computationalExecutionStateKey(id string) string { return computationalExec
 type ComputationalExecutionProposal struct { execution ComputationalExecution }
 
 func NewComputationalExecutionProposal(execution ComputationalExecution, model ComputationalModel) (ComputationalExecutionProposal, error) {
+	if err := model.Validate(); err != nil { return ComputationalExecutionProposal{}, fmt.Errorf("per: supplied execution model is invalid: %w", err) }
 	if execution.ModelSnapshot.ContentDigest != model.ContentDigest { return ComputationalExecutionProposal{}, fmt.Errorf("per: execution snapshot does not match supplied model") }
 	if err := execution.Validate(); err != nil { return ComputationalExecutionProposal{}, err }
 	return ComputationalExecutionProposal{execution: execution}, nil
