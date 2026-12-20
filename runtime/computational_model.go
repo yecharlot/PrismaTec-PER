@@ -273,7 +273,6 @@ func sortedUniqueModelStrings(values []string) []string {
 	return result
 }
 
-
 // ListComputationalModels returns every validated computational model in a
 // committed snapshot, ordered by stable model ID. Corrupt model state fails
 // closed instead of being silently omitted from an ARKEA projection.
