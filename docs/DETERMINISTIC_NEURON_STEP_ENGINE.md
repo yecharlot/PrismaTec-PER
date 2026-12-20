@@ -20,7 +20,7 @@ El motor no convierte un firing sin causa en una solicitud nueva: lo informa en 
 
 - La topología y los pesos proceden de la copia de modelo fijada en el checkpoint.
 - Las listas de pulsos, causas, nodos disparados y resultados se ordenan canónicamente.
-- Los IDs de pulsos emitidos derivan de ejecución, paso, sinapsis, RequestID y origen.
+- Los IDs de pulsos emitidos derivan del ID de ejecución, digest del checkpoint padre, paso, sinapsis, RequestID y origen; ramas divergentes no reutilizan la misma identidad de pulso.
 - La fuga es por paso, no por reloj de pared; no se utiliza time.Now ni latencia de red.
 - TTL limita saltos por la topología neuronal; la distribución entre procesos/nodos y su coste de transporte siguen siendo responsabilidad de una capa posterior.
 - Se rechazan desbordamientos de paso, revisión, potencial, refractario y contadores.
