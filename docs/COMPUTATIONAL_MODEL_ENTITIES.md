@@ -66,3 +66,8 @@ Por tanto, el próximo módulo neuronal deberá separar:
 6. transición PER que autoriza y persiste el nuevo estado.
 
 ARKEA podrá descubrir composiciones, planificar consultas y evaluar resultados; no debe convertir por sí solo un resultado de inferencia en verdad ni un éxito declarado en permiso para modificar pesos.
+
+
+## Estado dinámico separado
+
+El contrato de checkpoint de ejecución está en [COMPUTATIONAL_EXECUTION_STATE.md](COMPUTATIONAL_EXECUTION_STATE.md). ComputationalExecution conserva potenciales, umbrales, fuga, refractario, contadores sinápticos y pulsos pendientes sin modificar la topología. Cada ejecución fija una copia y digest de su revisión de modelo, de modo que sigue siendo recuperable cuando la entidad publique una topología posterior. La capability model:execute autoriza propuestas de checkpoint; el módulo aún no ejecuta inferencia ni aprendizaje.
