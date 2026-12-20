@@ -196,7 +196,6 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 		t.Fatal("read-only ARKEA inspection changed the PER entity")
 	}
 
-	encodedRoot, _ := json.Marshal(string(root))
 	mcpResult, err := server.callNodeTool(ctx, "per.arkea.graph.inspect", map[string]json.RawMessage{"root_cid": encodedRoot})
 	if err != nil {
 		t.Fatal(err)
