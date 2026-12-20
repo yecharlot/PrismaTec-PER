@@ -68,6 +68,9 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 	if err != nil {
 		return arkeaGraphInspection{}, fmt.Errorf("recover verified PER entity: %w", err)
 	}
+	if entity.Snapshot().Version != manifest.Version || entity.Identity().RootCID != root {
+		return arkeaGraphInspection{}, fmt.Errorf("PER entity changed while its ARKEA graph was being inspected; retry with a stable snapshot")
+	}
 	graphStore, err := arkea.NewPERIntellectualGraph(entity, s.cfg.Store, "per-node-read-only", "arkea:graph:read-only")
 	if err != nil {
 		return arkeaGraphInspection{}, err
