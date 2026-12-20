@@ -80,9 +80,9 @@ func (m *PERIntellectualGraph) ImportComputationalModels(
 			version = previous.Version + 1
 		}
 		payload, err := json.Marshal(computationalModelGraphPayload{
-			SourceRootCID: m.entity.Identity().RootCID,
+			SourceRootCID:       m.entity.Identity().RootCID,
 			SourceEntityVersion: snapshot.Version,
-			Model: model,
+			Model:               model,
 		})
 		if err != nil {
 			return GraphImportResult{}, err
