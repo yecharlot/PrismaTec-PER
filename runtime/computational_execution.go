@@ -17,8 +17,8 @@ const (
 	ComputationalExecutionSchemaVersion uint8 = 1
 	ComputationalExecutionCapability          = "model:execute"
 	computationalExecutionStatePrefix         = "prismatec:execution:"
-	maxPendingComputationalPulses              = 4096
-	maxComputationalPulseTTL                   = 1024
+	maxPendingComputationalPulses             = 4096
+	maxComputationalPulseTTL                  = 1024
 )
 
 type ComputationalExecutionStatus string
@@ -34,54 +34,54 @@ const (
 // execution boundary. Threshold and LeakRate are explicit run parameters;
 // they are not silently inferred from topology or an external model.
 type ComputationalNeuronState struct {
-	NodeID               string  `json:"node_id"`
-	MembranePotential    float64 `json:"membrane_potential"`
-	Threshold            float64 `json:"threshold"`
-	LeakRate             float64 `json:"leak_rate"`
-	RefractoryUntilStep  uint64  `json:"refractory_until_step"`
-	LastSpikeStep        uint64  `json:"last_spike_step"`
+	NodeID              string  \`json:"node_id"\`
+	MembranePotential   float64 \`json:"membrane_potential"\`
+	Threshold           float64 \`json:"threshold"\`
+	LeakRate            float64 \`json:"leak_rate"\`
+	RefractoryUntilStep uint64  \`json:"refractory_until_step"\`
+	LastSpikeStep       uint64  \`json:"last_spike_step"\`
 }
 
 // ComputationalSynapseState records execution counters, not a mutable weight.
 // Weight changes remain revisions of ComputationalModel behind model:write.
 type ComputationalSynapseState struct {
-	SynapseID        string `json:"synapse_id"`
-	LastUpdateStep   uint64 `json:"last_update_step"`
-	SuccessfulFires  uint64 `json:"successful_fires"`
+	SynapseID       string \`json:"synapse_id"\`
+	LastUpdateStep  uint64 \`json:"last_update_step"\`
+	SuccessfulFires uint64 \`json:"successful_fires"\`
 }
 
 // ComputationalPulse is a directed, bounded-lifetime signal. A pulse must
 // correspond to an edge in the pinned model and is consumed by a later executor.
 type ComputationalPulse struct {
-	ID             string  `json:"id"`
-	RequestID      string  `json:"request_id"`
-	OriginPeerID   string  `json:"origin_peer_id"`
-	SourceNodeID   string  `json:"source_node_id"`
-	TargetNodeID   string  `json:"target_node_id"`
-	Intensity      float64 `json:"intensity"`
-	TTL            uint16  `json:"ttl"`
-	CreatedStep    uint64  `json:"created_step"`
+	ID           string  \`json:"id"\`
+	RequestID    string  \`json:"request_id"\`
+	OriginPeerID string  \`json:"origin_peer_id"\`
+	SourceNodeID string  \`json:"source_node_id"\`
+	TargetNodeID string  \`json:"target_node_id"\`
+	Intensity    float64 \`json:"intensity"\`
+	TTL          uint16  \`json:"ttl"\`
+	CreatedStep  uint64  \`json:"created_step"\`
 }
 
 // ComputationalExecution is the complete deterministic checkpoint for one
 // model run. Every revision pins the exact topology digest and is committed
 // only through Entity.RequestTransition.
 type ComputationalExecution struct {
-	SchemaVersion uint8                         `json:"schema_version"`
-	ID            string                        `json:"id"`
-	ModelID       string                        `json:"model_id"`
-	ModelRevision uint64                        `json:"model_revision"`
-	ModelDigest   string                        `json:"model_digest"`
-	ModelSnapshot ComputationalModel           `json:"model_snapshot"`
-	Revision      uint64                        `json:"revision"`
-	PreviousDigest string                       `json:"previous_digest,omitempty"`
-	Step          uint64                        `json:"step"`
-	Status        ComputationalExecutionStatus `json:"status"`
-	Neurons       []ComputationalNeuronState    `json:"neurons"`
-	Synapses      []ComputationalSynapseState   `json:"synapses"`
-	PendingPulses []ComputationalPulse          `json:"pending_pulses,omitempty"`
-	EvidenceCIDs  []string                      `json:"evidence_cids,omitempty"`
-	ContentDigest string                        `json:"content_digest"`
+	SchemaVersion  uint8                         \`json:"schema_version"\`
+	ID             string                        \`json:"id"\`
+	ModelID        string                        \`json:"model_id"\`
+	ModelRevision  uint64                        \`json:"model_revision"\`
+	ModelDigest    string                        \`json:"model_digest"\`
+	ModelSnapshot  ComputationalModel            \`json:"model_snapshot"\`
+	Revision       uint64                        \`json:"revision"\`
+	PreviousDigest string                        \`json:"previous_digest,omitempty"\`
+	Step           uint64                        \`json:"step"\`
+	Status         ComputationalExecutionStatus \`json:"status"\`
+	Neurons        []ComputationalNeuronState   \`json:"neurons"\`
+	Synapses       []ComputationalSynapseState  \`json:"synapses"\`
+	PendingPulses  []ComputationalPulse         \`json:"pending_pulses,omitempty"\`
+	EvidenceCIDs   []string                     \`json:"evidence_cids,omitempty"\`
+	ContentDigest  string                       \`json:"content_digest"\`
 }
 
 func SealComputationalExecution(execution ComputationalExecution, model ComputationalModel) (ComputationalExecution, error) {
@@ -98,9 +98,15 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = sortedUniqueModelStrings(execution.EvidenceCIDs)
-	sort.Slice(execution.Neurons, func(i, j int) bool { return execution.Neurons[i].NodeID < execution.Neurons[j].NodeID })
-	sort.Slice(execution.Synapses, func(i, j int) bool { return execution.Synapses[i].SynapseID < execution.Synapses[j].SynapseID })
-	sort.Slice(execution.PendingPulses, func(i, j int) bool { return execution.PendingPulses[i].ID < execution.PendingPulses[j].ID })
+	sort.Slice(execution.Neurons, func(i, j int) bool {
+		return execution.Neurons[i].NodeID < execution.Neurons[j].NodeID
+	})
+	sort.Slice(execution.Synapses, func(i, j int) bool {
+		return execution.Synapses[i].SynapseID < execution.Synapses[j].SynapseID
+	})
+	sort.Slice(execution.PendingPulses, func(i, j int) bool {
+		return execution.PendingPulses[i].ID < execution.PendingPulses[j].ID
+	})
 	execution.ContentDigest = ""
 	if err := execution.validate(false); err != nil {
 		return ComputationalExecution{}, err
@@ -156,7 +162,9 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		return fmt.Errorf("per: execution state must cover every model node and synapse exactly once")
 	}
 	nodes := make(map[string]struct{}, len(model.Nodes))
-	for _, node := range model.Nodes { nodes[node.ID] = struct{}{} }
+	for _, node := range model.Nodes {
+		nodes[node.ID] = struct{}{}
+	}
 	seenNodes := make(map[string]struct{}, len(execution.Neurons))
 	for _, neuron := range execution.Neurons {
 		if _, ok := nodes[neuron.NodeID]; !ok {
@@ -173,11 +181,15 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		}
 		seenNodes[neuron.NodeID] = struct{}{}
 	}
-	edges := make(map[string]string, len(model.Synapses))
-	for _, synapse := range model.Synapses { edges[synapse.From+"\x00"+synapse.To] = synapse.ID }
+	edges := make(map[string]struct{}, len(model.Synapses))
+	synapseIDs := make(map[string]struct{}, len(model.Synapses))
+	for _, synapse := range model.Synapses {
+		edges[synapse.From+"\x00"+synapse.To] = struct{}{}
+		synapseIDs[synapse.ID] = struct{}{}
+	}
 	seenSynapses := make(map[string]struct{}, len(execution.Synapses))
 	for _, synapse := range execution.Synapses {
-		if _, ok := modelSynapseID(model, synapse.SynapseID); !ok {
+		if _, ok := synapseIDs[synapse.SynapseID]; !ok {
 			return fmt.Errorf("per: execution contains unknown synapse %q", synapse.SynapseID)
 		}
 		if _, ok := seenSynapses[synapse.SynapseID]; ok || synapse.LastUpdateStep > execution.Step {
@@ -208,57 +220,86 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		return fmt.Errorf("per: execution evidence references must be unique")
 	}
 	for _, cid := range execution.EvidenceCIDs {
-		if strings.TrimSpace(cid) == "" { return fmt.Errorf("per: execution evidence reference cannot be empty") }
+		if strings.TrimSpace(cid) == "" {
+			return fmt.Errorf("per: execution evidence reference cannot be empty")
+		}
 	}
 	return nil
-}
-
-func modelSynapseID(model ComputationalModel, id string) (ComputationalSynapse, bool) {
-	for _, synapse := range model.Synapses { if synapse.ID == id { return synapse, true } }
-	return ComputationalSynapse{}, false
 }
 
 func computationalExecutionDigest(execution ComputationalExecution) (string, error) {
 	execution.ContentDigest = ""
 	encoded, err := json.Marshal(execution)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:]), nil
 }
 
-func computationalExecutionStateKey(id string) string { return computationalExecutionStatePrefix + id }
+func computationalExecutionStateKey(id string) string {
+	return computationalExecutionStatePrefix + id
+}
 
 // ComputationalExecutionProposal persists a complete checkpoint in an isolated
 // PER transition draft. It never performs inference, fires pulses or changes weights.
-type ComputationalExecutionProposal struct { execution ComputationalExecution }
+type ComputationalExecutionProposal struct {
+	execution ComputationalExecution
+}
 
 func NewComputationalExecutionProposal(execution ComputationalExecution, model ComputationalModel) (ComputationalExecutionProposal, error) {
-	if err := model.Validate(); err != nil { return ComputationalExecutionProposal{}, fmt.Errorf("per: supplied execution model is invalid: %w", err) }
-	if execution.ModelSnapshot.ContentDigest != model.ContentDigest { return ComputationalExecutionProposal{}, fmt.Errorf("per: execution snapshot does not match supplied model") }
-	if err := execution.Validate(); err != nil { return ComputationalExecutionProposal{}, err }
+	if err := model.Validate(); err != nil {
+		return ComputationalExecutionProposal{}, fmt.Errorf("per: supplied execution model is invalid: %w", err)
+	}
+	if execution.ModelSnapshot.ContentDigest != model.ContentDigest {
+		return ComputationalExecutionProposal{}, fmt.Errorf("per: execution snapshot does not match supplied model")
+	}
+	if err := execution.Validate(); err != nil {
+		return ComputationalExecutionProposal{}, err
+	}
 	return ComputationalExecutionProposal{execution: execution}, nil
 }
 
 func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error {
-	if state == nil { return fmt.Errorf("per: execution proposal requires a transition draft") }
+	if state == nil {
+		return fmt.Errorf("per: execution proposal requires a transition draft")
+	}
 	execution := proposal.execution
 	modelJSON, exists := state.Value(computationalModelStateKey(execution.ModelID))
-	if !exists { return fmt.Errorf("per: execution model does not exist in this PER entity") }
+	if !exists {
+		return fmt.Errorf("per: execution model does not exist in this PER entity")
+	}
 	var model ComputationalModel
-	if err := json.Unmarshal([]byte(modelJSON), &model); err != nil { return fmt.Errorf("per: decode execution model: %w", err) }
-	if err := model.Validate(); err != nil { return fmt.Errorf("per: stored execution model failed validation: %w", err) }
-	if err := execution.Validate(); err != nil { return err }
+	if err := json.Unmarshal([]byte(modelJSON), &model); err != nil {
+		return fmt.Errorf("per: decode execution model: %w", err)
+	}
+	if err := model.Validate(); err != nil {
+		return fmt.Errorf("per: stored execution model failed validation: %w", err)
+	}
+	if err := execution.Validate(); err != nil {
+		return err
+	}
 
 	key := computationalExecutionStateKey(execution.ID)
 	previousJSON, exists := state.Value(key)
 	if !exists {
-		if execution.Revision != 1 || execution.PreviousDigest != "" { return fmt.Errorf("per: first execution revision must be 1") }
-		if execution.ModelDigest != model.ContentDigest { return fmt.Errorf("per: new execution must pin the current PER model revision") }
+		if execution.Revision != 1 || execution.PreviousDigest != "" {
+			return fmt.Errorf("per: first execution revision must be 1")
+		}
+		if execution.ModelDigest != model.ContentDigest {
+			return fmt.Errorf("per: new execution must pin the current PER model revision")
+		}
 	} else {
 		var previous ComputationalExecution
-		if err := json.Unmarshal([]byte(previousJSON), &previous); err != nil { return fmt.Errorf("per: stored execution is invalid: %w", err) }
-		if err := previous.Validate(); err != nil { return fmt.Errorf("per: stored execution failed validation: %w", err) }
-		if previous.ModelDigest != execution.ModelDigest { return fmt.Errorf("per: execution cannot change its pinned model") }
+		if err := json.Unmarshal([]byte(previousJSON), &previous); err != nil {
+			return fmt.Errorf("per: stored execution is invalid: %w", err)
+		}
+		if err := previous.Validate(); err != nil {
+			return fmt.Errorf("per: stored execution failed validation: %w", err)
+		}
+		if previous.ModelDigest != execution.ModelDigest {
+			return fmt.Errorf("per: execution cannot change its pinned model")
+		}
 		if previous.ID != execution.ID || previous.Revision == ^uint64(0) ||
 			execution.Revision != previous.Revision+1 || execution.PreviousDigest != previous.ContentDigest {
 			return fmt.Errorf("per: execution revision or lineage is stale")
@@ -271,34 +312,56 @@ func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error 
 		}
 	}
 	encoded, err := json.Marshal(execution)
-	if err != nil { return err }
+	if err != nil {
+		return err
+	}
 	state.Set(key, string(encoded))
 	return nil
 }
 
 func LoadComputationalExecution(snapshot Snapshot, id string) (ComputationalExecution, bool, error) {
 	encoded, exists := snapshot.Value(computationalExecutionStateKey(strings.TrimSpace(id)))
-	if !exists { return ComputationalExecution{}, false, nil }
+	if !exists {
+		return ComputationalExecution{}, false, nil
+	}
 	var execution ComputationalExecution
-	if err := json.Unmarshal([]byte(encoded), &execution); err != nil { return ComputationalExecution{}, true, fmt.Errorf("per: decode computational execution: %w", err) }
-	if err := execution.Validate(); err != nil { return ComputationalExecution{}, true, err }
+	if err := json.Unmarshal([]byte(encoded), &execution); err != nil {
+		return ComputationalExecution{}, true, fmt.Errorf("per: decode computational execution: %w", err)
+	}
+	if err := execution.Validate(); err != nil {
+		return ComputationalExecution{}, true, err
+	}
 	return execution, true, nil
 }
 
 func ListComputationalExecutions(snapshot Snapshot) ([]ComputationalExecution, error) {
 	executions := make([]ComputationalExecution, 0)
 	for _, key := range snapshot.SortedKeys() {
-		if !strings.HasPrefix(key, computationalExecutionStatePrefix) { continue }
+		if !strings.HasPrefix(key, computationalExecutionStatePrefix) {
+			continue
+		}
 		id := strings.TrimPrefix(key, computationalExecutionStatePrefix)
-		if id == "" { return nil, fmt.Errorf("per: computational execution state key has an empty ID") }
+		if id == "" {
+			return nil, fmt.Errorf("per: computational execution state key has an empty ID")
+		}
 		encoded, exists := snapshot.Value(key)
-		if !exists { return nil, fmt.Errorf("per: computational execution state changed during inspection") }
+		if !exists {
+			return nil, fmt.Errorf("per: computational execution state changed during inspection")
+		}
 		var execution ComputationalExecution
-		if err := json.Unmarshal([]byte(encoded), &execution); err != nil { return nil, fmt.Errorf("per: decode execution %q: %w", id, err) }
-		if execution.ID != id { return nil, fmt.Errorf("per: execution state key/ID mismatch for %q", id) }
-		if err := execution.Validate(); err != nil { return nil, fmt.Errorf("per: execution %q failed validation: %w", id, err) }
+		if err := json.Unmarshal([]byte(encoded), &execution); err != nil {
+			return nil, fmt.Errorf("per: decode execution %q: %w", id, err)
+		}
+		if execution.ID != id {
+			return nil, fmt.Errorf("per: execution state key/ID mismatch for %q", id)
+		}
+		if err := execution.Validate(); err != nil {
+			return nil, fmt.Errorf("per: execution %q failed validation: %w", id, err)
+		}
 		executions = append(executions, execution)
 	}
-	sort.Slice(executions, func(i, j int) bool { return executions[i].ID < executions[j].ID })
+	sort.Slice(executions, func(i, j int) bool {
+		return executions[i].ID < executions[j].ID
+	})
 	return executions, nil
 }
