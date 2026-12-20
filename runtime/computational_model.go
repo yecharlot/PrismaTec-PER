@@ -37,8 +37,8 @@ const (
 )
 
 type ComputationalNode struct {
-	ID         string                 `json:"id"`
-	Role       ComputationalNodeRole `json:"role"`
+	ID         string                  `json:"id"`
+	Role       ComputationalNodeRole   `json:"role"`
 	Activation ComputationalActivation `json:"activation"`
 }
 
@@ -53,14 +53,14 @@ type ComputationalSynapse struct {
 // RootCID and PER entity version are supplied by the owning Entity transition;
 // this object never creates a parallel identity or commit history.
 type ComputationalModel struct {
-	SchemaVersion uint8                  `json:"schema_version"`
-	ID            string                 `json:"id"`
-	Revision      uint64                 `json:"revision"`
-	PreviousDigest string                `json:"previous_digest,omitempty"`
-	Nodes         []ComputationalNode    `json:"nodes"`
-	Synapses      []ComputationalSynapse `json:"synapses"`
-	EvidenceCIDs  []string               `json:"evidence_cids,omitempty"`
-	ContentDigest string                 `json:"content_digest"`
+	SchemaVersion  uint8                  `json:"schema_version"`
+	ID             string                 `json:"id"`
+	Revision       uint64                 `json:"revision"`
+	PreviousDigest string                 `json:"previous_digest,omitempty"`
+	Nodes          []ComputationalNode    `json:"nodes"`
+	Synapses       []ComputationalSynapse `json:"synapses"`
+	EvidenceCIDs   []string               `json:"evidence_cids,omitempty"`
+	ContentDigest  string                 `json:"content_digest"`
 }
 
 // SealComputationalModel canonicalizes order and computes the content digest.
