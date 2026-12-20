@@ -58,7 +58,7 @@ type arkeaGraphInspection struct {
 	Graph                   arkea.IntellectualGraph               `json:"graph"`
 }
 
-// inspectARKEAGraph mounts a locally persisted organism using a deny-all
+// recoverReadOnlyEntity mounts a locally persisted organism using a deny-all
 // authenticator and an empty authority map. It can reconstruct and inspect
 // committed history, but no caller can use this instance to commit a change.
 func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (*per.Entity, per.EntityManifest, per.RootCID, error) {
@@ -90,6 +90,7 @@ func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (
 }
 
 
+// inspectARKEAGraph returns the validated graph and execution summaries for one RootCID.
 func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arkeaGraphInspection, error) {
 	entity, manifest, root, err := s.recoverReadOnlyEntity(ctx, rawRootCID)
 	if err != nil {
