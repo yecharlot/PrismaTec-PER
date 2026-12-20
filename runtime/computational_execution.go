@@ -196,13 +196,15 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 			neuron.LastSpikeStep > execution.Step {
 			return fmt.Errorf("per: neuron %q has invalid dynamic state", neuron.NodeID)
 		}
+		if neuron.RefractoryPeriodSteps == ^uint64(0) {
+			return fmt.Errorf("per: neuron %q refractory period is out of range", neuron.NodeID)
+		}
 		if neuron.LastSpikeStep == 0 {
 			if neuron.RefractoryUntilStep != 0 {
 				return fmt.Errorf("per: neuron %q has a refractory deadline without a prior spike", neuron.NodeID)
 			}
 		} else {
-			if neuron.RefractoryPeriodSteps == ^uint64(0) ||
-				neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
+			if neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
 				neuron.RefractoryUntilStep != neuron.LastSpikeStep+neuron.RefractoryPeriodSteps+1 {
 				return fmt.Errorf("per: neuron %q has inconsistent refractory state", neuron.NodeID)
 			}
