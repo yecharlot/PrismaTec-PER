@@ -71,7 +71,7 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 
 	execution, err := per.SealComputationalExecution(per.ComputationalExecution{
 		SchemaVersion: per.ComputationalExecutionSchemaVersion,
-		ID: "inspection-run", Revision: 1, Step: 0, Status: per.ExecutionRunning,
+		ID:            "inspection-run", Revision: 1, Step: 0, Status: per.ExecutionRunning,
 		Neurons: []per.ComputationalNeuronState{
 			{NodeID: "input", Threshold: 1, LeakRate: 0},
 			{NodeID: "output", Threshold: 0.5, LeakRate: 0},
