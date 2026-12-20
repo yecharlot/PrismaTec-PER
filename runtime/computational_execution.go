@@ -18,6 +18,7 @@ const (
 	ComputationalExecutionCapability          = "model:execute"
 	computationalExecutionStatePrefix         = "prismatec:execution:"
 	maxPendingComputationalPulses             = 4096
+	maxPendingComputationalCauses             = 4096
 	maxComputationalPulseTTL                  = 1024
 )
 
@@ -30,16 +31,26 @@ const (
 	ExecutionAborted   ComputationalExecutionStatus = "aborted"
 )
 
+// ComputationalPulseCause preserves request provenance while membrane
+// potential accumulates across multiple execution steps.
+type ComputationalPulseCause struct {
+	RequestID    string `json:"request_id"`
+	OriginPeerID string `json:"origin_peer_id"`
+	TTL          uint16 `json:"ttl"`
+}
+
 // ComputationalNeuronState is one neuron's dynamic state at a committed
 // execution boundary. Threshold and LeakRate are explicit run parameters;
 // they are not silently inferred from topology or an external model.
 type ComputationalNeuronState struct {
-	NodeID              string  `json:"node_id"`
-	MembranePotential   float64 `json:"membrane_potential"`
-	Threshold           float64 `json:"threshold"`
-	LeakRate            float64 `json:"leak_rate"`
-	RefractoryUntilStep uint64  `json:"refractory_until_step"`
-	LastSpikeStep       uint64  `json:"last_spike_step"`
+	NodeID                string                    `json:"node_id"`
+	MembranePotential     float64                   `json:"membrane_potential"`
+	Threshold             float64                   `json:"threshold"`
+	LeakRate              float64                   `json:"leak_rate"`
+	RefractoryPeriodSteps uint64                    `json:"refractory_period_steps"`
+	RefractoryUntilStep   uint64                    `json:"refractory_until_step"`
+	LastSpikeStep         uint64                    `json:"last_spike_step"`
+	PendingCauses         []ComputationalPulseCause `json:"pending_causes,omitempty"`
 }
 
 // ComputationalSynapseState records execution counters, not a mutable weight.
@@ -95,9 +106,15 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	execution.ID = strings.TrimSpace(execution.ID)
 	execution.ModelID = strings.TrimSpace(execution.ModelID)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	for i := range execution.Neurons {
+		execution.Neurons[i].PendingCauses = append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
+	}
 	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = sortedUniqueModelStrings(execution.EvidenceCIDs)
+	for i := range execution.Neurons {
+		execution.Neurons[i].PendingCauses = canonicalComputationalPulseCauses(execution.Neurons[i].PendingCauses)
+	}
 	sort.Slice(execution.Neurons, func(i, j int) bool {
 		return execution.Neurons[i].NodeID < execution.Neurons[j].NodeID
 	})
@@ -166,6 +183,7 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 		nodes[node.ID] = struct{}{}
 	}
 	seenNodes := make(map[string]struct{}, len(execution.Neurons))
+	totalPendingCauses := 0
 	for _, neuron := range execution.Neurons {
 		if _, ok := nodes[neuron.NodeID]; !ok {
 			return fmt.Errorf("per: execution contains unknown neuron %q", neuron.NodeID)
@@ -178,6 +196,38 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 			math.IsNaN(neuron.LeakRate) || math.IsInf(neuron.LeakRate, 0) || neuron.LeakRate < 0 || neuron.LeakRate > 1 ||
 			neuron.LastSpikeStep > execution.Step {
 			return fmt.Errorf("per: neuron %q has invalid dynamic state", neuron.NodeID)
+		}
+		if neuron.RefractoryPeriodSteps == ^uint64(0) {
+			return fmt.Errorf("per: neuron %q refractory period is out of range", neuron.NodeID)
+		}
+		if neuron.LastSpikeStep == 0 {
+			if neuron.RefractoryUntilStep != 0 {
+				return fmt.Errorf("per: neuron %q has a refractory deadline without a prior spike", neuron.NodeID)
+			}
+		} else {
+			if neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
+				neuron.RefractoryUntilStep != neuron.LastSpikeStep+neuron.RefractoryPeriodSteps+1 {
+				return fmt.Errorf("per: neuron %q has inconsistent refractory state", neuron.NodeID)
+			}
+		}
+		if execution.Step < neuron.RefractoryUntilStep && neuron.MembranePotential >= neuron.Threshold {
+			return fmt.Errorf("per: refractory neuron %q cannot retain a firing-ready membrane potential", neuron.NodeID)
+		}
+		totalPendingCauses += len(neuron.PendingCauses)
+		if totalPendingCauses > maxPendingComputationalCauses {
+			return fmt.Errorf("per: execution pending cause limit exceeded")
+		}
+		seenCauses := make(map[string]struct{}, len(neuron.PendingCauses))
+		for _, cause := range neuron.PendingCauses {
+			if strings.TrimSpace(cause.RequestID) == "" || strings.TrimSpace(cause.OriginPeerID) == "" ||
+				cause.TTL == 0 || cause.TTL > maxComputationalPulseTTL {
+				return fmt.Errorf("per: neuron %q has invalid pending pulse cause", neuron.NodeID)
+			}
+			key := cause.RequestID + "\x00" + cause.OriginPeerID
+			if _, exists := seenCauses[key]; exists {
+				return fmt.Errorf("per: neuron %q has duplicate pending pulse cause", neuron.NodeID)
+			}
+			seenCauses[key] = struct{}{}
 		}
 		seenNodes[neuron.NodeID] = struct{}{}
 	}
@@ -227,6 +277,28 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 	return nil
 }
 
+func canonicalComputationalPulseCauses(causes []ComputationalPulseCause) []ComputationalPulseCause {
+	ordered := append([]ComputationalPulseCause(nil), causes...)
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].RequestID != ordered[j].RequestID {
+			return ordered[i].RequestID < ordered[j].RequestID
+		}
+		return ordered[i].OriginPeerID < ordered[j].OriginPeerID
+	})
+	merged := make([]ComputationalPulseCause, 0, len(ordered))
+	for _, cause := range ordered {
+		if len(merged) > 0 && merged[len(merged)-1].RequestID == cause.RequestID &&
+			merged[len(merged)-1].OriginPeerID == cause.OriginPeerID {
+			if cause.TTL < merged[len(merged)-1].TTL {
+				merged[len(merged)-1].TTL = cause.TTL
+			}
+			continue
+		}
+		merged = append(merged, cause)
+	}
+	return merged
+}
+
 func computationalExecutionDigest(execution ComputationalExecution) (string, error) {
 	execution.ContentDigest = ""
 	encoded, err := json.Marshal(execution)
@@ -252,6 +324,9 @@ func cloneComputationalExecution(execution ComputationalExecution) Computational
 	execution.ModelSnapshot.Synapses = append([]ComputationalSynapse(nil), execution.ModelSnapshot.Synapses...)
 	execution.ModelSnapshot.EvidenceCIDs = append([]string(nil), execution.ModelSnapshot.EvidenceCIDs...)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	for i := range execution.Neurons {
+		execution.Neurons[i].PendingCauses = append([]ComputationalPulseCause(nil), execution.Neurons[i].PendingCauses...)
+	}
 	execution.Synapses = append([]ComputationalSynapseState(nil), execution.Synapses...)
 	execution.PendingPulses = append([]ComputationalPulse(nil), execution.PendingPulses...)
 	execution.EvidenceCIDs = append([]string(nil), execution.EvidenceCIDs...)

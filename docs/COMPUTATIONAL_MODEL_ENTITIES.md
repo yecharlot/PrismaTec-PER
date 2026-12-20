@@ -71,3 +71,8 @@ ARKEA podrá descubrir composiciones, planificar consultas y evaluar resultados;
 ## Estado dinámico separado
 
 El contrato de checkpoint de ejecución está en [COMPUTATIONAL_EXECUTION_STATE.md](COMPUTATIONAL_EXECUTION_STATE.md). ComputationalExecution conserva potenciales, umbrales, fuga, refractario, contadores sinápticos y pulsos pendientes sin modificar la topología. Cada ejecución fija una copia y digest de su revisión de modelo, de modo que sigue siendo recuperable cuando la entidad publique una topología posterior. La capability model:execute autoriza propuestas de checkpoint; el módulo aún no ejecuta inferencia ni aprendizaje.
+
+
+## Ejecución determinista local
+
+El primer motor síncrono de referencia está especificado en [DETERMINISTIC_NEURON_STEP_ENGINE.md](DETERMINISTIC_NEURON_STEP_ENGINE.md). Avanza un paso de forma pura, aplica fuga discreta y periodo refractario, conserva las causas de pulsos entre pasos y calcula pulsos salientes ponderados. Devuelve un checkpoint sellado, pero no lo confirma: la transición PER con model:execute sigue siendo obligatoria. No es todavía un ejecutor distribuido ni un algoritmo de aprendizaje.
