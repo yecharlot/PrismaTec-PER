@@ -201,7 +201,8 @@ func (execution ComputationalExecution) validate(requireDigest bool) error {
 				return fmt.Errorf("per: neuron %q has a refractory deadline without a prior spike", neuron.NodeID)
 			}
 		} else {
-			if neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
+			if neuron.RefractoryPeriodSteps == ^uint64(0) ||
+				neuron.LastSpikeStep > ^uint64(0)-neuron.RefractoryPeriodSteps-1 ||
 				neuron.RefractoryUntilStep != neuron.LastSpikeStep+neuron.RefractoryPeriodSteps+1 {
 				return fmt.Errorf("per: neuron %q has inconsistent refractory state", neuron.NodeID)
 			}
