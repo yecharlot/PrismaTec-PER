@@ -163,6 +163,7 @@ func (s *Server) Handler() http.Handler {
 	api.HandleFunc("/api/v1/aos/stage", s.handleAOSStage)
 	api.HandleFunc("/api/v1/aos/activate", s.handleAOSActivate)
 	api.HandleFunc("/api/v1/aos/active", s.handleAOSActive)
+	api.HandleFunc("/api/v1/arkea/graph", s.handleARKEAGraph)
 	mux.Handle("/api/", s.adminAuth(api))
 	return mux
 }
