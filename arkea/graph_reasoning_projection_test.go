@@ -17,11 +17,11 @@ func TestReasoningFactsFromGraphProjectsLatestEvidenceBoundObservations(t *testi
 	}
 	firstPayload, _ := json.Marshal(GraphReasoningObservation{
 		Statement: Statement{Subject: "signal", Predicate: "state", Object: "weak"},
-		Value: per.ZyrionIndeterminate, SourceID: "sensor-a",
+		Value:     per.ZyrionIndeterminate, SourceID: "sensor-a",
 	})
 	secondPayload, _ := json.Marshal(GraphReasoningObservation{
 		Statement: Statement{Subject: "signal", Predicate: "state", Object: "weak"},
-		Value: per.ZyrionTrue, SourceID: "sensor-b",
+		Value:     per.ZyrionTrue, SourceID: "sensor-b",
 	})
 	first, err := NewGraphObject(root, "observation:signal", GraphObjectObservation, 1, firstPayload, nil, []string{"cid:observation-v1"})
 	if err != nil {
@@ -59,7 +59,7 @@ func TestReasoningFactsFromGraphRejectsUnrepresentedEvidence(t *testing.T) {
 	root := per.RootCID("agent:projection-invalid")
 	payload, _ := json.Marshal(GraphReasoningObservation{
 		Statement: Statement{Subject: "relay", Predicate: "state", Object: "offline"},
-		Value: per.ZyrionTrue, SourceID: "agent-scout",
+		Value:     per.ZyrionTrue, SourceID: "agent-scout",
 	})
 	observation, err := NewGraphObject(root, "observation:relay", GraphObjectObservation, 1, payload, nil, []string{"cid:missing"})
 	if err != nil {
@@ -82,7 +82,7 @@ func TestReasoningFactsFromGraphWithEvidenceVerifiesContentBytes(t *testing.T) {
 	evidencePayload := GraphReasoningEvidence{
 		ObservationID: "observation-7", SourceID: "scout-7",
 		Statement: Statement{Subject: "network", Predicate: "signal", Object: "weak"},
-		Value: per.ZyrionTrue, Description: "synthetic observation",
+		Value:     per.ZyrionTrue, Description: "synthetic observation",
 	}
 	block, err := json.Marshal(evidencePayload)
 	if err != nil {
