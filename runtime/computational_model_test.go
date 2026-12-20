@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 )
@@ -45,7 +46,7 @@ func TestComputationalModelRejectsInvalidTopologyAndWeights(t *testing.T) {
 		{"output as source", func(m *ComputationalModel) { m.Synapses[0].From = "output" }},
 		{"input as target", func(m *ComputationalModel) { m.Synapses[0].To = "input" }},
 		{"out of range weight", func(m *ComputationalModel) { m.Synapses[0].Weight = 1.1 }},
-		{"non finite weight", func(m *ComputationalModel) { m.Synapses[0].Weight = 0.0/0.0 }},
+		{"non finite weight", func(m *ComputationalModel) { m.Synapses[0].Weight = math.NaN() }},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
