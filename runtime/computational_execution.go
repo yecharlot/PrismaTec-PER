@@ -34,54 +34,54 @@ const (
 // execution boundary. Threshold and LeakRate are explicit run parameters;
 // they are not silently inferred from topology or an external model.
 type ComputationalNeuronState struct {
-	NodeID              string  \`json:"node_id"\`
-	MembranePotential   float64 \`json:"membrane_potential"\`
-	Threshold           float64 \`json:"threshold"\`
-	LeakRate            float64 \`json:"leak_rate"\`
-	RefractoryUntilStep uint64  \`json:"refractory_until_step"\`
-	LastSpikeStep       uint64  \`json:"last_spike_step"\`
+	NodeID              string  `json:"node_id"`
+	MembranePotential   float64 `json:"membrane_potential"`
+	Threshold           float64 `json:"threshold"`
+	LeakRate            float64 `json:"leak_rate"`
+	RefractoryUntilStep uint64  `json:"refractory_until_step"`
+	LastSpikeStep       uint64  `json:"last_spike_step"`
 }
 
 // ComputationalSynapseState records execution counters, not a mutable weight.
 // Weight changes remain revisions of ComputationalModel behind model:write.
 type ComputationalSynapseState struct {
-	SynapseID       string \`json:"synapse_id"\`
-	LastUpdateStep  uint64 \`json:"last_update_step"\`
-	SuccessfulFires uint64 \`json:"successful_fires"\`
+	SynapseID       string `json:"synapse_id"`
+	LastUpdateStep  uint64 `json:"last_update_step"`
+	SuccessfulFires uint64 `json:"successful_fires"`
 }
 
 // ComputationalPulse is a directed, bounded-lifetime signal. A pulse must
 // correspond to an edge in the pinned model and is consumed by a later executor.
 type ComputationalPulse struct {
-	ID           string  \`json:"id"\`
-	RequestID    string  \`json:"request_id"\`
-	OriginPeerID string  \`json:"origin_peer_id"\`
-	SourceNodeID string  \`json:"source_node_id"\`
-	TargetNodeID string  \`json:"target_node_id"\`
-	Intensity    float64 \`json:"intensity"\`
-	TTL          uint16  \`json:"ttl"\`
-	CreatedStep  uint64  \`json:"created_step"\`
+	ID           string  `json:"id"`
+	RequestID    string  `json:"request_id"`
+	OriginPeerID string  `json:"origin_peer_id"`
+	SourceNodeID string  `json:"source_node_id"`
+	TargetNodeID string  `json:"target_node_id"`
+	Intensity    float64 `json:"intensity"`
+	TTL          uint16  `json:"ttl"`
+	CreatedStep  uint64  `json:"created_step"`
 }
 
 // ComputationalExecution is the complete deterministic checkpoint for one
 // model run. Every revision pins the exact topology digest and is committed
 // only through Entity.RequestTransition.
 type ComputationalExecution struct {
-	SchemaVersion  uint8                         \`json:"schema_version"\`
-	ID             string                        \`json:"id"\`
-	ModelID        string                        \`json:"model_id"\`
-	ModelRevision  uint64                        \`json:"model_revision"\`
-	ModelDigest    string                        \`json:"model_digest"\`
-	ModelSnapshot  ComputationalModel            \`json:"model_snapshot"\`
-	Revision       uint64                        \`json:"revision"\`
-	PreviousDigest string                        \`json:"previous_digest,omitempty"\`
-	Step           uint64                        \`json:"step"\`
-	Status         ComputationalExecutionStatus \`json:"status"\`
-	Neurons        []ComputationalNeuronState   \`json:"neurons"\`
-	Synapses       []ComputationalSynapseState  \`json:"synapses"\`
-	PendingPulses  []ComputationalPulse         \`json:"pending_pulses,omitempty"\`
-	EvidenceCIDs   []string                     \`json:"evidence_cids,omitempty"\`
-	ContentDigest  string                       \`json:"content_digest"\`
+	SchemaVersion  uint8                         `json:"schema_version"`
+	ID             string                        `json:"id"`
+	ModelID        string                        `json:"model_id"`
+	ModelRevision  uint64                        `json:"model_revision"`
+	ModelDigest    string                        `json:"model_digest"`
+	ModelSnapshot  ComputationalModel            `json:"model_snapshot"`
+	Revision       uint64                        `json:"revision"`
+	PreviousDigest string                        `json:"previous_digest,omitempty"`
+	Step           uint64                        `json:"step"`
+	Status         ComputationalExecutionStatus `json:"status"`
+	Neurons        []ComputationalNeuronState   `json:"neurons"`
+	Synapses       []ComputationalSynapseState  `json:"synapses"`
+	PendingPulses  []ComputationalPulse         `json:"pending_pulses,omitempty"`
+	EvidenceCIDs   []string                     `json:"evidence_cids,omitempty"`
+	ContentDigest  string                       `json:"content_digest"`
 }
 
 func SealComputationalExecution(execution ComputationalExecution, model ComputationalModel) (ComputationalExecution, error) {
