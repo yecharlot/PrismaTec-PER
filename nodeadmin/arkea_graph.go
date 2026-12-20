@@ -40,7 +40,7 @@ type arkeaGraphInspection struct {
 	RelationCount       int                                   `json:"relation_count"`
 	DerivationCount     int                                   `json:"derivation_count"`
 	ComputationalModels []computationalModelProjectionSummary `json:"computational_models"`
-	Graph               arkea.IntellectualGraph              `json:"graph"`
+	Graph               arkea.IntellectualGraph               `json:"graph"`
 }
 
 // inspectARKEAGraph mounts a locally persisted organism using a deny-all
