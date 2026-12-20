@@ -170,6 +170,14 @@ func (s *Server) nodeToolDefinitions() []map[string]any {
 			}),
 		},
 		{
+			"name":        "per.arkea.execution.preview_step",
+			"description": "Preview one deterministic neuron step from a verified local PER execution checkpoint. Read-only: returns the next checkpoint and step result without persisting or mutating the entity.",
+			"inputSchema": object(map[string]any{
+				"root_cid":     map[string]any{"type": "string"},
+				"execution_id": map[string]any{"type": "string"},
+			}),
+		},
+		{
 			"name":        "per.entity.provide",
 			"description": "Publish a locally persisted entity manifest and announce its complete immutable commit DAG to the PER/IPFS provider network.",
 			"inputSchema": object(map[string]any{"root_cid": map[string]any{"type": "string"}}),
@@ -369,6 +377,15 @@ func (s *Server) callNodeTool(ctx context.Context, name string, args map[string]
 			return nil, fmt.Errorf("root_cid is required")
 		}
 		return s.inspectARKEAGraph(ctx, rootCID)
+	case "per.arkea.execution.preview_step":
+		var rootCID, executionID string
+		if err := json.Unmarshal(args["root_cid"], &rootCID); err != nil || strings.TrimSpace(rootCID) == "" {
+			return nil, fmt.Errorf("root_cid is required")
+		}
+		if err := json.Unmarshal(args["execution_id"], &executionID); err != nil || strings.TrimSpace(executionID) == "" {
+			return nil, fmt.Errorf("execution_id is required")
+		}
+		return s.previewComputationalStep(ctx, rootCID, executionID, nil)
 	case "per.arkea.execution.preview_step":
 		var rootCID, executionID string
 		if err := json.Unmarshal(args["root_cid"], &rootCID); err != nil || strings.TrimSpace(rootCID) == "" {
