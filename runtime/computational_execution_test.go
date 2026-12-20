@@ -97,6 +97,9 @@ func TestComputationalExecutionProposalUsesPERDraftAndPreservesPinnedModel(t *te
 	if err != nil {
 		t.Fatal(err)
 	}
+	mutatedCallerCopy := execution
+	mutatedCallerCopy.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
+	mutatedCallerCopy.Neurons[0].MembranePotential = 99
 	if err := proposal.Apply(state); err != nil {
 		t.Fatal(err)
 	}
