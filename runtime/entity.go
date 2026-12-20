@@ -35,6 +35,7 @@ type Entity struct {
 	cognitiveHistory  []CognitiveRecord
 	aosDefinitionCID  string
 	authenticator     Authenticator
+	requireSignedTransitions bool
 	persister         Persister
 	outbox            OutboxStore
 	invariants        []Invariant
@@ -53,6 +54,11 @@ func NewEntity(config Config) (*Entity, error) {
 	if _, ok := config.Persister.(AtomicOutboxPersister); !ok {
 		return nil, ErrInvalidConfig
 	}
+	if config.RequireSignedTransitions {
+		if _, ok := config.Authenticator.(TransitionProofAuthenticator); !ok {
+			return nil, ErrInvalidConfig
+		}
+	}
 
 	state := clone(config.Initial)
 	entity := &Entity{
@@ -60,6 +66,7 @@ func NewEntity(config Config) (*Entity, error) {
 		authority:     config.Authority,
 		state:         state,
 		authenticator: config.Authenticator,
+		requireSignedTransitions: config.RequireSignedTransitions,
 		persister:     config.Persister,
 		outbox:        config.Outbox,
 		invariants:    append([]Invariant(nil), config.Invariants...),
