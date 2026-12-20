@@ -14,6 +14,44 @@ func TestParseRelayPeers(t *testing.T) {
 	}
 }
 
+func TestRenderWebSocketListenConfig(t *testing.T) {
+	tests := []struct {
+		name     string
+		port     string
+		hostname string
+		want     []string
+		announce string
+		wantErr  bool
+	}{
+		{
+			name: "Render public WSS",
+			port: "10000",
+			hostname: "per-render-node.onrender.com",
+			want: []string{"/ip4/0.0.0.0/tcp/10000/ws"},
+			announce: "/dns4/per-render-node.onrender.com/tcp/443/wss",
+		},
+		{name: "missing hostname", port: "10000", wantErr: true},
+		{name: "invalid hostname", port: "10000", hostname: "bad/host", wantErr: true},
+		{name: "invalid port", port: "0", hostname: "per-render-node.onrender.com", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			listen, announce, err := renderWebSocketListenConfig(tt.port, tt.hostname)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("renderWebSocketListenConfig(%q, %q) error = %v, wantErr %v", tt.port, tt.hostname, err, tt.wantErr)
+			}
+			if err == nil {
+				if len(listen) != len(tt.want) || listen[0] != tt.want[0] {
+					t.Fatalf("listen = %v, want %v", listen, tt.want)
+				}
+				if announce != tt.announce {
+					t.Fatalf("announce = %q, want %q", announce, tt.announce)
+				}
+			}
+		})
+	}
+}
+
 func TestNodeListenAddresses(t *testing.T) {
 	tests := []struct {
 		name    string
