@@ -68,8 +68,8 @@ func (m *PERIntellectualGraph) ImportComputationalModels(
 			if err := prior.Model.Validate(); err != nil {
 				return GraphImportResult{}, fmt.Errorf("arkea: prior computational-model projection %q is invalid: %w", objectID, err)
 			}
-			if prior.Model.ID != model.ID {
-				return GraphImportResult{}, fmt.Errorf("arkea: computational-model projection identity mismatch for %q", objectID)
+			if prior.SourceRootCID != m.entity.Identity().RootCID || prior.Model.ID != model.ID {
+				return GraphImportResult{}, fmt.Errorf("arkea: computational-model projection owner or identity mismatch for %q", objectID)
 			}
 			if prior.Model.ContentDigest == model.ContentDigest {
 				continue
