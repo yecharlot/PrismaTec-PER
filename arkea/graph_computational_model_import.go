@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"time"
 
 	per "github.com/yecharlot/PrismaTec-PER/runtime"
@@ -75,7 +74,7 @@ func (m *PERIntellectualGraph) ImportComputationalModels(
 			if prior.Model.ContentDigest == model.ContentDigest {
 				continue
 			}
-			if previous.Version == math.MaxUint64 {
+			if previous.Version == ^uint64(0) {
 				return GraphImportResult{}, fmt.Errorf("arkea: computational-model graph version exhausted for %q", objectID)
 			}
 			version = previous.Version + 1
