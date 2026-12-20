@@ -69,7 +69,7 @@ func SealComputationalModel(model ComputationalModel) (ComputationalModel, error
 	model.ID = strings.TrimSpace(model.ID)
 	model.Nodes = append([]ComputationalNode(nil), model.Nodes...)
 	model.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
-	model.EvidenceCIDs = canonicalStrings(model.EvidenceCIDs)
+	model.EvidenceCIDs = sortedUniqueModelStrings(model.EvidenceCIDs)
 	sort.Slice(model.Nodes, func(i, j int) bool { return model.Nodes[i].ID < model.Nodes[j].ID })
 	sort.Slice(model.Synapses, func(i, j int) bool { return model.Synapses[i].ID < model.Synapses[j].ID })
 	model.ContentDigest = ""
@@ -162,7 +162,7 @@ func validateComputationalModel(model ComputationalModel, requireDigest bool) er
 		}
 		edges[edge] = struct{}{}
 	}
-	if len(canonicalStrings(model.EvidenceCIDs)) != len(model.EvidenceCIDs) {
+	if len(sortedUniqueModelStrings(model.EvidenceCIDs)) != len(model.EvidenceCIDs) {
 		return fmt.Errorf("per: computational model evidence references must be unique")
 	}
 	for _, cid := range model.EvidenceCIDs {
@@ -257,4 +257,18 @@ func LoadComputationalModel(snapshot Snapshot, id string) (ComputationalModel, b
 		return ComputationalModel{}, true, err
 	}
 	return model, true, nil
+}
+
+func sortedUniqueModelStrings(values []string) []string {
+	unique := make(map[string]struct{}, len(values))
+	result := make([]string, 0, len(values))
+	for _, value := range values {
+		if _, exists := unique[value]; exists {
+			continue
+		}
+		unique[value] = struct{}{}
+		result = append(result, value)
+	}
+	sort.Strings(result)
+	return result
 }
