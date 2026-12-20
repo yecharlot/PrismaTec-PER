@@ -20,7 +20,7 @@ func testComputationalExecution(model ComputationalModel) ComputationalExecution
 	}
 	execution, err := SealComputationalExecution(ComputationalExecution{
 		SchemaVersion: ComputationalExecutionSchemaVersion,
-		ID: "run-001", Revision: 1, Step: 0, Status: ExecutionRunning,
+		ID:            "run-001", Revision: 1, Step: 0, Status: ExecutionRunning,
 		Neurons: neurons, Synapses: synapses,
 	}, model)
 	if err != nil {
@@ -34,8 +34,8 @@ func TestComputationalExecutionPinsTopologyAndCanonicalizesState(t *testing.T) {
 	execution := testComputationalExecution(model)
 	reordered, err := SealComputationalExecution(ComputationalExecution{
 		SchemaVersion: ComputationalExecutionSchemaVersion,
-		ID: execution.ID, Revision: 1, Step: 0, Status: ExecutionRunning,
-		Neurons: []ComputationalNeuronState{execution.Neurons[2], execution.Neurons[0], execution.Neurons[1]},
+		ID:            execution.ID, Revision: 1, Step: 0, Status: ExecutionRunning,
+		Neurons:  []ComputationalNeuronState{execution.Neurons[2], execution.Neurons[0], execution.Neurons[1]},
 		Synapses: []ComputationalSynapseState{execution.Synapses[1], execution.Synapses[0]},
 	}, model)
 	if err != nil {
@@ -56,7 +56,7 @@ func TestComputationalExecutionPinsTopologyAndCanonicalizesState(t *testing.T) {
 func TestComputationalExecutionRejectsInvalidDynamicStateAndPulses(t *testing.T) {
 	model := testComputationalModel()
 	cases := []struct {
-		name string
+		name   string
 		mutate func(*ComputationalExecution)
 	}{
 		{"non finite membrane", func(e *ComputationalExecution) { e.Neurons[0].MembranePotential = math.Inf(1) }},
@@ -65,10 +65,10 @@ func TestComputationalExecutionRejectsInvalidDynamicStateAndPulses(t *testing.T)
 		{"future last spike", func(e *ComputationalExecution) { e.Neurons[0].LastSpikeStep = e.Step + 1 }},
 		{"unknown synapse", func(e *ComputationalExecution) { e.Synapses[0].SynapseID = "missing" }},
 		{"pulse with zero ttl", func(e *ComputationalExecution) {
-			e.PendingPulses = []ComputationalPulse{{ID:"p1", RequestID:"req", OriginPeerID:"peer", SourceNodeID:"input", TargetNodeID:"hidden", Intensity:0.5}}
+			e.PendingPulses = []ComputationalPulse{{ID: "p1", RequestID: "req", OriginPeerID: "peer", SourceNodeID: "input", TargetNodeID: "hidden", Intensity: 0.5}}
 		}},
 		{"pulse not on topology edge", func(e *ComputationalExecution) {
-			e.PendingPulses = []ComputationalPulse{{ID:"p1", RequestID:"req", OriginPeerID:"peer", SourceNodeID:"input", TargetNodeID:"output", Intensity:0.5, TTL:1}}
+			e.PendingPulses = []ComputationalPulse{{ID: "p1", RequestID: "req", OriginPeerID: "peer", SourceNodeID: "input", TargetNodeID: "output", Intensity: 0.5, TTL: 1}}
 		}},
 	}
 	for _, tc := range cases {
@@ -85,14 +85,20 @@ func TestComputationalExecutionRejectsInvalidDynamicStateAndPulses(t *testing.T)
 func TestComputationalExecutionProposalUsesPERDraftAndPreservesPinnedModel(t *testing.T) {
 	model := testComputationalModel()
 	modelJSON, err := json.Marshal(model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	state := &MutableState{values: map[string]string{
 		computationalModelStateKey(model.ID): string(modelJSON),
 	}}
 	execution := testComputationalExecution(model)
 	proposal, err := NewComputationalExecutionProposal(execution, model)
-	if err != nil { t.Fatal(err) }
-	if err := proposal.Apply(state); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := proposal.Apply(state); err != nil {
+		t.Fatal(err)
+	}
 	snapshot := Snapshot{Version: 1, values: clone(state.values)}
 	loaded, ok, err := LoadComputationalExecution(snapshot, execution.ID)
 	if err != nil || !ok || loaded.ContentDigest != execution.ContentDigest {
@@ -106,10 +112,16 @@ func TestComputationalExecutionProposalUsesPERDraftAndPreservesPinnedModel(t *te
 	updated.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
 	updated.Neurons[0].MembranePotential = 0.2
 	updated, err = SealComputationalExecution(updated, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	updateProposal, err := NewComputationalExecutionProposal(updated, model)
-	if err != nil { t.Fatal(err) }
-	if err := updateProposal.Apply(state); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := updateProposal.Apply(state); err != nil {
+		t.Fatal(err)
+	}
 
 	// The execution embeds its immutable model revision, so later model evolution
 	// does not make the historical execution unrecoverable.
@@ -117,7 +129,9 @@ func TestComputationalExecutionProposalUsesPERDraftAndPreservesPinnedModel(t *te
 	nextModel.Revision = 2
 	nextModel.PreviousDigest = model.ContentDigest
 	nextModel, err = SealComputationalModel(nextModel)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	nextJSON, _ := json.Marshal(nextModel)
 	state.Set(computationalModelStateKey(model.ID), string(nextJSON))
 	latest, ok, err := LoadComputationalExecution(Snapshot{values: clone(state.values)}, execution.ID)
@@ -133,16 +147,24 @@ func TestComputationalExecutionLineageAndTerminalStateAreEnforced(t *testing.T) 
 	state.Set(computationalModelStateKey(model.ID), string(modelJSON))
 	execution := testComputationalExecution(model)
 	first, err := NewComputationalExecutionProposal(execution, model)
-	if err != nil { t.Fatal(err) }
-	if err := first.Apply(state); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Apply(state); err != nil {
+		t.Fatal(err)
+	}
 
 	stale := execution
 	stale.Revision = 2
 	stale.PreviousDigest = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	stale, err = SealComputationalExecution(stale, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	staleProposal, err := NewComputationalExecutionProposal(stale, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := staleProposal.Apply(state); err == nil || !strings.Contains(err.Error(), "lineage is stale") {
 		t.Fatalf("stale execution lineage error = %v", err)
 	}
@@ -152,19 +174,29 @@ func TestComputationalExecutionLineageAndTerminalStateAreEnforced(t *testing.T) 
 	terminal.PreviousDigest = execution.ContentDigest
 	terminal.Status = ExecutionCompleted
 	terminal, err = SealComputationalExecution(terminal, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	terminalProposal, err := NewComputationalExecutionProposal(terminal, model)
-	if err != nil { t.Fatal(err) }
-	if err := terminalProposal.Apply(state); err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := terminalProposal.Apply(state); err != nil {
+		t.Fatal(err)
+	}
 
 	afterTerminal := terminal
 	afterTerminal.Revision = 3
 	afterTerminal.PreviousDigest = terminal.ContentDigest
 	afterTerminal.Step++
 	afterTerminal, err = SealComputationalExecution(afterTerminal, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	afterTerminalProposal, err := NewComputationalExecutionProposal(afterTerminal, model)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := afterTerminalProposal.Apply(state); err == nil || !strings.Contains(err.Error(), "terminal execution") {
 		t.Fatalf("terminal execution update error = %v", err)
 	}
