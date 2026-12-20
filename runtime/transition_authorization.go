@@ -14,15 +14,15 @@ import (
 // The public key is resolved from the verifier's trusted actor-key registry, never from
 // the record itself.
 type TransitionAuthorization struct {
-	Algorithm       string `json:"algorithm"`
+	Algorithm       string  `json:"algorithm"`
 	RootCID         RootCID `json:"root_cid"`
-	TransitionID    string `json:"transition_id"`
-	ActorID         string `json:"actor_id"`
-	Capability      string `json:"capability"`
-	ExpectedVersion uint64 `json:"expected_version"`
-	OperationDigest string `json:"operation_digest"`
-	PayloadDigest   string `json:"payload_digest"`
-	Signature       string `json:"signature"`
+	TransitionID    string  `json:"transition_id"`
+	ActorID         string  `json:"actor_id"`
+	Capability      string  `json:"capability"`
+	ExpectedVersion uint64  `json:"expected_version"`
+	OperationDigest string  `json:"operation_digest"`
+	PayloadDigest   string  `json:"payload_digest"`
+	Signature       string  `json:"signature"`
 }
 
 // TransitionProofAuthenticator verifies signed proposals and their persisted proofs.
@@ -132,8 +132,8 @@ func (a *Ed25519TransitionAuthenticator) AuthenticateTransition(ctx context.Cont
 		ActorID: request.ActorID, Capability: request.Capability,
 		ExpectedVersion: request.ExpectedVersion,
 		OperationDigest: hex.EncodeToString(operationDigest[:]),
-		PayloadDigest: hex.EncodeToString(payloadDigest[:]),
-		Signature: hex.EncodeToString(request.AuthorizationSignature),
+		PayloadDigest:   hex.EncodeToString(payloadDigest[:]),
+		Signature:       hex.EncodeToString(request.AuthorizationSignature),
 	}, nil
 }
 
