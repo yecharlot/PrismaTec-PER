@@ -102,7 +102,7 @@ func SealComputationalExecution(execution ComputationalExecution, model Computat
 	sort.Slice(execution.Synapses, func(i, j int) bool { return execution.Synapses[i].SynapseID < execution.Synapses[j].SynapseID })
 	sort.Slice(execution.PendingPulses, func(i, j int) bool { return execution.PendingPulses[i].ID < execution.PendingPulses[j].ID })
 	execution.ContentDigest = ""
-	if err := execution.validate(model, false); err != nil {
+	if err := execution.validate(false); err != nil {
 		return ComputationalExecution{}, err
 	}
 	digest, err := computationalExecutionDigest(execution)
