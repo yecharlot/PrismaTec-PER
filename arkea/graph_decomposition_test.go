@@ -46,9 +46,13 @@ func graphDecompositionFixture(t *testing.T) (IntellectualGraph, IntellectualNee
 		ID: "audit-transitions", Description: "audits inventory transitions",
 		Contract: "returns audit records for transitions",
 	})
+	fourth := graphAbstractionObject(t, graphRoot, "condition-relation-auditor", "root:source-d", 5, Capability{
+		ID: "audit-condition-relations", Description: "evaluates relation conditions for inventory transitions",
+		Contract: "returns relation and condition audit records",
+	})
 	graph := IntellectualGraph{
 		SchemaVersion: GraphSchemaVersion, RootCID: graphRoot,
-		Objects: []GraphObject{first, second, third},
+		Objects: []GraphObject{first, second, third, fourth},
 	}
 	need := IntellectualNeed{
 		ID:                   "inventory-condition-analysis",
