@@ -185,7 +185,7 @@ func TestIPFSRecoveryRestoresLatestCustodianIdentity(t *testing.T) {
 
 	snapshot := Snapshot{Version: 2, values: map[string]string{"counter": "2"}}
 	request := TransitionRequest{ID: "custody-change", ActorID: "owner"}
-	evidence, err := makeEvidence(entity.Identity().RootCID, request, 1, snapshot, first.Hash)
+	evidence, err := makeEvidence(entity.Identity().RootCID, request, 1, snapshot, first.Hash, "")
 	if err != nil {
 		t.Fatal(err)
 	}
