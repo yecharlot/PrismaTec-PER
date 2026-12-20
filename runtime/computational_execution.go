@@ -86,6 +86,9 @@ type ComputationalExecution struct {
 
 func SealComputationalExecution(execution ComputationalExecution, model ComputationalModel) (ComputationalExecution, error) {
 	execution.ModelSnapshot = model
+	execution.ModelID = model.ID
+	execution.ModelRevision = model.Revision
+	execution.ModelDigest = model.ContentDigest
 	execution.ID = strings.TrimSpace(execution.ID)
 	execution.ModelID = strings.TrimSpace(execution.ModelID)
 	execution.Neurons = append([]ComputationalNeuronState(nil), execution.Neurons...)
