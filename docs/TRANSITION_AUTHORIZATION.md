@@ -1,0 +1,53 @@
+# Root-scoped signed transition authorization
+
+## Contract
+
+PER can require Ed25519 authorization of every transition with
+`Config.RequireSignedTransitions = true`. In this mode, the configured
+`Authenticator` must also implement `TransitionProofAuthenticator`; otherwise
+`NewEntity` fails closed.
+
+A caller constructs a `TransitionRequest`, obtains the exact bytes with
+`TransitionSigningBytes(rootCID, request)`, signs those bytes with the private
+key registered for `ActorID`, and places the resulting signature in
+`AuthorizationSignature`.
+
+The domain-separated signed payload binds:
+
+- the entity `RootCID`;
+- `TransitionID`;
+- `ActorID`;
+- requested `Capability`;
+- `ExpectedVersion`;
+- SHA-256 digest of the JSON-serialized operation.
+
+The verifier resolves the actor's public key from its trusted key registry.
+A key supplied by the request or record is never trusted as its own authority.
+PER still checks the entity's in-memory capability authority and expected
+version independently. A valid signature does not grant a capability.
+
+## Persistence and recovery
+
+Accepted strict-mode transitions persist a `TransitionAuthorization` in the
+same atomic record/outbox write. Its payload digest is included in causal
+`Evidence`, so the evidence hash chain binds the proof reference. Recovery
+re-verifies every proof against the configured trusted actor-key registry and
+rejects missing, altered, cross-root, or invalid signatures.
+
+The signed operation must have a stable JSON representation. Opaque runtime
+values and function closures are not suitable signed operations.
+
+## Migration boundary
+
+The default `RequireSignedTransitions` value remains false to preserve existing
+callers and persisted histories. Such legacy transitions are **not** upgraded
+retroactively and are not cryptographically authenticated by this feature.
+Applications must explicitly enable strict mode and provision trusted actor
+public keys before claiming signed-transition protection. Strict recovery will
+reject legacy records without authorization proofs; operators must not enable
+it against a legacy history without an explicit migration plan.
+
+The current key registry is process configuration. This change does not yet
+implement owner-key bootstrap, signed delegation/rotation/revocation, or
+automatic key discovery across nodes. Those require a separately authenticated
+RootCID authority lifecycle and must not be inferred from ANS owner keys.
