@@ -16,9 +16,9 @@ import (
 var errComputationalExecutionNotFound = errors.New("computational execution not found")
 
 type computationalExecutionPreview struct {
-	Source         string                       `json:"source"`
-	NextExecution  per.ComputationalExecution    `json:"next_execution"`
-	StepResult     per.ComputationalStepResult   `json:"step_result"`
+	Source        string                      `json:"source"`
+	NextExecution per.ComputationalExecution  `json:"next_execution"`
+	StepResult    per.ComputationalStepResult `json:"step_result"`
 }
 
 type computationalExecutionPreviewInput struct {
