@@ -116,3 +116,23 @@ La intención original de actualizaciones dirigidas y actividad en tiempo real s
 ## Primer entregable y alcance de esta rama
 
 Esta rama añade únicamente este documento de integración. No cambia código Go, contratos, almacenamiento, APIs, panel, identidad, configuración de nodos ni `main`. El siguiente cambio de código debe ser un módulo pequeño y aislado, respaldado por contratos y pruebas de compatibilidad definidos aquí.
+
+
+## Estado de implementación — 20 de diciembre de 2026
+
+La secuencia ya no está en la fase de documentación solamente:
+
+1. **Fuentes originales preservadas:** research/original-prismatec/main.go, index.html y Manual Creacion IA.docx permanecen como referencia histórica sin ejecutarse dentro del nodo.
+2. **Simbiosis PER + ARKEA:** integrada en main mediante PR #98. ARKEA dispone de abstracción recursiva, razonamiento, MCP acotado y memoria/grafo intelectual persistente respaldado por PER.
+3. **Modelos computacionales en PER:** PR #99 incorporó topología de nodos, sinapsis, pesos, activaciones, digest y revisiones como estado versionado de la entidad. La escritura requiere model:write y RequestTransition.
+4. **Proyección de modelos en ARKEA:** PR #100 añade la importación incremental de modelos confirmados al grafo intelectual. La proyección conserva RootCID, revisión, digest, versión PER observada y referencias CID de evidencia. Las versiones anteriores del grafo no se sobrescriben.
+
+### Brechas que permanecen abiertas
+
+- La proyección al grafo no ejecuta neuronas ni calcula inferencias.
+- No hay todavía entrenamiento Hebbiano/supervisado reproducible ni actualización de pesos a partir de observaciones.
+- No existe ejecución neuronal distribuida entre nodos ni protocolo de selección/verificación de ejecutores.
+- El panel actual ofrece control de nodo, datos CID, entidades, ANS, LispAI y AOS; aún falta una superficie ARKEA para explorar el grafo intelectual, ver procedencia y operar modelos computacionales.
+- Las primitivas del LispAI original todavía deben reconciliarse una a una con el intérprete actual y con los contratos AOS/Gene. No se restaurará el evaluador monolítico antiguo ni sus efectos directos sobre red/almacenamiento.
+
+La siguiente integración funcional debe conectar el panel y MCP con consultas del grafo ARKEA y del dominio de modelos, en modo de lectura primero. Después se podrá introducir ejecución de inferencia como operación explícita, con entradas versionadas, capacidades, resultado verificable y evidencia, sin convertir un resultado de modelo en una verdad o permiso.
