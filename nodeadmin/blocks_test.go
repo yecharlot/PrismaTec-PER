@@ -78,22 +78,32 @@ func TestAdminBlockExplorerUploadCatalogAndDownload(t *testing.T) {
 
 type testNodeEntitySync struct {
 	store *per.IPFSStore
-	data []byte
+	data  []byte
 }
 
 func (s testNodeEntitySync) ProvideEntity(context.Context, per.RootCID) error { return nil }
-func (s testNodeEntitySync) SyncEntity(context.Context, per.RootCID) (per.EntityManifest, error) { return per.EntityManifest{}, nil }
+func (s testNodeEntitySync) SyncEntity(context.Context, per.RootCID) (per.EntityManifest, error) {
+	return per.EntityManifest{}, nil
+}
 func (s testNodeEntitySync) FetchBlockFromPeer(ctx context.Context, id peer.ID, contentCID string) ([]byte, error) {
-	if id.String() != "12D3KooWDeAXwrrvshXQjgKUQgjUQ1pgV5yyp7oZVB2V6cAX4hrq" { return nil, fmt.Errorf("unexpected peer id") }
+	if id.String() != "12D3KooWDeAXwrrvshXQjgKUQgjUQ1pgV5yyp7oZVB2V6cAX4hrq" {
+		return nil, fmt.Errorf("unexpected peer id")
+	}
 	stored, err := s.store.PutBlock(ctx, s.data)
-	if err != nil { return nil, err }
-	if stored != contentCID { return nil, fmt.Errorf("unexpected requested CID") }
+	if err != nil {
+		return nil, err
+	}
+	if stored != contentCID {
+		return nil, fmt.Errorf("unexpected requested CID")
+	}
 	return append([]byte(nil), s.data...), nil
 }
 
 func TestAdminBlockExplorerRetrievesFromExplicitPERPeer(t *testing.T) {
 	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "peer-blocks"))
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer store.Close()
 	payload := []byte("explicit PER peer transfer test")
 	contentCID, err := per.ContentCID(payload)
@@ -106,7 +116,9 @@ func TestAdminBlockExplorerRetrievesFromExplicitPERPeer(t *testing.T) {
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	server.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK { t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String()) }
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
 	if !strings.Contains(rec.Body.String(), "explicit_per_peer_exchange") || !strings.Contains(rec.Body.String(), contentCID) {
 		t.Fatalf("unexpected result: %s", rec.Body.String())
 	}
