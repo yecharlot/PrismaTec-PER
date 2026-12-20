@@ -272,3 +272,36 @@ func sortedUniqueModelStrings(values []string) []string {
 	sort.Strings(result)
 	return result
 }
+
+
+// ListComputationalModels returns every validated computational model in a
+// committed snapshot, ordered by stable model ID. Corrupt model state fails
+// closed instead of being silently omitted from an ARKEA projection.
+func ListComputationalModels(snapshot Snapshot) ([]ComputationalModel, error) {
+	models := make([]ComputationalModel, 0)
+	for _, key := range snapshot.SortedKeys() {
+		if !strings.HasPrefix(key, computationalModelStatePrefix) {
+			continue
+		}
+		id := strings.TrimPrefix(key, computationalModelStatePrefix)
+		if id == "" {
+			return nil, fmt.Errorf("per: computational model state key has an empty ID")
+		}
+		encoded, exists := snapshot.Value(key)
+		if !exists {
+			return nil, fmt.Errorf("per: computational model state changed during snapshot inspection")
+		}
+		var model ComputationalModel
+		if err := json.Unmarshal([]byte(encoded), &model); err != nil {
+			return nil, fmt.Errorf("per: decode computational model %q: %w", id, err)
+		}
+		if model.ID != id {
+			return nil, fmt.Errorf("per: computational model state key/ID mismatch for %q", id)
+		}
+		if err := model.Validate(); err != nil {
+			return nil, fmt.Errorf("per: computational model %q failed validation: %w", id, err)
+		}
+		models = append(models, model)
+	}
+	return models, nil
+}

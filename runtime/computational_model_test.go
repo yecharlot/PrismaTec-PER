@@ -2,6 +2,7 @@ package per
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
@@ -143,5 +144,58 @@ func TestComputationalModelChangesOnlyThroughPERTransition(t *testing.T) {
 	}
 	if entity.Snapshot().Version != 2 {
 		t.Fatal("rejected stale model changed the entity version")
+	}
+}
+
+
+func TestListComputationalModelsReturnsSortedValidatedSnapshot(t *testing.T) {
+	first := testComputationalModel()
+	first.ID = "z-model"
+	first, err := SealComputationalModel(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := testComputationalModel()
+	second.ID = "a-model"
+	second, err = SealComputationalModel(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstJSON, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondJSON, err := json.Marshal(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot := Snapshot{values: map[string]string{
+		computationalModelStatePrefix + first.ID:  string(firstJSON),
+		computationalModelStatePrefix + second.ID: string(secondJSON),
+		"unrelated.state": "preserved",
+	}}
+	models, err := ListComputationalModels(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(models) != 2 || models[0].ID != "a-model" || models[1].ID != "z-model" {
+		t.Fatalf("models were not returned in stable ID order: %+v", models)
+	}
+	models[0].Nodes[0].ID = "mutated-copy"
+	again, err := ListComputationalModels(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again[0].Nodes[0].ID == "mutated-copy" {
+		t.Fatal("returned model aliases the immutable snapshot")
+	}
+}
+
+func TestListComputationalModelsRejectsCorruptState(t *testing.T) {
+	snapshot := Snapshot{values: map[string]string{
+		computationalModelStatePrefix + "classifier": "{invalid",
+	}}
+	if _, err := ListComputationalModels(snapshot); err == nil {
+		t.Fatal("corrupt computational model state was silently ignored")
 	}
 }

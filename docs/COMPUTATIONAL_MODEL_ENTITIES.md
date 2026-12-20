@@ -24,3 +24,17 @@ Una propuesta rechazada no cambia memoria ni versión. La revisión interna del 
 Este módulo no implementa ejecución neuronal, entrenamiento Hebbiano/supervisado, inferencia local/distribuida, selección de ejecutores, aprendizaje federado ni validación estadística. Tampoco demuestra que un CID referenciado esté disponible o que su contenido sea confiable. Esas capacidades requieren contratos de ejecución y registros de resultados reproducibles, que deberán integrarse por propuestas PER y evaluación ARKEA, nunca por escritura directa.
 
 ARKEA puede descomponer tareas, descubrir composiciones y evaluar hipótesis sobre modelos y resultados; no adquiere autoridad para cambiar pesos. LispAI podrá construir propuestas tipadas, pero la capability y el commit continúan bajo PER.
+
+
+## Proyección en el grafo intelectual ARKEA
+
+PERIntellectualGraph.ImportComputationalModels proyecta los modelos confirmados en el estado de la misma entidad PER como objetos computational-model del grafo intelectual:
+
+- La identidad propietaria sigue siendo el RootCID de la entidad PER; el grafo no crea otra identidad ni otra autoridad.
+- El payload conserva el modelo validado, el RootCID de origen y la versión PER observada al importarlo.
+- El ID lógico del objeto es estable (computational-model:<id>). La versión del objeto del grafo es una secuencia local de proyección; no se confunde con ComputationalModel.Revision ni con la versión PER.
+- Los CIDs de evidencia del modelo se conservan como referencias. Su presencia no demuestra autenticidad, disponibilidad ni verdad.
+- La importación es incremental e idempotente por digest del modelo. Los cambios producen nuevas versiones inmutables; nunca sobrescriben la anterior.
+- La cabeza del grafo solo se hace visible mediante la transición PER autorizada que ya utiliza PERIntellectualGraph.Commit.
+
+Esta integración permite que ARKEA relacione topología, sinapsis, revisiones y evidencia con hipótesis, observaciones y motores intelectuales. Todavía no ejecuta la red neuronal: entrenamiento, inferencia, aprendizaje Hebbiano/supervisado y distribución entre nodos siguen siendo etapas posteriores con contratos y evidencias reproducibles.
