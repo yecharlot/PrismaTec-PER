@@ -50,6 +50,9 @@ type TransitionRequest struct {
 	Operation       TransitionOperation
 	Cognition       *CognitiveRecord
 	AOSDefinition   *AOSManifest
+	// AuthorizationSignature is an Ed25519 signature over TransitionSigningBytes.
+	// It is required when Config.RequireSignedTransitions is enabled.
+	AuthorizationSignature []byte `json:"-"`
 }
 
 // Invariant evaluates a candidate snapshot before it can become committed state.
@@ -68,6 +71,9 @@ type Config struct {
 	Persister     Persister
 	Outbox        OutboxStore
 	Invariants    []Invariant
+	// RequireSignedTransitions makes RootCID-scoped Ed25519 authorization mandatory.
+	// Keep false only for explicitly legacy/test deployments during migration.
+	RequireSignedTransitions bool
 }
 
 // RequestTransition is the sole commit path and the Transition Engine entry point.
