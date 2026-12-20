@@ -2,7 +2,10 @@ package nodeadmin
 
 import (
 	"context"
+	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
 	"net/http/httptest"
 	"path/filepath"
 	"testing"
@@ -66,6 +69,34 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 	}); err != nil {
 		t.Fatal(err)
 	}
+
+	execution, err := per.SealComputationalExecution(per.ComputationalExecution{
+		SchemaVersion: per.ComputationalExecutionSchemaVersion,
+		ID: "inspection-run", Revision: 1, Step: 0, Status: per.ExecutionRunning,
+		Neurons: []per.ComputationalNeuronState{
+			{NodeID: "input", Threshold: 1, LeakRate: 0},
+			{NodeID: "output", Threshold: 0.5, LeakRate: 0},
+		},
+		Synapses: []per.ComputationalSynapseState{{SynapseID: "input-output"}},
+		PendingPulses: []per.ComputationalPulse{{
+			ID: "seed-pulse", RequestID: "request-inspection", OriginPeerID: "peer:origin",
+			SourceNodeID: "input", TargetNodeID: "output", Intensity: 0.6, TTL: 2,
+		}},
+	}, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	executionProposal, err := per.NewComputationalExecutionProposal(execution, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, per.TransitionRequest{
+		ID: "inspection-execution-create", ActorID: "graph-owner",
+		Capability: per.ComputationalExecutionCapability, ExpectedVersion: entity.Snapshot().Version,
+		Operation: executionProposal,
+	}); err != nil {
+		t.Fatal(err)
+	}
 	graphStore, err := arkea.NewPERIntellectualGraph(entity, store, "graph-owner", "arkea:graph:append")
 	if err != nil {
 		t.Fatal(err)
@@ -84,7 +115,7 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 		t.Fatal(err)
 	}
 	if result.RootCID != string(root) || result.EntityVersion != before.Version ||
-		result.ObjectCount != 1 || len(result.ComputationalModels) != 1 {
+		result.ObjectCount != 1 || len(result.ComputationalModels) != 1 || len(result.ComputationalExecutions) != 1 {
 		t.Fatalf("unexpected ARKEA graph inspection: %+v", result)
 	}
 	summary := result.ComputationalModels[0]
@@ -92,6 +123,70 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 		summary.NodeCount != 2 || summary.SynapseCount != 1 ||
 		summary.ContentDigest != model.ContentDigest {
 		t.Fatalf("unexpected computational model summary: %+v", summary)
+	}
+
+	executionSummary := result.ComputationalExecutions[0]
+	if executionSummary.ID != execution.ID || executionSummary.ModelID != model.ID ||
+		executionSummary.Step != 0 || executionSummary.Revision != 1 ||
+		executionSummary.PendingPulseCount != 1 {
+		t.Fatalf("unexpected computational execution summary: %+v", executionSummary)
+	}
+
+	beforePreview, err := store.EntityManifest(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previewBody, _ := json.Marshal(map[string]string{"root_cid": string(root), "execution_id": execution.ID})
+	previewRequest := httptest.NewRequest(http.MethodPost, "/api/v1/arkea/execution/preview-step", bytes.NewReader(previewBody))
+	previewResponse := httptest.NewRecorder()
+	server.handleARKEAExecutionPreviewStep(previewResponse, previewRequest)
+	if previewResponse.Code != http.StatusOK {
+		t.Fatalf("preview status=%d body=%s", previewResponse.Code, previewResponse.Body.String())
+	}
+	var preview computationalExecutionPreview
+	if err := json.Unmarshal(previewResponse.Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Source != "local-persisted-checkpoint" || preview.NextExecution.Step != 1 ||
+		len(preview.StepResult.FiredNodeIDs) != 1 || preview.StepResult.FiredNodeIDs[0] != "output" {
+		t.Fatalf("unexpected persisted execution preview: %+v", preview)
+	}
+
+	// A second preview can continue from the returned in-memory checkpoint without
+	// pretending that the first preview was committed to PER.
+	nextBody, _ := json.Marshal(map[string]any{"execution": preview.NextExecution})
+	nextRequest := httptest.NewRequest(http.MethodPost, "/api/v1/arkea/execution/preview-step", bytes.NewReader(nextBody))
+	nextResponse := httptest.NewRecorder()
+	server.handleARKEAExecutionPreviewStep(nextResponse, nextRequest)
+	if nextResponse.Code != http.StatusOK {
+		t.Fatalf("second preview status=%d body=%s", nextResponse.Code, nextResponse.Body.String())
+	}
+	var nextPreview computationalExecutionPreview
+	if err := json.Unmarshal(nextResponse.Body.Bytes(), &nextPreview); err != nil {
+		t.Fatal(err)
+	}
+	if nextPreview.Source != "supplied-checkpoint" || nextPreview.NextExecution.Step != 2 {
+		t.Fatalf("unexpected chained preview: %+v", nextPreview)
+	}
+
+	encodedRoot, _ := json.Marshal(string(root))
+	encodedExecutionID, _ := json.Marshal(execution.ID)
+	mcpPreview, err := server.callNodeTool(ctx, "per.arkea.execution.preview_step", map[string]json.RawMessage{
+		"root_cid": encodedRoot, "execution_id": encodedExecutionID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mcpValue, ok := mcpPreview.(computationalExecutionPreview); !ok || mcpValue.NextExecution.Step != 1 {
+		t.Fatalf("unexpected MCP execution preview: %#v", mcpPreview)
+	}
+
+	afterPreview, err := store.EntityManifest(ctx, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterPreview.Version != beforePreview.Version || afterPreview.HeadCommitCID != beforePreview.HeadCommitCID {
+		t.Fatal("execution preview changed the persisted PER entity")
 	}
 	after, err := store.EntityManifest(ctx, root)
 	if err != nil {
