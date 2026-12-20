@@ -33,30 +33,45 @@ type computationalModelProjectionSummary struct {
 	SynapseCount  int    `json:"synapse_count"`
 }
 
+type computationalExecutionSummary struct {
+	ID                string                          `json:"id"`
+	ModelID           string                          `json:"model_id"`
+	ModelRevision     uint64                          `json:"model_revision"`
+	Revision          uint64                          `json:"revision"`
+	Step              uint64                          `json:"step"`
+	Status            per.ComputationalExecutionStatus `json:"status"`
+	ContentDigest     string                          `json:"content_digest"`
+	NeuronCount       int                             `json:"neuron_count"`
+	SynapseCount      int                             `json:"synapse_count"`
+	PendingPulseCount int                             `json:"pending_pulse_count"`
+	PendingCauseCount int                             `json:"pending_cause_count"`
+}
+
 type arkeaGraphInspection struct {
 	RootCID             string                                `json:"root_cid"`
 	EntityVersion       uint64                                `json:"entity_version"`
 	ObjectCount         int                                   `json:"object_count"`
 	RelationCount       int                                   `json:"relation_count"`
 	DerivationCount     int                                   `json:"derivation_count"`
-	ComputationalModels []computationalModelProjectionSummary `json:"computational_models"`
-	Graph               arkea.IntellectualGraph               `json:"graph"`
+	ComputationalModels     []computationalModelProjectionSummary `json:"computational_models"`
+	ComputationalExecutions []computationalExecutionSummary       `json:"computational_executions"`
+	Graph                   arkea.IntellectualGraph               `json:"graph"`
 }
 
 // inspectARKEAGraph mounts a locally persisted organism using a deny-all
 // authenticator and an empty authority map. It can reconstruct and inspect
 // committed history, but no caller can use this instance to commit a change.
-func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arkeaGraphInspection, error) {
+func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (*per.Entity, per.EntityManifest, per.RootCID, error) {
 	if s == nil || s.cfg.Store == nil || ctx == nil {
-		return arkeaGraphInspection{}, fmt.Errorf("ARKEA graph inspection is unavailable")
+		return nil, per.EntityManifest{}, "", fmt.Errorf("PER entity inspection is unavailable")
 	}
 	root := per.RootCID(strings.TrimSpace(rawRootCID))
 	if root == "" {
-		return arkeaGraphInspection{}, fmt.Errorf("root_cid is required")
+		return nil, per.EntityManifest{}, "", fmt.Errorf("root_cid is required")
 	}
 	manifest, err := s.cfg.Store.EntityManifest(ctx, root)
 	if err != nil {
-		return arkeaGraphInspection{}, fmt.Errorf("load local PER entity manifest: %w", err)
+		return nil, per.EntityManifest{}, "", fmt.Errorf("load local PER entity manifest: %w", err)
 	}
 	entity, err := per.RecoverEntity(ctx, per.Config{
 		Identity:      per.Identity{RootCID: root},
@@ -66,10 +81,19 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		Outbox:        s.cfg.Store,
 	})
 	if err != nil {
-		return arkeaGraphInspection{}, fmt.Errorf("recover verified PER entity: %w", err)
+		return nil, per.EntityManifest{}, "", fmt.Errorf("recover verified PER entity: %w", err)
 	}
 	if entity.Snapshot().Version != manifest.Version || entity.Identity().RootCID != root {
-		return arkeaGraphInspection{}, fmt.Errorf("PER entity changed while its ARKEA graph was being inspected; retry with a stable snapshot")
+		return nil, per.EntityManifest{}, "", fmt.Errorf("PER entity changed while being inspected; retry with a stable snapshot")
+	}
+	return entity, manifest, root, nil
+}
+
+
+func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arkeaGraphInspection, error) {
+	entity, manifest, root, err := s.recoverReadOnlyEntity(ctx, rawRootCID)
+	if err != nil {
+		return arkeaGraphInspection{}, err
 	}
 	graphStore, err := arkea.NewPERIntellectualGraph(entity, s.cfg.Store, "per-node-read-only", "arkea:graph:read-only")
 	if err != nil {
@@ -103,6 +127,24 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 			ContentDigest: payload.Model.ContentDigest,
 			NodeCount:     len(payload.Model.Nodes),
 			SynapseCount:  len(payload.Model.Synapses),
+		})
+	}
+	executions, err := per.ListComputationalExecutions(entity.Snapshot())
+	if err != nil {
+		return arkeaGraphInspection{}, fmt.Errorf("load validated computational executions: %w", err)
+	}
+	result.ComputationalExecutions = make([]computationalExecutionSummary, 0, len(executions))
+	for _, execution := range executions {
+		pendingCauses := 0
+		for _, neuron := range execution.Neurons {
+			pendingCauses += len(neuron.PendingCauses)
+		}
+		result.ComputationalExecutions = append(result.ComputationalExecutions, computationalExecutionSummary{
+			ID: execution.ID, ModelID: execution.ModelID, ModelRevision: execution.ModelRevision,
+			Revision: execution.Revision, Step: execution.Step, Status: execution.Status,
+			ContentDigest: execution.ContentDigest, NeuronCount: len(execution.Neurons),
+			SynapseCount: len(execution.Synapses), PendingPulseCount: len(execution.PendingPulses),
+			PendingCauseCount: pendingCauses,
 		})
 	}
 	return result, nil
