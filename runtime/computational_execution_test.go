@@ -2,6 +2,7 @@ package per
 
 import (
 	"encoding/json"
+	"math"
 	"strings"
 	"testing"
 )
@@ -58,7 +59,7 @@ func TestComputationalExecutionRejectsInvalidDynamicStateAndPulses(t *testing.T)
 		name string
 		mutate func(*ComputationalExecution)
 	}{
-		{"non finite membrane", func(e *ComputationalExecution) { e.Neurons[0].MembranePotential = 1.0 / 0.0 }},
+		{"non finite membrane", func(e *ComputationalExecution) { e.Neurons[0].MembranePotential = math.Inf(1) }},
 		{"zero threshold", func(e *ComputationalExecution) { e.Neurons[0].Threshold = 0 }},
 		{"leak outside range", func(e *ComputationalExecution) { e.Neurons[0].LeakRate = 1.1 }},
 		{"future last spike", func(e *ComputationalExecution) { e.Neurons[0].LastSpikeStep = e.Step + 1 }},
