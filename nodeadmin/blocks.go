@@ -109,6 +109,13 @@ func (s *Server) retrieveBlockFromPeer(ctx context.Context, contentCID, rawPeerI
 	if private {
 		return nil, per.ErrPrivateBlockRequired
 	}
+	if local, err := s.cfg.Store.GetPublicBlock(ctx, contentCID); err == nil {
+		return map[string]any{
+			"cid": contentCID, "bytes": len(local), "retrieved": false,
+			"source": "already_local", "peer_id": strings.TrimSpace(rawPeerID),
+			"storage_scope": s.blockStorageScope(),
+		}, nil
+	}
 	providerID, err := peer.Decode(strings.TrimSpace(rawPeerID))
 	if err != nil {
 		return nil, fmt.Errorf("invalid peer_id: %w", err)
