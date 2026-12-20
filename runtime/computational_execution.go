@@ -276,6 +276,9 @@ func (proposal ComputationalExecutionProposal) Apply(state *MutableState) error 
 	if err := model.Validate(); err != nil {
 		return fmt.Errorf("per: stored execution model failed validation: %w", err)
 	}
+	if model.ID != execution.ModelID {
+		return fmt.Errorf("per: execution model state key/ID mismatch")
+	}
 	if err := execution.Validate(); err != nil {
 		return err
 	}
