@@ -8,6 +8,7 @@ on:
       - "deploy/render/**"
       - "go.mod"
       - "go.sum"
+      - ".github/workflows/render-per-node-image.yml"
   workflow_dispatch:
 
 permissions:
