@@ -9,9 +9,9 @@ on:
 permissions:
   contents: write
 
-# Serialize main-branch publishing and cancel superseded runs.
+# Keep validation runs separate from an explicitly requested release run.
 concurrency:
-  group: per-vps-static-${{ github.ref }}
+  group: per-vps-static-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
@@ -65,7 +65,8 @@ jobs:
           retention-days: 7
 
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # Publishing is deliberately manual. Dispatch this workflow on main after reviewing the build.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -74,7 +75,7 @@ jobs:
           pattern: per-node-linux-*
           path: dist
           merge-multiple: true
-      - name: Ensure this build is still the current main commit
+      - name: Ensure this manually approved build is still the current main commit
         id: freshness
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,11 +87,11 @@ jobs:
           MAIN_SHA="$(git rev-parse FETCH_HEAD)"
           if [[ "$MAIN_SHA" != "$GITHUB_SHA" ]]; then
             echo "current=false" >> "$GITHUB_OUTPUT"
-            echo "Skipping stale publication: built $GITHUB_SHA, current main is $MAIN_SHA."
+            echo "Refusing publication: built $GITHUB_SHA, current main is $MAIN_SHA. Re-run manually on current main."
           else
             echo "current=true" >> "$GITHUB_OUTPUT"
           fi
-      - name: Update rolling VPS release tag to the exact built commit
+      - name: Publish rolling VPS release tag for the approved main commit
         if: steps.freshness.outputs.current == 'true'
         run: |
           cd release-tag
