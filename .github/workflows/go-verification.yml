@@ -24,6 +24,8 @@ jobs:
         run: go mod tidy
       - name: Run unit tests
         run: go test ./...
+      - name: Repeat computational model and ARKEA graph bridge tests three times
+        run: go test ./runtime ./arkea -run 'Test(ComputationalModel|ListComputationalModels|PERIntellectualGraph.*ComputationalModel)' -count=3
       - name: Run race detector
         run: go test -race ./...
       - name: Run static analysis
