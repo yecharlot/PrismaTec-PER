@@ -178,7 +178,7 @@ func (authority RootAuthorityState) Validate() error {
 	seen := make(map[string]struct{}, len(authority.Delegations))
 	lastID := ""
 	for _, grant := range authority.Delegations {
-		if err := validateRootDelegation(grant); err != nil {
+		if err := validateRootDelegation(grant); err != nil || grant.ActorID == authority.OwnerActorID {
 			return ErrCorruptRecord
 		}
 		if _, exists := seen[grant.ID]; exists || (lastID != "" && grant.ID < lastID) {
@@ -317,7 +317,7 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	newEncoded, newExists := after[RootAuthorityStateKey]
 	if !oldExists || oldEncoded == "" {
 		operation, ok := request.Operation.(BootstrapRootAuthorityOperation)
-		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID { return ErrUnauthorized }
+		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID || operation.RootCID != root || operation.EffectiveVersion != version+1 { return ErrUnauthorized }
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
 			next.RootCID != root || next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
@@ -335,16 +335,30 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations)+1 { return ErrUnauthorized }
 		key, ok := trustedActorKey(authenticator, operation.Delegation.ActorID)
 		if !ok || !bytes.Equal(key, mustDecodeHex(operation.Delegation.PublicKey)) { return ErrUnauthorized }
+		expectedGrant := operation.Delegation
+		expectedGrant.Capabilities = canonicalRootCapabilities(expectedGrant.Capabilities)
 		found := false
-		for _, grant := range next.Delegations { if grant.ID == operation.Delegation.ID && grant.ActorID == operation.Delegation.ActorID { found = true } }
-		if !found || operation.Delegation.ValidFromVersion != version+1 { return ErrUnauthorized }
+		for _, grant := range next.Delegations {
+			if grant.ID == expectedGrant.ID && sameRootDelegation(grant, expectedGrant) {
+				found = true
+			}
+		}
+		if !found || operation.Delegation.ValidFromVersion != version+1 || !preservesRootDelegationsExcept(oldState.Delegations, next.Delegations, operation.Delegation.ID) {
+			return ErrUnauthorized
+		}
 	case RevokeRootCapabilitiesOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRevokeCapability ||
 			next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey || next.OwnerEpoch != oldState.OwnerEpoch ||
 			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations) { return ErrUnauthorized }
 		found := false
-		for _, grant := range next.Delegations { if grant.ID == operation.DelegationID && grant.RevokedAtVersion == version+1 { found = true } }
-		if !found { return ErrUnauthorized }
+		for _, grant := range next.Delegations {
+			if grant.ID == operation.DelegationID && grant.RevokedAtVersion == version+1 {
+				found = true
+			}
+		}
+		if !found || !preservesRootDelegationsExcept(oldState.Delegations, next.Delegations, operation.DelegationID) {
+			return ErrUnauthorized
+		}
 	case RotateRootAuthorityOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRotateCapability ||
 			next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
@@ -401,7 +415,10 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 		for _, grant := range next.Delegations {
 			if !hasRootDelegation(oldState.Delegations, grant.ID) {
 				key, ok := trustedActorKey(authenticator, grant.ActorID)
-				if !ok || !bytes.Equal(key, mustDecodeHex(grant.PublicKey)) || grant.ValidFromVersion != version || grant.ExpiresAfterVersion <= version { return ErrUnauthorized }
+				if !ok || !bytes.Equal(key, mustDecodeHex(grant.PublicKey)) || grant.ValidFromVersion != version || grant.ExpiresAfterVersion <= version ||
+					!preservesRootDelegationsExcept(oldState.Delegations, next.Delegations, grant.ID) {
+					return ErrUnauthorized
+				}
 				return nil
 			}
 		}
@@ -409,7 +426,10 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	if proof.Capability == RootAuthorityRevokeCapability && len(next.Delegations) == len(oldState.Delegations) {
 		for _, grant := range next.Delegations {
 			for _, oldGrant := range oldState.Delegations {
-				if grant.ID == oldGrant.ID && oldGrant.RevokedAtVersion == 0 && grant.RevokedAtVersion == version { return nil }
+				if grant.ID == oldGrant.ID && oldGrant.RevokedAtVersion == 0 && grant.RevokedAtVersion == version &&
+					preservesRootDelegationsExcept(oldState.Delegations, next.Delegations, grant.ID) {
+					return nil
+				}
 			}
 		}
 	}
@@ -430,4 +450,51 @@ func hasRootDelegation(values []RootCapabilityDelegation, id string) bool {
 func mustDecodeHex(value string) []byte {
 	decoded, _ := hex.DecodeString(value)
 	return decoded
+}
+func sameRootDelegation(a, b RootCapabilityDelegation) bool {
+	left, _ := json.Marshal(a)
+	right, _ := json.Marshal(b)
+	return bytes.Equal(left, right)
+}
+
+func preservesRootDelegationsExcept(before, after []RootCapabilityDelegation, exceptID string) bool {
+	if len(after) != len(before)+1 && len(after) != len(before) {
+		return false
+	}
+	for _, prior := range before {
+		found := false
+		for _, current := range after {
+			if current.ID != prior.ID {
+				continue
+			}
+			if current.ID == exceptID {
+				if current.ActorID != prior.ActorID || current.PublicKey != prior.PublicKey ||
+					!sameStringSlice(current.Capabilities, prior.Capabilities) ||
+					current.ValidFromVersion != prior.ValidFromVersion ||
+					current.ExpiresAfterVersion != prior.ExpiresAfterVersion {
+						return false
+				}
+			} else if !sameRootDelegation(current, prior) {
+				return false
+			}
+			found = true
+			break
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+func sameStringSlice(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
