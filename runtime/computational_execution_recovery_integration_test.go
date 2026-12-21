@@ -149,7 +149,7 @@ func TestComputationalExecutionContinuesIdenticallyAfterPERRecovery(t *testing.T
 	store = reopened
 	recovered, err := RecoverEntity(ctx, Config{
 		Identity:      Identity{RootCID: computationalRecoveryRoot, NodeID: "node:recovered", PeerID: "peer:recovered"},
-		Authority:     NewAuthority("owner", nil),
+		Authority:     NewAuthority("owner", map[string][]string{"worker": {ComputationalModelCapability, ComputationalExecutionCapability}}),
 		Authenticator: allowAllAuthenticator{},
 		Persister:     reopened,
 		Outbox:        reopened,
