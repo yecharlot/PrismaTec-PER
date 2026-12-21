@@ -432,3 +432,25 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 		t.Fatalf("new owner state = %q, exists=%v", value, exists)
 	}
 }
+
+func TestStrictModeRejectsPreseededRootAuthorityState(t *testing.T) {
+	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{"owner": publicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = NewEntity(Config{
+		Identity: Identity{RootCID: "root:preseeded-authority"},
+		Initial: map[string]string{RootAuthorityStateKey: ""},
+		Authenticator: authenticator,
+		Persister: &testPersister{outbox: newTestOutbox()},
+		Outbox: newTestOutbox(),
+		RequireSignedTransitions: true,
+	})
+	if !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("strict mode with preseeded authority error = %v, want invalid config", err)
+	}
+}
