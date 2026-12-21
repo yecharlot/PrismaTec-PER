@@ -62,9 +62,13 @@ The default `RequireSignedTransitions` value remains false to preserve existing
 callers and persisted histories. Such legacy transitions are **not** upgraded
 retroactively and are not cryptographically authenticated by this feature.
 Applications must explicitly enable strict mode and provision trusted actor
-public keys before claiming signed-transition protection. Strict recovery accepts a legacy prefix only until the explicit owner-signed
-bootstrap transition. The bootstrap binds the exact previous evidence-head hash;
-all later records require valid proofs. Operators must never silently relabel
-legacy records as authenticated.
+public keys before claiming signed-transition protection. Strict recovery accepts a legacy prefix only when `AllowRootAuthorityBootstrapMigration`
+is explicitly enabled for the migration operation. The bootstrap binds the exact
+previous evidence-head hash; all later records require valid proofs. After bootstrap,
+recovery requires a pinned `RootAuthorityAnchor` created from the bootstrap evidence
+and authority state. The anchor prevents truncation before bootstrap. It does not
+pin the latest post-bootstrap head; freshness against replay of an older valid suffix
+requires a latest-head checkpoint or independent witness/quorum service. Operators
+must never silently relabel legacy records as authenticated.
 
 The current trusted actor-key registry remains process configuration. Strict mode now requires the RootCID authority lifecycle described in `ROOT_AUTHORITY_LIFECYCLE.md`; it does not infer transition authority from ANS owner keys. Nodes must provision the relevant public keys before they can accept or recover strict histories. Automatic distributed key discovery and wall-clock delegation expiry are not implemented; delegation validity uses entity-version intervals for deterministic cross-node verification.
