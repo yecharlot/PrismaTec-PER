@@ -32,9 +32,7 @@ jobs:
         run: |
           test "$(go env GOARCH)" = "${{ matrix.arch }}"
           uname -m
-      - name: Run complete test suite
-        run: go test ./...
-      - name: Repeat feed-forward and computational recovery vectors three times
-        run: go test ./runtime ./arkea -run 'Test(FeedForward|ComputationalModel|ComputationalExecution|AdvanceComputationalExecution)' -count=3
-      - name: Run race detector
-        run: go test -race ./runtime ./arkea
+      - name: Run complete test suite three times
+        run: go test ./... -count=3
+      - name: Run race detector across all packages
+        run: go test -race ./...
