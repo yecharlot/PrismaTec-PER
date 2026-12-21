@@ -78,6 +78,11 @@ type Config struct {
 	// RequireSignedTransitions makes RootCID-scoped Ed25519 authorization mandatory.
 	// Keep false only for explicitly legacy/test deployments during migration.
 	RequireSignedTransitions bool
+	// RootAuthorityAnchor pins the bootstrap record outside the entity history.
+	RootAuthorityAnchor *RootAuthorityAnchor
+	// AllowRootAuthorityBootstrapMigration permits recovery of a legacy prefix only
+	// so an owner can append the explicit signed bootstrap transition.
+	AllowRootAuthorityBootstrapMigration bool
 }
 
 // RequestTransition is the sole commit path and the Transition Engine entry point.
@@ -117,7 +122,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		}
 		authorization = &proof
 	}
-	if !e.authority.allows(request.ActorID, request.Capability) {
+	if e.requireSignedTransitions {
+		if err := authorizeRootAuthorityRequest(e.identity.RootCID, e.version, e.previousEvidence, request, e.state, e.authenticator); err != nil {
+			return Evidence{}, fmt.Errorf("per: root authority rejected transition: %w", err)
+		}
+	} else if !e.authority.allows(request.ActorID, request.Capability) {
 		return Evidence{}, ErrUnauthorized
 	}
 	if request.ExpectedVersion != e.version {
@@ -176,6 +185,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	}
 	if err := validateANSOwnerTransition(e.identity.RootCID, e.version, request, e.state, draft.values); err != nil {
 		return Evidence{}, fmt.Errorf("per: ANS owner authority transition: %w", err)
+	}
+	if e.requireSignedTransitions {
+		if err := validateRootAuthorityMutation(e.identity.RootCID, e.version, e.previousEvidence, request, e.state, draft.values, e.authenticator); err != nil {
+			return Evidence{}, fmt.Errorf("per: root authority mutation rejected: %w", err)
+		}
 	}
 	next := Snapshot{Version: e.version + 1, values: clone(draft.values)}
 	for _, invariant := range e.invariants {

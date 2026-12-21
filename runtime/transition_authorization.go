@@ -101,6 +101,17 @@ func NewEd25519TransitionAuthenticator(keys map[string]ed25519.PublicKey) (*Ed25
 	return &Ed25519TransitionAuthenticator{keys: copied}, nil
 }
 
+func (a *Ed25519TransitionAuthenticator) PublicKeyForActor(actor string) (ed25519.PublicKey, bool) {
+	if a == nil {
+		return nil, false
+	}
+	key, ok := a.keys[actor]
+	if !ok {
+		return nil, false
+	}
+	return append(ed25519.PublicKey(nil), key...), true
+}
+
 func (a *Ed25519TransitionAuthenticator) Authenticate(ctx context.Context, actor string) error {
 	if a == nil || actor == "" {
 		return ErrUnauthorized
