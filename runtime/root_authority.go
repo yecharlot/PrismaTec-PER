@@ -33,15 +33,15 @@ type RootCapabilityDelegation struct {
 
 // RootAuthorityState is the versioned authority state stored inside the PER entity.
 type RootAuthorityState struct {
-	SchemaVersion    uint8                      `json:"schema_version"`
-	RootCID          RootCID                    `json:"root_cid"`
-	OwnerActorID     string                     `json:"owner_actor_id"`
-	OwnerPublicKey   string                     `json:"owner_public_key"`
-	OwnerEpoch       uint64                     `json:"owner_epoch"`
-	BootstrappedAtVersion uint64                `json:"bootstrapped_at_version"`
-	LegacyHeadHash   string                     `json:"legacy_head_hash,omitempty"`
-	UpdatedAtVersion uint64                     `json:"updated_at_version"`
-	Delegations      []RootCapabilityDelegation `json:"delegations,omitempty"`
+	SchemaVersion         uint8                      `json:"schema_version"`
+	RootCID               RootCID                    `json:"root_cid"`
+	OwnerActorID          string                     `json:"owner_actor_id"`
+	OwnerPublicKey        string                     `json:"owner_public_key"`
+	OwnerEpoch            uint64                     `json:"owner_epoch"`
+	BootstrappedAtVersion uint64                     `json:"bootstrapped_at_version"`
+	LegacyHeadHash        string                     `json:"legacy_head_hash,omitempty"`
+	UpdatedAtVersion      uint64                     `json:"updated_at_version"`
+	Delegations           []RootCapabilityDelegation `json:"delegations,omitempty"`
 }
 
 type TrustedActorKeyResolver interface {
@@ -187,7 +187,9 @@ func (authority RootAuthorityState) Validate() error {
 		return ErrCorruptRecord
 	}
 	if authority.BootstrappedAtVersion == 1 {
-		if authority.LegacyHeadHash != "" { return ErrCorruptRecord }
+		if authority.LegacyHeadHash != "" {
+			return ErrCorruptRecord
+		}
 	} else if !validSHA256Hex(authority.LegacyHeadHash) {
 		return ErrCorruptRecord
 	}
