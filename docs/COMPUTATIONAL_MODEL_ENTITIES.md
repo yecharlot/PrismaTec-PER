@@ -68,6 +68,8 @@ Por tanto, el próximo módulo neuronal deberá separar:
 ARKEA podrá descubrir composiciones, planificar consultas y evaluar resultados; no debe convertir por sí solo un resultado de inferencia en verdad ni un éxito declarado en permiso para modificar pesos.
 
 
+La distinción entre dinámica integrate-and-fire y futura inferencia feed-forward, así como la semántica pendiente de las activaciones, está documentada en [NEURONAL_EXECUTION_SEMANTICS.md](NEURONAL_EXECUTION_SEMANTICS.md).
+
 ## Estado dinámico separado
 
 El contrato de checkpoint de ejecución está en [COMPUTATIONAL_EXECUTION_STATE.md](COMPUTATIONAL_EXECUTION_STATE.md). ComputationalExecution conserva potenciales, umbrales, fuga, refractario, contadores sinápticos y pulsos pendientes sin modificar la topología. Cada ejecución fija una copia y digest de su revisión de modelo, de modo que sigue siendo recuperable cuando la entidad publique una topología posterior. La capability model:execute autoriza propuestas de checkpoint; el módulo aún no ejecuta inferencia ni aprendizaje.
