@@ -19,8 +19,9 @@ type computationalModelInferenceRequest struct {
 }
 
 type computationalModelInferenceResponse struct {
-	RootCID       string                           `json:"root_cid"`
-	EntityVersion uint64                           `json:"entity_version"`
+	RootCID               string                           `json:"root_cid"`
+	AuthorityVerification string                           `json:"authority_verification"`
+	EntityVersion         uint64                           `json:"entity_version"`
 	Result        per.ComputationalInferenceResult `json:"result"`
 }
 
@@ -50,7 +51,7 @@ func (s *Server) handleComputationalModelEvaluate(w http.ResponseWriter, r *http
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
-	entity, manifest, root, err := s.recoverReadOnlyEntity(ctx, request.RootCID)
+	entity, manifest, root, authorityVerification, err := s.recoverReadOnlyEntity(ctx, request.RootCID)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 		return
@@ -70,6 +71,6 @@ func (s *Server) handleComputationalModelEvaluate(w http.ResponseWriter, r *http
 		return
 	}
 	writeJSON(w, computationalModelInferenceResponse{
-		RootCID: string(root), EntityVersion: manifest.Version, Result: result,
+		RootCID: string(root), AuthorityVerification: authorityVerification, EntityVersion: manifest.Version, Result: result,
 	})
 }
