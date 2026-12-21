@@ -44,6 +44,43 @@ type RootAuthorityState struct {
 	Delegations           []RootCapabilityDelegation `json:"delegations,omitempty"`
 }
 
+// RootAuthorityAnchor pins the initial owner bootstrap outside the entity history.
+ // It prevents a strict recovery from silently accepting a history truncated before
+ // the owner-authorized bootstrap record.
+type RootAuthorityAnchor struct {
+	RootCID               RootCID `json:"root_cid"`
+	BootstrapVersion      uint64  `json:"bootstrap_version"`
+	BootstrapEvidenceHash string  `json:"bootstrap_evidence_hash"`
+	OwnerActorID          string  `json:"owner_actor_id"`
+	OwnerPublicKey        string  `json:"owner_public_key"`
+}
+
+func NewRootAuthorityAnchor(root RootCID, evidence Evidence, authority RootAuthorityState) (RootAuthorityAnchor, error) {
+	anchor := RootAuthorityAnchor{
+		RootCID: root, BootstrapVersion: authority.BootstrappedAtVersion,
+		BootstrapEvidenceHash: evidence.Hash, OwnerActorID: authority.OwnerActorID,
+		OwnerPublicKey: authority.OwnerPublicKey,
+	}
+	if err := anchor.Validate(); err != nil || evidence.RootCID != root ||
+		evidence.ToVersion != authority.BootstrappedAtVersion || authority.RootCID != root ||
+		authority.Validate() != nil {
+		return RootAuthorityAnchor{}, ErrInvalidProposal
+	}
+	return anchor, nil
+}
+
+func (anchor RootAuthorityAnchor) Validate() error {
+	if anchor.RootCID == "" || anchor.BootstrapVersion == 0 || !validSHA256Hex(anchor.BootstrapEvidenceHash) ||
+		strings.TrimSpace(anchor.OwnerActorID) == "" {
+		return ErrInvalidConfig
+	}
+	key, err := hex.DecodeString(anchor.OwnerPublicKey)
+	if err != nil || len(key) != ed25519.PublicKeySize {
+		return ErrInvalidConfig
+	}
+	return nil
+}
+
 type TrustedActorKeyResolver interface {
 	PublicKeyForActor(string) (ed25519.PublicKey, bool)
 }
