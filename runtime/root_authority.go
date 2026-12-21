@@ -61,7 +61,7 @@ func NewRootAuthorityAnchor(root RootCID, evidence Evidence, authority RootAutho
 		BootstrapEvidenceHash: evidence.Hash, OwnerActorID: authority.OwnerActorID,
 		OwnerPublicKey: authority.OwnerPublicKey,
 	}
-	if err := anchor.Validate(); err != nil || evidence.RootCID != root ||
+	if err := anchor.Validate(); err != nil || evidence.RootCID != root || evidence.AuthorizationDigest == "" ||
 		evidence.ToVersion != authority.BootstrappedAtVersion || authority.RootCID != root ||
 		authority.Validate() != nil {
 		return RootAuthorityAnchor{}, ErrInvalidProposal
