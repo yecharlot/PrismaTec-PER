@@ -40,7 +40,9 @@ func TestDashboardIncludesReadOnlyARKEAGraphExplorer(t *testing.T) {
 		`function renderARKEAGraph(graph)`,
 		`async function inspectARKEAGraph()`,
 		`id="computational-model-graph"`,
+		`id="computational-model-select"`,
 		`function renderComputationalModel(object)`,
+		`function showSelectedComputationalModel()`,
 		"Explorador visual de solo lectura",
 	} {
 		if !strings.Contains(dashboardHTML, required) {
