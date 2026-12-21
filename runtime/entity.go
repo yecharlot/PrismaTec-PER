@@ -25,19 +25,20 @@ import (
 // proposals; snapshots and history are copied on read. This initial reference is local
 // and does not claim to solve leader election or distributed conflicts.
 type Entity struct {
-	mu                sync.Mutex
-	identity          Identity
-	authority         Authority
-	state             map[string]string
-	version           uint64
-	previousEvidence  string
-	history           []Evidence
-	cognitiveHistory  []CognitiveRecord
-	aosDefinitionCID  string
-	authenticator     Authenticator
-	persister         Persister
-	outbox            OutboxStore
-	invariants        []Invariant
+	mu                       sync.Mutex
+	identity                 Identity
+	authority                Authority
+	state                    map[string]string
+	version                  uint64
+	previousEvidence         string
+	history                  []Evidence
+	cognitiveHistory         []CognitiveRecord
+	aosDefinitionCID         string
+	authenticator            Authenticator
+	requireSignedTransitions bool
+	persister                Persister
+	outbox                   OutboxStore
+	invariants               []Invariant
 }
 
 // NewEntity creates an entity only when all trust and durability boundaries are explicit.
@@ -53,16 +54,22 @@ func NewEntity(config Config) (*Entity, error) {
 	if _, ok := config.Persister.(AtomicOutboxPersister); !ok {
 		return nil, ErrInvalidConfig
 	}
+	if config.RequireSignedTransitions {
+		if _, ok := config.Authenticator.(TransitionProofAuthenticator); !ok {
+			return nil, ErrInvalidConfig
+		}
+	}
 
 	state := clone(config.Initial)
 	entity := &Entity{
-		identity:      config.Identity,
-		authority:     config.Authority,
-		state:         state,
-		authenticator: config.Authenticator,
-		persister:     config.Persister,
-		outbox:        config.Outbox,
-		invariants:    append([]Invariant(nil), config.Invariants...),
+		identity:                 config.Identity,
+		authority:                config.Authority,
+		state:                    state,
+		authenticator:            config.Authenticator,
+		requireSignedTransitions: config.RequireSignedTransitions,
+		persister:                config.Persister,
+		outbox:                   config.Outbox,
+		invariants:               append([]Invariant(nil), config.Invariants...),
 	}
 	initial := Snapshot{Version: 0, values: clone(state)}
 	for _, invariant := range entity.invariants {
@@ -107,7 +114,6 @@ func (e *Entity) CognitiveHistory() []CognitiveRecord {
 	}
 	return history
 }
-
 
 // AOSDefinitionCID returns the latest committed declarative definition reference.
 // An empty value means no AOS definition has been committed for this organism.
