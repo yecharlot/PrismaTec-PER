@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"encoding/hex"
 	"strings"
 	"testing"
 )
@@ -17,6 +18,20 @@ type signedSetValueOperation struct {
 func (o signedSetValueOperation) Apply(state *MutableState) error {
 	state.Set(o.Key, o.Value)
 	return nil
+}
+
+func signExpectedTransition(t *testing.T, root RootCID, state map[string]string, request *TransitionRequest, privateKey ed25519.PrivateKey) {
+	t.Helper()
+	expected, err := ExpectedTransitionStateHash(state, request.Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.ExpectedStateHash = expected
+	payload, err := TransitionSigningBytes(root, *request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AuthorizationSignature = ed25519.Sign(privateKey, payload)
 }
 
 type signedRecoveryStore struct{ *testPersister }
@@ -215,5 +230,101 @@ func TestSignedTransitionModeRequiresProofCapableAuthenticator(t *testing.T) {
 	})
 	if !errors.Is(err, ErrInvalidConfig) {
 		t.Fatalf("strict mode without proof verifier error = %v, want invalid config", err)
+	}
+}
+
+func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
+	ownerPublic, ownerPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	delegatePublic, delegatePrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil { t.Fatal(err) }
+	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{
+		"owner": ownerPublic, "delegate": delegatePublic,
+	})
+	if err != nil { t.Fatal(err) }
+	outbox := newTestOutbox()
+	store := &testPersister{outbox: outbox}
+	config := Config{
+		Identity: Identity{RootCID: "root:delegation-lifecycle"},
+		Authority: NewAuthority("owner", nil),
+		Initial: map[string]string{"seed": "0"},
+		Authenticator: authenticator, Persister: store, Outbox: outbox,
+		RequireSignedTransitions: true,
+	}
+	entity, err := NewEntity(config)
+	if err != nil { t.Fatal(err) }
+
+	bootstrap := TransitionRequest{
+		ID: "delegation-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
+		ExpectedVersion: 0,
+		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &bootstrap, ownerPrivate)
+	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil { t.Fatalf("bootstrap: %v", err) }
+
+	grantShort := TransitionRequest{
+		ID: "grant-short", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
+		ExpectedVersion: 1,
+		Operation: GrantRootCapabilitiesOperation{Delegation: RootCapabilityDelegation{
+			ID: "short", ActorID: "delegate", PublicKey: hex.EncodeToString(delegatePublic),
+			Capabilities: []string{"model:write"}, ValidFromVersion: 2, ExpiresAfterVersion: 3,
+		}},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &grantShort, ownerPrivate)
+	if _, err := entity.RequestTransition(context.Background(), grantShort); err != nil { t.Fatalf("grant expiring delegation: %v", err) }
+
+	delegated := TransitionRequest{
+		ID: "delegate-write", ActorID: "delegate", Capability: "model:write",
+		ExpectedVersion: 2, Operation: signedSetValueOperation{Key: "delegated", Value: "accepted"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &delegated, delegatePrivate)
+	if _, err := entity.RequestTransition(context.Background(), delegated); err != nil { t.Fatalf("active delegated transition: %v", err) }
+
+	expired := TransitionRequest{
+		ID: "delegate-after-expiry", ActorID: "delegate", Capability: "model:write",
+		ExpectedVersion: 3, Operation: signedSetValueOperation{Key: "expired", Value: "rejected"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &expired, delegatePrivate)
+	if _, err := entity.RequestTransition(context.Background(), expired); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("expired delegation error = %v, want unauthorized", err)
+	}
+
+	grantLong := TransitionRequest{
+		ID: "grant-long", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
+		ExpectedVersion: 3,
+		Operation: GrantRootCapabilitiesOperation{Delegation: RootCapabilityDelegation{
+			ID: "long", ActorID: "delegate", PublicKey: hex.EncodeToString(delegatePublic),
+			Capabilities: []string{"model:write"}, ValidFromVersion: 4, ExpiresAfterVersion: 10,
+		}},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &grantLong, ownerPrivate)
+	if _, err := entity.RequestTransition(context.Background(), grantLong); err != nil { t.Fatalf("grant revocable delegation: %v", err) }
+
+	revoke := TransitionRequest{
+		ID: "revoke-long", ActorID: "owner", Capability: RootAuthorityRevokeCapability,
+		ExpectedVersion: 4, Operation: RevokeRootCapabilitiesOperation{DelegationID: "long"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &revoke, ownerPrivate)
+	if _, err := entity.RequestTransition(context.Background(), revoke); err != nil { t.Fatalf("revoke delegation: %v", err) }
+
+	afterRevoke := TransitionRequest{
+		ID: "delegate-after-revocation", ActorID: "delegate", Capability: "model:write",
+		ExpectedVersion: 5, Operation: signedSetValueOperation{Key: "revoked", Value: "rejected"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &afterRevoke, delegatePrivate)
+	if _, err := entity.RequestTransition(context.Background(), afterRevoke); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("revoked delegation error = %v, want unauthorized", err)
+	}
+
+	recovered, err := RecoverEntity(context.Background(), config)
+	if err != nil { t.Fatalf("recover authority history: %v", err) }
+	if recovered.Snapshot().Version != 5 {
+		t.Fatalf("recovered version = %d, want 5", recovered.Snapshot().Version)
+	}
+	if _, exists := recovered.Snapshot().Value("expired"); exists {
+		t.Fatal("expired delegate unexpectedly changed state")
+	}
+	if _, exists := recovered.Snapshot().Value("revoked"); exists {
+		t.Fatal("revoked delegate unexpectedly changed state")
 	}
 }
