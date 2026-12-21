@@ -1,0 +1,40 @@
+name: Feed-forward architecture verification
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, 'feat/feed-forward-v2-core']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-tests:
+    name: Native Go tests (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Confirm native architecture
+        run: |
+          test "$(go env GOARCH)" = "${{ matrix.arch }}"
+          uname -m
+      - name: Run complete test suite
+        run: go test ./...
+      - name: Repeat feed-forward and computational recovery vectors three times
+        run: go test ./runtime ./arkea -run 'Test(FeedForward|ComputationalModel|ComputationalExecution|AdvanceComputationalExecution)' -count=3
+      - name: Run race detector
+        run: go test -race ./runtime ./arkea
