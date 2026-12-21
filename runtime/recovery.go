@@ -93,6 +93,12 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		if err := verifyRecord(record); err != nil {
 			return nil, err
 		}
+		if config.RequireSignedTransitions {
+			verifier, ok := config.Authenticator.(TransitionProofAuthenticator)
+			if !ok || verifier.VerifyTransitionAuthorization(ctx, record) != nil {
+				return nil, ErrCorruptRecord
+			}
+		}
 		// Custody and transport identities may legitimately change while RootCID remains stable.
 		identity = record.Identity
 		previous = record.Evidence.Hash
