@@ -393,7 +393,9 @@ func BenchmarkFeedForwardConformanceMedium(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil { b.Fatal(err) }
+		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
@@ -405,6 +407,8 @@ func BenchmarkFeedForwardConformanceMaximum(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil { b.Fatal(err) }
+		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
