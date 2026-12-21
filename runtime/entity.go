@@ -58,6 +58,9 @@ func NewEntity(config Config) (*Entity, error) {
 		if _, ok := config.Authenticator.(TransitionProofAuthenticator); !ok {
 			return nil, ErrInvalidConfig
 		}
+		if _, ok := config.Authenticator.(TrustedActorKeyResolver); !ok {
+			return nil, ErrInvalidConfig
+		}
 	}
 
 	state := clone(config.Initial)
