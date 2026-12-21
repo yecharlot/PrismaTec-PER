@@ -19,9 +19,9 @@ type computationalModelInferenceRequest struct {
 }
 
 type computationalModelInferenceResponse struct {
-	RootCID        string                           `json:"root_cid"`
-	EntityVersion  uint64                           `json:"entity_version"`
-	Result         per.ComputationalInferenceResult `json:"result"`
+	RootCID       string                           `json:"root_cid"`
+	EntityVersion uint64                           `json:"entity_version"`
+	Result        per.ComputationalInferenceResult `json:"result"`
 }
 
 // handleComputationalModelEvaluate evaluates a locally persisted model without
