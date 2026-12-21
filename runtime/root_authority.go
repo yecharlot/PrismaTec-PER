@@ -69,6 +69,34 @@ func NewRootAuthorityAnchor(root RootCID, evidence Evidence, authority RootAutho
 	return anchor, nil
 }
 
+func verifyRootAuthorityAnchor(records []Record, anchor RootAuthorityAnchor) error {
+	if err := anchor.Validate(); err != nil {
+		return err
+	}
+	for _, record := range records {
+		if record.Evidence.ToVersion != anchor.BootstrapVersion {
+			continue
+		}
+		if record.Identity.RootCID != anchor.RootCID || record.Evidence.Hash != anchor.BootstrapEvidenceHash ||
+			record.Authorization == nil || record.Authorization.Capability != RootAuthorityBootstrapCapability ||
+			record.Authorization.ActorID != anchor.OwnerActorID {
+			return ErrCorruptRecord
+		}
+		encoded, exists := record.Snapshot.values[RootAuthorityStateKey]
+		if !exists {
+			return ErrCorruptRecord
+		}
+		var authority RootAuthorityState
+		if json.Unmarshal([]byte(encoded), &authority) != nil || authority.Validate() != nil ||
+			authority.RootCID != anchor.RootCID || authority.BootstrappedAtVersion != anchor.BootstrapVersion ||
+			authority.OwnerActorID != anchor.OwnerActorID || authority.OwnerPublicKey != anchor.OwnerPublicKey {
+			return ErrCorruptRecord
+		}
+		return nil
+	}
+	return ErrCorruptRecord
+}
+
 func (anchor RootAuthorityAnchor) Validate() error {
 	if anchor.RootCID == "" || anchor.BootstrapVersion == 0 || !validSHA256Hex(anchor.BootstrapEvidenceHash) ||
 		strings.TrimSpace(anchor.OwnerActorID) == "" {
