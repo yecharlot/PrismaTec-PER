@@ -241,7 +241,7 @@ func TestFeedForwardConformanceActivationsAndCanonicalization(t *testing.T) {
 		input      float64
 		want       string
 	}{
-		{ActivationIdentity, -0.0, "0"},
+		{ActivationIdentity, math.Copysign(0, -1), "0"},
 		{ActivationReLU, -7, "0"},
 		{ActivationReLU, 7, "7"},
 		{ActivationSigmoid, 0, "0.5"},
