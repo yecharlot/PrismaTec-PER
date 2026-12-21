@@ -123,6 +123,18 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		}
 	}
 
+	if config.RequireSignedTransitions {
+		_, hasAuthority := records[len(records)-1].Snapshot.values[RootAuthorityStateKey]
+		if config.RootAuthorityAnchor != nil {
+			if !hasAuthority || verifyRootAuthorityAnchor(records, *config.RootAuthorityAnchor) != nil {
+				return nil, ErrCorruptRecord
+			}
+		} else if hasAuthority {
+			return nil, ErrInvalidConfig
+		} else if !config.AllowRootAuthorityBootstrapMigration {
+			return nil, ErrInvalidConfig
+		}
+	}
 	last := records[len(records)-1]
 	entity.identity = identity
 	entity.state = last.Snapshot.Data()
