@@ -2,11 +2,11 @@
 
 ## Trust anchor
 
-Strict signed-transition mode requires an explicit RootCID authority bootstrap as the first committed transition.
+Strict signed-transition mode requires an explicit RootCID authority bootstrap before any new strict-mode mutation. For a new entity this is the first committed transition. For an existing legacy entity, it is an owner-signed migration transition after the legacy history.
 
-The bootstrap operation carries the owner actor ID and Ed25519 public key, but that key is not trusted because it appears in the operation. It must already be present in the node's trusted `Ed25519TransitionAuthenticator` actor-key registry. PER checks that the proposed owner key exactly matches that trusted key, verifies the owner signature over the RootCID-scoped transition, and commits the initial authority state through `Entity.RequestTransition`.
+The bootstrap operation carries the owner actor ID and Ed25519 public key, plus the exact previous evidence-head hash when adopting a legacy history. That key is not trusted because it appears in the operation. It must already be present in the node's trusted `Ed25519TransitionAuthenticator` actor-key registry. PER checks that the proposed owner key exactly matches that trusted key, verifies the owner signature over the RootCID-scoped transition, and commits the initial authority state through `Entity.RequestTransition`.
 
-The authority state is stored under `prismatec:root-authority:v1` inside the entity snapshot. It includes the RootCID, owner actor/key, owner epoch, authority-state version, and ordered delegation records. The signed expected-state hash binds this authority state to the transition proof and causal evidence.
+The authority state is stored under `prismatec:root-authority:v1` inside the entity snapshot. It includes the RootCID, owner actor/key, owner epoch, bootstrap version, adopted legacy-head hash, authority-state version, and ordered delegation records. The signed expected-state hash binds this authority state to the transition proof and causal evidence.
 
 No normal strict-mode transition is accepted before bootstrap. The node's process configuration remains the external trust anchor; a public key embedded only in a record is never accepted as self-authenticating.
 
@@ -33,7 +33,7 @@ Delegates can perform only the capabilities listed in their grant. They cannot b
 
 ## Recovery and node configuration
 
-Strict recovery walks the complete ordered PER history. For each record it:
+Strict recovery walks the complete ordered PER history. A pre-bootstrap prefix may contain legacy records without authorization proofs; it is checked for ordinary CID/state/evidence-chain integrity but is explicitly not treated as cryptographically authenticated. The bootstrap transition must sign the exact previous evidence head and resulting state, adopting that legacy state under the pinned owner key. After bootstrap, every record must carry a valid strict proof. For each record it:
 
 1. verifies the CID/state/evidence chain;
 2. verifies the Ed25519 transition proof and signed resulting-state hash;
