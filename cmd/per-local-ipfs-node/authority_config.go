@@ -54,7 +54,7 @@ func rootAuthorityTrustFromEnv() (per.TransitionProofAuthenticator, map[string]p
 		return nil, nil, fmt.Errorf("RootCID authority anchors file must be a non-empty JSON object of RootCIDs to anchors")
 	}
 	for root, anchor := range anchors {
-		if err := anchor.Validate(); err != nil || anchor.RootCID != per.RootCID(strings.TrimSpace(root)) {
+		if root == "" || root != strings.TrimSpace(root) || anchor.Validate() != nil || anchor.RootCID != per.RootCID(root) {
 			return nil, nil, fmt.Errorf("invalid RootCID authority anchor for %q", root)
 		}
 		trustedOwnerKey, exists := keys[anchor.OwnerActorID]
