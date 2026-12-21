@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -50,6 +51,9 @@ type TransitionRequest struct {
 	Operation       TransitionOperation
 	Cognition       *CognitiveRecord
 	AOSDefinition   *AOSManifest
+	// ExpectedStateHash is the SHA-256 digest of the candidate state. Signed proposals
+	// must include it so the owner signature authorizes the exact state to be committed.
+	ExpectedStateHash string
 	// AuthorizationSignature is an Ed25519 signature over TransitionSigningBytes.
 	// It is required when Config.RequireSignedTransitions is enabled.
 	AuthorizationSignature []byte `json:"-"`
@@ -159,6 +163,16 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	draft := &MutableState{values: clone(e.state)}
 	if err := request.Operation.Apply(draft); err != nil {
 		return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
+	}
+	if authorization != nil {
+		stateJSON, err := json.Marshal(draft.values)
+		if err != nil {
+			return Evidence{}, fmt.Errorf("per: hash signed candidate state: %w", err)
+		}
+		stateDigest := sha256.Sum256(stateJSON)
+		if hex.EncodeToString(stateDigest[:]) != authorization.ExpectedStateHash {
+			return Evidence{}, ErrUnauthorized
+		}
 	}
 	if err := validateANSOwnerTransition(e.identity.RootCID, e.version, request, e.state, draft.values); err != nil {
 		return Evidence{}, fmt.Errorf("per: ANS owner authority transition: %w", err)
