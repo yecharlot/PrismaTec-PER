@@ -249,7 +249,8 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 		t.Fatal(err)
 	}
 	outbox := newTestOutbox()
-	store := &testPersister{outbox: outbox}
+	base := &testPersister{outbox: outbox}
+	store := signedRecoveryStore{testPersister: base}
 	config := Config{
 		Identity:      Identity{RootCID: "root:delegation-lifecycle"},
 		Authority:     NewAuthority("owner", nil),
@@ -365,7 +366,8 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 		t.Fatal(err)
 	}
 	outbox := newTestOutbox()
-	store := &testPersister{outbox: outbox}
+	base := &testPersister{outbox: outbox}
+	store := signedRecoveryStore{testPersister: base}
 	config := Config{
 		Identity:      Identity{RootCID: "root:owner-rotation"},
 		Authority:     NewAuthority("owner", nil),
@@ -390,7 +392,7 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 	rotate := TransitionRequest{
 		ID: "rotate-owner-key", ActorID: "owner", Capability: RootAuthorityRotateCapability,
 		ExpectedVersion: 1,
-		Operation:       RotateRootAuthorityOperation{OwnerActorID: "owner-next", OwnerPublicKey: nextPublic},
+		Operation:       RotateRootAuthorityOperation{EffectiveVersion: 2, OwnerActorID: "owner-next", OwnerPublicKey: nextPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &rotate, ownerPrivate)
 	if _, err := entity.RequestTransition(context.Background(), rotate); err != nil {
