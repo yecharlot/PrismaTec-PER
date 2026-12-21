@@ -50,6 +50,8 @@ El motor actual no actualiza pesos, no entrena modelos, no calcula gradientes, n
 La evaluación de activaciones declaradas, aprendizaje, expiración/reintento alternativo de pulsos y ejecución distribuida requieren contratos, algoritmos y pruebas separados. Ningún resultado declarado como exitoso concede por sí mismo autoridad para cambiar el modelo.
 
 
+La decisión de no mezclar activaciones feed-forward con la dinámica temporal integrate-and-fire se recoge en [NEURONAL_EXECUTION_SEMANTICS.md](NEURONAL_EXECUTION_SEMANTICS.md).
+
 ## Causas acumuladas
 
 El estado de cada neurona conserva RequestID, OriginPeerID y TTL de las señales que contribuyeron al potencial todavía no disparado. Esto evita perder la procedencia cuando una neurona acumula potencial durante varios pasos. Las causas duplicadas por la misma solicitud y origen se consolidan conservando el TTL más restrictivo. El motor las consume al disparar y las propaga a las sinapsis salientes.
