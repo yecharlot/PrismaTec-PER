@@ -275,7 +275,7 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	grantShort := TransitionRequest{
 		ID: "grant-short", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
 		ExpectedVersion: 1,
-		Operation: GrantRootCapabilitiesOperation{Delegation: RootCapabilityDelegation{
+		Operation: GrantRootCapabilitiesOperation{EffectiveVersion: 2, Delegation: RootCapabilityDelegation{
 			ID: "short", ActorID: "delegate", PublicKey: hex.EncodeToString(delegatePublic),
 			Capabilities: []string{"model:write"}, ValidFromVersion: 2, ExpiresAfterVersion: 3,
 		}},
@@ -306,7 +306,7 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	grantLong := TransitionRequest{
 		ID: "grant-long", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
 		ExpectedVersion: 3,
-		Operation: GrantRootCapabilitiesOperation{Delegation: RootCapabilityDelegation{
+		Operation: GrantRootCapabilitiesOperation{EffectiveVersion: 4, Delegation: RootCapabilityDelegation{
 			ID: "long", ActorID: "delegate", PublicKey: hex.EncodeToString(delegatePublic),
 			Capabilities: []string{"model:write"}, ValidFromVersion: 4, ExpiresAfterVersion: 10,
 		}},
@@ -318,7 +318,7 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 
 	revoke := TransitionRequest{
 		ID: "revoke-long", ActorID: "owner", Capability: RootAuthorityRevokeCapability,
-		ExpectedVersion: 4, Operation: RevokeRootCapabilitiesOperation{DelegationID: "long"},
+		ExpectedVersion: 4, Operation: RevokeRootCapabilitiesOperation{EffectiveVersion: 5, DelegationID: "long"},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &revoke, ownerPrivate)
 	if _, err := entity.RequestTransition(context.Background(), revoke); err != nil {
