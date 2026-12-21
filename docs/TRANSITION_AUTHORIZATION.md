@@ -61,7 +61,4 @@ public keys before claiming signed-transition protection. Strict recovery will
 reject legacy records without authorization proofs; operators must not enable
 it against a legacy history without an explicit migration plan.
 
-The current key registry is process configuration. This change does not yet
-implement owner-key bootstrap, signed delegation/rotation/revocation, or
-automatic key discovery across nodes. Those require a separately authenticated
-RootCID authority lifecycle and must not be inferred from ANS owner keys.
+The current trusted actor-key registry remains process configuration. Strict mode now requires the RootCID authority lifecycle described in `ROOT_AUTHORITY_LIFECYCLE.md`; it does not infer transition authority from ANS owner keys. Nodes must provision the relevant public keys before they can accept or recover strict histories. Automatic distributed key discovery and wall-clock delegation expiry are not implemented; delegation validity uses entity-version intervals for deterministic cross-node verification.
