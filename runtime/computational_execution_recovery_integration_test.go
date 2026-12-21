@@ -92,7 +92,7 @@ func advanceAndCommitComputationalExecution(t *testing.T, ctx context.Context, e
 	return next, result
 }
 
-func runUninterruptedComputationalExecution(t *testing.T) ComputationalExecution {
+func runUninterruptedComputationalExecution(t *testing.T) (ComputationalExecution, ComputationalStepResult) {
 	t.Helper()
 	ctx := context.Background()
 	store, entity := newComputationalRecoveryEntity(t, filepath.Join(t.TempDir(), "uninterrupted"))
@@ -106,7 +106,7 @@ func runUninterruptedComputationalExecution(t *testing.T) ComputationalExecution
 	if !containsString(second.FiredNodeIDs, "output") {
 		t.Fatalf("second step did not fire output neuron: %v", second.FiredNodeIDs)
 	}
-	return execution
+	return execution, second
 }
 
 func containsString(values []string, target string) bool {
@@ -185,12 +185,13 @@ func TestComputationalExecutionContinuesIdenticallyAfterPERRecovery(t *testing.T
 			recovered.Snapshot().Version, len(recovered.History()))
 	}
 
-	uninterrupted := runUninterruptedComputationalExecution(t)
+	uninterrupted, uninterruptedResult := runUninterruptedComputationalExecution(t)
 	if resumed.ContentDigest != uninterrupted.ContentDigest {
 		t.Fatalf("recovered continuation diverged: digest=%s uninterrupted=%s",
 			resumed.ContentDigest, uninterrupted.ContentDigest)
 	}
-	if resumedResult.Step != uninterrupted.Step || resumedResult.ContentDigest == "" {
+	if resumedResult.Step != uninterrupted.Step || resumedResult.ContentDigest == "" ||
+		resumedResult.ContentDigest != uninterruptedResult.ContentDigest {
 		t.Fatalf("resumed result is incomplete: %+v", resumedResult)
 	}
 }
