@@ -71,4 +71,33 @@ func TestRootAuthorityTrustFromEnvRejectsIncompleteOrMismatchedTrust(t *testing.
 	if _, _, err := rootAuthorityTrustFromEnv(); err == nil {
 		t.Fatal("incomplete trust configuration was accepted")
 	}
+
+	trustedPublic, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchorPublic, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keysPath, []byte(`{"owner":"`+hex.EncodeToString(trustedPublic)+`"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	root := per.RootCID("root:mismatched-owner-key")
+	anchor := per.RootAuthorityAnchor{
+		RootCID: root, BootstrapVersion: 1, BootstrapEvidenceHash: strings.Repeat("b", 64),
+		OwnerActorID: "owner", OwnerPublicKey: hex.EncodeToString(anchorPublic),
+	}
+	anchorsJSON, err := json.Marshal(map[string]per.RootAuthorityAnchor{string(root): anchor})
+	if err != nil {
+		t.Fatal(err)
+	}
+	anchorsPath := filepath.Join(dir, "authority-anchors.json")
+	if err := os.WriteFile(anchorsPath, anchorsJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PER_ROOT_AUTHORITY_ANCHORS_FILE", anchorsPath)
+	if _, _, err := rootAuthorityTrustFromEnv(); err == nil {
+		t.Fatal("anchor owner key absent from trusted registry was accepted")
+	}
 }
