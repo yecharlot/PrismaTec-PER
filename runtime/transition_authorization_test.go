@@ -297,6 +297,20 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	untrustedOwnerKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	untrustedBootstrap := TransitionRequest{
+		ID: "bootstrap-untrusted-owner-key", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
+		ExpectedVersion: 0,
+		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: untrustedOwnerKey},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &untrustedBootstrap, ownerPrivate)
+	if _, err := entity.RequestTransition(context.Background(), untrustedBootstrap); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("self-asserted owner key error = %v, want unauthorized", err)
+	}
+
 	bootstrap := TransitionRequest{
 		ID: "delegation-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
@@ -320,6 +334,15 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &grantShort, ownerPrivate)
 	if _, err := entity.RequestTransition(context.Background(), grantShort); err != nil {
 		t.Fatalf("grant expiring delegation: %v", err)
+	}
+
+	delegateAuthorityAttempt := TransitionRequest{
+		ID: "delegate-attempts-revoke", ActorID: "delegate", Capability: RootAuthorityRevokeCapability,
+		ExpectedVersion: 2, Operation: RevokeRootCapabilitiesOperation{EffectiveVersion: 3, DelegationID: "short"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &delegateAuthorityAttempt, delegatePrivate)
+	if _, err := entity.RequestTransition(context.Background(), delegateAuthorityAttempt); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("delegate authority mutation error = %v, want unauthorized", err)
 	}
 
 	delegated := TransitionRequest{
