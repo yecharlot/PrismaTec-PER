@@ -8,7 +8,7 @@ The bootstrap operation carries the owner actor ID and Ed25519 public key, plus 
 
 The authority state is stored under `prismatec:root-authority:v1` inside the entity snapshot. It includes the RootCID, owner actor/key, owner epoch, bootstrap version, adopted legacy-head hash, authority-state version, and ordered delegation records. The signed expected-state hash binds this authority state to the transition proof and causal evidence.
 
-No normal strict-mode transition is accepted before bootstrap. The node's process configuration remains the external trust anchor; a public key embedded only in a record is never accepted as self-authenticating.
+No normal strict-mode transition is accepted before bootstrap. The node's process configuration remains the external actor-key trust anchor; a public key embedded only in a record is never accepted as self-authenticating. Strict recovery also requires a `RootAuthorityAnchor` pinned outside the entity history. Build it from the bootstrap evidence and authority state with `NewRootAuthorityAnchor`, then store it in trusted node configuration. This prevents a history truncated before the bootstrap record from silently falling back to an unbootstrapped legacy prefix. `AllowRootAuthorityBootstrapMigration` is an explicit temporary recovery mode for adopting a legacy prefix; disable it after bootstrap and pin the anchor.
 
 ## Owner operations
 
@@ -41,7 +41,7 @@ Strict recovery walks the complete ordered PER history. A pre-bootstrap prefix m
 4. checks that the actor key matches the trusted registry and was owner/delegate-authorized at that historical version;
 5. validates bootstrap, delegation, revocation, and owner-rotation transitions.
 
-Every node that must verify a strict entity needs the owner key and any delegate keys needed to verify its history. Retain prior owner keys in the trusted registry so historical signatures remain verifiable after rotation. The current implementation does not discover or distribute trusted keys automatically.
+Every node that must verify a strict entity needs the bootstrap anchor, owner key, and any delegate keys needed to verify its history. Retain prior owner keys in the trusted registry so historical signatures remain verifiable after rotation. The current implementation does not discover or distribute trusted keys automatically. The bootstrap anchor prevents rollback to a prefix before bootstrap, but it does not pin the latest post-bootstrap head: an older, internally valid post-bootstrap prefix can still be replayed. Detecting that requires a latest-head checkpoint or independent witness/quorum freshness service, which remains a production gap.
 
 ## Migration and compatibility
 
