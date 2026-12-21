@@ -19,12 +19,23 @@ The domain-separated signed payload binds:
 - `ActorID`;
 - requested `Capability`;
 - `ExpectedVersion`;
-- SHA-256 digest of the JSON-serialized operation.
+- SHA-256 digest of the JSON-serialized operation;
+- SHA-256 digest of the exact candidate state after applying the operation;
+- digest of transition metadata (cognition and optional AOS definition).
 
 The verifier resolves the actor's public key from its trusted key registry.
 A key supplied by the request or record is never trusted as its own authority.
 PER still checks the entity's in-memory capability authority and expected
 version independently. A valid signature does not grant a capability.
+
+Before signing, the caller computes the candidate state hash with
+`ExpectedTransitionStateHash(currentSnapshot.Data(), operation)` and sets it on
+`TransitionRequest.ExpectedStateHash`. PER independently executes the operation
+on an isolated draft and rejects the proposal if the resulting state hash differs.
+The persisted proof records that expected hash; recovery compares it with the
+recorded state hash. This prevents a valid operation signature from being paired
+with a different committed state. Cognition and AOS definition metadata are also
+digested into the signed payload and checked during recovery.
 
 ## Persistence and recovery
 
@@ -34,8 +45,11 @@ same atomic record/outbox write. Its payload digest is included in causal
 re-verifies every proof against the configured trusted actor-key registry and
 rejects missing, altered, cross-root, or invalid signatures.
 
-The signed operation must have a stable JSON representation. Opaque runtime
-values and function closures are not suitable signed operations.
+The signed operation must have a stable JSON representation and deterministic,
+side-effect-free `Apply` behavior. `ExpectedTransitionStateHash` previews the
+operation against an isolated copy, and PER applies it again at commit; operations
+must therefore be safe to evaluate more than once. Opaque runtime values and
+function closures are not suitable signed operations.
 
 ## Migration boundary
 
