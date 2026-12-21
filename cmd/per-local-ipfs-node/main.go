@@ -302,6 +302,13 @@ func run() error {
 		} else {
 			log.Printf("PER_ENTITY_SYNC_RECOVERY=enabled custody_policy=root_scoped_allowlist")
 		}
+		transitionAuthenticator, rootAuthorityAnchors, err := rootAuthorityTrustFromEnv()
+		if err != nil {
+			return fmt.Errorf("configure strict RootCID authority verification: %w", err)
+		}
+		if transitionAuthenticator != nil {
+			log.Printf("PER_ROOT_AUTHORITY_VERIFICATION=enabled roots=%d", len(rootAuthorityAnchors))
+		}
 		admin, err := nodeadmin.New(nodeadmin.Config{
 			Host: h, Router: router, Store: store, Entity: adminEntity,
 			PublicCIDProber: communication, PublicBlockFetcher: publicFetcher, EntitySync: entitySync,
@@ -309,6 +316,7 @@ func run() error {
 			ActorID: nodeadmin.ControlActorID, DataDir: dataDir,
 			StorageMode: storageMode, DHTStorageMode: dhtMode,
 			AdminToken: adminToken, MCPToken: mcpToken,
+			TransitionAuthenticator: transitionAuthenticator, RootAuthorityAnchors: rootAuthorityAnchors,
 			AllowedOrigin: strings.TrimSpace(os.Getenv("PER_ADMIN_ALLOWED_ORIGIN")),
 			StartedAt:     time.Now().UTC(),
 		})
