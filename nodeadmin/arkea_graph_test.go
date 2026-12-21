@@ -213,3 +213,66 @@ func TestARKEAGraphHandlerRequiresRootCIDAndUsesReadOnlyInspector(t *testing.T) 
 		t.Fatalf("missing RootCID status=%d, want 400", response.Code)
 	}
 }
+
+func TestARKEAGraphInspectionListsModelsBeforeARKEAProjection(t *testing.T) {
+	ctx := context.Background()
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "arkea-model-catalog"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	rootValue, err := per.ContentCID([]byte("nodeadmin-model-catalog-without-projection"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := per.RootCID(rootValue)
+	entity, err := per.NewEntity(per.Config{
+		Identity:      per.Identity{RootCID: root, NodeID: "node:test", PeerID: "peer:test"},
+		Authority:     per.NewAuthority("model-owner", nil),
+		Authenticator: arkeaGraphTestAuthenticator{},
+		Persister:     store,
+		Outbox:        store,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	model, err := per.SealComputationalModel(per.ComputationalModel{
+		SchemaVersion: per.ComputationalModelSchemaVersion,
+		ID:            "unprojected-model",
+		Revision:      1,
+		Nodes: []per.ComputationalNode{
+			{ID: "input", Role: per.ComputationalInput, Activation: per.ActivationIdentity},
+			{ID: "output", Role: per.ComputationalOutput, Activation: per.ActivationSigmoid},
+		},
+		Synapses: []per.ComputationalSynapse{{ID: "edge", From: "input", To: "output", Weight: 0.25}},
+		EvidenceCIDs: []string{"bafk-test-model-catalog-evidence"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proposal, err := per.NewComputationalModelProposal(model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(ctx, per.TransitionRequest{
+		ID: "create-unprojected-model", ActorID: "model-owner",
+		Capability: per.ComputationalModelCapability, ExpectedVersion: 0,
+		Operation: proposal,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	server := &Server{cfg: Config{Store: store}}
+	result, err := server.inspectARKEAGraph(ctx, string(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.ObjectCount != 0 || len(result.ComputationalModels) != 1 || len(result.ComputationalModelDetails) != 1 {
+		t.Fatalf("model catalog unexpectedly depends on ARKEA projection: %+v", result)
+	}
+	if result.ComputationalModels[0].ID != model.ID || result.ComputationalModels[0].GraphVersion != 0 ||
+		result.ComputationalModelDetails[0].ContentDigest != model.ContentDigest {
+		t.Fatalf("unexpected unprojected model catalog: %+v", result)
+	}
+}
