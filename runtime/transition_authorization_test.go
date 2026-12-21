@@ -604,3 +604,38 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 		t.Fatalf("legacy state after adoption = %q, exists=%v", value, exists)
 	}
 }
+
+func TestLegacyModeCannotCreateOrRecoverRootAuthorityState(t *testing.T) {
+	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{"owner": publicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox := newTestOutbox()
+	store := &testPersister{outbox: outbox}
+	config := Config{
+		Identity: Identity{RootCID: "root:legacy-authority-bypass"},
+		Authority: NewAuthority("owner", nil),
+		Authenticator: authenticator, Persister: store, Outbox: outbox,
+	}
+	entity, err := NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := entity.RequestTransition(context.Background(), TransitionRequest{
+		ID: "legacy-authority-injection", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: RootAuthorityStateKey, Value: "{}"},
+	}); !errors.Is(err, ErrStrictAuthorityRequired) {
+		t.Fatalf("legacy authority injection error = %v, want strict authority required", err)
+	}
+	if entity.Snapshot().Version != 0 {
+		t.Fatal("legacy authority injection changed entity version")
+	}
+	config.Initial = map[string]string{RootAuthorityStateKey: "{}"}
+	if _, err := NewEntity(config); !errors.Is(err, ErrStrictAuthorityRequired) {
+		t.Fatalf("legacy preseeded authority error = %v, want strict authority required", err)
+	}
+}
