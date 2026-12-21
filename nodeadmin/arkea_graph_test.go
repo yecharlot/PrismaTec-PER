@@ -245,7 +245,7 @@ func TestARKEAGraphInspectionListsModelsBeforeARKEAProjection(t *testing.T) {
 			{ID: "input", Role: per.ComputationalInput, Activation: per.ActivationIdentity},
 			{ID: "output", Role: per.ComputationalOutput, Activation: per.ActivationSigmoid},
 		},
-		Synapses: []per.ComputationalSynapse{{ID: "edge", From: "input", To: "output", Weight: 0.25}},
+		Synapses:     []per.ComputationalSynapse{{ID: "edge", From: "input", To: "output", Weight: 0.25}},
 		EvidenceCIDs: []string{"bafk-test-model-catalog-evidence"},
 	})
 	if err != nil {
