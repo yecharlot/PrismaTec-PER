@@ -81,6 +81,7 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 	history := make([]Evidence, 0, len(records))
 	cognitiveHistory := make([]CognitiveRecord, 0)
 	var previous string
+	previousState := clone(config.Initial)
 	var identity Identity
 	for index, record := range records {
 		version := uint64(index + 1)
@@ -99,9 +100,15 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 				return nil, ErrCorruptRecord
 			}
 		}
+		if config.RequireSignedTransitions {
+			if err := verifyRootAuthorityRecord(config.Identity.RootCID, version, previousState, record, config.Authenticator); err != nil {
+				return nil, fmt.Errorf("%w: root authority history at version %d: %v", ErrCorruptRecord, version, err)
+			}
+		}
 		// Custody and transport identities may legitimately change while RootCID remains stable.
 		identity = record.Identity
 		previous = record.Evidence.Hash
+		previousState = record.Snapshot.Data()
 		for _, invariant := range entity.invariants {
 			if err := invariant(record.Snapshot); err != nil {
 				return nil, fmt.Errorf("%w: recovered version %d violates invariant: %v", ErrCorruptRecord, version, err)
