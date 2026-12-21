@@ -17,7 +17,7 @@ func newComputationalRecoveryEntity(t *testing.T, path string) (*IPFSStore, *Ent
 	}
 	entity, err := NewEntity(Config{
 		Identity:      Identity{RootCID: computationalRecoveryRoot, NodeID: "node:execution-test", PeerID: "peer:execution-test"},
-		Authority:     NewAuthority("owner", nil),
+		Authority:     NewAuthority("owner", map[string][]string{"worker": {ComputationalModelCapability, ComputationalExecutionCapability}}),
 		Authenticator: allowAllAuthenticator{},
 		Persister:     store,
 		Outbox:        store,
@@ -37,7 +37,7 @@ func createCommittedComputationalExecution(t *testing.T, ctx context.Context, en
 		t.Fatal(err)
 	}
 	if _, err := entity.RequestTransition(ctx, TransitionRequest{
-		ID: "model-create", ActorID: "owner", Capability: ComputationalModelCapability,
+		ID: "model-create", ActorID: "worker", Capability: ComputationalModelCapability,
 		ExpectedVersion: 0, Operation: modelProposal,
 	}); err != nil {
 		t.Fatalf("commit model: %v", err)
@@ -64,7 +64,7 @@ func createCommittedComputationalExecution(t *testing.T, ctx context.Context, en
 		t.Fatal(err)
 	}
 	if _, err := entity.RequestTransition(ctx, TransitionRequest{
-		ID: "execution-create", ActorID: "owner", Capability: ComputationalExecutionCapability,
+		ID: "execution-create", ActorID: "worker", Capability: ComputationalExecutionCapability,
 		ExpectedVersion: entity.Snapshot().Version, Operation: proposal,
 	}); err != nil {
 		t.Fatalf("commit initial execution: %v", err)
@@ -84,7 +84,7 @@ func advanceAndCommitComputationalExecution(t *testing.T, ctx context.Context, e
 	}
 	if _, err := entity.RequestTransition(ctx, TransitionRequest{
 		ID: "execution-step-" + strconv.FormatUint(next.Step, 10),
-		ActorID: "owner", Capability: ComputationalExecutionCapability,
+		ActorID: "worker", Capability: ComputationalExecutionCapability,
 		ExpectedVersion: entity.Snapshot().Version, Operation: proposal,
 	}); err != nil {
 		t.Fatalf("commit execution step %d: %v", next.Step, err)
