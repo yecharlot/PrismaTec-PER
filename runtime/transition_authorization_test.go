@@ -70,6 +70,18 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 		}
 		return ed25519.Sign(privateKey, payload)
 	}
+	unbootstrapped := TransitionRequest{
+		ID: "write-before-root-bootstrap", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "premature", Value: "denied"},
+	}
+	unbootstrapped.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, unbootstrapped.Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unbootstrapped.AuthorizationSignature = sign(config.Identity.RootCID, unbootstrapped)
+	if _, err := entity.RequestTransition(context.Background(), unbootstrapped); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("pre-bootstrap transition error = %v, want unauthorized", err)
+	}
 	bootstrap := TransitionRequest{
 		ID: "signed-root-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
