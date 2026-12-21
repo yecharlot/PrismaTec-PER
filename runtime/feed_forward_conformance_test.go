@@ -230,6 +230,9 @@ func TestFeedForwardConformanceGoldenVector(t *testing.T) {
 	if result.Algorithm != "ieee754-f64-canonical-12-v1" || result.Digest == "" {
 		t.Fatalf("incomplete result metadata: %+v", result)
 	}
+	if want := "a7eb3186d674021e9a0931e49a725414b5d5f26d9fb2c1fd17b96bd8e3491cf8"; result.Digest != want {
+		t.Fatalf("cross-architecture golden digest changed: got %s want %s", result.Digest, want)
+	}
 }
 
 func TestFeedForwardConformanceActivationsAndCanonicalization(t *testing.T) {
