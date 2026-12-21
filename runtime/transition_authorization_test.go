@@ -216,9 +216,11 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 		t.Fatal(err)
 	}
 	bootstrap.AuthorizationSignature = ed25519.Sign(privateKey, bootstrapPayload)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+	bootstrapEvidence, err := entity.RequestTransition(context.Background(), bootstrap)
+	if err != nil {
 		t.Fatalf("bootstrap root authority: %v", err)
 	}
+	config.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, config.Identity.RootCID, bootstrapEvidence, entity.Snapshot())
 	request := TransitionRequest{
 		ID: "recover-signed-1", ActorID: "owner", Capability: "write",
 		ExpectedVersion: 1, Operation: signedSetValueOperation{Key: "v", Value: "1"},
