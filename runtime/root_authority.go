@@ -75,13 +75,17 @@ func (o BootstrapRootAuthorityOperation) Apply(state *MutableState) error {
 // GrantRootCapabilitiesOperation adds one bounded delegation. Authority-changing
 // operations can only be issued by the current root owner.
 type GrantRootCapabilitiesOperation struct {
-	Delegation RootCapabilityDelegation
+	EffectiveVersion uint64
+	Delegation       RootCapabilityDelegation
 }
 
 func (o GrantRootCapabilitiesOperation) Apply(state *MutableState) error {
 	current, err := loadRootAuthorityState(state)
 	if err != nil {
 		return err
+	}
+	if o.EffectiveVersion <= current.UpdatedAtVersion {
+		return ErrInvalidProposal
 	}
 	grant := o.Delegation
 	grant.Capabilities = canonicalRootCapabilities(grant.Capabilities)
@@ -93,14 +97,18 @@ func (o GrantRootCapabilitiesOperation) Apply(state *MutableState) error {
 			return ErrInvalidProposal
 		}
 	}
+	if grant.ValidFromVersion != o.EffectiveVersion {
+		return ErrInvalidProposal
+	}
 	current.Delegations = append(current.Delegations, grant)
-	current.UpdatedAtVersion++
+	current.UpdatedAtVersion = o.EffectiveVersion
 	sort.Slice(current.Delegations, func(i, j int) bool { return current.Delegations[i].ID < current.Delegations[j].ID })
 	return storeRootAuthorityState(state, current)
 }
 
 type RevokeRootCapabilitiesOperation struct {
-	DelegationID string
+	EffectiveVersion uint64
+	DelegationID     string
 }
 
 func (o RevokeRootCapabilitiesOperation) Apply(state *MutableState) error {
@@ -108,10 +116,13 @@ func (o RevokeRootCapabilitiesOperation) Apply(state *MutableState) error {
 	if err != nil {
 		return err
 	}
+	if o.EffectiveVersion <= current.UpdatedAtVersion {
+		return ErrInvalidProposal
+	}
 	for i := range current.Delegations {
 		if current.Delegations[i].ID == o.DelegationID && current.Delegations[i].RevokedAtVersion == 0 {
-			current.Delegations[i].RevokedAtVersion = current.UpdatedAtVersion + 1
-			current.UpdatedAtVersion++
+			current.Delegations[i].RevokedAtVersion = o.EffectiveVersion
+			current.UpdatedAtVersion = o.EffectiveVersion
 			return storeRootAuthorityState(state, current)
 		}
 	}
@@ -119,8 +130,9 @@ func (o RevokeRootCapabilitiesOperation) Apply(state *MutableState) error {
 }
 
 type RotateRootAuthorityOperation struct {
-	OwnerActorID   string
-	OwnerPublicKey ed25519.PublicKey
+	EffectiveVersion uint64
+	OwnerActorID     string
+	OwnerPublicKey   ed25519.PublicKey
 }
 
 func (o RotateRootAuthorityOperation) Apply(state *MutableState) error {
@@ -128,13 +140,13 @@ func (o RotateRootAuthorityOperation) Apply(state *MutableState) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(o.OwnerActorID) == "" || o.OwnerActorID == current.OwnerActorID || len(o.OwnerPublicKey) != ed25519.PublicKeySize || current.OwnerEpoch == ^uint64(0) {
+	if strings.TrimSpace(o.OwnerActorID) == "" || o.OwnerActorID == current.OwnerActorID || len(o.OwnerPublicKey) != ed25519.PublicKeySize || current.OwnerEpoch == ^uint64(0) || o.EffectiveVersion <= current.UpdatedAtVersion {
 		return ErrInvalidProposal
 	}
 	current.OwnerActorID = o.OwnerActorID
 	current.OwnerPublicKey = hex.EncodeToString(o.OwnerPublicKey)
 	current.OwnerEpoch++
-	current.UpdatedAtVersion++
+	current.UpdatedAtVersion = o.EffectiveVersion
 	return storeRootAuthorityState(state, current)
 }
 
@@ -307,15 +319,15 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 	}
 	switch request.Operation.(type) {
 	case GrantRootCapabilitiesOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityDelegateCapability {
+		if operation, ok := request.Operation.(GrantRootCapabilitiesOperation); !ok || operation.EffectiveVersion != version+1 || operation.Delegation.ValidFromVersion != version+1 || request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityDelegateCapability {
 			return ErrUnauthorized
 		}
 	case RevokeRootCapabilitiesOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRevokeCapability {
+		if operation, ok := request.Operation.(RevokeRootCapabilitiesOperation); !ok || operation.EffectiveVersion != version+1 || request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRevokeCapability {
 			return ErrUnauthorized
 		}
 	case RotateRootAuthorityOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRotateCapability {
+		if operation, ok := request.Operation.(RotateRootAuthorityOperation); !ok || operation.EffectiveVersion != version+1 || request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRotateCapability {
 			return ErrUnauthorized
 		}
 	default:
@@ -354,7 +366,7 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	case GrantRootCapabilitiesOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityDelegateCapability ||
 			next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey || next.OwnerEpoch != oldState.OwnerEpoch ||
-			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations)+1 {
+			next.UpdatedAtVersion != version+1 || operation.EffectiveVersion != version+1 || len(next.Delegations) != len(oldState.Delegations)+1 {
 			return ErrUnauthorized
 		}
 		key, ok := trustedActorKey(authenticator, operation.Delegation.ActorID)
@@ -375,7 +387,7 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	case RevokeRootCapabilitiesOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRevokeCapability ||
 			next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey || next.OwnerEpoch != oldState.OwnerEpoch ||
-			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations) {
+			next.UpdatedAtVersion != version+1 || operation.EffectiveVersion != version+1 || len(next.Delegations) != len(oldState.Delegations) {
 			return ErrUnauthorized
 		}
 		found := false
@@ -390,7 +402,7 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	case RotateRootAuthorityOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRotateCapability ||
 			next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
-			next.OwnerEpoch != oldState.OwnerEpoch+1 || next.UpdatedAtVersion != version+1 ||
+			next.OwnerEpoch != oldState.OwnerEpoch+1 || next.UpdatedAtVersion != version+1 || operation.EffectiveVersion != version+1 ||
 			!sameRootDelegations(oldState.Delegations, next.Delegations) {
 			return ErrUnauthorized
 		}
