@@ -14,17 +14,17 @@ import (
 // The public key is resolved from the verifier's trusted actor-key registry, never from
 // the record itself.
 type TransitionAuthorization struct {
-	Algorithm       string  `json:"algorithm"`
-	RootCID         RootCID `json:"root_cid"`
-	TransitionID    string  `json:"transition_id"`
-	ActorID         string  `json:"actor_id"`
-	Capability      string  `json:"capability"`
+	Algorithm         string  `json:"algorithm"`
+	RootCID           RootCID `json:"root_cid"`
+	TransitionID      string  `json:"transition_id"`
+	ActorID           string  `json:"actor_id"`
+	Capability        string  `json:"capability"`
 	ExpectedVersion   uint64  `json:"expected_version"`
 	OperationDigest   string  `json:"operation_digest"`
 	ExpectedStateHash string  `json:"expected_state_hash"`
 	MetadataDigest    string  `json:"metadata_digest"`
 	PayloadDigest     string  `json:"payload_digest"`
-	Signature       string  `json:"signature"`
+	Signature         string  `json:"signature"`
 }
 
 // TransitionProofAuthenticator verifies signed proposals and their persisted proofs.
@@ -37,12 +37,12 @@ type TransitionProofAuthenticator interface {
 }
 
 type transitionSigningPayload struct {
-	Domain          string  `json:"domain"`
-	RootCID         RootCID `json:"root_cid"`
-	TransitionID    string  `json:"transition_id"`
-	ActorID         string  `json:"actor_id"`
-	Capability      string  `json:"capability"`
-	ExpectedVersion uint64  `json:"expected_version"`
+	Domain            string  `json:"domain"`
+	RootCID           RootCID `json:"root_cid"`
+	TransitionID      string  `json:"transition_id"`
+	ActorID           string  `json:"actor_id"`
+	Capability        string  `json:"capability"`
+	ExpectedVersion   uint64  `json:"expected_version"`
 	OperationDigest   string  `json:"operation_digest"`
 	ExpectedStateHash string  `json:"expected_state_hash"`
 	MetadataDigest    string  `json:"metadata_digest"`
@@ -149,7 +149,7 @@ func (a *Ed25519TransitionAuthenticator) AuthenticateTransition(ctx context.Cont
 		ExpectedStateHash: request.ExpectedStateHash,
 		MetadataDigest:    metadataDigest,
 		PayloadDigest: hex.EncodeToString(payloadDigest[:]),
-		Signature:       hex.EncodeToString(request.AuthorizationSignature),
+		Signature:     hex.EncodeToString(request.AuthorizationSignature),
 	}, nil
 }
 
@@ -185,7 +185,7 @@ func (a *Ed25519TransitionAuthenticator) VerifyTransitionAuthorization(ctx conte
 	signingBytes, err := json.Marshal(transitionSigningPayload{
 		Domain: transitionAuthorizationDomain, RootCID: proof.RootCID,
 		TransitionID: proof.TransitionID, ActorID: proof.ActorID,
-		Capability: proof.Capability, ExpectedVersion:   proof.ExpectedVersion,
+		Capability: proof.Capability, ExpectedVersion: proof.ExpectedVersion,
 		OperationDigest:   proof.OperationDigest,
 		ExpectedStateHash: proof.ExpectedStateHash,
 		MetadataDigest:    proof.MetadataDigest,
@@ -227,7 +227,7 @@ func ExpectedTransitionStateHash(initial map[string]string, operation Transition
 func transitionMetadataDigest(cognition *CognitiveRecord, definition *AOSManifest) (string, error) {
 	metadata, err := json.Marshal(struct {
 		Cognition *CognitiveRecord `json:"cognition,omitempty"`
-		AOS *AOSManifest `json:"aos_definition,omitempty"`
+		AOS       *AOSManifest     `json:"aos_definition,omitempty"`
 	}{Cognition: cognition, AOS: definition})
 	if err != nil {
 		return "", fmt.Errorf("%w: transition metadata is not serializable: %v", ErrInvalidProposal, err)
