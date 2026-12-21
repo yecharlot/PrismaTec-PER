@@ -53,3 +53,19 @@ La evaluación de activaciones declaradas, aprendizaje, expiración/reintento al
 ## Causas acumuladas
 
 El estado de cada neurona conserva RequestID, OriginPeerID y TTL de las señales que contribuyeron al potencial todavía no disparado. Esto evita perder la procedencia cuando una neurona acumula potencial durante varios pasos. Las causas duplicadas por la misma solicitud y origen se consolidan conservando el TTL más restrictivo. El motor las consume al disparar y las propaga a las sinapsis salientes.
+
+## Prueba de ciclo completo y recuperación
+
+La prueba de integración `TestComputationalExecutionContinuesIdenticallyAfterPERRecovery` recorre el límite de persistencia real del adaptador Pebble:
+
+1. confirma un modelo con `model:write`;
+2. confirma una ejecución inicial con estímulo y `model:execute`;
+3. calcula y confirma un checkpoint neuronal;
+4. cierra el almacén, lo vuelve a abrir y reconstruye la entidad mediante `RecoverEntity`;
+5. carga la ejecución desde el snapshot recuperado, avanza otro paso y confirma el checkpoint;
+6. compara digest del checkpoint y del resultado con una ejecución de control que no se interrumpió.
+
+El escenario comprueba continuidad de RootCID, versión/historial PER, digest y estado dinámico, y que la ejecución recuperada continúa de forma determinista. La prueba usa dos almacenes Pebble locales aislados; no prueba caída abrupta del proceso, pérdida eléctrica, corrupción física, recuperación entre máquinas ni ejecución neuronal distribuida.
+
+Se ejecuta tres veces en la verificación de Go:
+`go test ./runtime -run 'Test(ComputationalExecution|AdvanceComputationalExecution|ComputationalModel)' -count=3`.
