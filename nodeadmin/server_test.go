@@ -39,7 +39,7 @@ func TestDashboardIncludesReadOnlyARKEAGraphExplorer(t *testing.T) {
 		`id="arkea-object-detail"`,
 		`function renderARKEAGraph(graph)`,
 		`async function inspectARKEAGraph()`,
-			"Explorador visual de solo lectura",
+		"Explorador visual de solo lectura",
 	} {
 		if !strings.Contains(dashboardHTML, required) {
 			t.Errorf("dashboard is missing ARKEA graph explorer element %q", required)
