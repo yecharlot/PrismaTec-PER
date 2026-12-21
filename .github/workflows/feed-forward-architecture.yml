@@ -37,9 +37,12 @@ jobs:
       - name: Run race detector across all packages
         run: go test -race ./...
       - name: Benchmark feed-forward conformance at three sizes
-        run: go test ./runtime -run=^$ -bench=^BenchmarkFeedForwardConformance -benchmem -benchtime=1x
+        run: go test ./runtime -run=^$ -bench='^BenchmarkFeedForward(Conformance|Prepared|Prepare)' -benchmem -benchtime=1x
       - name: Profile maximum graph allocation sources
         run: |
           profile="$(mktemp)"
           go test ./runtime -run=^$ -bench=^BenchmarkFeedForwardConformanceMaximum$ -benchmem -benchtime=1x -memprofile="$profile" -memprofilerate=1
           go tool pprof -top -alloc_space -focus='evaluateFeedForwardConformance' "$profile"
+          prepared_profile="$(mktemp)"
+          go test ./runtime -run=^$ -bench=^BenchmarkFeedForwardPreparedMaximum$ -benchmem -benchtime=1x -memprofile="$prepared_profile" -memprofilerate=1
+          go tool pprof -top -alloc_space -focus='evaluatePreparedFeedForwardConformance' "$prepared_profile"
