@@ -10,13 +10,13 @@ import (
 // ffPreparedConformanceModel is an experiment-only owned snapshot. Its slices
 // and indexes are constructed from a private copy and are never exposed.
 type ffPreparedConformanceModel struct {
-	modelDigest  string
-	nodes        []ComputationalNode
-	order        []int
-	edges        []ffPreparedEdge
-	incoming     []ffEdgeRange
-	inputIDs     []string
-	inputIndexes []int
+	modelDigest   string
+	nodes         []ComputationalNode
+	order         []int
+	edges         []ffPreparedEdge
+	incoming      []ffEdgeRange
+	inputIDs      []string
+	inputIndexes  []int
 	outputIndexes []int
 }
 
@@ -45,9 +45,9 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 
 	prepared := ffPreparedConformanceModel{
 		modelDigest: owned.ContentDigest,
-		nodes: owned.Nodes,
-		order: make([]int, 0, len(plan.NodeOrder)),
-		incoming: make([]ffEdgeRange, len(owned.Nodes)),
+		nodes:       owned.Nodes,
+		order:       make([]int, 0, len(plan.NodeOrder)),
+		incoming:    make([]ffEdgeRange, len(owned.Nodes)),
 	}
 	nodeIndex := make(map[string]int, len(owned.Nodes))
 	for i, node := range prepared.nodes {
@@ -84,7 +84,7 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 	prepared.edges = make([]ffPreparedEdge, len(edges))
 	for i, edge := range edges {
 		prepared.edges[i] = ffPreparedEdge{
-			from: nodeIndex[edge.From],
+			from:   nodeIndex[edge.From],
 			weight: edge.Weight,
 		}
 	}
@@ -159,15 +159,15 @@ func evaluatePreparedFeedForwardConformance(model ffPreparedConformanceModel, in
 	for _, index := range model.outputIndexes {
 		outputs = append(outputs, ffConformanceValue{
 			NodeID: model.nodes[index].ID,
-			Value: values[index],
+			Value:  values[index],
 		})
 	}
 	result := ffConformanceResult{
 		ModelDigest: model.modelDigest,
-		Profile: FeedForwardProfile,
-		Algorithm: FeedForwardNumericAlgorithm,
+		Profile:     FeedForwardProfile,
+		Algorithm:   FeedForwardNumericAlgorithm,
 		InputDigest: inputDigest,
-		Outputs: outputs,
+		Outputs:     outputs,
 	}
 	result.Digest, err = ffDigest(result)
 	return result, err
@@ -223,10 +223,10 @@ func TestFeedForwardPreparedPlanRejectsInvalidInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, inputs := range map[string]map[string]float64{
-		"missing": {"input-a": 1},
-		"unknown": {"input-a": 1, "input-b": 2, "extra": 3},
-		"nan": {"input-a": math.NaN(), "input-b": 0},
-		"infinity": {"input-a": math.Inf(1), "input-b": 0},
+		"missing":      {"input-a": 1},
+		"unknown":      {"input-a": 1, "input-b": 2, "extra": 3},
+		"nan":          {"input-a": math.NaN(), "input-b": 0},
+		"infinity":     {"input-a": math.Inf(1), "input-b": 0},
 		"out-of-range": {"input-a": 1e6 + 1, "input-b": 0},
 	} {
 		t.Run(name, func(t *testing.T) {
