@@ -15,7 +15,7 @@ No normal strict-mode transition is accepted before bootstrap. The node's proces
 - **Bootstrap**: one-time initialization at entity version zero; creates owner epoch one.
 - **Delegate**: owner grants one actor a public key and a finite capability set. The delegate key must also be pinned in the node's trusted actor-key registry.
 - **Revoke**: owner marks a delegation revoked at the next entity version. The grant remains in history, preserving auditability.
-- **Rotate**: current owner signs a transition that changes owner actor/key and increments the owner epoch. The new key must be pinned in the trusted registry before rotation is accepted.
+- **Rotate**: current owner signs a transition that changes owner actor/key and increments the owner epoch. Rotation uses a new actor ID so the trusted registry can retain the historical key and add the new key without ambiguity. The new key must be pinned in the trusted registry before rotation is accepted.
 
 All these changes are ordinary typed PER operations and pass through `RequestTransition`; there is no parallel authority database or direct state mutation path.
 
