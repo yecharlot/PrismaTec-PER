@@ -148,8 +148,8 @@ func (a *Ed25519TransitionAuthenticator) AuthenticateTransition(ctx context.Cont
 		OperationDigest:   hex.EncodeToString(operationDigest[:]),
 		ExpectedStateHash: request.ExpectedStateHash,
 		MetadataDigest:    metadataDigest,
-		PayloadDigest: hex.EncodeToString(payloadDigest[:]),
-		Signature:     hex.EncodeToString(request.AuthorizationSignature),
+		PayloadDigest:     hex.EncodeToString(payloadDigest[:]),
+		Signature:         hex.EncodeToString(request.AuthorizationSignature),
 	}, nil
 }
 
