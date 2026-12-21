@@ -51,9 +51,12 @@ func SealFeedForwardModelV2(model FeedForwardModelV2) (FeedForwardModelV2, error
 	model.Nodes = append([]ComputationalNode(nil), model.Nodes...)
 	model.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
 	model.EvidenceCIDs = append([]string(nil), model.EvidenceCIDs...)
+	if len(sortedUniqueModelStrings(model.EvidenceCIDs)) != len(model.EvidenceCIDs) {
+		return FeedForwardModelV2{}, fmt.Errorf("per: feed-forward v2 evidence references must be unique")
+	}
 	sort.Slice(model.Nodes, func(i, j int) bool { return model.Nodes[i].ID < model.Nodes[j].ID })
 	sort.Slice(model.Synapses, func(i, j int) bool { return model.Synapses[i].ID < model.Synapses[j].ID })
-	model.EvidenceCIDs = sortedUniqueModelStrings(model.EvidenceCIDs)
+	sort.Strings(model.EvidenceCIDs)
 	model.ContentDigest = ""
 	if _, err := ValidateFeedForwardModelV2(model); err != nil {
 		return FeedForwardModelV2{}, err
@@ -252,6 +255,12 @@ func ValidateFeedForwardModelV2(model FeedForwardModelV2) (FeedForwardPlan, erro
 
 func feedForwardModelV2Digest(model FeedForwardModelV2) (string, error) {
 	model.ContentDigest = ""
+	model.Nodes = append([]ComputationalNode(nil), model.Nodes...)
+	model.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
+	model.EvidenceCIDs = append([]string(nil), model.EvidenceCIDs...)
+	sort.Slice(model.Nodes, func(i, j int) bool { return model.Nodes[i].ID < model.Nodes[j].ID })
+	sort.Slice(model.Synapses, func(i, j int) bool { return model.Synapses[i].ID < model.Synapses[j].ID })
+	sort.Strings(model.EvidenceCIDs)
 	encoded, err := json.Marshal(model)
 	if err != nil { return "", err }
 	sum := sha256.Sum256(encoded)
