@@ -33,11 +33,21 @@ La copia del modelo dentro del checkpoint es intencional: una ejecución debe se
 - Una ejecución nueva debe fijar la revisión de modelo que está actualmente confirmada en la entidad.
 - Las actualizaciones posteriores conservan la copia y el digest de modelo originales.
 
+## Semántica efectiva del motor actual
+
+`AdvanceComputationalExecution` sí implementa un paso determinista síncrono y puro sobre una ejecución validada. Calcula fuga exponencial del potencial, integra pulsos pendientes, descarta explícitamente los que llegan durante el periodo refractario, dispara neuronas al alcanzar el umbral, reinicia su potencial, fija el periodo refractario y propaga pulsos ponderados por las sinapsis salientes. Conserva las causas de los pulsos, reduce TTL y genera un nuevo checkpoint sellado con digest.
+
+Esta semántica corresponde a una red de neuronas de integración y disparo (integrate-and-fire) simplificada. No es todavía un motor de perceptrones o de propagación hacia delante convencional.
+
+**Importante:** `ComputationalActivation` (`identity`, `sigmoid`, `tanh`, `relu`) forma parte de la topología validada y fijada en el modelo, pero el motor `AdvanceComputationalExecution` actual no consulta ese campo para calcular la activación. En el paso actual, el disparo depende del potencial, umbral y periodo refractario; la intensidad propagada se limita al intervalo [0,1] y se multiplica por el peso sináptico. Por tanto, no se debe afirmar que las funciones sigmoid/tanh/ReLU están operativas en la inferencia hasta que exista implementación y pruebas específicas.
+
+Los pulsos descartados por refractario también aparecen en `ConsumedPulseIDs` y se identifican por separado en `DroppedRefractoryPulseIDs`. No se mantienen en cola para reintento. Es una decisión semántica que los experimentos deben tener presente.
+
 ## Qué NO hace esta capa
 
-Este contrato no dispara neuronas, no consume pulsos, no calcula inferencias, no programa ejecutores, no transmite mensajes libp2p, no actualiza pesos y no entrena modelos. Solo permite representar y persistir checkpoints completos, verificables y recuperables mediante PER.
+El motor actual no actualiza pesos, no entrena modelos, no calcula gradientes, no implementa aprendizaje Hebbiano/supervisado, no selecciona ejecutores, no transmite inferencias por libp2p ni demuestra ejecución neuronal distribuida. El módulo tampoco convierte sus salidas en hechos: produce una transición candidata que solo adquiere estado persistente al pasar por la capability `model:execute` y `Entity.RequestTransition()`.
 
-Los siguientes módulos deben definir, por separado, la semántica determinista del paso neuronal, consumo/expiración de pulsos, evidencia de inferencia, selección y autorización de ejecutores, y propuestas de aprendizaje. Ningún resultado declarado como exitoso concede por sí mismo autoridad para cambiar el modelo.
+La evaluación de activaciones declaradas, aprendizaje, expiración/reintento alternativo de pulsos y ejecución distribuida requieren contratos, algoritmos y pruebas separados. Ningún resultado declarado como exitoso concede por sí mismo autoridad para cambiar el modelo.
 
 
 ## Causas acumuladas
