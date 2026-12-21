@@ -48,15 +48,15 @@ type computationalExecutionSummary struct {
 }
 
 type arkeaGraphInspection struct {
-	RootCID                 string                                `json:"root_cid"`
-	EntityVersion           uint64                                `json:"entity_version"`
-	ObjectCount             int                                   `json:"object_count"`
-	RelationCount           int                                   `json:"relation_count"`
-	DerivationCount         int                                   `json:"derivation_count"`
-	ComputationalModels        []computationalModelProjectionSummary `json:"computational_models"`
-	ComputationalModelDetails  []per.ComputationalModel               `json:"computational_model_details"`
-	ComputationalExecutions    []computationalExecutionSummary       `json:"computational_executions"`
-	Graph                   arkea.IntellectualGraph               `json:"graph"`
+	RootCID                   string                                `json:"root_cid"`
+	EntityVersion             uint64                                `json:"entity_version"`
+	ObjectCount               int                                   `json:"object_count"`
+	RelationCount             int                                   `json:"relation_count"`
+	DerivationCount           int                                   `json:"derivation_count"`
+	ComputationalModels       []computationalModelProjectionSummary `json:"computational_models"`
+	ComputationalModelDetails []per.ComputationalModel              `json:"computational_model_details"`
+	ComputationalExecutions   []computationalExecutionSummary       `json:"computational_executions"`
+	Graph                     arkea.IntellectualGraph               `json:"graph"`
 }
 
 // recoverReadOnlyEntity mounts a locally persisted organism using a deny-all
@@ -105,11 +105,11 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		return arkeaGraphInspection{}, fmt.Errorf("load validated ARKEA graph: %w", err)
 	}
 	result := arkeaGraphInspection{
-		RootCID:             string(root),
-		EntityVersion:       manifest.Version,
-		ObjectCount:         len(graph.Objects),
-		RelationCount:       len(graph.Relations),
-		DerivationCount:     len(graph.Derivations),
+		RootCID:                   string(root),
+		EntityVersion:             manifest.Version,
+		ObjectCount:               len(graph.Objects),
+		RelationCount:             len(graph.Relations),
+		DerivationCount:           len(graph.Derivations),
 		ComputationalModels:       make([]computationalModelProjectionSummary, 0),
 		ComputationalModelDetails: make([]per.ComputationalModel, 0),
 		Graph:                     graph,
