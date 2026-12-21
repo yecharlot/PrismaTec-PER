@@ -445,11 +445,11 @@ func TestStrictModeRejectsPreseededRootAuthorityState(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = NewEntity(Config{
-		Identity: Identity{RootCID: "root:preseeded-authority"},
-		Initial: map[string]string{RootAuthorityStateKey: ""},
-		Authenticator: authenticator,
-		Persister: &testPersister{outbox: newTestOutbox()},
-		Outbox: newTestOutbox(),
+		Identity:                 Identity{RootCID: "root:preseeded-authority"},
+		Initial:                  map[string]string{RootAuthorityStateKey: ""},
+		Authenticator:            authenticator,
+		Persister:                &testPersister{outbox: newTestOutbox()},
+		Outbox:                   newTestOutbox(),
 		RequireSignedTransitions: true,
 	})
 	if !errors.Is(err, ErrInvalidConfig) {
