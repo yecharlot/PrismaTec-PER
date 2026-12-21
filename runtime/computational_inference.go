@@ -19,13 +19,13 @@ type ComputationalNodeEvaluation struct {
 // ComputationalInferenceResult is a deterministic, read-only evaluation trace.
 // It is not a training update and does not mutate or commit PER state.
 type ComputationalInferenceResult struct {
-	ModelID       string                           `json:"model_id"`
-	ModelRevision uint64                           `json:"model_revision"`
-	ModelDigest   string                           `json:"model_digest"`
-	Inputs        map[string]float64               `json:"inputs"`
-	Outputs       map[string]float64               `json:"outputs"`
-	Trace         []ComputationalNodeEvaluation    `json:"trace"`
-	Digest        string                           `json:"digest"`
+	ModelID       string                        `json:"model_id"`
+	ModelRevision uint64                        `json:"model_revision"`
+	ModelDigest   string                        `json:"model_digest"`
+	Inputs        map[string]float64            `json:"inputs"`
+	Outputs       map[string]float64            `json:"outputs"`
+	Trace         []ComputationalNodeEvaluation `json:"trace"`
+	Digest        string                        `json:"digest"`
 }
 
 // EvaluateComputationalModel evaluates a validated feed-forward DAG. It requires
