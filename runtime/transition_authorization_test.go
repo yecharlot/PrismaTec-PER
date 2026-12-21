@@ -4,8 +4,8 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"errors"
 	"encoding/hex"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -73,7 +73,7 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	bootstrap := TransitionRequest{
 		ID: "signed-root-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
-		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
+		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
 	}
 	bootstrap.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, bootstrap.Operation)
 	if err != nil {
@@ -174,7 +174,7 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	bootstrap := TransitionRequest{
 		ID: "recover-root-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
-		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
+		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
 	}
 	bootstrap.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, bootstrap.Operation)
 	if err != nil {
@@ -235,32 +235,42 @@ func TestSignedTransitionModeRequiresProofCapableAuthenticator(t *testing.T) {
 
 func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	ownerPublic, ownerPrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	delegatePublic, delegatePrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{
 		"owner": ownerPublic, "delegate": delegatePublic,
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	outbox := newTestOutbox()
 	store := &testPersister{outbox: outbox}
 	config := Config{
-		Identity: Identity{RootCID: "root:delegation-lifecycle"},
-		Authority: NewAuthority("owner", nil),
-		Initial: map[string]string{"seed": "0"},
+		Identity:      Identity{RootCID: "root:delegation-lifecycle"},
+		Authority:     NewAuthority("owner", nil),
+		Initial:       map[string]string{"seed": "0"},
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 		RequireSignedTransitions: true,
 	}
 	entity, err := NewEntity(config)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	bootstrap := TransitionRequest{
 		ID: "delegation-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
-		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
+		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &bootstrap, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil { t.Fatalf("bootstrap: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
 
 	grantShort := TransitionRequest{
 		ID: "grant-short", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
@@ -271,14 +281,18 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 		}},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &grantShort, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), grantShort); err != nil { t.Fatalf("grant expiring delegation: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), grantShort); err != nil {
+		t.Fatalf("grant expiring delegation: %v", err)
+	}
 
 	delegated := TransitionRequest{
 		ID: "delegate-write", ActorID: "delegate", Capability: "model:write",
 		ExpectedVersion: 2, Operation: signedSetValueOperation{Key: "delegated", Value: "accepted"},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &delegated, delegatePrivate)
-	if _, err := entity.RequestTransition(context.Background(), delegated); err != nil { t.Fatalf("active delegated transition: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), delegated); err != nil {
+		t.Fatalf("active delegated transition: %v", err)
+	}
 
 	expired := TransitionRequest{
 		ID: "delegate-after-expiry", ActorID: "delegate", Capability: "model:write",
@@ -298,14 +312,18 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 		}},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &grantLong, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), grantLong); err != nil { t.Fatalf("grant revocable delegation: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), grantLong); err != nil {
+		t.Fatalf("grant revocable delegation: %v", err)
+	}
 
 	revoke := TransitionRequest{
 		ID: "revoke-long", ActorID: "owner", Capability: RootAuthorityRevokeCapability,
 		ExpectedVersion: 4, Operation: RevokeRootCapabilitiesOperation{DelegationID: "long"},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &revoke, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), revoke); err != nil { t.Fatalf("revoke delegation: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), revoke); err != nil {
+		t.Fatalf("revoke delegation: %v", err)
+	}
 
 	afterRevoke := TransitionRequest{
 		ID: "delegate-after-revocation", ActorID: "delegate", Capability: "model:write",
@@ -317,7 +335,9 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	}
 
 	recovered, err := RecoverEntity(context.Background(), config)
-	if err != nil { t.Fatalf("recover authority history: %v", err) }
+	if err != nil {
+		t.Fatalf("recover authority history: %v", err)
+	}
 	if recovered.Snapshot().Version != 5 {
 		t.Fatalf("recovered version = %d, want 5", recovered.Snapshot().Version)
 	}
@@ -331,39 +351,51 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 
 func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 	ownerPublic, ownerPrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	nextPublic, nextPrivate, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{
 		"owner": ownerPublic, "owner-next": nextPublic,
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	outbox := newTestOutbox()
 	store := &testPersister{outbox: outbox}
 	config := Config{
-		Identity: Identity{RootCID: "root:owner-rotation"},
-		Authority: NewAuthority("owner", nil),
-		Initial: map[string]string{"seed": "0"},
+		Identity:      Identity{RootCID: "root:owner-rotation"},
+		Authority:     NewAuthority("owner", nil),
+		Initial:       map[string]string{"seed": "0"},
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 		RequireSignedTransitions: true,
 	}
 	entity, err := NewEntity(config)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	bootstrap := TransitionRequest{
 		ID: "rotation-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
-		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
+		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &bootstrap, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil { t.Fatalf("bootstrap: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
 
 	rotate := TransitionRequest{
 		ID: "rotate-owner-key", ActorID: "owner", Capability: RootAuthorityRotateCapability,
 		ExpectedVersion: 1,
-		Operation: RotateRootAuthorityOperation{OwnerActorID: "owner-next", OwnerPublicKey: nextPublic},
+		Operation:       RotateRootAuthorityOperation{OwnerActorID: "owner-next", OwnerPublicKey: nextPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, entity.Snapshot().Data(), &rotate, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), rotate); err != nil { t.Fatalf("rotate owner key: %v", err) }
+	if _, err := entity.RequestTransition(context.Background(), rotate); err != nil {
+		t.Fatalf("rotate owner key: %v", err)
+	}
 	if entity.Identity().RootCID != config.Identity.RootCID {
 		t.Fatal("owner key rotation changed the entity RootCID")
 	}
@@ -387,7 +419,9 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 	}
 
 	recovered, err := RecoverEntity(context.Background(), config)
-	if err != nil { t.Fatalf("recover rotated owner history: %v", err) }
+	if err != nil {
+		t.Fatalf("recover rotated owner history: %v", err)
+	}
 	if recovered.Identity().RootCID != config.Identity.RootCID || recovered.Snapshot().Version != 3 {
 		t.Fatalf("recovered identity/version = %s/%d", recovered.Identity().RootCID, recovered.Snapshot().Version)
 	}
