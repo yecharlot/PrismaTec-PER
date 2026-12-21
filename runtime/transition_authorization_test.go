@@ -528,6 +528,9 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 
 	strictConfig := legacyConfig
 	strictConfig.RequireSignedTransitions = true
+	if _, err := RecoverEntity(context.Background(), strictConfig); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("legacy recovery without explicit migration flag = %v, want invalid config", err)
+	}
 	strictConfig.AllowRootAuthorityBootstrapMigration = true
 	adopted, err := RecoverEntity(context.Background(), strictConfig)
 	if err != nil {
@@ -548,6 +551,9 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 	bootstrapEvidence, err := adopted.RequestTransition(context.Background(), bootstrap)
 	if err != nil {
 		t.Fatalf("signed legacy adoption: %v", err)
+	}
+	if _, err := RecoverEntity(context.Background(), strictConfig); !errors.Is(err, ErrInvalidConfig) {
+		t.Fatalf("strict recovery without pinned bootstrap anchor = %v, want invalid config", err)
 	}
 	strictConfig.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, strictConfig.Identity.RootCID, bootstrapEvidence, adopted.Snapshot())
 	strictConfig.AllowRootAuthorityBootstrapMigration = false
