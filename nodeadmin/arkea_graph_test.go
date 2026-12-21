@@ -276,3 +276,89 @@ func TestARKEAGraphInspectionListsModelsBeforeARKEAProjection(t *testing.T) {
 		t.Fatalf("unexpected unprojected model catalog: %+v", result)
 	}
 }
+
+func TestReadOnlyInspectionRequiresAndVerifiesRootAuthorityTrust(t *testing.T) {
+	ctx := context.Background()
+	store, err := per.OpenIPFSStore(filepath.Join(t.TempDir(), "strict-authority-inspection"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticator, err := per.NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{"owner": publicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootValue, err := per.ContentCID([]byte("strict-authority-inspection-root"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := per.RootCID(rootValue)
+	config := per.Config{
+		Identity: per.Identity{RootCID: root, NodeID: "node:test", PeerID: "peer:test"},
+		Authority: per.NewAuthority("owner", nil), Authenticator: authenticator,
+		Persister: store, Outbox: store, RequireSignedTransitions: true,
+	}
+	entity, err := per.NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := per.BootstrapRootAuthorityOperation{
+		RootCID: root, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey,
+	}
+	request := per.TransitionRequest{
+		ID: "bootstrap-strict-inspection", ActorID: "owner", Capability: per.RootAuthorityBootstrapCapability,
+		ExpectedVersion: 0, Operation: operation,
+	}
+	request.ExpectedStateHash, err = per.ExpectedTransitionStateHash(nil, operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := per.TransitionSigningBytes(root, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.AuthorizationSignature = ed25519.Sign(privateKey, payload)
+	evidence, err := entity.RequestTransition(ctx, request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encodedState, exists := entity.Snapshot().Value(per.RootAuthorityStateKey)
+	if !exists {
+		t.Fatal("bootstrap did not persist RootAuthorityState")
+	}
+	var authorityState per.RootAuthorityState
+	if err := json.Unmarshal([]byte(encodedState), &authorityState); err != nil {
+		t.Fatal(err)
+	}
+	anchor, err := per.NewRootAuthorityAnchor(root, evidence, authorityState)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	withoutTrust := &Server{cfg: Config{Store: store}}
+	if _, _, _, _, err := withoutTrust.recoverReadOnlyEntity(ctx, string(root)); err == nil ||
+		!strings.Contains(err.Error(), "PER_TRANSITION_TRUSTED_KEYS_FILE") {
+		t.Fatalf("strict inspection without trust config = %v, want explicit trust-config error", err)
+	}
+
+	server := &Server{cfg: Config{
+		Store: store, TransitionAuthenticator: authenticator,
+		RootAuthorityAnchors: map[string]per.RootAuthorityAnchor{string(root): anchor},
+	}}
+	recovered, manifest, recoveredRoot, authorityStatus, err := server.recoverReadOnlyEntity(ctx, string(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if recoveredRoot != root || manifest.Version != 1 || recovered.Snapshot().Version != 1 ||
+		authorityStatus != "strict-cryptographically-verified" {
+		t.Fatalf("strict read-only recovery status=%q manifest=%d root=%s", authorityStatus, manifest.Version, recoveredRoot)
+	}
+	if _, err := recovered.RequestTransition(ctx, per.TransitionRequest{ID: "read-only-write-attempt", ActorID: "owner"}); err == nil {
+		t.Fatal("strict read-only recovered entity accepted a mutation")
+	}
+}
