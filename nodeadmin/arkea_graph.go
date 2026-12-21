@@ -53,8 +53,9 @@ type arkeaGraphInspection struct {
 	ObjectCount             int                                   `json:"object_count"`
 	RelationCount           int                                   `json:"relation_count"`
 	DerivationCount         int                                   `json:"derivation_count"`
-	ComputationalModels     []computationalModelProjectionSummary `json:"computational_models"`
-	ComputationalExecutions []computationalExecutionSummary       `json:"computational_executions"`
+	ComputationalModels        []computationalModelProjectionSummary `json:"computational_models"`
+	ComputationalModelDetails  []per.ComputationalModel               `json:"computational_model_details"`
+	ComputationalExecutions    []computationalExecutionSummary       `json:"computational_executions"`
 	Graph                   arkea.IntellectualGraph               `json:"graph"`
 }
 
@@ -109,9 +110,11 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		ObjectCount:         len(graph.Objects),
 		RelationCount:       len(graph.Relations),
 		DerivationCount:     len(graph.Derivations),
-		ComputationalModels: make([]computationalModelProjectionSummary, 0),
-		Graph:               graph,
+		ComputationalModels:       make([]computationalModelProjectionSummary, 0),
+		ComputationalModelDetails: make([]per.ComputationalModel, 0),
+		Graph:                     graph,
 	}
+	projectionVersions := make(map[string]uint64)
 	for _, object := range graph.Objects {
 		if object.Kind != arkea.GraphObjectComputationalModel {
 			continue
@@ -120,14 +123,18 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		if err := json.Unmarshal(object.Payload, &payload); err != nil {
 			return arkeaGraphInspection{}, fmt.Errorf("decode computational model projection %q: %w", object.ID, err)
 		}
+		projectionVersions[payload.Model.ID] = object.Version
+	}
+	models, err := per.ListComputationalModels(entity.Snapshot())
+	if err != nil {
+		return arkeaGraphInspection{}, fmt.Errorf("load validated computational models: %w", err)
+	}
+	for _, model := range models {
 		result.ComputationalModels = append(result.ComputationalModels, computationalModelProjectionSummary{
-			ID:            payload.Model.ID,
-			GraphVersion:  object.Version,
-			ModelRevision: payload.Model.Revision,
-			ContentDigest: payload.Model.ContentDigest,
-			NodeCount:     len(payload.Model.Nodes),
-			SynapseCount:  len(payload.Model.Synapses),
+			ID: model.ID, GraphVersion: projectionVersions[model.ID], ModelRevision: model.Revision,
+			ContentDigest: model.ContentDigest, NodeCount: len(model.Nodes), SynapseCount: len(model.Synapses),
 		})
+		result.ComputationalModelDetails = append(result.ComputationalModelDetails, model)
 	}
 	executions, err := per.ListComputationalExecutions(entity.Snapshot())
 	if err != nil {
