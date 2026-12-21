@@ -15,15 +15,15 @@ import (
 
 const (
 	FeedForwardModelSchemaVersion uint8 = 2
-	FeedForwardProfile                   = "feed_forward"
-	FeedForwardNumericAlgorithm           = "ieee754-f64-canonical-12-v1"
+	FeedForwardProfile                  = "feed_forward"
+	FeedForwardNumericAlgorithm         = "ieee754-f64-canonical-12-v1"
 
 	MaxFeedForwardNodes      = 4096
-	MaxFeedForwardSynapses  = 65536
-	MaxFeedForwardInputs    = 4096
-	MaxFeedForwardOutputs   = 4096
-	MaxFeedForwardInDegree  = 4096
-	MaxFeedForwardDepth     = 256
+	MaxFeedForwardSynapses   = 65536
+	MaxFeedForwardInputs     = 4096
+	MaxFeedForwardOutputs    = 4096
+	MaxFeedForwardInDegree   = 4096
+	MaxFeedForwardDepth      = 256
 	MaxFeedForwardOperations = 69632
 )
 
@@ -223,20 +223,31 @@ func ValidateFeedForwardModelV2(model FeedForwardModelV2) (FeedForwardPlan, erro
 	// Every node must lie on at least one input-to-output path.
 	reachable := make(map[string]bool, len(nodes))
 	queue := append([]string(nil), inputs...)
-	for _, id := range queue { reachable[id] = true }
+	for _, id := range queue {
+		reachable[id] = true
+	}
 	for len(queue) > 0 {
-		id := queue[0]; queue = queue[1:]
+		id := queue[0]
+		queue = queue[1:]
 		for _, next := range outgoing[id] {
-			if !reachable[next] { reachable[next] = true; queue = append(queue, next) }
+			if !reachable[next] {
+				reachable[next] = true
+				queue = append(queue, next)
+			}
 		}
 	}
 	canReachOutput := make(map[string]bool, len(nodes))
 	queue = append(queue[:0], outputs...)
-	for _, id := range queue { canReachOutput[id] = true }
+	for _, id := range queue {
+		canReachOutput[id] = true
+	}
 	for len(queue) > 0 {
 		id := queue[0]; queue = queue[1:]
 		for _, prev := range incoming[id] {
-			if !canReachOutput[prev] { canReachOutput[prev] = true; queue = append(queue, prev) }
+			if !canReachOutput[prev] {
+				canReachOutput[prev] = true
+				queue = append(queue, prev)
+			}
 		}
 	}
 	for id := range nodes {
@@ -248,7 +259,9 @@ func ValidateFeedForwardModelV2(model FeedForwardModelV2) (FeedForwardPlan, erro
 		return fail("evidence references must be unique")
 	}
 	for _, cid := range model.EvidenceCIDs {
-		if strings.TrimSpace(cid) == "" { return fail("evidence reference cannot be empty") }
+		if strings.TrimSpace(cid) == "" {
+			return fail("evidence reference cannot be empty")
+		}
 	}
 	return FeedForwardPlan{NodeOrder: order, Depth: uint16(maxDepth)}, nil
 }
@@ -262,7 +275,9 @@ func feedForwardModelV2Digest(model FeedForwardModelV2) (string, error) {
 	sort.Slice(model.Synapses, func(i, j int) bool { return model.Synapses[i].ID < model.Synapses[j].ID })
 	sort.Strings(model.EvidenceCIDs)
 	encoded, err := json.Marshal(model)
-	if err != nil { return "", err }
+	if err != nil {
+		return "", err
+	}
 	sum := sha256.Sum256(encoded)
 	return hex.EncodeToString(sum[:]), nil
 }
