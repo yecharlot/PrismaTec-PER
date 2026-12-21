@@ -118,7 +118,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		authorization = &proof
 	}
 	if e.requireSignedTransitions {
-		if err := authorizeRootAuthorityRequest(e.identity.RootCID, e.version, request, e.state, e.authenticator); err != nil {
+		if err := authorizeRootAuthorityRequest(e.identity.RootCID, e.version, e.previousEvidence, request, e.state, e.authenticator); err != nil {
 			return Evidence{}, fmt.Errorf("per: root authority rejected transition: %w", err)
 		}
 	} else if !e.authority.allows(request.ActorID, request.Capability) {
@@ -182,7 +182,7 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		return Evidence{}, fmt.Errorf("per: ANS owner authority transition: %w", err)
 	}
 	if e.requireSignedTransitions {
-		if err := validateRootAuthorityMutation(e.identity.RootCID, e.version, request, e.state, draft.values, e.authenticator); err != nil {
+		if err := validateRootAuthorityMutation(e.identity.RootCID, e.version, e.previousEvidence, request, e.state, draft.values, e.authenticator); err != nil {
 			return Evidence{}, fmt.Errorf("per: root authority mutation rejected: %w", err)
 		}
 	}
