@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -49,6 +50,10 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	request := TransitionRequest{
 		ID: "signed-transition-1", ActorID: "owner", Capability: "write",
 		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "value", Value: "after"},
+	}
+	request.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, request.Operation)
+	if err != nil {
+		t.Fatal(err)
 	}
 	sign := func(root RootCID, candidate TransitionRequest) []byte {
 		t.Helper()
@@ -101,6 +106,14 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 		t.Fatalf("verify committed authorization: %v", err)
 	}
 
+	// Even a recomputed evidence chain cannot change the committed state under
+	// the original signature: the owner signed the exact expected state hash.
+	tamperedState := record
+	tamperedState.Evidence.StateHash = strings.Repeat("0", 64)
+	if err := authenticator.VerifyTransitionAuthorization(context.Background(), tamperedState); !errors.Is(err, ErrCorruptRecord) {
+		t.Fatalf("changed committed state hash error = %v, want corrupt record", err)
+	}
+
 	// A stale but correctly signed request still cannot be replayed after commit.
 	request.AuthorizationSignature = sign(config.Identity.RootCID, request)
 	if _, err := entity.RequestTransition(context.Background(), request); !errors.Is(err, ErrStaleVersion) {
@@ -133,6 +146,10 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	request := TransitionRequest{
 		ID: "recover-signed-1", ActorID: "owner", Capability: "write",
 		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "v", Value: "1"},
+	}
+	request.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, request.Operation)
+	if err != nil {
+		t.Fatal(err)
 	}
 	payload, err := TransitionSigningBytes(config.Identity.RootCID, request)
 	if err != nil {
