@@ -170,7 +170,11 @@ func (a *Ed25519TransitionAuthenticator) VerifyTransitionAuthorization(ctx conte
 		record.Evidence.AuthorizationDigest != proof.PayloadDigest {
 		return ErrCorruptRecord
 	}
-	metadataDigest, err := transitionMetadataDigest(record.Cognition, record.AOSDefinition)
+	var manifest *AOSManifest
+	if record.AOSDefinition != nil {
+		manifest = &record.AOSDefinition.Manifest
+	}
+	metadataDigest, err := transitionMetadataDigest(record.Cognition, manifest)
 	if err != nil || metadataDigest != proof.MetadataDigest {
 		return ErrCorruptRecord
 	}
