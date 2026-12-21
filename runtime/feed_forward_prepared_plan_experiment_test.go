@@ -264,3 +264,26 @@ func BenchmarkFeedForwardPreparedMedium(b *testing.B) {
 func BenchmarkFeedForwardPreparedMaximum(b *testing.B) {
 	benchmarkPreparedFeedForward(b, MaxFeedForwardNodes)
 }
+
+func benchmarkPrepareFeedForward(b *testing.B, nodeCount int) {
+	model, _ := ffBenchmarkModel(b, nodeCount)
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		if _, err := prepareFeedForwardConformanceModel(model); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkFeedForwardPrepareSmall(b *testing.B) {
+	benchmarkPrepareFeedForward(b, 16)
+}
+
+func BenchmarkFeedForwardPrepareMedium(b *testing.B) {
+	benchmarkPrepareFeedForward(b, 512)
+}
+
+func BenchmarkFeedForwardPrepareMaximum(b *testing.B) {
+	benchmarkPrepareFeedForward(b, MaxFeedForwardNodes)
+}
