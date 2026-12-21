@@ -32,3 +32,17 @@ func TestEvaluateLispRejectsUnknownHostExecutionForms(t *testing.T) {
 		t.Fatal("malformed nested source unexpectedly parsed")
 	}
 }
+
+func TestDashboardIncludesReadOnlyARKEAGraphExplorer(t *testing.T) {
+	for _, required := range []string{
+		`id="arkea-graph"`,
+		`id="arkea-object-detail"`,
+		`function renderARKEAGraph(graph)`,
+		`async function inspectARKEAGraph()`,
+		"Explorador visual de solo lectura",
+	} {
+		if !strings.Contains(dashboardHTML, required) {
+			t.Errorf("dashboard is missing ARKEA graph explorer element %q", required)
+		}
+	}
+}
