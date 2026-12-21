@@ -78,6 +78,11 @@ type Config struct {
 	// RequireSignedTransitions makes RootCID-scoped Ed25519 authorization mandatory.
 	// Keep false only for explicitly legacy/test deployments during migration.
 	RequireSignedTransitions bool
+	// RootAuthorityAnchor pins the bootstrap record outside the entity history.
+	RootAuthorityAnchor *RootAuthorityAnchor
+	// AllowRootAuthorityBootstrapMigration permits recovery of a legacy prefix only
+	// so an owner can append the explicit signed bootstrap transition.
+	AllowRootAuthorityBootstrapMigration bool
 }
 
 // RequestTransition is the sole commit path and the Transition Engine entry point.
