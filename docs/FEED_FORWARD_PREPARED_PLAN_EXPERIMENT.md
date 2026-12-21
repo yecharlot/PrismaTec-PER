@@ -36,6 +36,25 @@ The CI runs baseline and prepared benchmarks on native amd64 and arm64 for the s
 
 Model construction and preparation occur before the benchmark timer. The prepared benchmark measures repeated evaluation after the one-time preparation cost. Compare ns/op, B/op, and allocs/op; also account for preparation cost and the number of evaluations needed to amortize it. A one-shot CI benchmark is indicative only and is not a statistically stable performance claim.
 
+## CI measurements (commit cd63df6)
+
+The following are one-shot native GitHub Actions measurements (`-benchtime=1x`). They are useful for identifying the scale of the effect, not for claiming stable latency. Times are ns/op; memory is B/op; allocations are allocs/op.
+
+| Architecture | Graph | Reference ns / B / allocs | Prepared ns / B / allocs | Prepare ns / B / allocs | Approx. break-even |
+|---|---:|---:|---:|---:|---:|
+| amd64 | small | 68,018 / 37,280 / 278 | 7,686 / 936 / 11 | 36,441 / 28,496 / 139 | 1 evaluation |
+| amd64 | medium | 6,073,110 / 3,799,544 / 13,784 | 65,959 / 6,640 / 22 | 8,187,097 / 6,409,288 / 13,786 | 2 evaluations |
+| amd64 | maximum | 61,245,207 / 29,446,576 / 108,837 | 2,233,688 / 35,312 / 22 | 61,247,059 / 33,541,072 / 108,801 | 2 evaluations |
+| arm64 | small | 75,940 / 37,600 / 280 | 11,511 / 936 / 11 | 44,653 / 28,496 / 139 | 1 evaluation |
+| arm64 | medium | 8,093,091 / 3,799,528 / 13,783 | 88,354 / 5,424 / 13 | 9,294,579 / 6,409,288 / 13,786 | 2 evaluations |
+| arm64 | maximum | 69,736,062 / 29,447,680 / 108,845 | 2,310,293 / 35,312 / 22 | 65,895,884 / 33,540,552 / 108,799 | 1 evaluation |
+
+Break-even is estimated as `ceil(prepare_ns / (reference_ns - prepared_ns))`, where the denominator is positive. It is an arithmetic estimate from one-shot measurements, not a production workload guarantee. The key result is that preparation costs approximately one full reference evaluation for medium/maximum graphs, while subsequent prepared evaluations are much cheaper in these synthetic cases.
+
+The separate allocation profiles on both architectures sampled approximately 28.09 MB in the reference evaluator versus approximately 42.5 KB in the prepared evaluator at maximum graph size. These are profile samples (not the unprofiled benchmark's B/op) and must not be added to the benchmark table. The unprofiled maximum-graph prepared evaluator used 35,312 B/op and 22 allocs/op on both architectures.
+
+The CI workflow, including repeated full tests, race detection, Kubo/Helia interoperability, and static VPS builds, passed on this commit. Digest equivalence and snapshot-isolation tests passed on both architectures. These results support keeping preparation as a promising optimization candidate, but do not justify a production API or cache yet.
+
 ## Decision gate
 
 Do not move this design into production based solely on a lower repeated-evaluation cost. Before production consideration:
