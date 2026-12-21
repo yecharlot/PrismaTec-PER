@@ -5,7 +5,6 @@ import (
 	"crypto/ed25519"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"sort"
 	"strings"
 )
@@ -23,24 +22,24 @@ const (
 // Its validity is expressed in entity versions, not wall-clock time, so every
 // node evaluates expiry and revocation identically during recovery.
 type RootCapabilityDelegation struct {
-	ID                 string   `json:"id"`
-	ActorID            string   `json:"actor_id"`
-	PublicKey          string   `json:"public_key"`
-	Capabilities       []string `json:"capabilities"`
-	ValidFromVersion   uint64   `json:"valid_from_version"`
-	ExpiresAfterVersion uint64  `json:"expires_after_version"`
-	RevokedAtVersion   uint64   `json:"revoked_at_version,omitempty"`
+	ID                  string   `json:"id"`
+	ActorID             string   `json:"actor_id"`
+	PublicKey           string   `json:"public_key"`
+	Capabilities        []string `json:"capabilities"`
+	ValidFromVersion    uint64   `json:"valid_from_version"`
+	ExpiresAfterVersion uint64   `json:"expires_after_version"`
+	RevokedAtVersion    uint64   `json:"revoked_at_version,omitempty"`
 }
 
 // RootAuthorityState is the versioned authority state stored inside the PER entity.
 type RootAuthorityState struct {
-	SchemaVersion   uint8                     `json:"schema_version"`
-	RootCID         RootCID                   `json:"root_cid"`
-	OwnerActorID    string                    `json:"owner_actor_id"`
-	OwnerPublicKey  string                    `json:"owner_public_key"`
-	OwnerEpoch      uint64                    `json:"owner_epoch"`
-	UpdatedAtVersion uint64                   `json:"updated_at_version"`
-	Delegations     []RootCapabilityDelegation `json:"delegations,omitempty"`
+	SchemaVersion    uint8                      `json:"schema_version"`
+	RootCID          RootCID                    `json:"root_cid"`
+	OwnerActorID     string                     `json:"owner_actor_id"`
+	OwnerPublicKey   string                     `json:"owner_public_key"`
+	OwnerEpoch       uint64                     `json:"owner_epoch"`
+	UpdatedAtVersion uint64                     `json:"updated_at_version"`
+	Delegations      []RootCapabilityDelegation `json:"delegations,omitempty"`
 }
 
 type TrustedActorKeyResolver interface {
@@ -51,10 +50,10 @@ type TrustedActorKeyResolver interface {
 // The key must already be pinned in the node authenticator configuration; a key
 // supplied only by this operation is never trusted as its own authority.
 type BootstrapRootAuthorityOperation struct {
-	RootCID         RootCID
+	RootCID          RootCID
 	EffectiveVersion uint64
-	OwnerActorID    string
-	OwnerPublicKey  ed25519.PublicKey
+	OwnerActorID     string
+	OwnerPublicKey   ed25519.PublicKey
 }
 
 func (o BootstrapRootAuthorityOperation) Apply(state *MutableState) error {
@@ -68,7 +67,7 @@ func (o BootstrapRootAuthorityOperation) Apply(state *MutableState) error {
 		SchemaVersion: 1, RootCID: o.RootCID, OwnerActorID: o.OwnerActorID,
 		OwnerPublicKey: hex.EncodeToString(o.OwnerPublicKey), OwnerEpoch: 1,
 		UpdatedAtVersion: o.EffectiveVersion,
-		Delegations: []RootCapabilityDelegation{},
+		Delegations:      []RootCapabilityDelegation{},
 	}
 	return storeRootAuthorityState(state, rootState)
 }
@@ -292,7 +291,10 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 		for _, grant := range authority.Delegations {
 			if grant.ActorID == request.ActorID {
 				delegateKey, _ := hex.DecodeString(grant.PublicKey)
-				if bytes.Equal(key, delegateKey) { matched = true; break }
+				if bytes.Equal(key, delegateKey) {
+					matched = true
+					break
+				}
 			}
 		}
 		if !matched || strings.HasPrefix(request.Capability, "authority:") || !rootAuthorityAllows(authority, request.ActorID, request.Capability, version) {
@@ -301,13 +303,21 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 	}
 	switch request.Operation.(type) {
 	case GrantRootCapabilitiesOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityDelegateCapability { return ErrUnauthorized }
+		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityDelegateCapability {
+			return ErrUnauthorized
+		}
 	case RevokeRootCapabilitiesOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRevokeCapability { return ErrUnauthorized }
+		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRevokeCapability {
+			return ErrUnauthorized
+		}
 	case RotateRootAuthorityOperation:
-		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRotateCapability { return ErrUnauthorized }
+		if request.ActorID != authority.OwnerActorID || request.Capability != RootAuthorityRotateCapability {
+			return ErrUnauthorized
+		}
 	default:
-		if strings.HasPrefix(request.Capability, "authority:") { return ErrUnauthorized }
+		if strings.HasPrefix(request.Capability, "authority:") {
+			return ErrUnauthorized
+		}
 	}
 	return nil
 }
@@ -317,24 +327,36 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	newEncoded, newExists := after[RootAuthorityStateKey]
 	if !oldExists || oldEncoded == "" {
 		operation, ok := request.Operation.(BootstrapRootAuthorityOperation)
-		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID || operation.RootCID != root || operation.EffectiveVersion != version+1 { return ErrUnauthorized }
+		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID || operation.RootCID != root || operation.EffectiveVersion != version+1 {
+			return ErrUnauthorized
+		}
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
 			next.RootCID != root || next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
-			next.OwnerEpoch != 1 || next.UpdatedAtVersion != version+1 || len(next.Delegations) != 0 { return ErrUnauthorized }
+			next.OwnerEpoch != 1 || next.UpdatedAtVersion != version+1 || len(next.Delegations) != 0 {
+			return ErrUnauthorized
+		}
 		return nil
 	}
-	if !newExists || newEncoded == "" { return ErrUnauthorized }
+	if !newExists || newEncoded == "" {
+		return ErrUnauthorized
+	}
 	var oldState, next RootAuthorityState
 	if json.Unmarshal([]byte(oldEncoded), &oldState) != nil || oldState.Validate() != nil ||
-		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root { return ErrCorruptRecord }
+		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root {
+		return ErrCorruptRecord
+	}
 	switch operation := request.Operation.(type) {
 	case GrantRootCapabilitiesOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityDelegateCapability ||
 			next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey || next.OwnerEpoch != oldState.OwnerEpoch ||
-			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations)+1 { return ErrUnauthorized }
+			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations)+1 {
+			return ErrUnauthorized
+		}
 		key, ok := trustedActorKey(authenticator, operation.Delegation.ActorID)
-		if !ok || !bytes.Equal(key, mustDecodeHex(operation.Delegation.PublicKey)) { return ErrUnauthorized }
+		if !ok || !bytes.Equal(key, mustDecodeHex(operation.Delegation.PublicKey)) {
+			return ErrUnauthorized
+		}
 		expectedGrant := operation.Delegation
 		expectedGrant.Capabilities = canonicalRootCapabilities(expectedGrant.Capabilities)
 		found := false
@@ -349,7 +371,9 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 	case RevokeRootCapabilitiesOperation:
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRevokeCapability ||
 			next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey || next.OwnerEpoch != oldState.OwnerEpoch ||
-			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations) { return ErrUnauthorized }
+			next.UpdatedAtVersion != version+1 || len(next.Delegations) != len(oldState.Delegations) {
+			return ErrUnauthorized
+		}
 		found := false
 		for _, grant := range next.Delegations {
 			if grant.ID == operation.DelegationID && grant.RevokedAtVersion == version+1 {
@@ -363,11 +387,17 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 		if request.ActorID != oldState.OwnerActorID || request.Capability != RootAuthorityRotateCapability ||
 			next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
 			next.OwnerEpoch != oldState.OwnerEpoch+1 || next.UpdatedAtVersion != version+1 ||
-			!sameRootDelegations(oldState.Delegations, next.Delegations) { return ErrUnauthorized }
+			!sameRootDelegations(oldState.Delegations, next.Delegations) {
+			return ErrUnauthorized
+		}
 		key, ok := trustedActorKey(authenticator, operation.OwnerActorID)
-		if !ok || !bytes.Equal(key, operation.OwnerPublicKey) { return ErrUnauthorized }
+		if !ok || !bytes.Equal(key, operation.OwnerPublicKey) {
+			return ErrUnauthorized
+		}
 	default:
-		if !bytes.Equal([]byte(oldEncoded), []byte(newEncoded)) { return ErrUnauthorized }
+		if !bytes.Equal([]byte(oldEncoded), []byte(newEncoded)) {
+			return ErrUnauthorized
+		}
 	}
 	return nil
 }
@@ -376,37 +406,57 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	oldEncoded, oldExists := previous[RootAuthorityStateKey]
 	newEncoded, newExists := record.Snapshot.values[RootAuthorityStateKey]
 	proof := record.Authorization
-	if proof == nil { return ErrCorruptRecord }
+	if proof == nil {
+		return ErrCorruptRecord
+	}
 	if !oldExists || oldEncoded == "" {
-		if !newExists || proof.Capability != RootAuthorityBootstrapCapability || proof.ActorID == "" { return ErrCorruptRecord }
+		if !newExists || proof.Capability != RootAuthorityBootstrapCapability || proof.ActorID == "" {
+			return ErrCorruptRecord
+		}
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
-			next.OwnerActorID != proof.ActorID || next.UpdatedAtVersion != version || next.OwnerEpoch != 1 || len(next.Delegations) != 0 { return ErrCorruptRecord }
+			next.OwnerActorID != proof.ActorID || next.UpdatedAtVersion != version || next.OwnerEpoch != 1 || len(next.Delegations) != 0 {
+			return ErrCorruptRecord
+		}
 		key, ok := trustedActorKey(authenticator, next.OwnerActorID)
-		if !ok || !bytes.Equal(key, mustDecodeHex(next.OwnerPublicKey)) { return ErrUnauthorized }
+		if !ok || !bytes.Equal(key, mustDecodeHex(next.OwnerPublicKey)) {
+			return ErrUnauthorized
+		}
 		return nil
 	}
-	if !newExists || newEncoded == "" { return ErrCorruptRecord }
+	if !newExists || newEncoded == "" {
+		return ErrCorruptRecord
+	}
 	var oldState, next RootAuthorityState
 	if json.Unmarshal([]byte(oldEncoded), &oldState) != nil || oldState.Validate() != nil ||
-		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root { return ErrCorruptRecord }
+		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root {
+		return ErrCorruptRecord
+	}
 	if bytes.Equal([]byte(oldEncoded), []byte(newEncoded)) {
 		if oldState.UpdatedAtVersion > version-1 || next.UpdatedAtVersion != oldState.UpdatedAtVersion {
 			return ErrCorruptRecord
 		}
 		key, ok := trustedActorKey(authenticator, proof.ActorID)
-		if !ok { return ErrUnauthorized }
+		if !ok {
+			return ErrUnauthorized
+		}
 		if proof.ActorID == oldState.OwnerActorID {
-			if !bytes.Equal(key, mustDecodeHex(oldState.OwnerPublicKey)) || strings.HasPrefix(proof.Capability, "authority:") { return ErrUnauthorized }
+			if !bytes.Equal(key, mustDecodeHex(oldState.OwnerPublicKey)) || strings.HasPrefix(proof.Capability, "authority:") {
+				return ErrUnauthorized
+			}
 			return nil
 		}
 		for _, grant := range oldState.Delegations {
 			if grant.ActorID == proof.ActorID && bytes.Equal(key, mustDecodeHex(grant.PublicKey)) &&
-				rootAuthorityAllows(oldState, proof.ActorID, proof.Capability, version-1) { return nil }
+				rootAuthorityAllows(oldState, proof.ActorID, proof.Capability, version-1) {
+				return nil
+			}
 		}
 		return ErrUnauthorized
 	}
-	if oldState.UpdatedAtVersion > version-1 || proof.ActorID != oldState.OwnerActorID || next.UpdatedAtVersion != version { return ErrUnauthorized }
+	if oldState.UpdatedAtVersion > version-1 || proof.ActorID != oldState.OwnerActorID || next.UpdatedAtVersion != version {
+		return ErrUnauthorized
+	}
 	oldOwnerKey := mustDecodeHex(oldState.OwnerPublicKey)
 	trustedOldOwnerKey, oldOwnerTrusted := trustedActorKey(authenticator, oldState.OwnerActorID)
 	if !oldOwnerTrusted || !bytes.Equal(trustedOldOwnerKey, oldOwnerKey) {
@@ -415,7 +465,9 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	if next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey {
 		newKey, ok := trustedActorKey(authenticator, next.OwnerActorID)
 		if !ok || !bytes.Equal(newKey, mustDecodeHex(next.OwnerPublicKey)) || next.OwnerEpoch != oldState.OwnerEpoch+1 ||
-			proof.Capability != RootAuthorityRotateCapability || !sameRootDelegations(oldState.Delegations, next.Delegations) || len(oldOwnerKey) != ed25519.PublicKeySize { return ErrUnauthorized }
+			proof.Capability != RootAuthorityRotateCapability || !sameRootDelegations(oldState.Delegations, next.Delegations) || len(oldOwnerKey) != ed25519.PublicKeySize {
+			return ErrUnauthorized
+		}
 		return nil
 	}
 	if proof.Capability == RootAuthorityDelegateCapability && len(next.Delegations) == len(oldState.Delegations)+1 {
@@ -450,7 +502,11 @@ func sameRootDelegations(a, b []RootCapabilityDelegation) bool {
 }
 
 func hasRootDelegation(values []RootCapabilityDelegation, id string) bool {
-	for _, value := range values { if value.ID == id { return true } }
+	for _, value := range values {
+		if value.ID == id {
+			return true
+		}
+	}
 	return false
 }
 
@@ -479,7 +535,7 @@ func preservesRootDelegationsExcept(before, after []RootCapabilityDelegation, ex
 					!sameStringSlice(current.Capabilities, prior.Capabilities) ||
 					current.ValidFromVersion != prior.ValidFromVersion ||
 					current.ExpiresAfterVersion != prior.ExpiresAfterVersion {
-						return false
+					return false
 				}
 			} else if !sameRootDelegation(current, prior) {
 				return false
