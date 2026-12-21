@@ -454,7 +454,6 @@ func BenchmarkFeedForwardConformanceMaximum(b *testing.B) {
 	}
 }
 
-
 func TestFeedForwardConformanceInputBoundariesAndDigestBinding(t *testing.T) {
 	model := ffFixtureForConformance(t)
 	for _, value := range []float64{-1e6, 1e6} {
@@ -527,8 +526,8 @@ func TestFeedForwardConformanceCompensatedAccumulationInEvaluator(t *testing.T) 
 		t.Fatal(err)
 	}
 	result, err := evaluateFeedForwardConformance(model, map[string]float64{
-		"a-large": 1e6,
-		"b-small": 1e-6,
+		"a-large":    1e6,
+		"b-small":    1e-6,
 		"c-negative": -1e6,
 	})
 	if err != nil {
