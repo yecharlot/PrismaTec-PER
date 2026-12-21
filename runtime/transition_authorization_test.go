@@ -483,9 +483,9 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 	base := &testPersister{outbox: outbox}
 	store := signedRecoveryStore{testPersister: base}
 	legacyConfig := Config{
-		Identity: Identity{RootCID: "root:legacy-adoption"},
-		Authority: NewAuthority("owner", nil),
-		Initial: map[string]string{"seed": "0"},
+		Identity:      Identity{RootCID: "root:legacy-adoption"},
+		Authority:     NewAuthority("owner", nil),
+		Initial:       map[string]string{"seed": "0"},
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 	}
 	legacyEntity, err := NewEntity(legacyConfig)
