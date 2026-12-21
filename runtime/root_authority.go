@@ -45,8 +45,8 @@ type RootAuthorityState struct {
 }
 
 // RootAuthorityAnchor pins the initial owner bootstrap outside the entity history.
- // It prevents a strict recovery from silently accepting a history truncated before
- // the owner-authorized bootstrap record.
+// It prevents a strict recovery from silently accepting a history truncated before
+// the owner-authorized bootstrap record.
 type RootAuthorityAnchor struct {
 	RootCID               RootCID `json:"root_cid"`
 	BootstrapVersion      uint64  `json:"bootstrap_version"`
