@@ -1,6 +1,6 @@
 # Simbiosis de PrismaTEC original con PER y ARKEA
 
-Estado: fase de alineación arquitectónica, sin cambios al runtime ni a contratos existentes.
+Estado: integración funcional progresiva en `main`; los contratos de modelos y ejecución computacional ya existen. El aprendizaje y la ejecución neuronal distribuida siguen pendientes de validación.
 
 ## Objetivo
 
@@ -13,7 +13,7 @@ Recuperar el valor de los diseños originales de PrismaTEC y convertirlo en capa
 - Arquitectura actual: `docs/ARCHITECTURE.md` y `README.md`.
 - Cognición persistente: `docs/MIND_MODEL.md`.
 - Lenguaje y puente simbólico: `docs/LISPAI_RUNTIME_PARITY.md`, `docs/LISPAI_AOS_MANIFEST.md`, `runtime/lispai_gene.go`.
-- Diseño ARKEA graph-backed: PR #60, todavía abierto al realizar esta revisión. Su código no se considera parte de `main` hasta reconciliar y verificar la cadena de PRs.
+- Diseño ARKEA graph-backed: evolución posterior de la línea ARKEA integrada en `main`; consultar el estado de implementación al final de este documento y el historial de commits para la revisión exacta.
 
 ## Lo que ya existe y debe conservarse
 
@@ -89,7 +89,7 @@ La intención original de actualizaciones dirigidas y actividad en tiempo real s
 
 ## Límites conocidos y decisiones pendientes
 
-- PR #60 de ARKEA implementa una ruta acotada de abstracción recursiva, composición tipada, evaluación con evidencia y planificación MCP de solo lectura. Sus propios límites reconocen que los límites I/O y bindings siguen siendo explícitos; True estructural no prueba corrección semántica. Falta reconciliar dependencias y verificar el head final antes de considerarlo integrado.
+- ARKEA dispone de una ruta acotada de abstracción recursiva, composición tipada, evaluación con evidencia y planificación MCP de solo lectura. Los límites I/O y bindings siguen siendo explícitos; un resultado estructural True no prueba corrección semántica. La integración debe evaluarse contra el código actualmente fusionado, no contra el estado histórico de PR #60.
 - La inferencia neuronal del código original no debe confundirse con el razonamiento recursivo ARKEA. Son mecanismos distintos que pueden cooperar: ARKEA formula/descompone y evalúa propuestas; los modelos neuronales ofrecen estimaciones/inferencias con métricas y evidencia; PER gobierna identidad, versiones, autorización y persistencia.
 - No se migrarán RootCID, CIDs históricos ni registros antiguos mediante reescritura. Las nuevas representaciones serán adaptadores/versiones nuevas, conservando los originales.
 - No se declara disponible una UI completa, un runtime general de modelos neuronales distribuidos, aprendizaje federado validado ni ejecución autónoma de aplicaciones hasta que existan implementaciones y pruebas end-to-end.
@@ -113,9 +113,9 @@ La intención original de actualizaciones dirigidas y actividad en tiempo real s
 - La UI y MCP no aceptan RootCID/version arbitrarios cuando el servidor puede resolverlos desde la entidad autenticada.
 - Las capacidades declaradas en AOS o LispAI nunca se convierten automáticamente en permisos.
 
-## Primer entregable y alcance de esta rama
+## Primer entregable y alcance histórico
 
-Esta rama añade únicamente este documento de integración. No cambia código Go, contratos, almacenamiento, APIs, panel, identidad, configuración de nodos ni `main`. El siguiente cambio de código debe ser un módulo pequeño y aislado, respaldado por contratos y pruebas de compatibilidad definidos aquí.
+Esta sección describe el alcance de la primera entrega documental de la integración. Ya no describe el estado completo de `main`: las capacidades de modelos computacionales, checkpoints de ejecución y proyección ARKEA fueron añadidas posteriormente y se resumen a continuación.
 
 
 ## Estado de implementación — 20 de diciembre de 2026
@@ -136,3 +136,14 @@ La secuencia ya no está en la fase de documentación solamente:
 - Las primitivas del LispAI original todavía deben reconciliarse una a una con el intérprete actual y con los contratos AOS/Gene. No se restaurará el evaluador monolítico antiguo ni sus efectos directos sobre red/almacenamiento.
 
 La siguiente integración funcional debe conectar el panel y MCP con consultas del grafo ARKEA y del dominio de modelos, en modo de lectura primero. Después se podrá introducir ejecución de inferencia como operación explícita, con entradas versionadas, capacidades, resultado verificable y evidencia, sin convertir un resultado de modelo en una verdad o permiso.
+
+
+## Estado de semántica neuronal — 21 de diciembre de 2026
+
+El runtime incluye `ComputationalModel`, `ComputationalExecution` y `AdvanceComputationalExecution`. El primero valida y versiona topología y pesos; el segundo fija una revisión de modelo y conserva el estado dinámico recuperable; el tercero calcula un paso síncrono determinista de una red simplificada de integración y disparo.
+
+El campo `ComputationalActivation` admite `identity`, `sigmoid`, `tanh` y `relu`, pero el motor de pasos actual no lo consulta. Por ello, las activaciones declaradas todavía no determinan la salida del motor. No describir esta capacidad como inferencia convencional con sigmoid/tanh/ReLU operativas.
+
+El paso actual integra potencial, aplica fuga, umbral y refractario, propaga pulsos ponderados y preserva causalidad/TTL. No aprende pesos, no calcula gradientes ni demuestra aprendizaje Hebbiano o supervisado. La vista previa del panel/MCP es de solo lectura; no equivale a confirmar automáticamente el checkpoint mediante `RequestTransition`.
+
+La próxima validación debe recorrer el ciclo completo: crear modelo y ejecución con capabilities, avanzar, confirmar checkpoint mediante `RequestTransition`, cerrar el proceso, recuperar la entidad/ejecución y continuar desde el estado confirmado. Después deben añadirse pruebas de semántica para las activaciones o retirarse/renombrarse ese campo si se decide mantener exclusivamente el modelo integrate-and-fire. Esa decisión no debe tomarse por documentación solamente.
