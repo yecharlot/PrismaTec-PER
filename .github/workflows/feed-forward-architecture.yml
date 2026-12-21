@@ -42,4 +42,4 @@ jobs:
         run: |
           profile="$(mktemp)"
           go test ./runtime -run=^$ -bench=^BenchmarkFeedForwardConformanceMaximum$ -benchmem -benchtime=1x -memprofile="$profile" -memprofilerate=1
-          go tool pprof -top -alloc_space "$profile"
+          go tool pprof -top -alloc_space -focus='evaluateFeedForwardConformance' "$profile"
