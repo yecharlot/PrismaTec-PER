@@ -47,12 +47,12 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 	prepared := ffPreparedConformanceModel{
 		modelDigest: owned.ContentDigest,
 		nodes: owned.Nodes,
-		nodeIndex: make(map[string]int, len(owned.Nodes)),
 		order: make([]int, 0, len(plan.NodeOrder)),
 		incoming: make([]ffEdgeRange, len(owned.Nodes)),
 	}
+	nodeIndex := make(map[string]int, len(owned.Nodes))
 	for i, node := range prepared.nodes {
-		prepared.nodeIndex[node.ID] = i
+		nodeIndex[node.ID] = i
 		if node.Role == ComputationalInput {
 			prepared.inputIDs = append(prepared.inputIDs, node.ID)
 			prepared.inputIndexes = append(prepared.inputIndexes, i)
@@ -69,7 +69,7 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 		return prepared.nodes[prepared.outputIndexes[i]].ID < prepared.nodes[prepared.outputIndexes[j]].ID
 	})
 	for _, id := range plan.NodeOrder {
-		prepared.order = append(prepared.order, prepared.nodeIndex[id])
+		prepared.order = append(prepared.order, nodeIndex[id])
 	}
 
 	edges := append([]ComputationalSynapse(nil), owned.Synapses...)
@@ -85,7 +85,7 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 	prepared.edges = make([]ffPreparedEdge, len(edges))
 	for i, edge := range edges {
 		prepared.edges[i] = ffPreparedEdge{
-			from: prepared.nodeIndex[edge.From],
+			from: nodeIndex[edge.From],
 			weight: edge.Weight,
 		}
 	}
@@ -94,7 +94,7 @@ func prepareFeedForwardConformanceModel(model FeedForwardModelV2) (ffPreparedCon
 		for end < len(edges) && edges[end].To == edges[start].To {
 			end++
 		}
-		target := prepared.nodeIndex[edges[start].To]
+		target := nodeIndex[edges[start].To]
 		prepared.incoming[target] = ffEdgeRange{start: start, end: end}
 		start = end
 	}
