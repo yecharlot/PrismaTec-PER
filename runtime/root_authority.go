@@ -129,7 +129,7 @@ func (o RotateRootAuthorityOperation) Apply(state *MutableState) error {
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(o.OwnerActorID) == "" || len(o.OwnerPublicKey) != ed25519.PublicKeySize || current.OwnerEpoch == ^uint64(0) {
+	if strings.TrimSpace(o.OwnerActorID) == "" || o.OwnerActorID == current.OwnerActorID || len(o.OwnerPublicKey) != ed25519.PublicKeySize || current.OwnerEpoch == ^uint64(0) {
 		return ErrInvalidProposal
 	}
 	current.OwnerActorID = o.OwnerActorID
@@ -178,7 +178,7 @@ func (authority RootAuthorityState) Validate() error {
 	seen := make(map[string]struct{}, len(authority.Delegations))
 	lastID := ""
 	for _, grant := range authority.Delegations {
-		if err := validateRootDelegation(grant); err != nil || grant.ActorID == authority.OwnerActorID {
+		if err := validateRootDelegation(grant); err != nil || grant.ActorID == authority.OwnerActorID || grant.ValidFromVersion > authority.UpdatedAtVersion || (grant.RevokedAtVersion != 0 && grant.RevokedAtVersion > authority.UpdatedAtVersion) {
 			return ErrCorruptRecord
 		}
 		if _, exists := seen[grant.ID]; exists || (lastID != "" && grant.ID < lastID) {
@@ -408,6 +408,10 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	}
 	if oldState.UpdatedAtVersion > version-1 || proof.ActorID != oldState.OwnerActorID || next.UpdatedAtVersion != version { return ErrUnauthorized }
 	oldOwnerKey := mustDecodeHex(oldState.OwnerPublicKey)
+	trustedOldOwnerKey, oldOwnerTrusted := trustedActorKey(authenticator, oldState.OwnerActorID)
+	if !oldOwnerTrusted || !bytes.Equal(trustedOldOwnerKey, oldOwnerKey) {
+		return ErrUnauthorized
+	}
 	if next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey {
 		newKey, ok := trustedActorKey(authenticator, next.OwnerActorID)
 		if !ok || !bytes.Equal(newKey, mustDecodeHex(next.OwnerPublicKey)) || next.OwnerEpoch != oldState.OwnerEpoch+1 ||
