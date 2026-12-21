@@ -51,6 +51,21 @@ The native-architecture workflow runs each benchmark once with allocation report
 
 The maximum graph uses the proposed schema ceilings exactly (69,632 total nodes plus synapses). These are synthetic bounded DAGs with all nodes on an input-to-output path. Benchmarks report elapsed time, bytes allocated, and allocation count; they do not establish suitability on low-memory phones or low-power VPS hardware.
 
+
+## Hosted CI measurements (2026-12-21)
+
+One-shot benchmark results on native GitHub Actions runners (Go 1.26.0; timings are indicative, not statistically stable):
+
+| Profile | amd64 time | amd64 allocated | amd64 allocs | arm64 time | arm64 allocated | arm64 allocs |
+|---|---:|---:|---:|---:|---:|---:|
+| Small | 69.6 us | 37.3 KB | 278 | 78.7 us | 37.4 KB | 279 |
+| Medium | 7.77 ms | 3.80 MB | 13,780 | 8.34 ms | 5.90 MB | 13,793 |
+| Maximum | 66.1 ms | 29.45 MB | 108,850 | 79.3 ms | 29.45 MB | 108,848 |
+
+The maximum-graph allocation profile was collected separately with `-memprofilerate=1`; its reported allocation volume is profiler-instrumented and must not be compared directly with the unprofiled benchmark `B/op`. The focused profile on both architectures attributed the largest sampled allocation sites to `bytes.growSlice` (~16 MB), `ValidateFeedForwardModelV2` (~15.3 MB), JSON marshaling (~5 MB), the evaluator body (~4.7 MB), and model digest construction (~3.8 MB). These figures overlap through cumulative call stacks and are not additive.
+
+The measurements show deterministic test completion and similar maximum-graph allocation volume across architectures, but do **not** establish production suitability. The validator builds several bounded graph indexes/queues and the digest path copies and serializes model slices. The current evaluator recomputes validation and digest for each call; this is safe for a mutable, slice-backed test value but costly. A future production design must not cache a plan against caller-mutable slices. It should first define an immutable validated-model ownership boundary (or make an owned canonical copy), then benchmark plan reuse and revalidation costs separately. No optimization to the production validator is implied by this experiment.
+
 ## Commands
 
 ```sh
