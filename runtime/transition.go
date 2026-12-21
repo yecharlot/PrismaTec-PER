@@ -107,6 +107,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	if !e.requireSignedTransitions {
+		if _, hasAuthority := e.state[RootAuthorityStateKey]; hasAuthority {
+			return Evidence{}, ErrStrictAuthorityRequired
+		}
+	}
 	if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
 		return Evidence{}, fmt.Errorf("per: actor authentication: %w", err)
 	}
