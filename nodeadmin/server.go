@@ -55,6 +55,8 @@ type Config struct {
 	DHTStorageMode     string
 	AdminToken         string
 	MCPToken           string
+	TransitionAuthenticator per.TransitionProofAuthenticator
+	RootAuthorityAnchors map[string]per.RootAuthorityAnchor
 	AllowedOrigin      string
 	StartedAt          time.Time
 }
