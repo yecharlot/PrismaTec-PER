@@ -38,6 +38,8 @@ type RootAuthorityState struct {
 	OwnerActorID     string                     `json:"owner_actor_id"`
 	OwnerPublicKey   string                     `json:"owner_public_key"`
 	OwnerEpoch       uint64                     `json:"owner_epoch"`
+	BootstrappedAtVersion uint64                `json:"bootstrapped_at_version"`
+	LegacyHeadHash   string                     `json:"legacy_head_hash,omitempty"`
 	UpdatedAtVersion uint64                     `json:"updated_at_version"`
 	Delegations      []RootCapabilityDelegation `json:"delegations,omitempty"`
 }
@@ -52,6 +54,7 @@ type TrustedActorKeyResolver interface {
 type BootstrapRootAuthorityOperation struct {
 	RootCID          RootCID
 	EffectiveVersion uint64
+	LegacyHeadHash   string
 	OwnerActorID     string
 	OwnerPublicKey   ed25519.PublicKey
 }
@@ -66,6 +69,7 @@ func (o BootstrapRootAuthorityOperation) Apply(state *MutableState) error {
 	rootState := RootAuthorityState{
 		SchemaVersion: 1, RootCID: o.RootCID, OwnerActorID: o.OwnerActorID,
 		OwnerPublicKey: hex.EncodeToString(o.OwnerPublicKey), OwnerEpoch: 1,
+		BootstrappedAtVersion: o.EffectiveVersion, LegacyHeadHash: o.LegacyHeadHash,
 		UpdatedAtVersion: o.EffectiveVersion,
 		Delegations:      []RootCapabilityDelegation{},
 	}
@@ -179,7 +183,12 @@ func storeRootAuthorityState(state *MutableState, authority RootAuthorityState) 
 
 func (authority RootAuthorityState) Validate() error {
 	if authority.SchemaVersion != 1 || authority.RootCID == "" || strings.TrimSpace(authority.OwnerActorID) == "" ||
-		authority.OwnerEpoch == 0 || authority.UpdatedAtVersion == 0 {
+		authority.OwnerEpoch == 0 || authority.BootstrappedAtVersion == 0 || authority.BootstrappedAtVersion > authority.UpdatedAtVersion || authority.UpdatedAtVersion == 0 {
+		return ErrCorruptRecord
+	}
+	if authority.BootstrappedAtVersion == 1 {
+		if authority.LegacyHeadHash != "" { return ErrCorruptRecord }
+	} else if !validSHA256Hex(authority.LegacyHeadHash) {
 		return ErrCorruptRecord
 	}
 	ownerKey, err := hex.DecodeString(authority.OwnerPublicKey)
@@ -271,12 +280,13 @@ func rootAuthorityAllows(authority RootAuthorityState, actor, capability string,
 	return false
 }
 
-func authorizeRootAuthorityRequest(root RootCID, version uint64, request TransitionRequest, before map[string]string, authenticator Authenticator) error {
+func authorizeRootAuthorityRequest(root RootCID, version uint64, previousEvidence string, request TransitionRequest, before map[string]string, authenticator Authenticator) error {
 	encoded, exists := before[RootAuthorityStateKey]
 	if !exists || encoded == "" {
 		operation, ok := request.Operation.(BootstrapRootAuthorityOperation)
-		if !ok || version != 0 || request.ExpectedVersion != 0 || request.Capability != RootAuthorityBootstrapCapability ||
-			request.ActorID != operation.OwnerActorID || operation.OwnerActorID == "" || operation.RootCID != root || operation.EffectiveVersion != version+1 {
+		if !ok || request.ExpectedVersion != version || request.Capability != RootAuthorityBootstrapCapability ||
+			request.ActorID != operation.OwnerActorID || operation.OwnerActorID == "" || operation.RootCID != root ||
+			operation.EffectiveVersion != version+1 || operation.LegacyHeadHash != previousEvidence {
 			return ErrUnauthorized
 		}
 		key, trusted := trustedActorKey(authenticator, operation.OwnerActorID)
@@ -338,21 +348,24 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 	return nil
 }
 
-func validateRootAuthorityMutation(root RootCID, version uint64, request TransitionRequest, before, after map[string]string, authenticator Authenticator) error {
+func validateRootAuthorityMutation(root RootCID, version uint64, previousEvidence string, request TransitionRequest, before, after map[string]string, authenticator Authenticator) error {
 	oldEncoded, oldExists := before[RootAuthorityStateKey]
 	newEncoded, newExists := after[RootAuthorityStateKey]
 	if !oldExists || oldEncoded == "" {
 		operation, ok := request.Operation.(BootstrapRootAuthorityOperation)
-		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID || operation.RootCID != root || operation.EffectiveVersion != version+1 {
+		if !ok || !newExists || request.Capability != RootAuthorityBootstrapCapability || request.ActorID != operation.OwnerActorID || operation.RootCID != root || operation.EffectiveVersion != version+1 || operation.LegacyHeadHash != previousEvidence {
 			return ErrUnauthorized
 		}
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
 			next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
-			next.OwnerEpoch != 1 || next.UpdatedAtVersion != version+1 || len(next.Delegations) != 0 {
+			next.OwnerEpoch != 1 || next.BootstrappedAtVersion != version+1 || next.LegacyHeadHash != previousEvidence || next.UpdatedAtVersion != version+1 || len(next.Delegations) != 0 {
 			return ErrUnauthorized
 		}
 		return nil
+	}
+	if proof == nil {
+		return ErrCorruptRecord
 	}
 	if !newExists || newEncoded == "" {
 		return ErrUnauthorized
@@ -422,16 +435,19 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	oldEncoded, oldExists := previous[RootAuthorityStateKey]
 	newEncoded, newExists := record.Snapshot.values[RootAuthorityStateKey]
 	proof := record.Authorization
-	if proof == nil {
-		return ErrCorruptRecord
-	}
 	if !oldExists || oldEncoded == "" {
-		if !newExists || proof.Capability != RootAuthorityBootstrapCapability || proof.ActorID == "" {
+		if !newExists || newEncoded == "" {
+			if proof == nil && record.Evidence.AuthorizationDigest != "" {
+				return ErrCorruptRecord
+			}
+			return nil
+		}
+		if proof == nil || proof.Capability != RootAuthorityBootstrapCapability || proof.ActorID == "" {
 			return ErrCorruptRecord
 		}
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
-			next.OwnerActorID != proof.ActorID || next.UpdatedAtVersion != version || next.OwnerEpoch != 1 || len(next.Delegations) != 0 {
+			next.OwnerActorID != proof.ActorID || next.UpdatedAtVersion != version || next.BootstrappedAtVersion != version || next.LegacyHeadHash != record.Evidence.PreviousHash || next.OwnerEpoch != 1 || len(next.Delegations) != 0 {
 			return ErrCorruptRecord
 		}
 		key, ok := trustedActorKey(authenticator, next.OwnerActorID)
