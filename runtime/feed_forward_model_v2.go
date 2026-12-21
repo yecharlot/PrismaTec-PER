@@ -242,7 +242,8 @@ func ValidateFeedForwardModelV2(model FeedForwardModelV2) (FeedForwardPlan, erro
 		canReachOutput[id] = true
 	}
 	for len(queue) > 0 {
-		id := queue[0]; queue = queue[1:]
+		id := queue[0]
+		queue = queue[1:]
 		for _, prev := range incoming[id] {
 			if !canReachOutput[prev] {
 				canReachOutput[prev] = true
