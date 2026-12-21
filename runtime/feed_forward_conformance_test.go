@@ -453,3 +453,137 @@ func BenchmarkFeedForwardConformanceMaximum(b *testing.B) {
 		}
 	}
 }
+
+
+func TestFeedForwardConformanceInputBoundariesAndDigestBinding(t *testing.T) {
+	model := ffFixtureForConformance(t)
+	for _, value := range []float64{-1e6, 1e6} {
+		if _, err := evaluateFeedForwardConformance(model, map[string]float64{
+			"input-a": value,
+			"input-b": 0,
+		}); err != nil {
+			t.Fatalf("inclusive input boundary %g was rejected: %v", value, err)
+		}
+	}
+	for _, value := range []float64{-1e6 - 1, 1e6 + 1} {
+		if _, err := evaluateFeedForwardConformance(model, map[string]float64{
+			"input-a": value,
+			"input-b": 0,
+		}); err == nil {
+			t.Fatalf("out-of-domain input %g was accepted", value)
+		}
+	}
+
+	baseInputs := map[string]float64{"input-a": 1.25, "input-b": -0.75}
+	base, err := evaluateFeedForwardConformance(model, baseInputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedInput, err := evaluateFeedForwardConformance(model, map[string]float64{
+		"input-a": 1.5, "input-b": -0.75,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base.InputDigest == changedInput.InputDigest || base.Digest == changedInput.Digest {
+		t.Fatal("changing an input did not change the input and result digests")
+	}
+
+	changedModelInput := model
+	changedModelInput.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
+	changedModelInput.Synapses[0].Weight = 0.41
+	changedModel, err := SealFeedForwardModelV2(changedModelInput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedModelResult, err := evaluateFeedForwardConformance(changedModel, baseInputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if base.ModelDigest == changedModelResult.ModelDigest || base.Digest == changedModelResult.Digest {
+		t.Fatal("changing the model did not change the model and result digests")
+	}
+}
+
+func TestFeedForwardConformanceCompensatedAccumulationInEvaluator(t *testing.T) {
+	model, err := SealFeedForwardModelV2(FeedForwardModelV2{
+		SchemaVersion: FeedForwardModelSchemaVersion,
+		Profile:       FeedForwardProfile,
+		ID:            "ff-compensated-sum",
+		Revision:      1,
+		Nodes: []ComputationalNode{
+			{ID: "a-large", Role: ComputationalInput, Activation: ActivationIdentity},
+			{ID: "b-small", Role: ComputationalInput, Activation: ActivationIdentity},
+			{ID: "c-negative", Role: ComputationalInput, Activation: ActivationIdentity},
+			{ID: "result", Role: ComputationalOutput, Activation: ActivationIdentity},
+		},
+		Synapses: []ComputationalSynapse{
+			{ID: "large", From: "a-large", To: "result", Weight: 1},
+			{ID: "small", From: "b-small", To: "result", Weight: 1},
+			{ID: "negative", From: "c-negative", To: "result", Weight: 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := evaluateFeedForwardConformance(model, map[string]float64{
+		"a-large": 1e6,
+		"b-small": 1e-6,
+		"c-negative": -1e6,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := strconv.FormatFloat(result.Outputs[0].Value, 'g', 12, 64), "1e-06"; got != want {
+		t.Fatalf("compensated evaluator sum: got %s want %s", got, want)
+	}
+}
+
+func TestFeedForwardConformanceBranchingAndMultipleOutputs(t *testing.T) {
+	model, err := SealFeedForwardModelV2(FeedForwardModelV2{
+		SchemaVersion: FeedForwardModelSchemaVersion,
+		Profile:       FeedForwardProfile,
+		ID:            "ff-branching-multi-output",
+		Revision:      1,
+		Nodes: []ComputationalNode{
+			{ID: "input-a", Role: ComputationalInput, Activation: ActivationIdentity},
+			{ID: "input-b", Role: ComputationalInput, Activation: ActivationIdentity},
+			{ID: "hidden-a", Role: ComputationalHidden, Activation: ActivationSigmoid},
+			{ID: "hidden-b", Role: ComputationalHidden, Activation: ActivationReLU},
+			{ID: "output-a", Role: ComputationalOutput, Activation: ActivationTanh},
+			{ID: "output-b", Role: ComputationalOutput, Activation: ActivationIdentity},
+		},
+		Synapses: []ComputationalSynapse{
+			{ID: "a-ha", From: "input-a", To: "hidden-a", Weight: 0.5},
+			{ID: "b-ha", From: "input-b", To: "hidden-a", Weight: 0.25},
+			{ID: "a-hb", From: "input-a", To: "hidden-b", Weight: 0.75},
+			{ID: "b-hb", From: "input-b", To: "hidden-b", Weight: 0.5},
+			{ID: "ha-oa", From: "hidden-a", To: "output-a", Weight: 1},
+			{ID: "hb-ob", From: "hidden-b", To: "output-b", Weight: 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := map[string]float64{"input-a": 2, "input-b": 4}
+	first, err := evaluateFeedForwardConformance(model, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Outputs) != 2 || first.Outputs[0].NodeID != "output-a" || first.Outputs[1].NodeID != "output-b" {
+		t.Fatalf("outputs are not complete and canonically ordered: %+v", first.Outputs)
+	}
+
+	permuted := model
+	permuted.Nodes = append([]ComputationalNode(nil), model.Nodes...)
+	permuted.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
+	permuted.Nodes[0], permuted.Nodes[len(permuted.Nodes)-1] = permuted.Nodes[len(permuted.Nodes)-1], permuted.Nodes[0]
+	permuted.Synapses[0], permuted.Synapses[len(permuted.Synapses)-1] = permuted.Synapses[len(permuted.Synapses)-1], permuted.Synapses[0]
+	second, err := evaluateFeedForwardConformance(permuted, inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Digest != second.Digest {
+		t.Fatalf("branching graph digest changed after array permutation: %s != %s", first.Digest, second.Digest)
+	}
+}
