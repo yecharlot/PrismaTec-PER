@@ -69,3 +69,5 @@ Los modelos ya almacenados conservan su identidad, digest, revisión y significa
 ## Conclusión
 
 El motor integrate-and-fire actual tiene una ruta reproducible y recuperable en PER. La inferencia feed-forward inspirada en el prototipo original es una capacidad distinta y aún no implementada. Separarlas preserva lo que ya funciona y permite recuperar la idea de activaciones sin falsear el estado actual ni degradar la dinámica neuronal existente.
+
+La propuesta de dominio numérico, activaciones estables, canonicalización y límites para el futuro perfil feed-forward está en [FEED_FORWARD_NUMERIC_DECISIONS.md](FEED_FORWARD_NUMERIC_DECISIONS.md). Sigue siendo una propuesta hasta superar pruebas de portabilidad y benchmarks.

@@ -78,3 +78,5 @@ El contrato de checkpoint de ejecución está en [COMPUTATIONAL_EXECUTION_STATE.
 ## Ejecución determinista local
 
 El primer motor síncrono de referencia está especificado en [DETERMINISTIC_NEURON_STEP_ENGINE.md](DETERMINISTIC_NEURON_STEP_ENGINE.md). Avanza un paso de forma pura, aplica fuga discreta y periodo refractario, conserva las causas de pulsos entre pasos y calcula pulsos salientes ponderados. Devuelve un checkpoint sellado, pero no lo confirma: la transición PER con model:execute sigue siendo obligatoria. No es todavía un ejecutor distribuido ni un algoritmo de aprendizaje.
+
+La propuesta de decisiones numéricas y límites para una futura inferencia feed-forward v2 está en [FEED_FORWARD_NUMERIC_DECISIONS.md](FEED_FORWARD_NUMERIC_DECISIONS.md); no modifica el contrato actual de modelos v1.
