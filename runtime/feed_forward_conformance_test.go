@@ -92,9 +92,18 @@ func ffDigest(value any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+type ffEdgeRange struct {
+	start int
+	end   int
+}
+
 func evaluateFeedForwardConformance(model FeedForwardModelV2, inputs map[string]float64) (ffConformanceResult, error) {
-	if err := model.Validate(); err != nil {
+	modelDigest, err := feedForwardModelV2Digest(model)
+	if err != nil {
 		return ffConformanceResult{}, err
+	}
+	if model.ContentDigest != modelDigest {
+		return ffConformanceResult{}, fmt.Errorf("feed-forward model digest mismatch")
 	}
 	plan, err := ValidateFeedForwardModelV2(model)
 	if err != nil {
@@ -131,31 +140,50 @@ func evaluateFeedForwardConformance(model FeedForwardModelV2, inputs map[string]
 		return ffConformanceResult{}, err
 	}
 
-	incomingByNode := make(map[string][]ComputationalSynapse, len(nodes))
-	for _, edge := range model.Synapses {
-		incomingByNode[edge.To] = append(incomingByNode[edge.To], edge)
+	// Sort one edge copy and index contiguous incoming ranges. This avoids a
+	// per-node edge slice, a per-node term slice, and repeated sort closures.
+	edges := append([]ComputationalSynapse(nil), model.Synapses...)
+	sort.Slice(edges, func(i, j int) bool {
+		if edges[i].To != edges[j].To {
+			return edges[i].To < edges[j].To
+		}
+		if edges[i].From != edges[j].From {
+			return edges[i].From < edges[j].From
+		}
+		return edges[i].ID < edges[j].ID
+	})
+	incoming := make(map[string]ffEdgeRange, len(nodes))
+	for start := 0; start < len(edges); {
+		end := start + 1
+		for end < len(edges) && edges[end].To == edges[start].To {
+			end++
+		}
+		incoming[edges[start].To] = ffEdgeRange{start: start, end: end}
+		start = end
 	}
+
 	for _, id := range plan.NodeOrder {
 		node := nodes[id]
 		if node.Role == ComputationalInput {
 			continue
 		}
-		incoming := incomingByNode[id]
-		sort.Slice(incoming, func(i, j int) bool {
-			if incoming[i].From != incoming[j].From {
-				return incoming[i].From < incoming[j].From
-			}
-			return incoming[i].ID < incoming[j].ID
-		})
-		terms := make([]float64, 0, len(incoming))
-		for _, edge := range incoming {
+		rangeForNode := incoming[id]
+		sum, correction := 0.0, 0.0
+		for _, edge := range edges[rangeForNode.start:rangeForNode.end] {
 			source, ok := values[edge.From]
 			if !ok {
 				return ffConformanceResult{}, fmt.Errorf("source %q has not been evaluated", edge.From)
 			}
-			terms = append(terms, source*edge.Weight)
+			term := source * edge.Weight
+			next := sum + term
+			if math.Abs(sum) >= math.Abs(term) {
+				correction += (sum - next) + term
+			} else {
+				correction += (term - next) + sum
+			}
+			sum = next
 		}
-		weighted := ffNeumaier(terms)
+		weighted := sum + correction
 		if math.IsNaN(weighted) || math.IsInf(weighted, 0) || math.Abs(weighted) > 1e12 {
 			return ffConformanceResult{}, fmt.Errorf("weighted sum outside numeric domain at %q", id)
 		}
