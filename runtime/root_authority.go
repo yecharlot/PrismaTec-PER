@@ -364,9 +364,6 @@ func validateRootAuthorityMutation(root RootCID, version uint64, previousEvidenc
 		}
 		return nil
 	}
-	if proof == nil {
-		return ErrCorruptRecord
-	}
 	if !newExists || newEncoded == "" {
 		return ErrUnauthorized
 	}
@@ -455,6 +452,9 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 			return ErrUnauthorized
 		}
 		return nil
+	}
+	if proof == nil {
+		return ErrCorruptRecord
 	}
 	if !newExists || newEncoded == "" {
 		return ErrCorruptRecord
