@@ -43,7 +43,9 @@ func TestFeedForwardV2SealAndPlanAreCanonical(t *testing.T) {
 		Nodes:    []ComputationalNode{model.Nodes[2], model.Nodes[0], model.Nodes[1]},
 		Synapses: []ComputationalSynapse{model.Synapses[1], model.Synapses[0]},
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if reordered.ContentDigest != model.ContentDigest {
 		t.Fatal("input array order changed v2 digest")
 	}
@@ -54,7 +56,9 @@ func TestFeedForwardV2RejectsInvalidGraphAndProfile(t *testing.T) {
 		name   string
 		mutate func(*FeedForwardModelV2)
 	}{
-		{"unknown profile", func(m *FeedForwardModelV2) { m.Profile = "integrate_and_fire" }},
+		{"unknown profile", func(m *FeedForwardModelV2) {
+			m.Profile = "integrate_and_fire"
+		}},
 		{"input activation", func(m *FeedForwardModelV2) {
 			for i := range m.Nodes {
 				if m.Nodes[i].Role == ComputationalInput {
@@ -67,11 +71,21 @@ func TestFeedForwardV2RejectsInvalidGraphAndProfile(t *testing.T) {
 			m.Nodes = append(m.Nodes, ComputationalNode{ID: "hidden-2", Role: ComputationalHidden, Activation: ActivationIdentity})
 			m.Synapses = append(m.Synapses, ComputationalSynapse{ID: "edge-cycle-a", From: "hidden", To: "hidden-2", Weight: 0.2}, ComputationalSynapse{ID: "edge-cycle-b", From: "hidden-2", To: "hidden", Weight: 0.2})
 		}},
-		{"dangling endpoint", func(m *FeedForwardModelV2) { m.Synapses[0].To = "missing" }},
-		{"negative weight", func(m *FeedForwardModelV2) { m.Synapses[0].Weight = -0.01 }},
-		{"nonfinite weight", func(m *FeedForwardModelV2) { m.Synapses[0].Weight = math.NaN() }},
-		{"duplicate node", func(m *FeedForwardModelV2) { m.Nodes = append(m.Nodes, m.Nodes[0]) }},
-		{"output edge", func(m *FeedForwardModelV2) { m.Synapses[0].From = "output" }},
+		{"dangling endpoint", func(m *FeedForwardModelV2) {
+			m.Synapses[0].To = "missing"
+		}},
+		{"negative weight", func(m *FeedForwardModelV2) {
+			m.Synapses[0].Weight = -0.01
+		}},
+		{"nonfinite weight", func(m *FeedForwardModelV2) {
+			m.Synapses[0].Weight = math.NaN()
+		}},
+		{"duplicate node", func(m *FeedForwardModelV2) {
+			m.Nodes = append(m.Nodes, m.Nodes[0])
+		}},
+		{"output edge", func(m *FeedForwardModelV2) {
+			m.Synapses[0].From = "output"
+		}},
 		{"orphan node", func(m *FeedForwardModelV2) {
 			m.Nodes = append(m.Nodes, ComputationalNode{ID: "orphan", Role: ComputationalHidden, Activation: ActivationIdentity})
 		}},
