@@ -12,7 +12,6 @@ import (
 type ffPreparedConformanceModel struct {
 	modelDigest  string
 	nodes        []ComputationalNode
-	nodeIndex    map[string]int
 	order        []int
 	edges        []ffPreparedEdge
 	incoming     []ffEdgeRange
