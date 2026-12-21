@@ -51,11 +51,11 @@ El código histórico contiene un segundo nivel que todavía no está representa
 - Consultas de memoria distribuida con identidad de consulta, origen y TTL.
 - Actualización Hebbiana que refuerza o debilita pesos según el resultado declarado.
 
-La topología versionada incorporada en PER cubre nodos, roles, activaciones, conexiones y pesos iniciales/evolutivos. No cubre todavía el estado temporal de neuronas, el ciclo de disparo, el periodo refractario, la ejecución de inferencia ni el protocolo de aprendizaje.
+La topología versionada incorporada en PER cubre nodos, roles, activaciones, conexiones y pesos iniciales/evolutivos. El estado temporal de neuronas, el ciclo de disparo y el periodo refractario pertenecen a checkpoints de ejecución separados. Ya existe un evaluador feed-forward local de solo lectura; no es inferencia distribuida ni un protocolo de aprendizaje.
 
 Esta separación es deliberada: la topología del modelo es definición persistente; el potencial de membrana y los contadores de disparos son estado de ejecución. La siguiente especificación debe decidir si ese estado dinámico pertenece a una entidad neuronal por nodo o a una sesión/ejecución versionada del modelo. No se debe mezclar silenciosamente con la definición estática.
 
-El código histórico también tiene límites que no deben copiarse como garantías: la selección de vecino elige el mayor peso, pero el reenvío publica por el topic general y no usa realmente el destino; el cálculo local de inferencia promedia entradas y aplica sigmoid; y el aprendizaje usa un booleano de éxito declarado. Son prototipos útiles para recuperar conceptos (spikes, TTL, refuerzo, memoria distribuida), no algoritmos validados de inferencia o aprendizaje distribuido.
+El código histórico también tiene límites que no deben copiarse como garantías: la selección de vecino elige el mayor peso, pero el reenvío publica por el topic general y no usa realmente el destino; el cálculo histórico local promediaba entradas y aplicaba sigmoid; y el aprendizaje usaba un booleano de éxito declarado. Son prototipos útiles para recuperar conceptos (spikes, TTL, refuerzo, memoria distribuida), no algoritmos validados de inferencia o aprendizaje distribuido.
 
 Por tanto, el próximo módulo neuronal deberá separar:
 1. definición/topología inmutable del modelo;
@@ -77,6 +77,15 @@ El contrato de checkpoint de ejecución está en [COMPUTATIONAL_EXECUTION_STATE.
 
 ## Ejecución determinista local
 
-El primer motor síncrono de referencia está especificado en [DETERMINISTIC_NEURON_STEP_ENGINE.md](DETERMINISTIC_NEURON_STEP_ENGINE.md). Avanza un paso de forma pura, aplica fuga discreta y periodo refractario, conserva las causas de pulsos entre pasos y calcula pulsos salientes ponderados. Devuelve un checkpoint sellado, pero no lo confirma: la transición PER con model:execute sigue siendo obligatoria. No es todavía un ejecutor distribuido ni un algoritmo de aprendizaje.
+El primer motor síncrono de referencia está especificado en [DETERMINISTIC_NEURON_STEP_ENGINE.md](DETERMINISTIC_NEURON_STEP_ENGINE.md). Avanza un paso de forma pura, aplica fuga discreta y periodo refractario, conserva las causas de pulsos entre pasos y calcula pulsos salientes ponderados. Devuelve un checkpoint sellado, pero no lo confirma: la transición PER con model:execute sigue siendo obligatoria. No es un ejecutor distribuido ni un algoritmo de aprendizaje.
 
 La propuesta de decisiones numéricas y límites para una futura inferencia feed-forward v2 está en [FEED_FORWARD_NUMERIC_DECISIONS.md](FEED_FORWARD_NUMERIC_DECISIONS.md); no modifica el contrato actual de modelos v1.
+
+
+## Evaluación feed-forward local
+
+`EvaluateComputationalModel` ejecuta de forma pura una topología dirigida acíclica (DAG). Requiere exactamente un valor finito por cada nodo de entrada, ordena los nodos topológicamente de forma determinista, calcula la suma ponderada de entradas y aplica la activación declarada por cada nodo. Rechaza ciclos, entradas ausentes o adicionales y resultados no finitos.
+
+El resultado contiene salidas, traza por nodo (entrada ponderada y activación), revisión/digest del modelo y un digest reproducible de la evaluación. La API local del nodo es `POST /api/v1/computational-models/evaluate`; el panel incluye un banco de pruebas de entradas y salidas.
+
+Esta evaluación es de solo lectura: no cambia pesos, no entrena, no persiste el resultado y no distribuye la ejecución entre peers. Es distinta del motor temporal integrate-and-fire descrito en `DETERMINISTIC_NEURON_STEP_ENGINE.md`. El aprendizaje y la inferencia distribuida siguen pendientes.
