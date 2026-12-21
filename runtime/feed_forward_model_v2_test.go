@@ -131,3 +131,20 @@ func TestFeedForwardV2ResourceLimitsFailClosed(t *testing.T) {
 		t.Fatal("node limit was not enforced")
 	}
 }
+
+func TestFeedForwardV2DigestValidationIgnoresArrayOrder(t *testing.T) {
+	model := validFeedForwardV2Fixture(t)
+	model.Nodes[0], model.Nodes[2] = model.Nodes[2], model.Nodes[0]
+	model.Synapses[0], model.Synapses[1] = model.Synapses[1], model.Synapses[0]
+	if err := model.Validate(); err != nil {
+		t.Fatalf("permuted arrays changed canonical digest: %v", err)
+	}
+}
+
+func TestFeedForwardV2SealRejectsDuplicateEvidence(t *testing.T) {
+	model := validFeedForwardV2Fixture(t)
+	model.EvidenceCIDs = []string{"bafy-example", "bafy-example"}
+	if _, err := SealFeedForwardModelV2(model); err == nil {
+		t.Fatal("duplicate evidence references were silently accepted")
+	}
+}
