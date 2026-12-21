@@ -131,17 +131,16 @@ func evaluateFeedForwardConformance(model FeedForwardModelV2, inputs map[string]
 		return ffConformanceResult{}, err
 	}
 
+	incomingByNode := make(map[string][]ComputationalSynapse, len(nodes))
+	for _, edge := range model.Synapses {
+		incomingByNode[edge.To] = append(incomingByNode[edge.To], edge)
+	}
 	for _, id := range plan.NodeOrder {
 		node := nodes[id]
 		if node.Role == ComputationalInput {
 			continue
 		}
-		incoming := make([]ComputationalSynapse, 0)
-		for _, edge := range model.Synapses {
-			if edge.To == id {
-				incoming = append(incoming, edge)
-			}
-		}
+		incoming := incomingByNode[id]
 		sort.Slice(incoming, func(i, j int) bool {
 			if incoming[i].From != incoming[j].From {
 				return incoming[i].From < incoming[j].From
