@@ -153,3 +153,5 @@ La fase no está terminada porque el código compile. Se acepta únicamente cuan
 - todas las pruebas anteriores pasan en tres ciclos y en los builds soportados.
 
 Hasta entonces, `feed_forward` es una especificación propuesta, no una capacidad disponible.
+
+La propuesta numérica y de límites iniciales para schema v2 está en [FEED_FORWARD_NUMERIC_DECISIONS.md](FEED_FORWARD_NUMERIC_DECISIONS.md). Sus valores siguen pendientes de validación cruzada amd64/arm64 y benchmark; no autorizan todavía la implementación de producción.
