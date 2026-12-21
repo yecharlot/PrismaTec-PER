@@ -72,3 +72,10 @@ requires a latest-head checkpoint or independent witness/quorum service. Operato
 must never silently relabel legacy records as authenticated.
 
 The current trusted actor-key registry remains process configuration. Strict mode now requires the RootCID authority lifecycle described in `ROOT_AUTHORITY_LIFECYCLE.md`; it does not infer transition authority from ANS owner keys. Nodes must provision the relevant public keys before they can accept or recover strict histories. Automatic distributed key discovery and wall-clock delegation expiry are not implemented; delegation validity uses entity-version intervals for deterministic cross-node verification.
+
+
+## Fail-closed behavior for bootstrapped entities
+
+Once any committed snapshot contains `RootAuthorityState`, legacy mode is no longer permitted to recover or mutate that RootCID. A non-strict recovery returns `ErrStrictAuthorityRequired`; a legacy transition cannot create the authority state key or write into an entity that already has it. This prevents a process started without strict configuration from silently bypassing owner/delegate checks.
+
+The node manager uses strict read-only recovery when its trusted actor-key registry and RootCID bootstrap anchor are configured. Its verification authenticator rejects writes even after successful proof verification.
