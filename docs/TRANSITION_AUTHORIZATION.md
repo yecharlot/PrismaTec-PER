@@ -4,8 +4,8 @@
 
 PER can require Ed25519 authorization of every transition with
 `Config.RequireSignedTransitions = true`. In this mode, the configured
-`Authenticator` must also implement `TransitionProofAuthenticator`; otherwise
-`NewEntity` fails closed.
+`Authenticator` must implement both `TransitionProofAuthenticator` and
+`TrustedActorKeyResolver`; otherwise `NewEntity` fails closed.
 
 A caller constructs a `TransitionRequest`, obtains the exact bytes with
 `TransitionSigningBytes(rootCID, request)`, signs those bytes with the private
@@ -25,8 +25,10 @@ The domain-separated signed payload binds:
 
 The verifier resolves the actor's public key from its trusted key registry.
 A key supplied by the request or record is never trusted as its own authority.
-PER still checks the entity's in-memory capability authority and expected
-version independently. A valid signature does not grant a capability.
+PER independently checks the expected version. In legacy mode, capability checks
+use the configured static authority. In strict mode, capability checks use the
+persisted RootCID owner/delegation state and its trusted public keys. A valid
+signature alone does not grant a capability.
 
 Before signing, the caller computes the candidate state hash with
 `ExpectedTransitionStateHash(currentSnapshot.Data(), operation)` and sets it on
@@ -42,8 +44,11 @@ digested into the signed payload and checked during recovery.
 Accepted strict-mode transitions persist a `TransitionAuthorization` in the
 same atomic record/outbox write. Its payload digest is included in causal
 `Evidence`, so the evidence hash chain binds the proof reference. Recovery
-re-verifies every proof against the configured trusted actor-key registry and
-rejects missing, altered, cross-root, or invalid signatures.
+re-verifies every post-bootstrap proof against the configured trusted actor-key
+registry and rejects missing, altered, cross-root, or invalid signatures. Any
+pre-bootstrap legacy prefix is checked for chain integrity but is not represented
+as cryptographically authenticated; the bootstrap signature adopts its exact
+previous evidence head.
 
 The signed operation must have a stable JSON representation and deterministic,
 side-effect-free `Apply` behavior. `ExpectedTransitionStateHash` previews the
@@ -57,11 +62,13 @@ The default `RequireSignedTransitions` value remains false to preserve existing
 callers and persisted histories. Such legacy transitions are **not** upgraded
 retroactively and are not cryptographically authenticated by this feature.
 Applications must explicitly enable strict mode and provision trusted actor
-public keys before claiming signed-transition protection. Strict recovery will
-reject legacy records without authorization proofs; operators must not enable
-it against a legacy history without an explicit migration plan.
+public keys before claiming signed-transition protection. Strict recovery accepts a legacy prefix only when `AllowRootAuthorityBootstrapMigration`
+is explicitly enabled for the migration operation. The bootstrap binds the exact
+previous evidence-head hash; all later records require valid proofs. After bootstrap,
+recovery requires a pinned `RootAuthorityAnchor` created from the bootstrap evidence
+and authority state. The anchor prevents truncation before bootstrap. It does not
+pin the latest post-bootstrap head; freshness against replay of an older valid suffix
+requires a latest-head checkpoint or independent witness/quorum service. Operators
+must never silently relabel legacy records as authenticated.
 
-The current key registry is process configuration. This change does not yet
-implement owner-key bootstrap, signed delegation/rotation/revocation, or
-automatic key discovery across nodes. Those require a separately authenticated
-RootCID authority lifecycle and must not be inferred from ANS owner keys.
+The current trusted actor-key registry remains process configuration. Strict mode now requires the RootCID authority lifecycle described in `ROOT_AUTHORITY_LIFECYCLE.md`; it does not infer transition authority from ANS owner keys. Nodes must provision the relevant public keys before they can accept or recover strict histories. Automatic distributed key discovery and wall-clock delegation expiry are not implemented; delegation validity uses entity-version intervals for deterministic cross-node verification.

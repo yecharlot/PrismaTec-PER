@@ -55,7 +55,13 @@ func NewEntity(config Config) (*Entity, error) {
 		return nil, ErrInvalidConfig
 	}
 	if config.RequireSignedTransitions {
+		if _, exists := config.Initial[RootAuthorityStateKey]; exists {
+			return nil, ErrInvalidConfig
+		}
 		if _, ok := config.Authenticator.(TransitionProofAuthenticator); !ok {
+			return nil, ErrInvalidConfig
+		}
+		if _, ok := config.Authenticator.(TrustedActorKeyResolver); !ok {
 			return nil, ErrInvalidConfig
 		}
 	}

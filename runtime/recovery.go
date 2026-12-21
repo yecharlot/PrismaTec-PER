@@ -75,12 +75,16 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		return nil, err
 	}
 	if len(records) == 0 {
+		if config.RequireSignedTransitions && config.RootAuthorityAnchor != nil {
+			return nil, ErrCorruptRecord
+		}
 		return entity, nil
 	}
 
 	history := make([]Evidence, 0, len(records))
 	cognitiveHistory := make([]CognitiveRecord, 0)
 	var previous string
+	previousState := clone(config.Initial)
 	var identity Identity
 	for index, record := range records {
 		version := uint64(index + 1)
@@ -93,15 +97,24 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		if err := verifyRecord(record); err != nil {
 			return nil, err
 		}
-		if config.RequireSignedTransitions {
+		if config.RequireSignedTransitions && record.Authorization != nil {
 			verifier, ok := config.Authenticator.(TransitionProofAuthenticator)
 			if !ok || verifier.VerifyTransitionAuthorization(ctx, record) != nil {
 				return nil, ErrCorruptRecord
 			}
 		}
+		if config.RequireSignedTransitions && record.Authorization == nil && record.Evidence.AuthorizationDigest != "" {
+			return nil, ErrCorruptRecord
+		}
+		if config.RequireSignedTransitions {
+			if err := verifyRootAuthorityRecord(config.Identity.RootCID, version, previousState, record, config.Authenticator); err != nil {
+				return nil, fmt.Errorf("%w: root authority history at version %d: %v", ErrCorruptRecord, version, err)
+			}
+		}
 		// Custody and transport identities may legitimately change while RootCID remains stable.
 		identity = record.Identity
 		previous = record.Evidence.Hash
+		previousState = record.Snapshot.Data()
 		for _, invariant := range entity.invariants {
 			if err := invariant(record.Snapshot); err != nil {
 				return nil, fmt.Errorf("%w: recovered version %d violates invariant: %v", ErrCorruptRecord, version, err)
@@ -113,6 +126,18 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		}
 	}
 
+	if config.RequireSignedTransitions {
+		_, hasAuthority := records[len(records)-1].Snapshot.values[RootAuthorityStateKey]
+		if config.RootAuthorityAnchor != nil {
+			if !hasAuthority || verifyRootAuthorityAnchor(records, *config.RootAuthorityAnchor) != nil {
+				return nil, ErrCorruptRecord
+			}
+		} else if hasAuthority {
+			return nil, ErrInvalidConfig
+		} else if !config.AllowRootAuthorityBootstrapMigration {
+			return nil, ErrInvalidConfig
+		}
+	}
 	last := records[len(records)-1]
 	entity.identity = identity
 	entity.state = last.Snapshot.Data()
