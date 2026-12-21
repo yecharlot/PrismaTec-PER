@@ -24,6 +24,8 @@ jobs:
         run: go mod tidy
       - name: Run unit tests
         run: go test ./...
+      - name: Repeat signed transition and RootCID authority lifecycle tests three times
+        run: go test ./runtime -run 'Test(SignedTransition|RootAuthority)' -count=3
       - name: Repeat computational model and ARKEA graph bridge tests three times
         run: go test ./runtime ./arkea -run 'Test(ComputationalModel|ListComputationalModels|PERIntellectualGraph.*ComputationalModel)' -count=3 && go test ./runtime -run 'Test(ComputationalExecution|AdvanceComputationalExecution|ComputationalModel)' -count=3 && go test ./nodeadmin -run 'TestARKEAGraph' -count=3
       - name: Run race detector
