@@ -333,7 +333,14 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	}
 	outputID := fmt.Sprintf("node-%05d", nextID)
 	nodes = append(nodes, ComputationalNode{ID: outputID, Role: ComputationalOutput, Activation: ActivationIdentity})
-	edges := make([]ComputationalSynapse, 0)
+	targetEdges := 28
+	if nodeCount >= 512 {
+		targetEdges = 8192
+	}
+	if nodeCount == MaxFeedForwardNodes {
+		targetEdges = MaxFeedForwardSynapses
+	}
+	edges := make([]ComputationalSynapse, 0, targetEdges)
 	add := func(from, to string) {
 		id := fmt.Sprintf("edge-%06d", len(edges))
 		edges = append(edges, ComputationalSynapse{ID: id, From: from, To: to, Weight: 0.001})
@@ -351,11 +358,11 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 		add(from, outputID)
 	}
 	// Fill remaining legal shortcut edges without increasing the longest path.
-	for layerIndex := 0; len(edges) < 65536 && layerIndex+2 < len(layers); layerIndex++ {
+	for layerIndex := 0; len(edges) < targetEdges && layerIndex+2 < len(layers); layerIndex++ {
 		for _, from := range layers[layerIndex] {
-			for targetLayer := layerIndex + 2; targetLayer < len(layers) && len(edges) < 65536; targetLayer++ {
+			for targetLayer := layerIndex + 2; targetLayer < len(layers) && len(edges) < targetEdges; targetLayer++ {
 				for _, to := range layers[targetLayer] {
-					if len(edges) == 65536 {
+					if len(edges) == targetEdges {
 						break
 					}
 					add(from, to)
@@ -379,6 +386,9 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 
 func BenchmarkFeedForwardConformanceSmall(b *testing.B) {
 	model, inputs := ffBenchmarkModel(b, 16)
+	if len(model.Synapses) != 28 {
+		b.Fatalf("small benchmark graph has %d synapses, want 28", len(model.Synapses))
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -390,6 +400,9 @@ func BenchmarkFeedForwardConformanceSmall(b *testing.B) {
 
 func BenchmarkFeedForwardConformanceMedium(b *testing.B) {
 	model, inputs := ffBenchmarkModel(b, 512)
+	if len(model.Synapses) != 8192 {
+		b.Fatalf("medium benchmark graph has %d synapses, want 8192", len(model.Synapses))
+	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
