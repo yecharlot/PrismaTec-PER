@@ -26,6 +26,8 @@ El motor no convierte un firing sin causa en una solicitud nueva: lo informa en 
 - Se rechazan desbordamientos de paso, revisión, potencial, refractario y contadores.
 - El resultado contiene el digest del checkpoint siguiente y su propio digest.
 
+La evolución compatible de perfiles neuronales y activaciones está definida como propuesta en [NEURONAL_EXECUTION_SEMANTICS.md](NEURONAL_EXECUTION_SEMANTICS.md).
+
 ## Límites deliberados
 
 Este es un motor local y síncrono de referencia. No demuestra inferencia útil, aprendizaje Hebbiano, aprendizaje supervisado, consenso entre ejecutores ni ejecución neuronal distribuida. Los resultados son reproducibles dentro de esta semántica definida; su calidad estadística debe evaluarse con experimentos separados. Los cambios de peso continúan siendo nuevas revisiones ComputationalModel autorizadas por PER.
