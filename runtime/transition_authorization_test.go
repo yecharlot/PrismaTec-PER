@@ -20,6 +20,23 @@ func (o signedSetValueOperation) Apply(state *MutableState) error {
 	return nil
 }
 
+func rootAuthorityAnchorForTest(t *testing.T, root RootCID, evidence Evidence, snapshot Snapshot) *RootAuthorityAnchor {
+	t.Helper()
+	encoded, exists := snapshot.Value(RootAuthorityStateKey)
+	if !exists {
+		t.Fatal("root authority state missing from snapshot")
+	}
+	var authority RootAuthorityState
+	if err := json.Unmarshal([]byte(encoded), &authority); err != nil {
+		t.Fatal(err)
+	}
+	anchor, err := NewRootAuthorityAnchor(root, evidence, authority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return &anchor
+}
+
 func signExpectedTransition(t *testing.T, root RootCID, state map[string]string, request *TransitionRequest, privateKey ed25519.PrivateKey) {
 	t.Helper()
 	expected, err := ExpectedTransitionStateHash(state, request.Operation)
@@ -92,9 +109,11 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 		t.Fatal(err)
 	}
 	bootstrap.AuthorizationSignature = sign(config.Identity.RootCID, bootstrap)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+	bootstrapEvidence, err := entity.RequestTransition(context.Background(), bootstrap)
+	if err != nil {
 		t.Fatalf("bootstrap root authority: %v", err)
 	}
+	config.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, config.Identity.RootCID, bootstrapEvidence, entity.Snapshot())
 	request := TransitionRequest{
 		ID: "signed-transition-1", ActorID: "owner", Capability: "write",
 		ExpectedVersion: 1, Operation: signedSetValueOperation{Key: "value", Value: "after"},
@@ -281,9 +300,11 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &bootstrap, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+	bootstrapEvidence, err := entity.RequestTransition(context.Background(), bootstrap)
+	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
+	config.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, config.Identity.RootCID, bootstrapEvidence, entity.Snapshot())
 
 	grantShort := TransitionRequest{
 		ID: "grant-short", ActorID: "owner", Capability: RootAuthorityDelegateCapability,
@@ -397,9 +418,11 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: ownerPublic},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &bootstrap, ownerPrivate)
-	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+	bootstrapEvidence, err := entity.RequestTransition(context.Background(), bootstrap)
+	if err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
+	config.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, config.Identity.RootCID, bootstrapEvidence, entity.Snapshot())
 
 	rotate := TransitionRequest{
 		ID: "rotate-owner-key", ActorID: "owner", Capability: RootAuthorityRotateCapability,
@@ -503,6 +526,7 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 
 	strictConfig := legacyConfig
 	strictConfig.RequireSignedTransitions = true
+	strictConfig.AllowRootAuthorityBootstrapMigration = true
 	adopted, err := RecoverEntity(context.Background(), strictConfig)
 	if err != nil {
 		t.Fatalf("recover legacy prefix before bootstrap: %v", err)
@@ -519,9 +543,12 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 		},
 	}
 	signExpectedTransition(t, strictConfig.Identity.RootCID, adopted.Snapshot().Data(), &bootstrap, ownerPrivate)
-	if _, err := adopted.RequestTransition(context.Background(), bootstrap); err != nil {
+	bootstrapEvidence, err := adopted.RequestTransition(context.Background(), bootstrap)
+	if err != nil {
 		t.Fatalf("signed legacy adoption: %v", err)
 	}
+	strictConfig.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, strictConfig.Identity.RootCID, bootstrapEvidence, adopted.Snapshot())
+	strictConfig.AllowRootAuthorityBootstrapMigration = false
 
 	recovered, err := RecoverEntity(context.Background(), strictConfig)
 	if err != nil {
