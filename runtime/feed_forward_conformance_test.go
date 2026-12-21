@@ -178,10 +178,10 @@ func evaluateFeedForwardConformance(model FeedForwardModelV2, inputs map[string]
 	sort.Slice(outputs, func(i, j int) bool { return outputs[i].NodeID < outputs[j].NodeID })
 	result := ffConformanceResult{
 		ModelDigest: model.ContentDigest,
-		Profile: FeedForwardProfile,
-		Algorithm: FeedForwardNumericAlgorithm,
+		Profile:     FeedForwardProfile,
+		Algorithm:   FeedForwardNumericAlgorithm,
 		InputDigest: inputDigest,
-		Outputs: outputs,
+		Outputs:     outputs,
 	}
 	result.Digest, err = ffDigest(result)
 	return result, err
@@ -191,9 +191,9 @@ func ffFixtureForConformance(t testing.TB) FeedForwardModelV2 {
 	t.Helper()
 	model, err := SealFeedForwardModelV2(FeedForwardModelV2{
 		SchemaVersion: FeedForwardModelSchemaVersion,
-		Profile: FeedForwardProfile,
-		ID: "ff-conformance-golden",
-		Revision: 1,
+		Profile:       FeedForwardProfile,
+		ID:            "ff-conformance-golden",
+		Revision:      1,
 		Nodes: []ComputationalNode{
 			{ID: "input-a", Role: ComputationalInput, Activation: ActivationIdentity},
 			{ID: "input-b", Role: ComputationalInput, Activation: ActivationIdentity},
@@ -238,8 +238,8 @@ func TestFeedForwardConformanceGoldenVector(t *testing.T) {
 func TestFeedForwardConformanceActivationsAndCanonicalization(t *testing.T) {
 	cases := []struct {
 		activation ComputationalActivation
-		input float64
-		want string
+		input      float64
+		want       string
 	}{
 		{ActivationIdentity, -0.0, "0"},
 		{ActivationReLU, -7, "0"},
@@ -271,10 +271,10 @@ func TestFeedForwardConformanceNeumaierAndInputValidation(t *testing.T) {
 	}
 	model := ffFixtureForConformance(t)
 	for name, inputs := range map[string]map[string]float64{
-		"missing": {"input-a": 1},
-		"unknown": {"input-a": 1, "input-b": 2, "extra": 3},
-		"nan": {"input-a": math.NaN(), "input-b": 0},
-		"infinity": {"input-a": math.Inf(1), "input-b": 0},
+		"missing":      {"input-a": 1},
+		"unknown":      {"input-a": 1, "input-b": 2, "extra": 3},
+		"nan":          {"input-a": math.NaN(), "input-b": 0},
+		"infinity":     {"input-a": math.Inf(1), "input-b": 0},
 		"out-of-range": {"input-a": 1e6 + 1, "input-b": 0},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -307,7 +307,9 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	b.Helper()
 	hiddenCount := nodeCount - 2
 	layerCount := (hiddenCount + 15) / 16
-	if layerCount > MaxFeedForwardDepth-2 { layerCount = MaxFeedForwardDepth-2 }
+	if layerCount > MaxFeedForwardDepth-2 {
+		layerCount = MaxFeedForwardDepth - 2
+	}
 	layers := make([][]string, 0, layerCount)
 	nodes := make([]ComputationalNode, 0, nodeCount)
 	inputID := "node-00000"
@@ -316,7 +318,9 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	remaining := hiddenCount
 	for layer := 0; layer < layerCount; layer++ {
 		width := 16
-		if layer == layerCount-1 { width = remaining }
+		if layer == layerCount-1 {
+			width = remaining
+		}
 		ids := make([]string, 0, width)
 		for j := 0; j < width; j++ {
 			id := fmt.Sprintf("node-%05d", nextID)
@@ -337,17 +341,23 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	previous := []string{inputID}
 	for _, layer := range layers {
 		for _, from := range previous {
-			for _, to := range layer { add(from, to) }
+			for _, to := range layer {
+				add(from, to)
+			}
 		}
 		previous = layer
 	}
-	for _, from := range previous { add(from, outputID) }
+	for _, from := range previous {
+		add(from, outputID)
+	}
 	// Fill remaining legal shortcut edges without increasing the longest path.
 	for layerIndex := 0; len(edges) < 65536 && layerIndex+2 < len(layers); layerIndex++ {
 		for _, from := range layers[layerIndex] {
-			for targetLayer := layerIndex+2; targetLayer < len(layers) && len(edges) < 65536; targetLayer++ {
+			for targetLayer := layerIndex + 2; targetLayer < len(layers) && len(edges) < 65536; targetLayer++ {
 				for _, to := range layers[targetLayer] {
-					if len(edges) == 65536 { break }
+					if len(edges) == 65536 {
+						break
+					}
 					add(from, to)
 				}
 			}
@@ -355,13 +365,15 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	}
 	model, err := SealFeedForwardModelV2(FeedForwardModelV2{
 		SchemaVersion: FeedForwardModelSchemaVersion,
-		Profile: FeedForwardProfile,
-		ID: fmt.Sprintf("ff-benchmark-%d", nodeCount),
-		Revision: 1,
-		Nodes: nodes,
-		Synapses: edges,
+		Profile:       FeedForwardProfile,
+		ID:            fmt.Sprintf("ff-benchmark-%d", nodeCount),
+		Revision:      1,
+		Nodes:         nodes,
+		Synapses:      edges,
 	})
-	if err != nil { b.Fatal(err) }
+	if err != nil {
+		b.Fatal(err)
+	}
 	return model, map[string]float64{inputID: 0.75}
 }
 
@@ -370,7 +382,9 @@ func BenchmarkFeedForwardConformanceSmall(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil { b.Fatal(err) }
+		if _, err := evaluateFeedForwardConformance(model, inputs); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
