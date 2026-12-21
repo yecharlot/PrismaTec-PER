@@ -83,7 +83,7 @@ func advanceAndCommitComputationalExecution(t *testing.T, ctx context.Context, e
 		t.Fatal(err)
 	}
 	if _, err := entity.RequestTransition(ctx, TransitionRequest{
-		ID: "execution-step-" + strconv.FormatUint(next.Step, 10),
+		ID:      "execution-step-" + strconv.FormatUint(next.Step, 10),
 		ActorID: "worker", Capability: ComputationalExecutionCapability,
 		ExpectedVersion: entity.Snapshot().Version, Operation: proposal,
 	}); err != nil {
