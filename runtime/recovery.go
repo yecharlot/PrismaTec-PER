@@ -75,6 +75,9 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 		return nil, err
 	}
 	if len(records) == 0 {
+		if config.RequireSignedTransitions && config.RootAuthorityAnchor != nil {
+			return nil, ErrCorruptRecord
+		}
 		return entity, nil
 	}
 
