@@ -304,7 +304,7 @@ func TestRootAuthorityDelegationExpiresAndRevokes(t *testing.T) {
 	untrustedBootstrap := TransitionRequest{
 		ID: "bootstrap-untrusted-owner-key", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
 		ExpectedVersion: 0,
-		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: untrustedOwnerKey},
+		Operation:       BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: untrustedOwnerKey},
 	}
 	signExpectedTransition(t, config.Identity.RootCID, config.Initial, &untrustedBootstrap, ownerPrivate)
 	if _, err := entity.RequestTransition(context.Background(), untrustedBootstrap); !errors.Is(err, ErrUnauthorized) {
