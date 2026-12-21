@@ -97,7 +97,7 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 		t.Fatalf("changed operation error = %v, want unauthorized", err)
 	}
 	wrongVersion := request
-	wrongVersion.ExpectedVersion = 1
+	wrongVersion.ExpectedVersion = 2
 	if _, err := entity.RequestTransition(context.Background(), wrongVersion); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("changed version error = %v, want unauthorized", err)
 	}
@@ -111,7 +111,7 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	if got, _ := entity.Snapshot().Value("value"); got != "after" {
 		t.Fatalf("committed value = %q, want after", got)
 	}
-	record := persister.snapshot()[0]
+	record := persister.snapshot()[1]
 	if record.Authorization == nil || record.Evidence.AuthorizationDigest != record.Authorization.PayloadDigest {
 		t.Fatal("committed record does not bind its authorization proof")
 	}
@@ -194,8 +194,8 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatalf("recover valid signed history: %v", err)
 	}
-	if recovered.Snapshot().Version != 1 {
-		t.Fatalf("recovered version = %d, want 1", recovered.Snapshot().Version)
+	if recovered.Snapshot().Version != 2 {
+		t.Fatalf("recovered version = %d, want 2", recovered.Snapshot().Version)
 	}
 
 	records := base.snapshot()
