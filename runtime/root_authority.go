@@ -277,6 +277,10 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 	if err := json.Unmarshal([]byte(encoded), &authority); err != nil || authority.Validate() != nil || authority.RootCID != root || authority.UpdatedAtVersion > version {
 		return ErrCorruptRecord
 	}
+	trustedOwnerKey, ownerTrusted := trustedActorKey(authenticator, authority.OwnerActorID)
+	if !ownerTrusted || !bytes.Equal(trustedOwnerKey, mustDecodeHex(authority.OwnerPublicKey)) {
+		return ErrUnauthorized
+	}
 	key, trusted := trustedActorKey(authenticator, request.ActorID)
 	if !trusted {
 		return ErrUnauthorized
@@ -332,7 +336,7 @@ func validateRootAuthorityMutation(root RootCID, version uint64, request Transit
 		}
 		var next RootAuthorityState
 		if json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root ||
-			next.RootCID != root || next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
+			next.OwnerActorID != operation.OwnerActorID || next.OwnerPublicKey != hex.EncodeToString(operation.OwnerPublicKey) ||
 			next.OwnerEpoch != 1 || next.UpdatedAtVersion != version+1 || len(next.Delegations) != 0 {
 			return ErrUnauthorized
 		}
@@ -432,6 +436,10 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root {
 		return ErrCorruptRecord
 	}
+	trustedOldOwnerKey, oldOwnerTrusted := trustedActorKey(authenticator, oldState.OwnerActorID)
+	if !oldOwnerTrusted || !bytes.Equal(trustedOldOwnerKey, mustDecodeHex(oldState.OwnerPublicKey)) {
+		return ErrUnauthorized
+	}
 	if bytes.Equal([]byte(oldEncoded), []byte(newEncoded)) {
 		if oldState.UpdatedAtVersion > version-1 || next.UpdatedAtVersion != oldState.UpdatedAtVersion {
 			return ErrCorruptRecord
@@ -458,10 +466,6 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 		return ErrUnauthorized
 	}
 	oldOwnerKey := mustDecodeHex(oldState.OwnerPublicKey)
-	trustedOldOwnerKey, oldOwnerTrusted := trustedActorKey(authenticator, oldState.OwnerActorID)
-	if !oldOwnerTrusted || !bytes.Equal(trustedOldOwnerKey, oldOwnerKey) {
-		return ErrUnauthorized
-	}
 	if next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey {
 		newKey, ok := trustedActorKey(authenticator, next.OwnerActorID)
 		if !ok || !bytes.Equal(newKey, mustDecodeHex(next.OwnerPublicKey)) || next.OwnerEpoch != oldState.OwnerEpoch+1 ||
