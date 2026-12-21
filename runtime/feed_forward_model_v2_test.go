@@ -49,7 +49,14 @@ func TestFeedForwardV2RejectsInvalidGraphAndProfile(t *testing.T) {
 		mutate func(*FeedForwardModelV2)
 	}{
 		{"unknown profile", func(m *FeedForwardModelV2) { m.Profile = "integrate_and_fire" }},
-		{"input activation", func(m *FeedForwardModelV2) { m.Nodes[0].Activation = ActivationSigmoid }},
+		{"input activation", func(m *FeedForwardModelV2) {
+			for i := range m.Nodes {
+				if m.Nodes[i].Role == ComputationalInput {
+					m.Nodes[i].Activation = ActivationSigmoid
+					return
+				}
+			}
+		}},
 		{"cycle", func(m *FeedForwardModelV2) { m.Nodes = append(m.Nodes, ComputationalNode{ID:"hidden-2", Role:ComputationalHidden, Activation:ActivationIdentity}); m.Synapses = append(m.Synapses, ComputationalSynapse{ID:"edge-cycle-a", From:"hidden", To:"hidden-2", Weight:0.2}, ComputationalSynapse{ID:"edge-cycle-b", From:"hidden-2", To:"hidden", Weight:0.2}) }},
 		{"dangling endpoint", func(m *FeedForwardModelV2) { m.Synapses[0].To = "missing" }},
 		{"negative weight", func(m *FeedForwardModelV2) { m.Synapses[0].Weight = -0.01 }},
