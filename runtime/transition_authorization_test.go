@@ -581,6 +581,12 @@ func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
 	}
 	strictConfig.RootAuthorityAnchor = rootAuthorityAnchorForTest(t, strictConfig.Identity.RootCID, bootstrapEvidence, adopted.Snapshot())
 	strictConfig.AllowRootAuthorityBootstrapMigration = false
+	legacyRecovery := strictConfig
+	legacyRecovery.RequireSignedTransitions = false
+	legacyRecovery.RootAuthorityAnchor = nil
+	if _, err := RecoverEntity(context.Background(), legacyRecovery); !errors.Is(err, ErrStrictAuthorityRequired) {
+		t.Fatalf("legacy recovery of RootCID authority history = %v, want strict authority required", err)
+	}
 
 	recovered, err := RecoverEntity(context.Background(), strictConfig)
 	if err != nil {
