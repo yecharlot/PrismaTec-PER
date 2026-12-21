@@ -456,3 +456,79 @@ func TestStrictModeRejectsPreseededRootAuthorityState(t *testing.T) {
 		t.Fatalf("strict mode with preseeded authority error = %v, want invalid config", err)
 	}
 }
+
+func TestRootAuthorityBootstrapAdoptsLegacyHistoryWithSignedHead(t *testing.T) {
+	ownerPublic, ownerPrivate, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{"owner": ownerPublic})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox := newTestOutbox()
+	base := &testPersister{outbox: outbox}
+	store := signedRecoveryStore{testPersister: base}
+	legacyConfig := Config{
+		Identity: Identity{RootCID: "root:legacy-adoption"},
+		Authority: NewAuthority("owner", nil),
+		Initial: map[string]string{"seed": "0"},
+		Authenticator: authenticator, Persister: store, Outbox: outbox,
+	}
+	legacyEntity, err := NewEntity(legacyConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyRequest := TransitionRequest{
+		ID: "legacy-before-bootstrap", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "legacy", Value: "retained"},
+	}
+	legacyEvidence, err := legacyEntity.RequestTransition(context.Background(), legacyRequest)
+	if err != nil {
+		t.Fatalf("legacy transition: %v", err)
+	}
+
+	strictConfig := legacyConfig
+	strictConfig.RequireSignedTransitions = true
+	adopted, err := RecoverEntity(context.Background(), strictConfig)
+	if err != nil {
+		t.Fatalf("recover legacy prefix before bootstrap: %v", err)
+	}
+	if adopted.Snapshot().Version != 1 {
+		t.Fatalf("adopted legacy version = %d, want 1", adopted.Snapshot().Version)
+	}
+	bootstrap := TransitionRequest{
+		ID: "adopt-legacy-history", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
+		ExpectedVersion: 1,
+		Operation: BootstrapRootAuthorityOperation{
+			RootCID: strictConfig.Identity.RootCID, EffectiveVersion: 2,
+			LegacyHeadHash: legacyEvidence.Hash, OwnerActorID: "owner", OwnerPublicKey: ownerPublic,
+		},
+	}
+	signExpectedTransition(t, strictConfig.Identity.RootCID, adopted.Snapshot().Data(), &bootstrap, ownerPrivate)
+	if _, err := adopted.RequestTransition(context.Background(), bootstrap); err != nil {
+		t.Fatalf("signed legacy adoption: %v", err)
+	}
+
+	recovered, err := RecoverEntity(context.Background(), strictConfig)
+	if err != nil {
+		t.Fatalf("recover adopted history: %v", err)
+	}
+	if recovered.Snapshot().Version != 2 {
+		t.Fatalf("recovered version = %d, want 2", recovered.Snapshot().Version)
+	}
+	encoded, exists := recovered.Snapshot().Value(RootAuthorityStateKey)
+	if !exists {
+		t.Fatal("recovered root authority state is missing")
+	}
+	var authority RootAuthorityState
+	if err := json.Unmarshal([]byte(encoded), &authority); err != nil {
+		t.Fatal(err)
+	}
+	if authority.BootstrappedAtVersion != 2 || authority.LegacyHeadHash != legacyEvidence.Hash {
+		t.Fatalf("legacy adoption marker = version %d, head %q", authority.BootstrappedAtVersion, authority.LegacyHeadHash)
+	}
+	if value, exists := recovered.Snapshot().Value("legacy"); !exists || value != "retained" {
+		t.Fatalf("legacy state after adoption = %q, exists=%v", value, exists)
+	}
+}
