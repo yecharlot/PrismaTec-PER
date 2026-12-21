@@ -305,6 +305,7 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	b.Helper()
 	hiddenCount := nodeCount - 2
 	layerCount := (hiddenCount + 15) / 16
+	if layerCount > MaxFeedForwardDepth-2 { layerCount = MaxFeedForwardDepth-2 }
 	layers := make([][]string, 0, layerCount)
 	nodes := make([]ComputationalNode, 0, nodeCount)
 	inputID := "node-00000"
