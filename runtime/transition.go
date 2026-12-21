@@ -178,6 +178,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err := request.Operation.Apply(draft); err != nil {
 		return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
 	}
+	if !e.requireSignedTransitions {
+		if _, createsAuthority := draft.values[RootAuthorityStateKey]; createsAuthority {
+			return Evidence{}, ErrStrictAuthorityRequired
+		}
+	}
 	if authorization != nil {
 		stateJSON, err := json.Marshal(draft.values)
 		if err != nil {
