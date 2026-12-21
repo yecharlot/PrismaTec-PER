@@ -115,7 +115,9 @@ func TestFeedForwardV2DigestDetectsTamperingAndLineage(t *testing.T) {
 	next.Revision = 2
 	next.PreviousDigest = model.ContentDigest
 	next, err := SealFeedForwardModelV2(next)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := next.Validate(); err != nil {
 		t.Fatal(err)
 	}
