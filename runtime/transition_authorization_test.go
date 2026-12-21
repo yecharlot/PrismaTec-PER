@@ -436,6 +436,7 @@ func TestRootAuthorityOwnerKeyRotationPreservesRootCID(t *testing.T) {
 }
 
 func TestStrictModeRejectsPreseededRootAuthorityState(t *testing.T) {
+	outbox := newTestOutbox()
 	publicKey, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -448,8 +449,8 @@ func TestStrictModeRejectsPreseededRootAuthorityState(t *testing.T) {
 		Identity:                 Identity{RootCID: "root:preseeded-authority"},
 		Initial:                  map[string]string{RootAuthorityStateKey: ""},
 		Authenticator:            authenticator,
-		Persister:                &testPersister{outbox: newTestOutbox()},
-		Outbox:                   newTestOutbox(),
+		Persister:                &testPersister{outbox: outbox},
+		Outbox:                   outbox,
 		RequireSignedTransitions: true,
 	})
 	if !errors.Is(err, ErrInvalidConfig) {
