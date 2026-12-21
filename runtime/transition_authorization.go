@@ -19,7 +19,7 @@ type TransitionAuthorization struct {
 	TransitionID    string  `json:"transition_id"`
 	ActorID         string  `json:"actor_id"`
 	Capability      string  `json:"capability"`
-	ExpectedVersion uint64  `json:"expected_version"`
+	ExpectedVersion   uint64  `json:"expected_version"`
 	OperationDigest   string  `json:"operation_digest"`
 	ExpectedStateHash string  `json:"expected_state_hash"`
 	MetadataDigest    string  `json:"metadata_digest"`
@@ -74,9 +74,9 @@ func TransitionSigningBytes(root RootCID, request TransitionRequest) ([]byte, er
 		Domain: transitionAuthorizationDomain, RootCID: root,
 		TransitionID: request.ID, ActorID: request.ActorID,
 		Capability: request.Capability, ExpectedVersion: request.ExpectedVersion,
-		OperationDigest: hex.EncodeToString(operationDigest[:]),
+		OperationDigest:   hex.EncodeToString(operationDigest[:]),
 		ExpectedStateHash: request.ExpectedStateHash,
-		MetadataDigest: metadataDigest,
+		MetadataDigest:    metadataDigest,
 	}
 	return json.Marshal(payload)
 }
@@ -144,10 +144,10 @@ func (a *Ed25519TransitionAuthenticator) AuthenticateTransition(ctx context.Cont
 	return TransitionAuthorization{
 		Algorithm: "Ed25519", RootCID: root, TransitionID: request.ID,
 		ActorID: request.ActorID, Capability: request.Capability,
-		ExpectedVersion: request.ExpectedVersion,
-		OperationDigest: hex.EncodeToString(operationDigest[:]),
+		ExpectedVersion:   request.ExpectedVersion,
+		OperationDigest:   hex.EncodeToString(operationDigest[:]),
 		ExpectedStateHash: request.ExpectedStateHash,
-		MetadataDigest: metadataDigest,
+		MetadataDigest:    metadataDigest,
 		PayloadDigest: hex.EncodeToString(payloadDigest[:]),
 		Signature:       hex.EncodeToString(request.AuthorizationSignature),
 	}, nil
@@ -185,10 +185,10 @@ func (a *Ed25519TransitionAuthenticator) VerifyTransitionAuthorization(ctx conte
 	signingBytes, err := json.Marshal(transitionSigningPayload{
 		Domain: transitionAuthorizationDomain, RootCID: proof.RootCID,
 		TransitionID: proof.TransitionID, ActorID: proof.ActorID,
-		Capability: proof.Capability, ExpectedVersion: proof.ExpectedVersion,
-		OperationDigest: proof.OperationDigest,
+		Capability: proof.Capability, ExpectedVersion:   proof.ExpectedVersion,
+		OperationDigest:   proof.OperationDigest,
 		ExpectedStateHash: proof.ExpectedStateHash,
-		MetadataDigest: proof.MetadataDigest,
+		MetadataDigest:    proof.MetadataDigest,
 	})
 	if err != nil {
 		return err
