@@ -39,6 +39,8 @@ func TestDashboardIncludesReadOnlyARKEAGraphExplorer(t *testing.T) {
 		`id="arkea-object-detail"`,
 		`function renderARKEAGraph(graph)`,
 		`async function inspectARKEAGraph()`,
+		`id="computational-model-graph"`,
+		`function renderComputationalModel(object)`,
 		"Explorador visual de solo lectura",
 	} {
 		if !strings.Contains(dashboardHTML, required) {
