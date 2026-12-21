@@ -10,6 +10,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"time"
 )
@@ -50,6 +51,12 @@ type TransitionRequest struct {
 	Operation       TransitionOperation
 	Cognition       *CognitiveRecord
 	AOSDefinition   *AOSManifest
+	// ExpectedStateHash is the SHA-256 digest of the candidate state. Signed proposals
+	// must include it so the owner signature authorizes the exact state to be committed.
+	ExpectedStateHash string
+	// AuthorizationSignature is an Ed25519 signature over TransitionSigningBytes.
+	// It is required when Config.RequireSignedTransitions is enabled.
+	AuthorizationSignature []byte `json:"-"`
 }
 
 // Invariant evaluates a candidate snapshot before it can become committed state.
@@ -68,6 +75,9 @@ type Config struct {
 	Persister     Persister
 	Outbox        OutboxStore
 	Invariants    []Invariant
+	// RequireSignedTransitions makes RootCID-scoped Ed25519 authorization mandatory.
+	// Keep false only for explicitly legacy/test deployments during migration.
+	RequireSignedTransitions bool
 }
 
 // RequestTransition is the sole commit path and the Transition Engine entry point.
@@ -94,6 +104,18 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 
 	if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
 		return Evidence{}, fmt.Errorf("per: actor authentication: %w", err)
+	}
+	var authorization *TransitionAuthorization
+	if e.requireSignedTransitions || len(request.AuthorizationSignature) > 0 {
+		verifier, ok := e.authenticator.(TransitionProofAuthenticator)
+		if !ok || len(request.AuthorizationSignature) == 0 {
+			return Evidence{}, ErrUnauthorized
+		}
+		proof, err := verifier.AuthenticateTransition(ctx, e.identity.RootCID, request)
+		if err != nil {
+			return Evidence{}, fmt.Errorf("per: transition authorization: %w", err)
+		}
+		authorization = &proof
 	}
 	if !e.authority.allows(request.ActorID, request.Capability) {
 		return Evidence{}, ErrUnauthorized
@@ -142,6 +164,16 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	if err := request.Operation.Apply(draft); err != nil {
 		return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
 	}
+	if authorization != nil {
+		stateJSON, err := json.Marshal(draft.values)
+		if err != nil {
+			return Evidence{}, fmt.Errorf("per: hash signed candidate state: %w", err)
+		}
+		stateDigest := sha256.Sum256(stateJSON)
+		if hex.EncodeToString(stateDigest[:]) != authorization.ExpectedStateHash {
+			return Evidence{}, ErrUnauthorized
+		}
+	}
 	if err := validateANSOwnerTransition(e.identity.RootCID, e.version, request, e.state, draft.values); err != nil {
 		return Evidence{}, fmt.Errorf("per: ANS owner authority transition: %w", err)
 	}
@@ -152,11 +184,15 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 		}
 	}
 
-	evidence, err := makeEvidence(e.identity.RootCID, request, e.version, next, e.previousEvidence)
+	authorizationDigest := ""
+	if authorization != nil {
+		authorizationDigest = authorization.PayloadDigest
+	}
+	evidence, err := makeEvidenceWithAuthorization(e.identity.RootCID, request, e.version, next, e.previousEvidence, authorizationDigest)
 	if err != nil {
 		return Evidence{}, fmt.Errorf("per: create causal evidence: %w", err)
 	}
-	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Cognition: cloneCognitiveRecord(request.Cognition), AOSDefinitionCID: e.aosDefinitionCID}
+	record := Record{Identity: e.identity, Snapshot: next, Evidence: evidence, Authorization: authorization, Cognition: cloneCognitiveRecord(request.Cognition), AOSDefinitionCID: e.aosDefinitionCID}
 	if request.AOSDefinition != nil {
 		definition, err := NewAOSDefinitionBlock(*request.AOSDefinition, e.aosDefinitionCID, next.Version)
 		if err != nil {
