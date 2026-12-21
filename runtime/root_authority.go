@@ -275,7 +275,7 @@ func authorizeRootAuthorityRequest(root RootCID, version uint64, request Transit
 		return nil
 	}
 	var authority RootAuthorityState
-	if err := json.Unmarshal([]byte(encoded), &authority); err != nil || authority.Validate() != nil || authority.RootCID != root || authority.UpdatedAtVersion != version {
+	if err := json.Unmarshal([]byte(encoded), &authority); err != nil || authority.Validate() != nil || authority.RootCID != root || authority.UpdatedAtVersion > version {
 		return ErrCorruptRecord
 	}
 	key, trusted := trustedActorKey(authenticator, request.ActorID)
@@ -391,6 +391,9 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 	if json.Unmarshal([]byte(oldEncoded), &oldState) != nil || oldState.Validate() != nil ||
 		json.Unmarshal([]byte(newEncoded), &next) != nil || next.Validate() != nil || next.RootCID != root { return ErrCorruptRecord }
 	if bytes.Equal([]byte(oldEncoded), []byte(newEncoded)) {
+		if oldState.UpdatedAtVersion > version-1 || next.UpdatedAtVersion != oldState.UpdatedAtVersion {
+			return ErrCorruptRecord
+		}
 		key, ok := trustedActorKey(authenticator, proof.ActorID)
 		if !ok { return ErrUnauthorized }
 		if proof.ActorID == oldState.OwnerActorID {
@@ -403,7 +406,7 @@ func verifyRootAuthorityRecord(root RootCID, version uint64, previous map[string
 		}
 		return ErrUnauthorized
 	}
-	if proof.ActorID != oldState.OwnerActorID || next.UpdatedAtVersion != version { return ErrUnauthorized }
+	if oldState.UpdatedAtVersion > version-1 || proof.ActorID != oldState.OwnerActorID || next.UpdatedAtVersion != version { return ErrUnauthorized }
 	oldOwnerKey := mustDecodeHex(oldState.OwnerPublicKey)
 	if next.OwnerActorID != oldState.OwnerActorID || next.OwnerPublicKey != oldState.OwnerPublicKey {
 		newKey, ok := trustedActorKey(authenticator, next.OwnerActorID)
