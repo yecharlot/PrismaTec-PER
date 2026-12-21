@@ -47,14 +47,6 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 		t.Fatal(err)
 	}
 
-	request := TransitionRequest{
-		ID: "signed-transition-1", ActorID: "owner", Capability: "write",
-		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "value", Value: "after"},
-	}
-	request.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, request.Operation)
-	if err != nil {
-		t.Fatal(err)
-	}
 	sign := func(root RootCID, candidate TransitionRequest) []byte {
 		t.Helper()
 		payload, err := TransitionSigningBytes(root, candidate)
@@ -62,6 +54,27 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 			t.Fatal(err)
 		}
 		return ed25519.Sign(privateKey, payload)
+	}
+	bootstrap := TransitionRequest{
+		ID: "signed-root-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
+		ExpectedVersion: 0,
+		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
+	}
+	bootstrap.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, bootstrap.Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootstrap.AuthorizationSignature = sign(config.Identity.RootCID, bootstrap)
+	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+		t.Fatalf("bootstrap root authority: %v", err)
+	}
+	request := TransitionRequest{
+		ID: "signed-transition-1", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 1, Operation: signedSetValueOperation{Key: "value", Value: "after"},
+	}
+	request.ExpectedStateHash, err = ExpectedTransitionStateHash(entity.Snapshot().Data(), request.Operation)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	// A signature for one entity cannot authorize another entity.
@@ -88,8 +101,8 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	if _, err := entity.RequestTransition(context.Background(), wrongVersion); !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("changed version error = %v, want unauthorized", err)
 	}
-	if got := entity.Snapshot().Version; got != 0 {
-		t.Fatalf("rejected signed proposals changed version to %d", got)
+	if got := entity.Snapshot().Version; got != 1 {
+		t.Fatalf("rejected signed proposals changed version to %d, want bootstrap version 1", got)
 	}
 
 	if _, err := entity.RequestTransition(context.Background(), request); err != nil {
@@ -143,11 +156,28 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	bootstrap := TransitionRequest{
+		ID: "recover-root-bootstrap", ActorID: "owner", Capability: RootAuthorityBootstrapCapability,
+		ExpectedVersion: 0,
+		Operation: BootstrapRootAuthorityOperation{RootCID: config.Identity.RootCID, EffectiveVersion: 1, OwnerActorID: "owner", OwnerPublicKey: publicKey},
+	}
+	bootstrap.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, bootstrap.Operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootstrapPayload, err := TransitionSigningBytes(config.Identity.RootCID, bootstrap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootstrap.AuthorizationSignature = ed25519.Sign(privateKey, bootstrapPayload)
+	if _, err := entity.RequestTransition(context.Background(), bootstrap); err != nil {
+		t.Fatalf("bootstrap root authority: %v", err)
+	}
 	request := TransitionRequest{
 		ID: "recover-signed-1", ActorID: "owner", Capability: "write",
-		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "v", Value: "1"},
+		ExpectedVersion: 1, Operation: signedSetValueOperation{Key: "v", Value: "1"},
 	}
-	request.ExpectedStateHash, err = ExpectedTransitionStateHash(config.Initial, request.Operation)
+	request.ExpectedStateHash, err = ExpectedTransitionStateHash(entity.Snapshot().Data(), request.Operation)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +199,7 @@ func TestSignedTransitionRecoveryRejectsTamperedAuthorization(t *testing.T) {
 	}
 
 	records := base.snapshot()
-	records[0].Authorization.Signature = "00"
+	records[len(records)-1].Authorization.Signature = "00"
 	base.records = records
 	if _, err := RecoverEntity(context.Background(), config); !errors.Is(err, ErrCorruptRecord) {
 		t.Fatalf("tampered proof recovery error = %v, want corrupt record", err)
