@@ -311,9 +311,9 @@ func ffBenchmarkModel(b *testing.B, nodeCount int) (FeedForwardModelV2, map[stri
 	nodes = append(nodes, ComputationalNode{ID: inputID, Role: ComputationalInput, Activation: ActivationIdentity})
 	nextID := 1
 	remaining := hiddenCount
-	for layer := 0; remaining > 0; layer++ {
+	for layer := 0; layer < layerCount; layer++ {
 		width := 16
-		if remaining < width { width = remaining }
+		if layer == layerCount-1 { width = remaining }
 		ids := make([]string, 0, width)
 		for j := 0; j < width; j++ {
 			id := fmt.Sprintf("node-%05d", nextID)
