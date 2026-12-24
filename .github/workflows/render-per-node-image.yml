@@ -1,0 +1,32 @@
+name: Render PER node image
+
+on:
+  pull_request:
+    paths:
+      - "cmd/per-local-ipfs-node/**"
+      - "runtime/**"
+      - "deploy/render/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/render-per-node-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build full PER node image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+      - name: Build Render image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/render/Dockerfile.per-node
+          push: false
+          tags: prismatec-per/render-node:ci

@@ -16,6 +16,7 @@ func TestParseProviderAnnounceAddresses(t *testing.T) {
 		{name: "empty uses discovery", value: "", want: 0},
 		{name: "public IPv4 TCP", value: "/ip4/203.0.113.10/tcp/4001", want: 1},
 		{name: "DNS TCP and QUIC", value: "/dns4/per.example.net/tcp/4001;/dns4/per.example.net/udp/4001/quic-v1", want: 2},
+		{name: "Render secure WebSocket", value: "/dns4/per.example.net/tcp/443/wss", want: 1},
 		{name: "whitespace", value: " /ip4/203.0.113.10/tcp/4001 ; /ip4/203.0.113.11/udp/4001/quic-v1 ", want: 2},
 		{name: "malformed", value: "not-a-multiaddress", wantErr: true},
 		{name: "missing transport", value: "/ip4/203.0.113.10", wantErr: true},
