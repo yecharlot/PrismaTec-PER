@@ -1,0 +1,85 @@
+name: Android ARM64 static CLI artifact
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "examples/lan-peer-validation/**"
+      - "runtime/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/android-arm64-artifact.yml"
+      - "docs/ANDROID_ARM64_ARTIFACT.md"
+  push:
+    branches: [main]
+    paths:
+      - "examples/lan-peer-validation/**"
+      - "runtime/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/android-arm64-artifact.yml"
+      - "docs/ANDROID_ARM64_ARTIFACT.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-arm64-artifact-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build static Linux ARM64 validation CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.x"
+          cache: true
+
+      - name: Verify module metadata
+        run: |
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+
+      - name: Test LAN validation CLI
+        run: go test ./examples/lan-peer-validation -count=1
+
+      - name: Cross-compile static Linux ARM64 binary
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags="-s -w -buildid=" \
+            -o dist/per-lan-peer-validation-linux-arm64 \
+            ./examples/lan-peer-validation
+
+      - name: Verify executable format and static linkage
+        run: |
+          set -euo pipefail
+          binary="dist/per-lan-peer-validation-linux-arm64"
+          file "$binary"
+          readelf -h "$binary" | grep -E 'Class:|Data:|Machine:'
+          readelf -h "$binary" | grep -q 'AArch64'
+          if readelf -lW "$binary" | grep -q 'INTERP'; then
+            echo "Unexpected dynamic ELF interpreter; binary is not fully static."
+            exit 1
+          fi
+          chmod 0755 "$binary"
+          sha256sum "$binary" | tee dist/SHA256SUMS
+
+      - name: Upload ARM64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: per-lan-peer-validation-linux-arm64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
