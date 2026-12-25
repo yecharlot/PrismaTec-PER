@@ -111,9 +111,9 @@ type arkeaGraphInspection struct {
 	ComputationalModelDetails []per.ComputationalModel              `json:"computational_model_details"`
 	ComputationalExecutions   []computationalExecutionSummary       `json:"computational_executions"`
 	Graph                     arkea.IntellectualGraph               `json:"graph"`
-	GraphEventCount            int                                   `json:"graph_event_count"`
-	GraphEventsTruncated       bool                                  `json:"graph_events_truncated"`
-	GraphEvents                []arkeaGraphEventSummary              `json:"graph_events"`
+	GraphEventCount           int                                   `json:"graph_event_count"`
+	GraphEventsTruncated      bool                                  `json:"graph_events_truncated"`
+	GraphEvents               []arkeaGraphEventSummary              `json:"graph_events"`
 }
 
 // recoverReadOnlyEntity mounts a locally persisted organism using a deny-all
@@ -212,7 +212,9 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 			DerivationCount: len(event.Delta.Derivations),
 		}
 		for i, object := range event.Delta.Objects {
-			if i >= maxGraphEventIDs { break }
+			if i >= maxGraphEventIDs {
+				break
+			}
 			summary.ObjectIDs = append(summary.ObjectIDs, object.ID)
 		}
 		for i, relation := range event.Delta.Relations {
