@@ -104,6 +104,9 @@ func RecoverEntity(ctx context.Context, config Config) (*Entity, error) {
 			if _, bootstrapped := record.Snapshot.values[RootAuthorityStateKey]; bootstrapped {
 				return nil, ErrStrictAuthorityRequired
 			}
+			if record.Authorization != nil || record.Evidence.AuthorizationDigest != "" {
+				return nil, ErrStrictAuthorityRequired
+			}
 		}
 		if config.RequireSignedTransitions && record.Authorization != nil {
 			verifier, ok := config.Authenticator.(TransitionProofAuthenticator)
