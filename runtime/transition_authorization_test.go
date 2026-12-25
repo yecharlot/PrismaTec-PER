@@ -71,7 +71,7 @@ func TestSignedTransitionBindsRootActorCapabilityVersionAndOperation(t *testing.
 	persister := &testPersister{outbox: outbox}
 	config := Config{
 		Identity:  Identity{RootCID: "root:signed-entity", NodeID: "node:test", PeerID: "peer:test"},
-		Authority: NewAuthority("owner", nil), Initial: map[string]string{"value": "before"},
+		Authority:     NewAuthority("owner", nil), Initial: map[string]string{"value": "before"},
 		Authenticator: authenticator, Persister: persister, Outbox: outbox,
 		RequireSignedTransitions: true,
 	}
@@ -623,7 +623,7 @@ func TestLegacyModeCannotCreateOrRecoverRootAuthorityState(t *testing.T) {
 	outbox := newTestOutbox()
 	store := &testPersister{outbox: outbox}
 	config := Config{
-		Identity: Identity{RootCID: "root:legacy-authority-bypass"},
+		Identity:      Identity{RootCID: "root:legacy-authority-bypass"},
 		Authority: NewAuthority("owner", nil),
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 	}
@@ -659,7 +659,7 @@ func TestLegacyRecoveryRejectsSignedTransitionHistory(t *testing.T) {
 	base := &testPersister{outbox: outbox}
 	store := signedRecoveryStore{testPersister: base}
 	config := Config{
-		Identity: Identity{RootCID: "root:signed-legacy-history"},
+		Identity:      Identity{RootCID: "root:signed-legacy-history"},
 		Authority: NewAuthority("owner", nil),
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 	}
