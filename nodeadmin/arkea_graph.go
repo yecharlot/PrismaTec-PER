@@ -81,6 +81,24 @@ type rootAuthorityPanelSummary struct {
 	Delegations           []per.RootCapabilityDelegation `json:"delegations"`
 }
 
+type arkeaGraphEventSummary struct {
+	EventID          string    `json:"event_id"`
+	EventCID         string    `json:"event_cid"`
+	PreviousEventID  string    `json:"previous_event_id,omitempty"`
+	PreviousEventCID string    `json:"previous_event_cid,omitempty"`
+	Sequence         uint64    `json:"sequence"`
+	Kind             string    `json:"kind"`
+	OccurredAt       time.Time `json:"occurred_at"`
+	ObjectCount      int       `json:"object_count"`
+	RelationCount    int       `json:"relation_count"`
+	DerivationCount  int       `json:"derivation_count"`
+	ObjectIDs        []string  `json:"object_ids,omitempty"`
+	RelationIDs      []string  `json:"relation_ids,omitempty"`
+}
+
+const maxGraphEventSummaries = 200
+const maxGraphEventIDs = 12
+
 type arkeaGraphInspection struct {
 	RootCID                   string                                `json:"root_cid"`
 	RootAuthority             *rootAuthorityPanelSummary            `json:"root_authority,omitempty"`
@@ -93,6 +111,9 @@ type arkeaGraphInspection struct {
 	ComputationalModelDetails []per.ComputationalModel              `json:"computational_model_details"`
 	ComputationalExecutions   []computationalExecutionSummary       `json:"computational_executions"`
 	Graph                     arkea.IntellectualGraph               `json:"graph"`
+	GraphEventCount           int                                   `json:"graph_event_count"`
+	GraphEventsTruncated      bool                                  `json:"graph_events_truncated"`
+	GraphEvents               []arkeaGraphEventSummary              `json:"graph_events"`
 }
 
 // recoverReadOnlyEntity mounts a locally persisted organism using a deny-all
@@ -160,6 +181,10 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 	if err != nil {
 		return arkeaGraphInspection{}, fmt.Errorf("load validated ARKEA graph: %w", err)
 	}
+	events, err := graphStore.Events(ctx)
+	if err != nil {
+		return arkeaGraphInspection{}, fmt.Errorf("load validated ARKEA graph event history: %w", err)
+	}
 	result := arkeaGraphInspection{
 		RootCID:                   string(root),
 		AuthorityVerification:     authorityVerification,
@@ -170,6 +195,35 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		ComputationalModels:       make([]computationalModelProjectionSummary, 0),
 		ComputationalModelDetails: make([]per.ComputationalModel, 0),
 		Graph:                     graph,
+		GraphEventCount:           len(events),
+		GraphEventsTruncated:      len(events) > maxGraphEventSummaries,
+		GraphEvents:               make([]arkeaGraphEventSummary, 0, min(len(events), maxGraphEventSummaries)),
+	}
+	start := 0
+	if len(events) > maxGraphEventSummaries {
+		start = len(events) - maxGraphEventSummaries
+	}
+	for _, event := range events[start:] {
+		summary := arkeaGraphEventSummary{
+			EventID: event.EventID, EventCID: event.EventCID,
+			PreviousEventID: event.PreviousEventID, PreviousEventCID: event.PreviousEventCID,
+			Sequence: event.Sequence, Kind: event.Kind, OccurredAt: event.OccurredAt,
+			ObjectCount: len(event.Delta.Objects), RelationCount: len(event.Delta.Relations),
+			DerivationCount: len(event.Delta.Derivations),
+		}
+		for i, object := range event.Delta.Objects {
+			if i >= maxGraphEventIDs {
+				break
+			}
+			summary.ObjectIDs = append(summary.ObjectIDs, object.ID)
+		}
+		for i, relation := range event.Delta.Relations {
+			if i >= maxGraphEventIDs {
+				break
+			}
+			summary.RelationIDs = append(summary.RelationIDs, relation.ID)
+		}
+		result.GraphEvents = append(result.GraphEvents, summary)
 	}
 	if encodedAuthority, exists := entity.Snapshot().Value(per.RootAuthorityStateKey); exists {
 		var authority per.RootAuthorityState
