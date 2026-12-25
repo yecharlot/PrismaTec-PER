@@ -3,6 +3,8 @@ package nodeadmin
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -70,8 +72,18 @@ type computationalExecutionSummary struct {
 	PendingCauseCount int                              `json:"pending_cause_count"`
 }
 
+type rootAuthorityPanelSummary struct {
+	OwnerActorID          string                           `json:"owner_actor_id"`
+	OwnerKeyFingerprint   string                           `json:"owner_key_fingerprint"`
+	OwnerEpoch            uint64                           `json:"owner_epoch"`
+	BootstrappedAtVersion uint64                           `json:"bootstrapped_at_version"`
+	UpdatedAtVersion      uint64                           `json:"updated_at_version"`
+	Delegations           []per.RootCapabilityDelegation   `json:"delegations"`
+}
+
 type arkeaGraphInspection struct {
 	RootCID                   string                                `json:"root_cid"`
+	RootAuthority             *rootAuthorityPanelSummary            `json:"root_authority,omitempty"`
 	AuthorityVerification     string                                `json:"authority_verification"`
 	EntityVersion             uint64                                `json:"entity_version"`
 	ObjectCount               int                                   `json:"object_count"`
@@ -158,6 +170,25 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		ComputationalModels:       make([]computationalModelProjectionSummary, 0),
 		ComputationalModelDetails: make([]per.ComputationalModel, 0),
 		Graph:                     graph,
+	}
+	if encodedAuthority, exists := entity.Snapshot().Value(per.RootAuthorityStateKey); exists {
+		var authority per.RootAuthorityState
+		if err := json.Unmarshal([]byte(encodedAuthority), &authority); err != nil || authority.Validate() != nil {
+			return arkeaGraphInspection{}, fmt.Errorf("decode validated RootCID authority state")
+		}
+		ownerKey, err := hex.DecodeString(authority.OwnerPublicKey)
+		if err != nil {
+			return arkeaGraphInspection{}, fmt.Errorf("decode RootCID owner public key")
+		}
+		fingerprint := sha256.Sum256(ownerKey)
+		result.RootAuthority = &rootAuthorityPanelSummary{
+			OwnerActorID: authority.OwnerActorID,
+			OwnerKeyFingerprint: hex.EncodeToString(fingerprint[:]),
+			OwnerEpoch: authority.OwnerEpoch,
+			BootstrappedAtVersion: authority.BootstrappedAtVersion,
+			UpdatedAtVersion: authority.UpdatedAtVersion,
+			Delegations: append([]per.RootCapabilityDelegation(nil), authority.Delegations...),
+		}
 	}
 	projectionVersions := make(map[string]uint64)
 	for _, object := range graph.Objects {
