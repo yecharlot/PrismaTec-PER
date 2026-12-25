@@ -43,7 +43,7 @@ func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executio
 		if strings.TrimSpace(rootCID) == "" || strings.TrimSpace(executionID) == "" {
 			return computationalExecutionPreview{}, fmt.Errorf("root_cid and execution_id are required")
 		}
-		entity, _, _, authorityVerification, err = s.recoverReadOnlyEntity(ctx, rootCID)
+		entity, _, _, authorityVerification, err := s.recoverReadOnlyEntity(ctx, rootCID)
 		if err != nil {
 			return computationalExecutionPreview{}, err
 		}
