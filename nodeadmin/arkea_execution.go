@@ -17,7 +17,7 @@ var errComputationalExecutionNotFound = errors.New("computational execution not 
 
 type computationalExecutionPreview struct {
 	Source                string                      `json:"source"`
-	NextExecution per.ComputationalExecution  `json:"next_execution"`
+	NextExecution         per.ComputationalExecution  `json:"next_execution"`
 	StepResult            per.ComputationalStepResult `json:"step_result"`
 	AuthorityVerification string                      `json:"authority_verification"`
 }
@@ -63,8 +63,8 @@ func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executio
 		return computationalExecutionPreview{}, err
 	}
 	return computationalExecutionPreview{
-		Source:        source,
-		NextExecution: next,
+		Source:                source,
+		NextExecution:         next,
 		StepResult:            result,
 		AuthorityVerification: authorityVerification,
 	}, nil
