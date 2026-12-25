@@ -35,7 +35,7 @@ func rootAuthorityTrustFromEnv() (per.TransitionProofAuthenticator, map[string]p
 	for actorID, encoded := range encodedKeys {
 		actorID = strings.TrimSpace(actorID)
 		decoded, err := hex.DecodeString(strings.TrimSpace(encoded))
-		if actorID == "" || err != nil || len(decoded) != ed25519.PublicKeySize {
+		if actorID == "" || actorID != strings.TrimSpace(actorID) || err != nil || len(decoded) != ed25519.PublicKeySize {
 			return nil, nil, fmt.Errorf("invalid Ed25519 public key for actor %q", actorID)
 		}
 		keys[actorID] = ed25519.PublicKey(decoded)
