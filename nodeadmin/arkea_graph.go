@@ -218,7 +218,9 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 			summary.ObjectIDs = append(summary.ObjectIDs, object.ID)
 		}
 		for i, relation := range event.Delta.Relations {
-			if i >= maxGraphEventIDs { break }
+			if i >= maxGraphEventIDs {
+				break
+			}
 			summary.RelationIDs = append(summary.RelationIDs, relation.ID)
 		}
 		result.GraphEvents = append(result.GraphEvents, summary)
