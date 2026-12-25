@@ -51,6 +51,8 @@ func (record ComputationalEvaluationRecord) Validate(model ComputationalModel) e
 
 func (record ComputationalEvaluationRecord) validate(model ComputationalModel, requireDigest bool) error {
 	if err := model.Validate(); err != nil { return fmt.Errorf("per: evaluation record model is invalid: %w", err) }
+	if err := record.ModelSnapshot.Validate(); err != nil { return fmt.Errorf("per: evaluation record pinned model snapshot is invalid: %w", err) }
+	if record.ModelSnapshot.ContentDigest != model.ContentDigest { return fmt.Errorf("per: evaluation record pinned model snapshot mismatch") }
 	if record.SchemaVersion != ComputationalEvaluationRecordSchemaVersion ||
 		record.ID == "" || record.ID != strings.TrimSpace(record.ID) ||
 		record.ModelID != model.ID || record.ModelRevision != model.Revision || record.ModelDigest != model.ContentDigest {
