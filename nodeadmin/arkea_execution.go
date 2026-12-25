@@ -47,6 +47,7 @@ func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executio
 		if err != nil {
 			return computationalExecutionPreview{}, err
 		}
+		authorityVerification = verifiedAuthority
 		var exists bool
 		execution, exists, err = per.LoadComputationalExecution(entity.Snapshot(), executionID)
 		if err != nil {
