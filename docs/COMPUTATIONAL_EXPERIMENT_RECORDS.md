@@ -30,17 +30,16 @@ Tipo inmutable `ComputationalEvaluationRecord` implementado en `runtime/computat
 
 | Campo | Significado |
 |---|---|
+| Campo implementado | Significado |
+|---|---|
 | `schema_version` | Versión del contrato del registro |
-| `id` | Identificador estable dentro del RootCID |
-| `model_id`, `model_revision`, `model_digest` | Modelo exacto evaluado |
-| `engine_id`, `engine_version` | Algoritmo y versión exactos |
-| `numeric_profile` | Reglas de suma, orden y canonicalización |
-| `input_digest`, `inputs_cid` | Entradas exactas; CID opcional si el conjunto es grande |
-| `outputs_digest`, `outputs_cid` | Salidas y traza reproducibles |
-| `result_digest` | Digest canónico del resultado completo |
-| `evidence_cids` | Evidencias de procedencia, conjunto de prueba o contexto |
-| `created_by` | Actor que solicita el registro, no una afirmación de verdad |
-| `content_digest`, `previous_digest`, `revision` | Integridad y linaje del propio registro |
+| `id` | Identificador append-only dentro del RootCID propietario |
+| `model_id`, `model_revision`, `model_digest` | Referencia exacta al modelo evaluado |
+| `model_snapshot` | Definición completa del modelo fijada para recuperar evidencia histórica |
+| `result` | Entradas, salidas, traza y digest devueltos por el evaluador puro |
+| `content_digest` | Digest SHA-256 del registro completo, excluyendo este propio campo |
+
+El registro actual todavía no incluye CID externos de datasets ni una declaración explícita de versión de motor/perfil numérico. Esos campos quedan reservados para una evolución versionada del contrato; no deben suponerse presentes ni inventarse al proyectar los resultados en ARKEA.
 
 La evaluación sigue siendo una función pura. `ComputationalEvaluationRecordProposal` propone añadir el registro al borrador de transición PER. La escritura requiere la capability independiente `model:evaluation:record`; no amplía `model:execute` ni `model:write`. La operación es append-only por ID, y el registro conserva el snapshot exacto del modelo para que una revisión futura no invalide ni reinterprete evidencia histórica.
 
