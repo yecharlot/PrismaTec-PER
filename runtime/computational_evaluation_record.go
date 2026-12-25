@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 )
 
@@ -17,13 +18,14 @@ const (
 )
 
 type ComputationalEvaluationRecord struct {
-	SchemaVersion uint8 \`json:"schema_version"\`
-	ID string \`json:"id"\`
-	ModelID string \`json:"model_id"\`
-	ModelRevision uint64 \`json:"model_revision"\`
-	ModelDigest string \`json:"model_digest"\`
-	Result ComputationalInferenceResult \`json:"result"\`
-	ContentDigest string \`json:"content_digest"\`
+	SchemaVersion uint8 `json:"schema_version"`
+	ID string `json:"id"`
+	ModelID string `json:"model_id"`
+	ModelRevision uint64 `json:"model_revision"`
+	ModelDigest string `json:"model_digest"`
+	ModelSnapshot ComputationalModel `json:"model_snapshot"`
+	Result ComputationalInferenceResult `json:"result"`
+	ContentDigest string `json:"content_digest"`
 }
 
 // SealComputationalEvaluationRecord recomputes the inference before sealing;
@@ -33,6 +35,7 @@ func SealComputationalEvaluationRecord(id string, model ComputationalModel, resu
 		SchemaVersion: ComputationalEvaluationRecordSchemaVersion,
 		ID: strings.TrimSpace(id),
 		ModelID: model.ID, ModelRevision: model.Revision, ModelDigest: model.ContentDigest,
+		ModelSnapshot: cloneComputationalModel(model),
 		Result: cloneComputationalInferenceResult(result),
 	}
 	if err := record.validate(model, false); err != nil { return ComputationalEvaluationRecord{}, err }
@@ -59,7 +62,7 @@ func (record ComputationalEvaluationRecord) validate(model ComputationalModel, r
 	}
 	recomputed, err := EvaluateComputationalModel(model, record.Result.Inputs)
 	if err != nil { return fmt.Errorf("per: recompute computational evaluation: %w", err) }
-	if recomputed.Digest != record.Result.Digest {
+	if !reflect.DeepEqual(recomputed, record.Result) {
 		return fmt.Errorf("per: computational evaluation result digest mismatch")
 	}
 	if requireDigest && !validSHA256Digest(record.ContentDigest) {
@@ -79,6 +82,15 @@ func computationalEvaluationRecordDigest(record ComputationalEvaluationRecord) (
 	if err != nil { return "", err }
 	digest := sha256.Sum256(encoded)
 	return hex.EncodeToString(digest[:]), nil
+}
+
+
+func cloneComputationalModel(model ComputationalModel) ComputationalModel {
+	copy := model
+	copy.Nodes = append([]ComputationalNode(nil), model.Nodes...)
+	copy.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
+	copy.EvidenceCIDs = append([]string(nil), model.EvidenceCIDs...)
+	return copy
 }
 
 func cloneComputationalInferenceResult(result ComputationalInferenceResult) ComputationalInferenceResult {
@@ -132,9 +144,7 @@ func LoadComputationalEvaluationRecord(snapshot Snapshot, id string) (Computatio
 	if err := json.Unmarshal([]byte(encoded), &record); err != nil {
 		return ComputationalEvaluationRecord{}, true, fmt.Errorf("per: decode computational evaluation record: %w", err)
 	}
-	model, modelExists, err := LoadComputationalModel(snapshot, record.ModelID)
-	if err != nil { return ComputationalEvaluationRecord{}, true, err }
-	if !modelExists { return ComputationalEvaluationRecord{}, true, fmt.Errorf("per: computational evaluation references a missing model") }
+	model := record.ModelSnapshot
 	if err := record.Validate(model); err != nil { return ComputationalEvaluationRecord{}, true, err }
 	return record, true, nil
 }
