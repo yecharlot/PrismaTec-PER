@@ -120,6 +120,14 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 		result.ObjectCount != 1 || len(result.ComputationalModels) != 1 || len(result.ComputationalExecutions) != 1 {
 		t.Fatalf("unexpected ARKEA graph inspection: %+v", result)
 	}
+	if result.GraphEventCount != 1 || result.GraphEventsTruncated || len(result.GraphEvents) != 1 {
+		t.Fatalf("unexpected graph audit event count: %+v", result.GraphEvents)
+	}
+	graphEvent := result.GraphEvents[0]
+	if graphEvent.Sequence != 1 || graphEvent.Kind != "graph.delta.appended" ||
+		graphEvent.EventID == "" || graphEvent.EventCID == "" || graphEvent.ObjectCount != 1 {
+		t.Fatalf("graph audit event summary is incomplete: %+v", graphEvent)
+	}
 	summary := result.ComputationalModels[0]
 	if summary.ID != model.ID || summary.ModelRevision != model.Revision ||
 		summary.NodeCount != 2 || summary.SynapseCount != 1 ||
