@@ -361,6 +361,15 @@ func TestReadOnlyInspectionRequiresAndVerifiesRootAuthorityTrust(t *testing.T) {
 		authorityStatus != "strict-cryptographically-verified" {
 		t.Fatalf("strict read-only recovery status=%q manifest=%d root=%s", authorityStatus, manifest.Version, recoveredRoot)
 	}
+	inspection, err := server.inspectARKEAGraph(ctx, string(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inspection.AuthorityVerification != "strict-cryptographically-verified" || inspection.RootAuthority == nil ||
+		inspection.RootAuthority.OwnerActorID != "owner" || inspection.RootAuthority.OwnerEpoch != 1 ||
+		inspection.RootAuthority.BootstrappedAtVersion != 1 {
+		t.Fatalf("panel did not expose verified RootCID owner state: %+v", inspection)
+	}
 	if _, err := recovered.RequestTransition(ctx, per.TransitionRequest{ID: "read-only-write-attempt", ActorID: "owner"}); err == nil {
 		t.Fatal("strict read-only recovered entity accepted a mutation")
 	}
