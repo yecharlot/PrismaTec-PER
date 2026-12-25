@@ -16,9 +16,10 @@ import (
 var errComputationalExecutionNotFound = errors.New("computational execution not found")
 
 type computationalExecutionPreview struct {
-	Source        string                      `json:"source"`
+	Source                string                      `json:"source"`
 	NextExecution per.ComputationalExecution  `json:"next_execution"`
-	StepResult    per.ComputationalStepResult `json:"step_result"`
+	StepResult            per.ComputationalStepResult `json:"step_result"`
+	AuthorityVerification string                      `json:"authority_verification"`
 }
 
 type computationalExecutionPreviewInput struct {
@@ -32,6 +33,7 @@ type computationalExecutionPreviewInput struct {
 func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executionID string, supplied *per.ComputationalExecution) (computationalExecutionPreview, error) {
 	var execution per.ComputationalExecution
 	source := "supplied-checkpoint"
+	authorityVerification := "caller-supplied-checkpoint-unverified"
 	if supplied != nil {
 		if strings.TrimSpace(rootCID) != "" || strings.TrimSpace(executionID) != "" {
 			return computationalExecutionPreview{}, fmt.Errorf("supply either execution or root_cid/execution_id, not both")
@@ -41,7 +43,7 @@ func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executio
 		if strings.TrimSpace(rootCID) == "" || strings.TrimSpace(executionID) == "" {
 			return computationalExecutionPreview{}, fmt.Errorf("root_cid and execution_id are required")
 		}
-		entity, _, _, err := s.recoverReadOnlyEntity(ctx, rootCID)
+		entity, _, _, authorityVerification, err = s.recoverReadOnlyEntity(ctx, rootCID)
 		if err != nil {
 			return computationalExecutionPreview{}, err
 		}
@@ -63,7 +65,8 @@ func (s *Server) previewComputationalStep(ctx context.Context, rootCID, executio
 	return computationalExecutionPreview{
 		Source:        source,
 		NextExecution: next,
-		StepResult:    result,
+		StepResult:            result,
+		AuthorityVerification: authorityVerification,
 	}, nil
 }
 
