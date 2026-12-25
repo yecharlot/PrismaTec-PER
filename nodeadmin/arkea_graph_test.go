@@ -149,7 +149,7 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 	if err := json.Unmarshal(previewResponse.Body.Bytes(), &preview); err != nil {
 		t.Fatal(err)
 	}
-	if preview.Source != "local-persisted-checkpoint" || preview.NextExecution.Step != 1 ||
+	if preview.Source != "local-persisted-checkpoint" || preview.AuthorityVerification != "legacy-integrity-only" || preview.NextExecution.Step != 1 ||
 		len(preview.StepResult.FiredNodeIDs) != 1 || preview.StepResult.FiredNodeIDs[0] != "output" {
 		t.Fatalf("unexpected persisted execution preview: %+v", preview)
 	}
@@ -167,7 +167,7 @@ func TestARKEAGraphInspectionReadsVerifiedLocalEntityWithoutMutation(t *testing.
 	if err := json.Unmarshal(nextResponse.Body.Bytes(), &nextPreview); err != nil {
 		t.Fatal(err)
 	}
-	if nextPreview.Source != "supplied-checkpoint" || nextPreview.NextExecution.Step != 2 {
+	if nextPreview.Source != "supplied-checkpoint" || nextPreview.AuthorityVerification != "caller-supplied-checkpoint-unverified" || nextPreview.NextExecution.Step != 2 {
 		t.Fatalf("unexpected chained preview: %+v", nextPreview)
 	}
 
