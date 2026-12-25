@@ -20,6 +20,10 @@ func TestComputationalEvaluationRecordRecomputesAndPinsModel(t *testing.T) {
 	tampered.Result.Outputs["output"] = 0.123
 	if err := tampered.Validate(model); err == nil { t.Fatal("tampered output was accepted") }
 	tampered = record
+	tampered.ModelSnapshot.Synapses = append([]ComputationalSynapse(nil), record.ModelSnapshot.Synapses...)
+	tampered.ModelSnapshot.Synapses[0].Weight = 0.99
+	if err := tampered.Validate(model); err == nil { t.Fatal("tampered pinned model snapshot was accepted") }
+	tampered = record
 	tampered.ModelDigest = strings.Repeat("a", 64)
 	if err := tampered.Validate(model); err == nil { t.Fatal("record detached from model was accepted") }
 }
