@@ -645,3 +645,37 @@ func TestLegacyModeCannotCreateOrRecoverRootAuthorityState(t *testing.T) {
 		t.Fatalf("legacy preseeded authority error = %v, want strict authority required", err)
 	}
 }
+
+func TestLegacyRecoveryRejectsSignedTransitionHistory(t *testing.T) {
+	publicKey, privateKey, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	authenticator, err := NewEd25519TransitionAuthenticator(map[string]ed25519.PublicKey{"owner": publicKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outbox := newTestOutbox()
+	base := &testPersister{outbox: outbox}
+	store := signedRecoveryStore{testPersister: base}
+	config := Config{
+		Identity: Identity{RootCID: "root:signed-legacy-history"},
+		Authority: NewAuthority("owner", nil),
+		Authenticator: authenticator, Persister: store, Outbox: outbox,
+	}
+	entity, err := NewEntity(config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := TransitionRequest{
+		ID: "signed-but-not-bootstrapped", ActorID: "owner", Capability: "write",
+		ExpectedVersion: 0, Operation: signedSetValueOperation{Key: "value", Value: "signed"},
+	}
+	signExpectedTransition(t, config.Identity.RootCID, nil, &request, privateKey)
+	if _, err := entity.RequestTransition(context.Background(), request); err != nil {
+		t.Fatalf("signed legacy transition: %v", err)
+	}
+	if _, err := RecoverEntity(context.Background(), config); !errors.Is(err, ErrStrictAuthorityRequired) {
+		t.Fatalf("legacy recovery accepted signed history: %v", err)
+	}
+}
