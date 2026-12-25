@@ -2,9 +2,9 @@ package nodeadmin
 
 import (
 	"bytes"
+	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -302,7 +302,7 @@ func TestReadOnlyInspectionRequiresAndVerifiesRootAuthorityTrust(t *testing.T) {
 	}
 	root := per.RootCID(rootValue)
 	config := per.Config{
-		Identity: per.Identity{RootCID: root, NodeID: "node:test", PeerID: "peer:test"},
+		Identity:  per.Identity{RootCID: root, NodeID: "node:test", PeerID: "peer:test"},
 		Authority: per.NewAuthority("owner", nil), Authenticator: authenticator,
 		Persister: store, Outbox: store, RequireSignedTransitions: true,
 	}
