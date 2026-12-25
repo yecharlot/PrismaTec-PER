@@ -100,4 +100,10 @@ func TestRootAuthorityTrustFromEnvRejectsIncompleteOrMismatchedTrust(t *testing.
 	if _, _, err := rootAuthorityTrustFromEnv(); err == nil {
 		t.Fatal("anchor owner key absent from trusted registry was accepted")
 	}
+	if err := os.Chmod(keysPath, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := rootAuthorityTrustFromEnv(); err == nil || !strings.Contains(err.Error(), "non-group/world-writable") {
+		t.Fatalf("group/world-writable trust file error = %v", err)
+	}
 }
