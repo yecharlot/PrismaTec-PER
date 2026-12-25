@@ -53,3 +53,17 @@ Every node that must verify a strict entity needs the bootstrap anchor, owner ke
 ## Operational rule
 
 The panel may display owner, epoch, delegations, validity ranges, and verification state. It must not expose a delegate or owner mutation control until the node is configured with the required trusted keys and the transition can be signed by the corresponding private key. Private keys never leave the user's signing environment.
+
+
+## Strict verification in the node management panel
+
+The node process can load public trust configuration from two local JSON files:
+
+- `PER_TRANSITION_TRUSTED_KEYS_FILE`: JSON object mapping actor IDs to hex-encoded Ed25519 public keys.
+- `PER_ROOT_AUTHORITY_ANCHORS_FILE`: JSON object mapping RootCIDs to their pinned `RootAuthorityAnchor` values.
+
+Both variables must be configured together. These files contain public keys and public evidence anchors, never private signing keys. Keep the files owner-controlled and restrict filesystem access (for example, mode `0600`).
+
+The node manager treats histories without RootAuthorityState or signed authorization proofs as `legacy-integrity-only`: their content-addressed chain and state digests are checked, but no owner authority is claimed. If any record contains a signed authorization proof without the RootCID authority lifecycle, legacy recovery is rejected and an explicit strict migration/recovery path is required; the panel never silently skips signature verification. If a history contains RootAuthorityState, the panel requires a matching trusted actor-key registry and bootstrap anchor and performs strict cryptographic recovery. It refuses to fall back to legacy inspection when strict verification is unavailable or fails.
+
+The strict read-only authenticator verifies historical proofs but rejects all new transitions from the management panel. The panel therefore cannot use its inspection configuration to mutate an entity.

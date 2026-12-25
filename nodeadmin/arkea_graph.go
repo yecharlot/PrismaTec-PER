@@ -2,7 +2,11 @@ package nodeadmin
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -18,6 +22,27 @@ type arkeaReadOnlyAuthenticator struct{}
 
 func (arkeaReadOnlyAuthenticator) Authenticate(context.Context, string) error {
 	return fmt.Errorf("PER entity is mounted read-only by the node explorer")
+}
+
+type arkeaStrictReadOnlyAuthenticator struct {
+	proof    per.TransitionProofAuthenticator
+	resolver per.TrustedActorKeyResolver
+}
+
+func (arkeaStrictReadOnlyAuthenticator) Authenticate(context.Context, string) error {
+	return fmt.Errorf("PER entity is mounted read-only by the node explorer")
+}
+
+func (a arkeaStrictReadOnlyAuthenticator) AuthenticateTransition(ctx context.Context, root per.RootCID, request per.TransitionRequest) (per.TransitionAuthorization, error) {
+	return per.TransitionAuthorization{}, fmt.Errorf("PER entity is mounted read-only by the node explorer")
+}
+
+func (a arkeaStrictReadOnlyAuthenticator) VerifyTransitionAuthorization(ctx context.Context, record per.Record) error {
+	return a.proof.VerifyTransitionAuthorization(ctx, record)
+}
+
+func (a arkeaStrictReadOnlyAuthenticator) PublicKeyForActor(actorID string) (ed25519.PublicKey, bool) {
+	return a.resolver.PublicKeyForActor(actorID)
 }
 
 type computationalModelProjectionPayload struct {
@@ -47,8 +72,19 @@ type computationalExecutionSummary struct {
 	PendingCauseCount int                              `json:"pending_cause_count"`
 }
 
+type rootAuthorityPanelSummary struct {
+	OwnerActorID          string                         `json:"owner_actor_id"`
+	OwnerKeyFingerprint   string                         `json:"owner_key_fingerprint"`
+	OwnerEpoch            uint64                         `json:"owner_epoch"`
+	BootstrappedAtVersion uint64                         `json:"bootstrapped_at_version"`
+	UpdatedAtVersion      uint64                         `json:"updated_at_version"`
+	Delegations           []per.RootCapabilityDelegation `json:"delegations"`
+}
+
 type arkeaGraphInspection struct {
 	RootCID                   string                                `json:"root_cid"`
+	RootAuthority             *rootAuthorityPanelSummary            `json:"root_authority,omitempty"`
+	AuthorityVerification     string                                `json:"authority_verification"`
 	EntityVersion             uint64                                `json:"entity_version"`
 	ObjectCount               int                                   `json:"object_count"`
 	RelationCount             int                                   `json:"relation_count"`
@@ -62,37 +98,57 @@ type arkeaGraphInspection struct {
 // recoverReadOnlyEntity mounts a locally persisted organism using a deny-all
 // authenticator and an empty authority map. It can reconstruct and inspect
 // committed history, but no caller can use this instance to commit a change.
-func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (*per.Entity, per.EntityManifest, per.RootCID, error) {
+func (s *Server) recoverReadOnlyEntity(ctx context.Context, rawRootCID string) (*per.Entity, per.EntityManifest, per.RootCID, string, error) {
 	if s == nil || s.cfg.Store == nil || ctx == nil {
-		return nil, per.EntityManifest{}, "", fmt.Errorf("PER entity inspection is unavailable")
+		return nil, per.EntityManifest{}, "", "", fmt.Errorf("PER entity inspection is unavailable")
 	}
 	root := per.RootCID(strings.TrimSpace(rawRootCID))
 	if root == "" {
-		return nil, per.EntityManifest{}, "", fmt.Errorf("root_cid is required")
+		return nil, per.EntityManifest{}, "", "", fmt.Errorf("root_cid is required")
 	}
 	manifest, err := s.cfg.Store.EntityManifest(ctx, root)
 	if err != nil {
-		return nil, per.EntityManifest{}, "", fmt.Errorf("load local PER entity manifest: %w", err)
+		return nil, per.EntityManifest{}, "", "", fmt.Errorf("load local PER entity manifest: %w", err)
 	}
-	entity, err := per.RecoverEntity(ctx, per.Config{
-		Identity:      per.Identity{RootCID: root},
-		Authority:     per.NewAuthority("", nil),
-		Authenticator: arkeaReadOnlyAuthenticator{},
-		Persister:     s.cfg.Store,
-		Outbox:        s.cfg.Store,
-	})
-	if err != nil {
-		return nil, per.EntityManifest{}, "", fmt.Errorf("recover verified PER entity: %w", err)
+	baseConfig := per.Config{
+		Identity: per.Identity{RootCID: root}, Authority: per.NewAuthority("", nil),
+		Authenticator: arkeaReadOnlyAuthenticator{}, Persister: s.cfg.Store, Outbox: s.cfg.Store,
+	}
+	entity, err := per.RecoverEntity(ctx, baseConfig)
+	authorityVerification := "legacy-integrity-only"
+	if errors.Is(err, per.ErrStrictAuthorityRequired) {
+		if s.cfg.TransitionAuthenticator == nil {
+			return nil, per.EntityManifest{}, "", "", fmt.Errorf("RootCID authority history requires PER_TRANSITION_TRUSTED_KEYS_FILE and PER_ROOT_AUTHORITY_ANCHORS_FILE")
+		}
+		anchor, exists := s.cfg.RootAuthorityAnchors[string(root)]
+		if !exists {
+			return nil, per.EntityManifest{}, "", "", fmt.Errorf("RootCID authority bootstrap anchor is not configured for %s", root)
+		}
+		resolver, ok := any(s.cfg.TransitionAuthenticator).(per.TrustedActorKeyResolver)
+		if !ok {
+			return nil, per.EntityManifest{}, "", "", fmt.Errorf("configured transition authenticator cannot resolve trusted actor keys")
+		}
+		strictConfig := baseConfig
+		strictConfig.Authenticator = arkeaStrictReadOnlyAuthenticator{proof: s.cfg.TransitionAuthenticator, resolver: resolver}
+		strictConfig.RequireSignedTransitions = true
+		strictConfig.RootAuthorityAnchor = &anchor
+		entity, err = per.RecoverEntity(ctx, strictConfig)
+		if err != nil {
+			return nil, per.EntityManifest{}, "", "", fmt.Errorf("strict RootCID authority verification failed: %w", err)
+		}
+		authorityVerification = "strict-cryptographically-verified"
+	} else if err != nil {
+		return nil, per.EntityManifest{}, "", "", fmt.Errorf("recover PER entity snapshot: %w", err)
 	}
 	if entity.Snapshot().Version != manifest.Version || entity.Identity().RootCID != root {
-		return nil, per.EntityManifest{}, "", fmt.Errorf("PER entity changed while being inspected; retry with a stable snapshot")
+		return nil, per.EntityManifest{}, "", "", fmt.Errorf("PER entity changed while being inspected; retry with a stable snapshot")
 	}
-	return entity, manifest, root, nil
+	return entity, manifest, root, authorityVerification, nil
 }
 
 // inspectARKEAGraph returns the validated graph and execution summaries for one RootCID.
 func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arkeaGraphInspection, error) {
-	entity, manifest, root, err := s.recoverReadOnlyEntity(ctx, rawRootCID)
+	entity, manifest, root, authorityVerification, err := s.recoverReadOnlyEntity(ctx, rawRootCID)
 	if err != nil {
 		return arkeaGraphInspection{}, err
 	}
@@ -106,6 +162,7 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 	}
 	result := arkeaGraphInspection{
 		RootCID:                   string(root),
+		AuthorityVerification:     authorityVerification,
 		EntityVersion:             manifest.Version,
 		ObjectCount:               len(graph.Objects),
 		RelationCount:             len(graph.Relations),
@@ -113,6 +170,25 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		ComputationalModels:       make([]computationalModelProjectionSummary, 0),
 		ComputationalModelDetails: make([]per.ComputationalModel, 0),
 		Graph:                     graph,
+	}
+	if encodedAuthority, exists := entity.Snapshot().Value(per.RootAuthorityStateKey); exists {
+		var authority per.RootAuthorityState
+		if err := json.Unmarshal([]byte(encodedAuthority), &authority); err != nil || authority.Validate() != nil {
+			return arkeaGraphInspection{}, fmt.Errorf("decode validated RootCID authority state")
+		}
+		ownerKey, err := hex.DecodeString(authority.OwnerPublicKey)
+		if err != nil {
+			return arkeaGraphInspection{}, fmt.Errorf("decode RootCID owner public key")
+		}
+		fingerprint := sha256.Sum256(ownerKey)
+		result.RootAuthority = &rootAuthorityPanelSummary{
+			OwnerActorID:          authority.OwnerActorID,
+			OwnerKeyFingerprint:   hex.EncodeToString(fingerprint[:]),
+			OwnerEpoch:            authority.OwnerEpoch,
+			BootstrappedAtVersion: authority.BootstrappedAtVersion,
+			UpdatedAtVersion:      authority.UpdatedAtVersion,
+			Delegations:           append([]per.RootCapabilityDelegation(nil), authority.Delegations...),
+		}
 	}
 	projectionVersions := make(map[string]uint64)
 	for _, object := range graph.Objects {

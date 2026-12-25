@@ -78,7 +78,7 @@ func TestComputationalInferenceEndpointEvaluatesWithoutCommitting(t *testing.T) 
 		t.Fatal(err)
 	}
 	want := 1 / (1 + math.Exp(-1))
-	if response.RootCID != string(root) || response.EntityVersion != 1 ||
+	if response.RootCID != string(root) || response.AuthorityVerification != "legacy-integrity-only" || response.EntityVersion != 1 ||
 		math.Abs(response.Result.Outputs["output"]-want) > 1e-12 || response.Result.Digest == "" {
 		t.Fatalf("unexpected inference response: %+v", response)
 	}

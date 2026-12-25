@@ -37,6 +37,9 @@ func TestDashboardIncludesReadOnlyARKEAGraphExplorer(t *testing.T) {
 	for _, required := range []string{
 		`id="arkea-graph"`,
 		`id="arkea-object-detail"`,
+		`id="arkea-authority"`,
+		`Identidad y autoridad del organismo`,
+		`authority_verification:x.authority_verification`,
 		`function renderARKEAGraph(graph)`,
 		`async function inspectARKEAGraph()`,
 		`id="computational-model-graph"`,

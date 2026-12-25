@@ -107,6 +107,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	e.mu.Lock()
 	defer e.mu.Unlock()
 
+	if !e.requireSignedTransitions {
+		if _, hasAuthority := e.state[RootAuthorityStateKey]; hasAuthority {
+			return Evidence{}, ErrStrictAuthorityRequired
+		}
+	}
 	if err := e.authenticator.Authenticate(ctx, request.ActorID); err != nil {
 		return Evidence{}, fmt.Errorf("per: actor authentication: %w", err)
 	}
@@ -172,6 +177,11 @@ func (e *Entity) RequestTransition(ctx context.Context, request TransitionReques
 	draft := &MutableState{values: clone(e.state)}
 	if err := request.Operation.Apply(draft); err != nil {
 		return Evidence{}, fmt.Errorf("per: execute transition: %w", err)
+	}
+	if !e.requireSignedTransitions {
+		if _, createsAuthority := draft.values[RootAuthorityStateKey]; createsAuthority {
+			return Evidence{}, ErrStrictAuthorityRequired
+		}
 	}
 	if authorization != nil {
 		stateJSON, err := json.Marshal(draft.values)

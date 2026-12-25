@@ -16,6 +16,7 @@ var (
 	ErrOutboxMessageExists        = errors.New("per: outbox message ID already exists")
 	ErrRecoveryUnavailable        = errors.New("per: configured persister does not support entity recovery")
 	ErrCorruptRecord              = errors.New("per: content-addressed entity record is corrupt or causally inconsistent")
+	ErrStrictAuthorityRequired    = errors.New("per: RootCID authority history requires strict signed-transition recovery")
 	ErrCustodyUnauthorized        = errors.New("per: peer is not authorized to custody this entity")
 	ErrInvalidCapability          = errors.New("per: invalid content capability")
 	ErrPrivateContentAccessDenied = errors.New("per: private content access denied")

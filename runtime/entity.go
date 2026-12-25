@@ -54,6 +54,11 @@ func NewEntity(config Config) (*Entity, error) {
 	if _, ok := config.Persister.(AtomicOutboxPersister); !ok {
 		return nil, ErrInvalidConfig
 	}
+	if !config.RequireSignedTransitions {
+		if _, exists := config.Initial[RootAuthorityStateKey]; exists {
+			return nil, ErrStrictAuthorityRequired
+		}
+	}
 	if config.RequireSignedTransitions {
 		if _, exists := config.Initial[RootAuthorityStateKey]; exists {
 			return nil, ErrInvalidConfig

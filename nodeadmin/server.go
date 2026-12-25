@@ -39,24 +39,26 @@ type EntitySynchronizer interface {
 }
 
 type Config struct {
-	Host               host.Host
-	Router             routingStatus
-	Store              *per.IPFSStore
-	PublicCIDProber    PublicCIDProber
-	PublicBlockFetcher PublicBlockFetcher
-	EntitySync         EntitySynchronizer
-	ANSRegistry        *per.ANSRegistry
-	ANSNetworkID       string
-	ANSGlobal          *per.ANSGlobalDiscovery
-	Entity             *per.Entity
-	ActorID            string
-	DataDir            string
-	StorageMode        string
-	DHTStorageMode     string
-	AdminToken         string
-	MCPToken           string
-	AllowedOrigin      string
-	StartedAt          time.Time
+	Host                    host.Host
+	Router                  routingStatus
+	Store                   *per.IPFSStore
+	PublicCIDProber         PublicCIDProber
+	PublicBlockFetcher      PublicBlockFetcher
+	EntitySync              EntitySynchronizer
+	ANSRegistry             *per.ANSRegistry
+	ANSNetworkID            string
+	ANSGlobal               *per.ANSGlobalDiscovery
+	Entity                  *per.Entity
+	ActorID                 string
+	DataDir                 string
+	StorageMode             string
+	DHTStorageMode          string
+	AdminToken              string
+	MCPToken                string
+	TransitionAuthenticator per.TransitionProofAuthenticator
+	RootAuthorityAnchors    map[string]per.RootAuthorityAnchor
+	AllowedOrigin           string
+	StartedAt               time.Time
 }
 
 type Server struct {
