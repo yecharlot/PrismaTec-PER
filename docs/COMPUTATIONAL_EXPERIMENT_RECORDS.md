@@ -1,6 +1,6 @@
 # Registros reproducibles de inferencia, ejecución y entrenamiento
 
-Estado: contrato de investigación propuesto. No habilita todavía entrenamiento ni inferencia neuronal distribuida.
+Estado: contrato de investigación en implementación incremental. El registro durable de evaluación feed-forward está implementado en la rama de trabajo, pendiente de ejecución de pruebas y revisión. No habilita entrenamiento ni inferencia neuronal distribuida.
 
 ## 1. Punto de partida verificado
 
@@ -26,7 +26,7 @@ Hay dos huecos concretos: el resultado de evaluación feed-forward no se persist
 
 ## 3. Registro de evaluación feed-forward
 
-Propuesta de tipo inmutable `ComputationalEvaluationRecord`:
+Tipo inmutable `ComputationalEvaluationRecord` implementado en `runtime/computational_evaluation_record.go`. Incluye ID, referencia exacta al modelo y su snapshot, resultado completo y digest del registro. La validación vuelve a ejecutar el modelo fijado y compara la estructura completa del resultado.
 
 | Campo | Significado |
 |---|---|
@@ -42,7 +42,7 @@ Propuesta de tipo inmutable `ComputationalEvaluationRecord`:
 | `created_by` | Actor que solicita el registro, no una afirmación de verdad |
 | `content_digest`, `previous_digest`, `revision` | Integridad y linaje del propio registro |
 
-La evaluación debe seguir siendo una función pura. Una segunda operación tipada propone persistir su resultado y el registro en el mismo borrador PER. La escritura requiere una capability específica de registro/evaluación, definida sin ampliar implícitamente `model:execute` ni `model:write`. El nombre final de la capability se congela al implementar el contrato.
+La evaluación sigue siendo una función pura. `ComputationalEvaluationRecordProposal` propone añadir el registro al borrador de transición PER. La escritura requiere la capability independiente `model:evaluation:record`; no amplía `model:execute` ni `model:write`. La operación es append-only por ID, y el registro conserva el snapshot exacto del modelo para que una revisión futura no invalide ni reinterprete evidencia histórica.
 
 ## 4. Registro de paso neuronal
 
