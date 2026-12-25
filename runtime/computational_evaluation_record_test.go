@@ -53,8 +53,9 @@ func TestComputationalEvaluationRecordProposalUsesPERTransitionAndIsAppendOnly(t
 	if err != nil { t.Fatal(err) }
 	nextJSON, _ := json.Marshal(next)
 	state.Set(computationalModelStateKey(model.ID), string(nextJSON))
-	if _, _, err := LoadComputationalEvaluationRecord(Snapshot{values: clone(state.values)}, record.ID); err == nil {
-		t.Fatal("record was reinterpreted against a different model revision")
+	historical, ok, err := LoadComputationalEvaluationRecord(Snapshot{values: clone(state.values)}, record.ID)
+	if err != nil || !ok || historical.ModelDigest != model.ContentDigest {
+		t.Fatalf("historical record did not retain its pinned model: (%v,%v,%v)", historical, ok, err)
 	}
 }
 
