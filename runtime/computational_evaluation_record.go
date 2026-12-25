@@ -35,7 +35,7 @@ func SealComputationalEvaluationRecord(id string, model ComputationalModel, resu
 		SchemaVersion: ComputationalEvaluationRecordSchemaVersion,
 		ID: strings.TrimSpace(id),
 		ModelID: model.ID, ModelRevision: model.Revision, ModelDigest: model.ContentDigest,
-		ModelSnapshot: cloneComputationalModel(model),
+		ModelSnapshot: cloneComputationalEvaluationModelSnapshot(model),
 		Result: cloneComputationalInferenceResult(result),
 	}
 	if err := record.validate(model, false); err != nil { return ComputationalEvaluationRecord{}, err }
@@ -87,7 +87,7 @@ func computationalEvaluationRecordDigest(record ComputationalEvaluationRecord) (
 }
 
 
-func cloneComputationalModel(model ComputationalModel) ComputationalModel {
+func cloneComputationalEvaluationModelSnapshot(model ComputationalModel) ComputationalModel {
 	copy := model
 	copy.Nodes = append([]ComputationalNode(nil), model.Nodes...)
 	copy.Synapses = append([]ComputationalSynapse(nil), model.Synapses...)
@@ -118,6 +118,7 @@ func NewComputationalEvaluationRecordProposal(record ComputationalEvaluationReco
 		return ComputationalEvaluationRecordProposal{}, fmt.Errorf("per: invalid computational evaluation record proposal")
 	}
 	record.Result = cloneComputationalInferenceResult(record.Result)
+	record.ModelSnapshot = cloneComputationalEvaluationModelSnapshot(record.ModelSnapshot)
 	return ComputationalEvaluationRecordProposal{record: record}, nil
 }
 
