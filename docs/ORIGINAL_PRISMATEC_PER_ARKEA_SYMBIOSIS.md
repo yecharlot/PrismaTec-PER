@@ -132,7 +132,7 @@ La secuencia ya no está en la fase de documentación solamente:
 - La proyección al grafo no ejecuta neuronas ni calcula inferencias.
 - No hay todavía entrenamiento Hebbiano/supervisado reproducible ni actualización de pesos a partir de observaciones.
 - No existe ejecución neuronal distribuida entre nodos ni protocolo de selección/verificación de ejecutores.
-- El panel actual ofrece control de nodo, datos CID, entidades, ANS, LispAI y AOS; aún falta una superficie ARKEA para explorar el grafo intelectual, ver procedencia y operar modelos computacionales.
+- El panel ya incorpora inspección del grafo ARKEA, topología computacional, evaluación feed-forward local, vista previa neuronal e identidad/autoridad RootCID verificada. La vista de grafo y su historial son de solo lectura; aún no existe edición autorizada del grafo desde el panel.
 - Las primitivas del LispAI original todavía deben reconciliarse una a una con el intérprete actual y con los contratos AOS/Gene. No se restaurará el evaluador monolítico antiguo ni sus efectos directos sobre red/almacenamiento.
 
 La siguiente integración funcional debe conectar el panel y MCP con consultas del grafo ARKEA y del dominio de modelos, en modo de lectura primero. Después se podrá introducir ejecución de inferencia como operación explícita, con entradas versionadas, capacidades, resultado verificable y evidencia, sin convertir un resultado de modelo en una verdad o permiso.
@@ -147,3 +147,14 @@ El campo `ComputationalActivation` admite `identity`, `sigmoid`, `tanh` y `relu`
 El paso actual integra potencial, aplica fuga, umbral y refractario, propaga pulsos ponderados y preserva causalidad/TTL. No aprende pesos, no calcula gradientes ni demuestra aprendizaje Hebbiano o supervisado. La vista previa del panel/MCP es de solo lectura; no equivale a confirmar automáticamente el checkpoint mediante `RequestTransition`.
 
 La próxima validación debe recorrer el ciclo completo: crear modelo y ejecución con capabilities, avanzar, confirmar checkpoint mediante `RequestTransition`, cerrar el proceso, recuperar la entidad/ejecución y continuar desde el estado confirmado. Después deben añadirse pruebas de semántica para las activaciones o retirarse/renombrarse ese campo si se decide mantener exclusivamente el modelo integrate-and-fire. Esa decisión no debe tomarse por documentación solamente.
+
+
+## Auditoría del grafo ARKEA en el panel
+
+La integración `feat/arkea-graph-audit-explorer` amplía la inspección de solo lectura con un resumen verificable del historial append-only del grafo:
+
+- La secuencia de eventos se reconstruye desde el manifiesto confirmado en el estado de la entidad PER.
+- Cada evento se valida contra su CID, digest, RootCID, secuencia y enlace al evento anterior antes de exponerse.
+- El panel muestra identificadores de evento/CID, secuencia, fecha, tipo, referencia al evento anterior y cantidades de objetos, relaciones y derivaciones modificados.
+- La respuesta presenta como máximo los 200 eventos más recientes; informa el total validado y si la vista está truncada. La validación de la cadena completa no se limita a esos 200 elementos.
+- Esta superficie no agrega permisos ni una ruta de escritura. La edición del grafo requiere resolver primero el ciclo de firma de propuestas RootCID-scoped desde una identidad de propietario/delegado y mantener `RequestTransition` como único commit.
