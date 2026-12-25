@@ -71,8 +71,8 @@ func readAuthorityConfigFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() <= 0 || info.Size() > maxAuthorityConfigBytes {
-		return nil, fmt.Errorf("configuration file must be a regular file between 1 byte and %d bytes", maxAuthorityConfigBytes)
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || info.Size() <= 0 || info.Size() > maxAuthorityConfigBytes {
+		return nil, fmt.Errorf("configuration file must be a non-group/world-writable regular file between 1 byte and %d bytes", maxAuthorityConfigBytes)
 	}
 	return os.ReadFile(path)
 }
