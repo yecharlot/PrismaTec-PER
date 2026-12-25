@@ -73,12 +73,12 @@ type computationalExecutionSummary struct {
 }
 
 type rootAuthorityPanelSummary struct {
-	OwnerActorID          string                           `json:"owner_actor_id"`
-	OwnerKeyFingerprint   string                           `json:"owner_key_fingerprint"`
-	OwnerEpoch            uint64                           `json:"owner_epoch"`
-	BootstrappedAtVersion uint64                           `json:"bootstrapped_at_version"`
-	UpdatedAtVersion      uint64                           `json:"updated_at_version"`
-	Delegations           []per.RootCapabilityDelegation   `json:"delegations"`
+	OwnerActorID          string                         `json:"owner_actor_id"`
+	OwnerKeyFingerprint   string                         `json:"owner_key_fingerprint"`
+	OwnerEpoch            uint64                         `json:"owner_epoch"`
+	BootstrappedAtVersion uint64                         `json:"bootstrapped_at_version"`
+	UpdatedAtVersion      uint64                         `json:"updated_at_version"`
+	Delegations           []per.RootCapabilityDelegation `json:"delegations"`
 }
 
 type arkeaGraphInspection struct {
@@ -182,12 +182,12 @@ func (s *Server) inspectARKEAGraph(ctx context.Context, rawRootCID string) (arke
 		}
 		fingerprint := sha256.Sum256(ownerKey)
 		result.RootAuthority = &rootAuthorityPanelSummary{
-			OwnerActorID: authority.OwnerActorID,
-			OwnerKeyFingerprint: hex.EncodeToString(fingerprint[:]),
-			OwnerEpoch: authority.OwnerEpoch,
+			OwnerActorID:          authority.OwnerActorID,
+			OwnerKeyFingerprint:   hex.EncodeToString(fingerprint[:]),
+			OwnerEpoch:            authority.OwnerEpoch,
 			BootstrappedAtVersion: authority.BootstrappedAtVersion,
-			UpdatedAtVersion: authority.UpdatedAtVersion,
-			Delegations: append([]per.RootCapabilityDelegation(nil), authority.Delegations...),
+			UpdatedAtVersion:      authority.UpdatedAtVersion,
+			Delegations:           append([]per.RootCapabilityDelegation(nil), authority.Delegations...),
 		}
 	}
 	projectionVersions := make(map[string]uint64)
