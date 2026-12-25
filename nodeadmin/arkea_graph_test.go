@@ -2,11 +2,14 @@ package nodeadmin
 
 import (
 	"bytes"
+	"crypto/ed25519"
+	"crypto/rand"
 	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
