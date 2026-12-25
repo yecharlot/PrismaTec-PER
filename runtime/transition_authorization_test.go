@@ -660,7 +660,7 @@ func TestLegacyRecoveryRejectsSignedTransitionHistory(t *testing.T) {
 	store := signedRecoveryStore{testPersister: base}
 	config := Config{
 		Identity:      Identity{RootCID: "root:signed-legacy-history"},
-		Authority: NewAuthority("owner", nil),
+		Authority:     NewAuthority("owner", nil),
 		Authenticator: authenticator, Persister: store, Outbox: outbox,
 	}
 	entity, err := NewEntity(config)
